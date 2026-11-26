@@ -2070,7 +2070,7 @@ ErrCode GenericDevice<TInterface, Interfaces...>::serializePropertyValue(const S
     Int version;
     OPENDAQ_RETURN_IF_FAILED(serializer->getVersion(&version));
 
-    if (name == "DaqDeviceInfo" && version < 4)
+    if ((name == "DaqDeviceInfo" || name == "daqSynchronization") && version < 4)
         return OPENDAQ_IGNORED;
     return Super::serializePropertyValue(name, value, serializer, forUpdate);
 }
@@ -2081,7 +2081,8 @@ ErrCode GenericDevice<TInterface, Interfaces...>::serializeProperty(const Proper
     Int version;
     OPENDAQ_RETURN_IF_FAILED(serializer->getVersion(&version));
 
-    if (property.getName() == "DaqDeviceInfo" && version < 4)
+    const auto name = property.getName();
+    if ((name == "DaqDeviceInfo" || name == "daqSynchronization") && version < 4)
         return OPENDAQ_IGNORED;
     return Super::serializeProperty(property, serializer);
 }

@@ -3877,6 +3877,18 @@ ErrCode GenericPropertyObjectImpl<PropObjInterface, Interfaces...>::updateObject
 
         if (!serializedProps.assigned() || !serializedProps.hasKey(propName))
         {
+            // The object sets its object-typed core properties itself, so a payload without one was written before it existed
+            if (prop.getValueType() == ctObject)
+            {
+                bool isCoreProperty;
+                {
+                    auto lock = getRecursiveConfigLock2();
+                    isCoreProperty = corePropertyNames.count(propName) > 0;
+                }
+                if (isCoreProperty)
+                    continue;
+            }
+
             const auto err = propObj.as<IPropertyObjectProtected>(true)->clearProtectedPropertyValue(propName);
             OPENDAQ_RETURN_IF_FAILED_EXCEPT(err, OPENDAQ_ERR_INVALID_OPERATION);
             continue;

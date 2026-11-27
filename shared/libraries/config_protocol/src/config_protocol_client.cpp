@@ -479,11 +479,7 @@ StringPtr ConfigProtocolClientComm::createRpcRequestJson(const StringPtr& name, 
 {
     const auto obj = createRpcRequest(name, params);
 
-    SerializerPtr serializer;
-    if (getProtocolVersion() < 10)
-        serializer = JsonSerializerWithVersion(1);
-    else
-        serializer = JsonSerializerWithVersion(2);
+    const auto serializer = createSerializer();
 
     obj.serialize(serializer);
     return serializer.getOutput();
@@ -689,6 +685,15 @@ uint16_t ConfigProtocolClientComm::getProtocolVersion() const
     return protocolVersion;
 }
 
+SerializerPtr ConfigProtocolClientComm::createSerializer() const
+{
+    if (protocolVersion < 10)
+        return JsonSerializerWithVersion(1);
+    if (protocolVersion < 26)
+        return JsonSerializerWithVersion(2);
+    return JsonSerializer();
+}
+
 bool ConfigProtocolClientComm::isComponentNested(const StringPtr& componentGlobalId)
 {
     const auto dev = getRootDevice();
@@ -700,11 +705,7 @@ bool ConfigProtocolClientComm::isComponentNested(const StringPtr& componentGloba
 
 StringPtr ConfigProtocolClientComm::getSerializedSignal(const SignalPtr& signal)
 {
-    SerializerPtr serializer;
-    if (getProtocolVersion() < 10)
-        serializer = JsonSerializerWithVersion(1);
-    else
-        serializer = JsonSerializerWithVersion(2);
+    const auto serializer = createSerializer();
 
     signal.serialize(serializer);
     return serializer.getOutput();

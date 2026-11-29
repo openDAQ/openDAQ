@@ -13,7 +13,6 @@ static const char* TypeConfig = "TypeConfig";
 static const char* AuthenticationConfig = "AuthenticationConfig";
 
 static const char* StreamingTypeKey = "streamingType";
-static const char* SelectedTransportOptionKey = "selectedTransportOption";
 }
 
 AddStreamingConfigImpl::AddStreamingConfigImpl(const StreamingTypePtr& streamingType)
@@ -29,8 +28,7 @@ AddStreamingConfigImpl::AddStreamingConfigImpl(const StreamingTypePtr& streaming
     if (this->streamingType.asPtr<IComponentTypePrivate>().getSupportedAuthenticationMethods().getCount() > 0)
         Super::addProperty(ObjectProperty(add_streaming_config::AuthenticationConfig, streamingType.createAuthenticationConfig()));
 
-    add_config::AddTransportSelectionProperties(objPtr,
-                                                transportOptions.assigned() ? transportOptions : streamingType.getAvailableTransportOptions());
+    add_config::AddTransportSelection(objPtr, transportOptions.assigned() ? transportOptions : streamingType.getAvailableTransportOptions());
 }
 
 AddStreamingConfigImpl::AddStreamingConfigImpl(const StreamingTypePtr& streamingType, Partial)
@@ -143,22 +141,10 @@ ErrCode AddStreamingConfigImpl::serializeCustomValues(ISerializer* serializer, b
 
     return daqTry([&]
     {
-        const auto serializerPtr = SerializerPtr::Borrow(serializer);
         if (forUpdate)
-        {
-            // The base class does not save a value equal to the default, and the default is the first option of this config.
-            // A load creates the config from the type, whose first option may be another one.
-            // So the selection is always saved, under its own key.
-            if (add_config::HasTransportOptions(objPtr))
-            {
-                const StringPtr selected = objPtr.getPropertyValue(TransportOptionConfigProperty);
-                serializerPtr.key(add_streaming_config::SelectedTransportOptionKey);
-                serializerPtr.writeString(selected);
-            }
-
             return;
-        }
 
+        const auto serializerPtr = SerializerPtr::Borrow(serializer);
         serializerPtr.key(add_streaming_config::StreamingTypeKey);
         streamingType.asPtr<ISerializable>().serialize(serializerPtr);
     });
@@ -169,30 +155,11 @@ ErrCode AddStreamingConfigImpl::serializePropertyValue(const StringPtr& name,
                                                        ISerializer* serializer,
                                                        bool forUpdate)
 {
-    // The saved form leaves out two properties:
-    // - AvailableTransportOptions: a load takes the options from the type, a bind from the source config;
-    // - TransportOption: the selection is saved under its own key (see serializeCustomValues).
-    if (forUpdate && (name == add_config::AvailableTransportOptionsProperty || name == TransportOptionConfigProperty))
+    // A load takes the options from the type, a bind from the source config
+    if (forUpdate && name == add_config::AvailableTransportOptionsProperty)
         return OPENDAQ_SUCCESS;
 
     return Super::serializePropertyValue(name, value, serializer, forUpdate);
-}
-
-ErrCode AddStreamingConfigImpl::updateInternal(ISerializedObject* obj, IBaseObject* context)
-{
-    const ErrCode errCode = Super::updateInternal(obj, context);
-    OPENDAQ_RETURN_IF_FAILED(errCode);
-    if (errCode == OPENDAQ_IGNORED)
-        return errCode;
-
-    return daqTry([&]
-    {
-        const auto saved = SerializedObjectPtr::Borrow(obj);
-        // A selection that the loaded config does not list fails the load, also for a type without options.
-        // The streaming must not change its transport silently.
-        if (saved.hasKey(add_streaming_config::SelectedTransportOptionKey))
-            checkErrorInfo(setTransportOption(saved.readString(add_streaming_config::SelectedTransportOptionKey)));
-    });
 }
 
 #if !defined(BUILDING_STATIC_LIBRARY)

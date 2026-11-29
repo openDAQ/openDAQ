@@ -23,16 +23,24 @@
 #include <opendaq/container_utils.h>
 #include <opendaq/transport_option_factory.h>
 #include <opendaq/transport_option_ptr.h>
+#include <opendaq/transport_selection_utils.h>
 #include <algorithm>
 #include <string>
 
 BEGIN_NAMESPACE_OPENDAQ
 
-// The transport selection that AddDeviceConfigImpl and AddStreamingConfigImpl share
+// The transport selection that AddDeviceConfigImpl and AddStreamingConfigImpl share.
+// The selection is the `TransportOption` and `Port` properties that the module declares in the type config.
 namespace add_config
 {
 
 inline constexpr const char* AvailableTransportOptionsProperty = "AvailableTransportOptions";
+inline constexpr const char* TypeConfigProperty = "TypeConfig";
+
+inline PropertyObjectPtr TypeConfigOf(const PropertyObjectPtr& config)
+{
+    return config.getPropertyValue(TypeConfigProperty);
+}
 
 inline void FreezeAvailableTransportOptions(const PropertyObjectPtr& config)
 {
@@ -56,43 +64,58 @@ inline PropertyObjectPtr AvailableTransportOptionsObject(const DictPtr<IString, 
     return container;
 }
 
-inline void AddTransportSelectionProperties(const PropertyObjectPtr& config, const DictPtr<IString, ITransportOption>& options)
+// The option of the config with the given id, or unassigned
+inline TransportOptionPtr FindTransportOption(const PropertyObjectPtr& config, const StringPtr& id)
 {
-    const TransportOptionPtr firstOption = FirstValue(options);
-    const StringPtr firstId = firstOption.assigned() ? firstOption.getId() : String("");
-    config.addProperty(StringPropertyBuilder(TransportOptionConfigProperty, firstId).setSelectionValues(options.getKeyList()).build());
-    config.addProperty(IntPropertyBuilder(PortConfigProperty, -1).setMinValue(-1).build());
-    config.addProperty(ObjectProperty(AvailableTransportOptionsProperty, PropertyObject()));
-    config.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue(AvailableTransportOptionsProperty, AvailableTransportOptionsObject(options));
-    FreezeAvailableTransportOptions(config);
-}
+    const PropertyObjectPtr container = config.getPropertyValue(AvailableTransportOptionsProperty);
+    for (const auto& prop : container.getAllProperties())
+    {
+        const auto option = container.getPropertyValue(prop.getName()).asPtrOrNull<ITransportOption, TransportOptionPtr>();
+        if (option.assigned() && option.getId() == id)
+            return option;
+    }
 
-inline ListPtr<IString> TransportOptionIds(const PropertyObjectPtr& config)
-{
-    return config.getProperty(TransportOptionConfigProperty).getSelectionValues().asPtr<IList, ListPtr<IString>>();
+    return nullptr;
 }
 
 inline bool HasTransportOptions(const PropertyObjectPtr& config)
 {
-    return TransportOptionIds(config).getCount() > 0;
+    const PropertyObjectPtr container = config.getPropertyValue(AvailableTransportOptionsProperty);
+    return container.getAllProperties().getCount() > 0;
 }
 
-// The selected option, or unassigned for a config without options
+// Adds the options and selects the one the config starts with: the module's default, unless the options do not list it
+inline void AddTransportSelection(const PropertyObjectPtr& config, const DictPtr<IString, ITransportOption>& options)
+{
+    config.addProperty(ObjectProperty(AvailableTransportOptionsProperty, PropertyObject()));
+    config.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue(AvailableTransportOptionsProperty, AvailableTransportOptionsObject(options));
+    FreezeAvailableTransportOptions(config);
+
+    const PropertyObjectPtr typeConfig = TypeConfigOf(config);
+    const TransportOptionPtr firstOption = FirstValue(options);
+    if (!firstOption.assigned() || !HasTransportOptionProperty(typeConfig))
+        return;
+
+    const StringPtr moduleDefault = typeConfig.getPropertyValue(TransportOptionConfigProperty);
+    const TransportOptionPtr selected = options.hasKey(moduleDefault) ? options.get(moduleDefault) : firstOption;
+    typeConfig.setPropertyValue(TransportOptionConfigProperty, selected.getId());
+    if (HasPortProperty(typeConfig))
+        typeConfig.setPropertyValue(PortConfigProperty, selected.getPort());
+}
+
+// The selected option, or unassigned when there is nothing to select
 inline TransportOptionPtr ReadSelectedTransportOption(const PropertyObjectPtr& config)
 {
-    if (!HasTransportOptions(config))
+    const PropertyObjectPtr typeConfig = TypeConfigOf(config);
+    if (!HasTransportOptionProperty(typeConfig) || !HasTransportOptions(config))
         return nullptr;
 
-    const StringPtr selected = config.getPropertyValue(TransportOptionConfigProperty);
-    const PropertyObjectPtr options = config.getPropertyValue(AvailableTransportOptionsProperty);
-    for (const auto& prop : options.getAllProperties())
-    {
-        const auto option = options.getPropertyValue(prop.getName()).asPtrOrNull<ITransportOption, TransportOptionPtr>();
-        if (option.assigned() && option.getId() == selected)
-            return option;
-    }
+    const StringPtr id = typeConfig.getPropertyValue(TransportOptionConfigProperty);
+    const auto option = FindTransportOption(config, id);
+    if (!option.assigned())
+        DAQ_THROW_EXCEPTION(NotFoundException, R"(The selected transport option "{}" is not available)", id);
 
-    DAQ_THROW_EXCEPTION(NotFoundException, R"(The selected transport option "{}" is not available)", selected);
+    return option;
 }
 
 inline ErrCode GetAvailableTransportOptions(const PropertyObjectPtr& config, IDict** transportOptions)
@@ -122,15 +145,23 @@ inline ErrCode SetTransportOption(const PropertyObjectPtr& config, IString* id)
 
     return daqTry([&]
     {
-        const StringPtr idStr = id;
-        for (const auto& optionId : TransportOptionIds(config))
-        {
-            // A port set stays: it overrides the port of whichever option is selected
-            if (optionId == idStr)
-                return config->setPropertyValue(String(TransportOptionConfigProperty), idStr);
-        }
+        const PropertyObjectPtr typeConfig = TypeConfigOf(config);
+        if (!HasTransportOptionProperty(typeConfig))
+            return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDSTATE, "The type config has no TransportOption property");
 
-        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTFOUND, fmt::format(R"(There is no transport option "{}" to select)", idStr));
+        const StringPtr idStr = id;
+        const auto option = FindTransportOption(config, idStr);
+        if (!option.assigned())
+            return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTFOUND, fmt::format(R"(There is no transport option "{}" to select)", idStr));
+
+        // A port the user changed stays; otherwise it follows the selected option
+        const auto previous = FindTransportOption(config, typeConfig.getPropertyValue(TransportOptionConfigProperty));
+        if (HasPortProperty(typeConfig) &&
+            (!previous.assigned() || static_cast<Int>(typeConfig.getPropertyValue(PortConfigProperty)) == previous.getPort()))
+            typeConfig.setPropertyValue(PortConfigProperty, option.getPort());
+
+        typeConfig.setPropertyValue(TransportOptionConfigProperty, idStr);
+        return OPENDAQ_SUCCESS;
     });
 }
 
@@ -143,14 +174,24 @@ inline ErrCode GetTransportOption(const PropertyObjectPtr& config, ITransportOpt
 
 inline ErrCode SetPort(const PropertyObjectPtr& config, Int port)
 {
-    // -1 drops the port set, so the port of the selected option applies again
-    if (port == -1)
-        return config->clearPropertyValue(String(PortConfigProperty));
+    return daqTry([&]
+    {
+        const PropertyObjectPtr typeConfig = TypeConfigOf(config);
+        if (!HasPortProperty(typeConfig))
+            return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDSTATE, "The type config has no Port property");
 
-    if (port < 0)
-        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDPARAMETER, "The port must not be negative, other than -1");
+        Int value = port;
+        if (port == -1)
+        {
+            TransportOptionPtr selected;
+            if (HasTransportOptionProperty(typeConfig))
+                selected = FindTransportOption(config, typeConfig.getPropertyValue(TransportOptionConfigProperty));
+            value = selected.assigned() ? selected.getPort() : static_cast<Int>(typeConfig.getProperty(PortConfigProperty).getDefaultValue());
+        }
 
-    return config->setPropertyValue(String(PortConfigProperty), Integer(port));
+        typeConfig.setPropertyValue(PortConfigProperty, value);
+        return OPENDAQ_SUCCESS;
+    });
 }
 
 inline ErrCode GetPort(const PropertyObjectPtr& config, Int* port)
@@ -159,10 +200,8 @@ inline ErrCode GetPort(const PropertyObjectPtr& config, Int* port)
 
     return daqTry([&]
     {
-        // A port set is used whichever option is selected; -1 means none is set
-        const Int portSet = config.getPropertyValue(PortConfigProperty);
-        const TransportOptionPtr selected = portSet == -1 ? ReadSelectedTransportOption(config) : nullptr;
-        *port = selected.assigned() ? selected.getPort() : portSet;
+        const PropertyObjectPtr typeConfig = TypeConfigOf(config);
+        *port = HasPortProperty(typeConfig) ? static_cast<Int>(typeConfig.getPropertyValue(PortConfigProperty)) : -1;
     });
 }
 

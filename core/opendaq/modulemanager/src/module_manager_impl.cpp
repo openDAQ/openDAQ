@@ -130,26 +130,6 @@ inline StringPtr GetSelectedTransportOption(const PropertyObjectPtr& typeConfig)
     return typeConfig.getPropertyValue(TransportOptionConfigProperty);
 }
 
-/*!
- * @brief Adds the properties a module connects by to the config a device or streaming is created with.
- * @param config The type config.
- * @param options The type's transport options; nothing is added when there are none.
- *
- * Adds TransportOptionConfigProperty, set to the id of the first option, and PortConfigProperty, set to its port.
- * A property the config already has is kept.
- */
-inline void AddTransportSelectionProperties(const PropertyObjectPtr& config, const DictPtr<IString, ITransportOption>& options)
-{
-    const TransportOptionPtr defaultOption = FirstValue(options);
-    if (!config.assigned() || !defaultOption.assigned())
-        return;
-
-    if (!config.hasProperty(TransportOptionConfigProperty))
-        config.addProperty(StringProperty(TransportOptionConfigProperty, defaultOption.getId()));
-    if (!config.hasProperty(PortConfigProperty))
-        config.addProperty(IntProperty(PortConfigProperty, defaultOption.getPort()));
-}
-
 // Fails with OPENDAQ_ERR_NOTFOUND when the type config holds the id of a transport option the type does not list
 inline ErrCode CheckSelectedTransportOption(const ComponentTypePtr& type, const PropertyObjectPtr& typeConfig)
 {
@@ -200,9 +180,13 @@ inline Int GetLegacyPortSet(const PropertyObjectPtr& config, const StreamingType
     return port == defaultPort ? -1 : port;
 }
 
-inline Int GetConnectionPort(Int portSet, const StringPtr& connectionString, const TransportOptionPtr& selected)
+inline void WarnIfPortDiffersFromConnectionString(Int port, const StringPtr& connectionString, const LoggerComponentPtr& loggerComponent)
 {
-    return portSet != -1 ? portSet : GetConnectionStringPort(connectionString).value_or(selected.getPort());
+    const auto stringPort = GetConnectionStringPort(connectionString);
+    if (stringPort.has_value() && stringPort.value() != port)
+    {
+        LOG_W(R"(Connecting at the port {} instead of the port {} of the connection string "{}")", port, stringPort.value(), connectionString);
+    }
 }
 
 // Applies "?TransportOption='id'" and "?Port=number" of a connection string to a config with transport options
@@ -225,63 +209,45 @@ inline void ApplyConnectionStringTransportOptions(const AddDeviceConfigPtr& conf
     }
 }
 
-// A module without transport options learns the port only from the connection string, so a port set goes into it
-template <typename ConfigPtr>
-StringPtr PutPortSetInConnectionString(const ConfigPtr& config, const StringPtr& connectionString)
-{
-    if (const Int portSet = GetPortSet(config); portSet != -1 && !config.getTransportOption().assigned())
-        return ReplaceConnectionStringPort(connectionString, portSet);
-    return connectionString;
-}
-
-inline void WarnIfPortSetOverridesConnectionString(Int portSet,
-                                                   const StringPtr& connectionString,
-                                                   const LoggerComponentPtr& loggerComponent)
-{
-    const auto stringPort = GetConnectionStringPort(connectionString);
-    if (portSet != -1 && stringPort.has_value() && stringPort.value() != portSet)
-    {
-        LOG_W(R"(Connecting at the port {} set on the config instead of the port {} of the connection string "{}")",
-              portSet,
-              stringPort.value(),
-              connectionString);
-    }
-}
-
-// Puts the port of the connection into the connection string of a server capability (see GetCapabilityConnectionPort).
-// A port set is used even when the capability does not announce the selected option.
+// Puts the port of the connection into the connection string of a server capability.
+// The capability has to announce the selected option, also when the user set the port.
 inline StringPtr SetCapabilityConnectionPort(const StringPtr& connectionString,
                                              const ServerCapabilityPtr& capability,
                                              const AddDeviceConfigPtr& config)
 {
-    if (GetPortSet(config) == -1 && !AnnouncesSelectedTransportOption(config, capability))
+    const TransportOptionPtr selected = config.getTransportOption();
+    if (!selected.assigned())
+        return connectionString;
+
+    if (!AnnouncesTransportOption(capability, selected.getId()))
     {
         DAQ_THROW_EXCEPTION(NotFoundException,
                             R"(The server capability "{}" does not announce the transport option "{}")",
                             capability.getProtocolId(),
-                            config.getTransportOption().getId());
+                            selected.getId());
     }
 
-    const auto port = GetCapabilityConnectionPort(config, config.getDeviceType(), capability);
-    return port.has_value() ? ReplaceConnectionStringPort(connectionString, port.value()) : connectionString;
+    const Int port = GetConnectionPort(config.getTypeConfig(), config.getAvailableTransportOptions(), selected, connectionString);
+    return ReplaceConnectionStringPort(connectionString, port);
 }
 
-// Creates the config the module connects with: a copy of the type config with the selected option and the final port.
-// The port is the port set on the config, then the port of the connection string, then the port of the selected option.
+// Creates the config the module connects with: a copy of the type config with the port of the connection.
 template <typename ConfigPtr>
 PropertyObjectPtr CreateConnectionConfig(const ConfigPtr& config,
                                          const ComponentTypePtr& type,
-                                         const PropertyObjectPtr& typeConfig,
-                                         const StringPtr& connectionString)
+                                         const StringPtr& connectionString,
+                                         const LoggerComponentPtr& loggerComponent)
 {
+    const PropertyObjectPtr typeConfig = config.getTypeConfig();
     PropertyObjectPtr connectionConfig;
     if (typeConfig.assigned())
         checkErrorInfo(typeConfig.asPtr<IPropertyObjectInternal>()->clone(&connectionConfig));
 
+    const auto options = config.getAvailableTransportOptions();
     const TransportOptionPtr selected = config.getTransportOption();
     if (!selected.assigned())
     {
-        if (type.getAvailableTransportOptions().getCount() > 0)
+        if (options.getCount() == 0 && type.getAvailableTransportOptions().getCount() > 0)
         {
             DAQ_THROW_EXCEPTION(NotFoundException,
                                 R"(The server of "{}" announces no transport option of the type "{}")",
@@ -291,33 +257,10 @@ PropertyObjectPtr CreateConnectionConfig(const ConfigPtr& config,
         return connectionConfig;
     }
 
-    const Int port = GetConnectionPort(GetPortSet(config), connectionString, selected);
-
-    if (!connectionConfig.assigned())
-        connectionConfig = PropertyObject();
-
-    if (connectionConfig.hasProperty(TransportOptionConfigProperty))
-        connectionConfig.setPropertyValue(TransportOptionConfigProperty, selected.getId());
-    else
-        connectionConfig.addProperty(StringProperty(TransportOptionConfigProperty, selected.getId()));
-
-    if (!connectionConfig.hasProperty(PortConfigProperty))
-    {
-        connectionConfig.addProperty(IntProperty(PortConfigProperty, port));
-    }
-    else if (const auto portProperty = connectionConfig.getProperty(PortConfigProperty); portProperty.getValueType() == ctInt)
-    {
-        const Int typeConfigPort = connectionConfig.getPropertyValue(PortConfigProperty);
-        const Int defaultPort = portProperty.getDefaultValue();
-        if (typeConfigPort != defaultPort && typeConfigPort != port)
-        {
-            DAQ_THROW_EXCEPTION(InvalidParameterException,
-                                R"(The port {} in the type config differs from the port {} of the connection. Use setPort to set the port)",
-                                typeConfigPort,
-                                port);
-        }
+    const Int port = GetConnectionPort(typeConfig, options, selected, connectionString);
+    WarnIfPortDiffersFromConnectionString(port, connectionString, loggerComponent);
+    if (HasPortProperty(connectionConfig))
         connectionConfig.setPropertyValue(PortConfigProperty, port);
-    }
 
     return connectionConfig;
 }
@@ -1133,7 +1076,6 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
 
     const AddDeviceConfigPtr addDeviceConfig = toAddDeviceConfig();
     ApplyConnectionStringTransportOptions(addDeviceConfig, connectionStringOptions);
-    WarnIfPortSetOverridesConnectionString(GetPortSet(addDeviceConfig), connectionStringPtr, loggerComponent);
 
     // Check the device type and resolve the address
     const auto resolveConnectionString = [&](const AddDeviceConfigPtr& config) -> StringPtr
@@ -1151,7 +1093,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
                                     deviceType.getId());
             }
 
-            return PutPortSetInConnectionString(config, connectionStringPtr);
+            return connectionStringPtr;
         }
 
         const auto hasTypePrefix = [&typePrefix](const ServerCapabilityPtr& capability)
@@ -1176,7 +1118,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     // Connect through the module that has the device type
     PropertyObjectPtr deviceTypeConfig = addDeviceConfig.getTypeConfig();
     PopulateDeviceTypeConfigFromConnStrOptions(deviceTypeConfig, connectionStringOptions);
-    const auto connectionConfig = CreateConnectionConfig(addDeviceConfig, deviceType, deviceTypeConfig, connectionStringPtr);
+    const auto connectionConfig = CreateConnectionConfig(addDeviceConfig, deviceType, connectionStringPtr, loggerComponent);
 
     const DevicePtr device = connectDevice(connectionStringPtr, parent, deviceType, connectionConfig, authenticationConfig);
     if (device.assigned())
@@ -1940,14 +1882,9 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
                             configType.getId());
     }
 
-    StringPtr targetConnectionString = connectionString;
+    const StringPtr targetConnectionString = connectionString;
     PropertyObjectPtr typeConfig;
-    if (addStreamingConfig.assigned())
-    {
-        WarnIfPortSetOverridesConnectionString(GetPortSet(addStreamingConfig), connectionString, loggerComponent);
-        targetConnectionString = PutPortSetInConnectionString(addStreamingConfig, connectionString);
-    }
-    else if (config.assigned())
+    if (!addStreamingConfig.assigned() && config.assigned())
     {
         checkErrorInfo(config.asPtr<IPropertyObjectInternal>()->clone(&typeConfig));
     }
@@ -1974,29 +1911,30 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
         PropertyObjectPtr streamingTypeConfig;
         if (addStreamingConfig.assigned())
         {
-            streamingTypeConfig =
-                CreateConnectionConfig(addStreamingConfig, streamingType, addStreamingConfig.getTypeConfig(), targetConnectionString);
+            streamingTypeConfig = CreateConnectionConfig(addStreamingConfig, streamingType, targetConnectionString, loggerComponent);
         }
         else
         {
             streamingTypeConfig = fromLegacyAddStreamingConfig(typeConfig, streamingType);
 
-            // The module connects by the selection properties; a config without them gets the default option
-            if (const auto options = streamingType.getAvailableTransportOptions(); options.getCount() > 0)
+            const auto options = streamingType.getAvailableTransportOptions();
+            if (options.getCount() > 0)
             {
                 if (!streamingTypeConfig.assigned())
                     streamingTypeConfig = streamingType.createDefaultConfig();
 
-                const Int portSet = GetLegacyPortSet(streamingTypeConfig, streamingType);
-                WarnIfPortSetOverridesConnectionString(portSet, targetConnectionString, loggerComponent);
-                AddTransportSelectionProperties(streamingTypeConfig, options);
                 checkErrorInfo(CheckSelectedTransportOption(streamingType, streamingTypeConfig));
-
-                const TransportOptionPtr selected = options.get(GetSelectedTransportOption(streamingTypeConfig));
-                if (streamingTypeConfig.getProperty(PortConfigProperty).getValueType() == ctInt)
+                if (const StringPtr id = GetSelectedTransportOption(streamingTypeConfig); id.assigned())
                 {
-                    streamingTypeConfig.setPropertyValue(PortConfigProperty,
-                                                         GetConnectionPort(portSet, targetConnectionString, selected));
+                    // A legacy config sets a port by a Port other than the default; otherwise the port follows the option
+                    const TransportOptionPtr selected = options.get(id);
+                    if (HasPortProperty(streamingTypeConfig) && GetLegacyPortSet(streamingTypeConfig, streamingType) == -1)
+                        streamingTypeConfig.setPropertyValue(PortConfigProperty, selected.getPort());
+
+                    const Int port = GetConnectionPort(streamingTypeConfig, options, selected, targetConnectionString);
+                    WarnIfPortDiffersFromConnectionString(port, targetConnectionString, loggerComponent);
+                    if (HasPortProperty(streamingTypeConfig))
+                        streamingTypeConfig.setPropertyValue(PortConfigProperty, port);
                 }
             }
         }

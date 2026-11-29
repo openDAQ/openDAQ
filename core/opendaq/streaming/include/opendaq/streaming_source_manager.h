@@ -508,16 +508,21 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
         if (getServerCapabilityPrefix(cap) != requiredStreamingPrefix)
             continue;
 
-        if (!AnnouncesSelectedTransportOption(streamingConfig, cap))
+        const TransportOptionPtr selected = streamingConfig.getTransportOption();
+        if (selected.assigned() && !AnnouncesTransportOption(cap, selected.getId()))
         {
             LOG_D("Device {}: capability {} does not announce the selected transport option", device.getGlobalId(), capabilityProtocolId);
             continue;
         }
 
-        const auto streamingPort = GetCapabilityConnectionPort(streamingConfig, streamingConfig.getStreamingType(), cap);
-        const auto withStreamingPort = [&streamingPort](const StringPtr& connectionString) -> StringPtr
+        const auto withStreamingPort = [this, &selected](const StringPtr& connectionString) -> StringPtr
         {
-            return streamingPort.has_value() ? ReplaceConnectionStringPort(connectionString, streamingPort.value()) : connectionString;
+            if (!selected.assigned())
+                return connectionString;
+
+            const Int port =
+                GetConnectionPort(streamingConfig.getTypeConfig(), streamingConfig.getAvailableTransportOptions(), selected, connectionString);
+            return ReplaceConnectionStringPort(connectionString, port);
         };
 
         // Prioritize discovery addresses if available for this protocol

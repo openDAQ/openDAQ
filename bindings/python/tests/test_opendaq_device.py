@@ -74,14 +74,15 @@ class TestAddDeviceConfig(opendaq_test.TestCase):
         self.assertEqual(len(config.device_type.available_transport_options), 0)
         self.assertEqual(len(config.available_transport_options), 0)
         self.assertIsNone(config.transport_option)
-        self.assertEqual(config.port, -1)
+        self.assertEqual(config.port, 7420)
         config.port = 7500
         self.assertEqual(config.port, 7500)
+        self.assertEqual(config.type_config.get_property_value('Port'), 7500)
 
         streaming_config = config.streaming_options.available_streaming_configs['OpenDAQNativeStreaming']
         self.assertEqual(len(streaming_config.available_transport_options), 0)
         self.assertIsNone(streaming_config.transport_option)
-        self.assertEqual(streaming_config.port, -1)
+        self.assertEqual(streaming_config.port, 7420)
         streaming_config.port = 7600
         self.assertEqual(streaming_config.port, 7600)
 

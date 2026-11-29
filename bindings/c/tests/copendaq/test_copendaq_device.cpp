@@ -419,14 +419,23 @@ TEST_F(COpendaqDeviceTest, AddConfigTransportOption)
 {
     const auto options = daq::Dict<daq::IString, daq::ITransportOption>(
         {{"tls", daq::TransportOptionBuilder("tls").setPort(7422).build()}, {"plain", daq::TransportOptionBuilder("plain").setPort(7420).build()}});
+    // The module declares the selection in the type config
+    auto typeConfig = daq::PropertyObject();
+    typeConfig.addProperty(daq::StringProperty(daq::TransportOptionConfigProperty, "tls"));
+    typeConfig.addProperty(daq::IntProperty(daq::PortConfigProperty, 7422));
     const auto deviceType = daq::DeviceTypeBuilder()
                                 .setId("dev")
                                 .setConnectionStringPrefix("dev")
                                 .setDeviceKind(daq::DeviceKind::Mirrored)
+                                .setDefaultConfig(typeConfig)
                                 .setAvailableTransportOptions(options)
                                 .build();
-    const auto streamingType =
-        daq::StreamingTypeBuilder().setId("str").setConnectionStringPrefix("str").setAvailableTransportOptions(options).build();
+    const auto streamingType = daq::StreamingTypeBuilder()
+                                   .setId("str")
+                                   .setConnectionStringPrefix("str")
+                                   .setDefaultConfig(typeConfig)
+                                   .setAvailableTransportOptions(options)
+                                   .build();
     const auto configPtr =
         daq::AddDeviceConfig(deviceType, daq::Dict<daq::IString, daq::IStreamingType>({{"str", streamingType}}), nullptr, True);
     auto* config = (daqAddDeviceConfig*) configPtr.getObject();

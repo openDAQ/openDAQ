@@ -227,7 +227,7 @@ inline StringPtr SetCapabilityConnectionPort(const StringPtr& connectionString,
                             selected.getId());
     }
 
-    const Int port = GetConnectionPort(config.getTypeConfig(), config.getAvailableTransportOptions(), selected, connectionString);
+    const Int port = GetConnectionPort(config.getTypeConfig(), config.getAvailableTransportOptions(), selected, connectionString, capability);
     return ReplaceConnectionStringPort(connectionString, port);
 }
 
@@ -236,6 +236,7 @@ template <typename ConfigPtr>
 PropertyObjectPtr CreateConnectionConfig(const ConfigPtr& config,
                                          const ComponentTypePtr& type,
                                          const StringPtr& connectionString,
+                                         const ServerCapabilityPtr& capability,
                                          const LoggerComponentPtr& loggerComponent)
 {
     const PropertyObjectPtr typeConfig = config.getTypeConfig();
@@ -257,7 +258,7 @@ PropertyObjectPtr CreateConnectionConfig(const ConfigPtr& config,
         return connectionConfig;
     }
 
-    const Int port = GetConnectionPort(typeConfig, options, selected, connectionString);
+    const Int port = GetConnectionPort(typeConfig, options, selected, connectionString, capability);
     WarnIfPortDiffersFromConnectionString(port, connectionString, loggerComponent);
     if (HasPortProperty(connectionConfig))
         connectionConfig.setPropertyValue(PortConfigProperty, port);
@@ -1078,6 +1079,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     ApplyConnectionStringTransportOptions(addDeviceConfig, connectionStringOptions);
 
     // Check the device type and resolve the address
+    ServerCapabilityPtr connectionCapability;
     const auto resolveConnectionString = [&](const AddDeviceConfigPtr& config) -> StringPtr
     {
         const auto deviceType = config.getDeviceType();
@@ -1108,6 +1110,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
                                 connectionStringPtr,
                                 typePrefix);
         }
+        connectionCapability = *it;
         return SetCapabilityConnectionPort(resolveSmartConnectionString(*it, config.getPrimaryAddressType()), *it, config);
     };
 
@@ -1118,7 +1121,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     // Connect through the module that has the device type
     PropertyObjectPtr deviceTypeConfig = addDeviceConfig.getTypeConfig();
     PopulateDeviceTypeConfigFromConnStrOptions(deviceTypeConfig, connectionStringOptions);
-    const auto connectionConfig = CreateConnectionConfig(addDeviceConfig, deviceType, connectionStringPtr, loggerComponent);
+    const auto connectionConfig = CreateConnectionConfig(addDeviceConfig, deviceType, connectionStringPtr, connectionCapability, loggerComponent);
 
     const DevicePtr device = connectDevice(connectionStringPtr, parent, deviceType, connectionConfig, authenticationConfig);
     if (device.assigned())
@@ -1911,7 +1914,7 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
         PropertyObjectPtr streamingTypeConfig;
         if (addStreamingConfig.assigned())
         {
-            streamingTypeConfig = CreateConnectionConfig(addStreamingConfig, streamingType, targetConnectionString, loggerComponent);
+            streamingTypeConfig = CreateConnectionConfig(addStreamingConfig, streamingType, targetConnectionString, nullptr, loggerComponent);
         }
         else
         {

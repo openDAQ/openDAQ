@@ -34,6 +34,7 @@
 #include <opendaq/mirrored_input_port_config_ptr.h>
 #include <opendaq/connection_string_utils.h>
 #include <opendaq/transport_selection_utils.h>
+#include <coreobjects/property_object_internal_ptr.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -515,14 +516,23 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
             continue;
         }
 
-        const auto withStreamingPort = [this, &selected](const StringPtr& connectionString) -> StringPtr
+        // The streaming connects with a copy of the config that has the port of this capability.
+        // onCreateStreaming does not know the capability.
+        const bool usesCapabilityPort = selected.assigned() && HasPortProperty(streamingConfig.getTypeConfig());
+        AddStreamingConfigPtr capabilityConfig = streamingConfig;
+        if (usesCapabilityPort)
         {
-            if (!selected.assigned())
-                return connectionString;
+            capabilityConfig = streamingConfig.asPtr<IPropertyObjectInternal>().clone().asPtr<IAddStreamingConfig, AddStreamingConfigPtr>();
+            capabilityConfig.setPort(GetConnectionPort(streamingConfig.getTypeConfig(),
+                                                       streamingConfig.getAvailableTransportOptions(),
+                                                       selected,
+                                                       cap.getConnectionString(),
+                                                       cap));
+        }
 
-            const Int port =
-                GetConnectionPort(streamingConfig.getTypeConfig(), streamingConfig.getAvailableTransportOptions(), selected, connectionString);
-            return ReplaceConnectionStringPort(connectionString, port);
+        const auto withStreamingPort = [usesCapabilityPort, &capabilityConfig](const StringPtr& connectionString) -> StringPtr
+        {
+            return usesCapabilityPort ? ReplaceConnectionStringPort(connectionString, capabilityConfig.getPort()) : connectionString;
         };
 
         // Prioritize discovery addresses if available for this protocol
@@ -552,7 +562,7 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
             auto errCode = daqTry(
                 [&]()
                 {
-                    streaming = managerUtils.createStreaming(connectionString, streamingConfig, device);
+                    streaming = managerUtils.createStreaming(connectionString, capabilityConfig, device);
                     return OPENDAQ_SUCCESS;
                 });
             if (OPENDAQ_FAILED(errCode))

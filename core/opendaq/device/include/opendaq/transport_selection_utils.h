@@ -58,15 +58,18 @@ inline bool AnnouncesTransportOption(const ServerCapabilityPtr& capability, cons
  * @param options The options to select from. The first one is the default option.
  * @param selected The selected option.
  * @param connectionString The connection string to connect with.
+ * @param capability The server capability the connection goes through, if any.
  * @returns
  * - the `Port` of the type config, if it differs from the port of the selected option;
  * - otherwise the port of the connection string, if the default option is selected and the string names another port;
+ * - otherwise the port the capability announces for the selected option;
  * - otherwise the port of the selected option.
  */
 inline Int GetConnectionPort(const PropertyObjectPtr& typeConfig,
                              const DictPtr<IString, ITransportOption>& options,
                              const TransportOptionPtr& selected,
-                             const StringPtr& connectionString)
+                             const StringPtr& connectionString,
+                             const ServerCapabilityPtr& capability = nullptr)
 {
     const Int port = HasPortProperty(typeConfig) ? static_cast<Int>(typeConfig.getPropertyValue(PortConfigProperty)) : selected.getPort();
     if (port != selected.getPort())
@@ -76,6 +79,16 @@ inline Int GetConnectionPort(const PropertyObjectPtr& typeConfig,
     const auto stringPort = GetConnectionStringPort(connectionString);
     if (selected.getId() == defaultOption.getId() && stringPort.has_value() && stringPort.value() != defaultOption.getPort())
         return stringPort.value();
+
+    if (capability.assigned())
+    {
+        const auto announced = capability.getAvailableTransportOptions();
+        if (announced.assigned() && announced.hasKey(selected.getId()))
+        {
+            const TransportOptionPtr announcedOption = announced.get(selected.getId());
+            return announcedOption.getPort();
+        }
+    }
 
     return selected.getPort();
 }

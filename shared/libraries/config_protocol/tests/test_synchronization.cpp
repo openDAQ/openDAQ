@@ -417,7 +417,7 @@ TEST_F(ConfigSynchronizationTest, ReconnectRestoreClientConfigRestoresSynchroniz
     getClientSyncComponent().setSource("TestInterface");
 
     serverDevice.asPtr<IPropertyObjectInternal>().disableCoreEventTrigger();
-    getServerSyncComponent().setSource("ClockSyncInterface");
+    getServerSyncComponent().setSource("InternalClock");
     serverDevice.asPtr<IPropertyObjectInternal>().enableCoreEventTrigger();
     ASSERT_EQ(getClientSyncComponent().getSource().getId(), "TestInterface");
 

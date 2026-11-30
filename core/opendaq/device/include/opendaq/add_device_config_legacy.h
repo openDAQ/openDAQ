@@ -17,6 +17,7 @@
 #include <opendaq/add_device_config_ptr.h>
 #include <opendaq/device_type_ptr.h>
 #include <opendaq/streaming_type_ptr.h>
+#include <opendaq/server_capability_ptr.h>
 #include <opendaq/logger_component_ptr.h>
 #include <coreobjects/property_object_ptr.h>
 #include <coretypes/dict_ptr.h>
@@ -91,6 +92,19 @@ PUBLIC_EXPORT AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectP
  * The value is read as `fromLegacyAddDeviceConfig` reads it, without a Device type.
  */
 PUBLIC_EXPORT Bool getLegacyScanOnAdd(const PropertyObjectPtr& legacyConfig, Bool scanOnAdd);
+
+/*!
+ * @brief Gets the Streaming types of a legacy config's `Streaming` section.
+ * @param legacyConfig The legacy config
+ * @param capabilities The server capabilities of the device the config adds
+ * @returns The Streaming types, keyed by ID
+ *
+ * Each entry of the `Streaming` section gives a type with the entry's key as ID and name, and the entry as its default config.
+ * A type takes the prefix of the capability whose protocol ID is its ID, and an empty prefix without one.
+ * A null legacy config, or one without a `Streaming` section, gives no types.
+ */
+PUBLIC_EXPORT DictPtr<IString, IStreamingType> getLegacyStreamingTypes(const PropertyObjectPtr& legacyConfig,
+                                                                       const ListPtr<IServerCapability>& capabilities);
 
 /*!
  * @brief Translates a legacy config into the type config of a Streaming type.

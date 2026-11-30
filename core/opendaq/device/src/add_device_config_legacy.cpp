@@ -2,6 +2,7 @@
 #include <opendaq/address_info_utils.h>
 #include <opendaq/add_component_config_factory.h>
 #include <opendaq/streaming_type_utils.h>
+#include <opendaq/streaming_type_factory.h>
 #include <opendaq/client_type.h>
 #include <opendaq/custom_log.h>
 #include <coreobjects/property_object_factory.h>
@@ -234,6 +235,27 @@ Bool getLegacyScanOnAdd(const PropertyObjectPtr& legacyConfig, Bool scanOnAdd)
 {
     const auto general = detail::generalOf(legacyConfig.assigned() ? legacyConfig : PropertyObject(), scanOnAdd);
     return general.getPropertyValue(LegacyAddDeviceConfig::ScanOnAdd);
+}
+
+DictPtr<IString, IStreamingType> getLegacyStreamingTypes(const PropertyObjectPtr& legacyConfig,
+                                                         const ListPtr<IServerCapability>& capabilities)
+{
+    const auto streamingSection =
+        detail::sectionOf(legacyConfig.assigned() ? legacyConfig : PropertyObject(), LegacyAddDeviceConfig::StreamingSection);
+    auto streamingTypes = Dict<IString, IStreamingType>();
+    for (const auto& property : streamingSection.getAllProperties())
+    {
+        const StringPtr id = property.getName();
+        const auto hasProtocolId = [&id](const ServerCapabilityPtr& capability)
+        {
+            return capability.getProtocolId() == id;
+        };
+        const auto capability = std::find_if(capabilities.begin(), capabilities.end(), hasProtocolId);
+        const StringPtr prefix = (capability != capabilities.end()) ? getServerCapabilityPrefix(*capability) : StringPtr("");
+        streamingTypes.set(id, StreamingType(id, id, "", prefix, streamingSection.getPropertyValue(id)));
+    }
+
+    return streamingTypes;
 }
 
 PropertyObjectPtr fromLegacyAddStreamingConfig(const PropertyObjectPtr& config, const StreamingTypePtr& streamingType)

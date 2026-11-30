@@ -3,6 +3,8 @@
 #include <opendaq/add_component_config_factory.h>
 #include <opendaq/component_type_builder_factory.h>
 #include <opendaq/logger_factory.h>
+#include <opendaq/device_info_factory.h>
+#include <opendaq/device_info_internal_ptr.h>
 #include <opendaq/logger_sink_last_message_private_ptr.h>
 #include <coreobjects/property_object_factory.h>
 #include <coreobjects/property_factory.h>
@@ -473,6 +475,26 @@ TEST_F(AddDeviceConfigLegacyTest, NoStreamingOptionsDoesNotConnectStreaming)
     ASSERT_FALSE(connects(DeviceKind::Mirrored));
     ASSERT_FALSE(connects(DeviceKind::Unspecified));
     ASSERT_TRUE(connects(DeviceKind::Adapter));
+}
+
+TEST_F(AddDeviceConfigLegacyTest, StreamingTypesTakeEntriesAndCapabilityPrefixes)
+{
+    const auto legacy = createLegacyConfig();
+    typeSection(legacy, "Streaming", NativeId).setPropertyValue("Port", 7000);
+    const auto info = DeviceInfo("dev://device");
+    info.asPtr<IDeviceInfoInternal>().addServerCapability(
+        ServerCapability(NativeId, "native", ProtocolType::Streaming).setPrefix("daq.ns"));
+    const auto capabilities = info.getServerCapabilities();
+
+    const auto types = getLegacyStreamingTypes(legacy, capabilities);
+    ASSERT_EQ(types.getCount(), streamingTypes.getCount());
+    const auto native = types.get(NativeId);
+    ASSERT_EQ(native.getName(), NativeId);
+    ASSERT_EQ(native.getConnectionStringPrefix(), "daq.ns");
+    ASSERT_EQ(native.createDefaultConfig().getPropertyValue("Port"), 7000);
+    ASSERT_EQ(types.get(LtId).getConnectionStringPrefix(), "");
+
+    ASSERT_EQ(getLegacyStreamingTypes(nullptr, capabilities).getCount(), 0u);
 }
 
 END_NAMESPACE_OPENDAQ

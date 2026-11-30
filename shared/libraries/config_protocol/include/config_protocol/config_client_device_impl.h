@@ -21,6 +21,8 @@
 #include <opendaq/component_holder_ptr.h>
 #include <opendaq/address_info_utils.h>
 #include <opendaq/add_device_config_private_ptr.h>
+#include <opendaq/add_device_config_legacy.h>
+#include <opendaq/exceptions.h>
 
 namespace daq::config_protocol
 {
@@ -360,13 +362,21 @@ PropertyObjectPtr GenericConfigClientDeviceImpl<TDeviceBase>::onCreateDefaultAdd
 template <class TDeviceBase>
 AddDeviceConfigPtr GenericConfigClientDeviceImpl<TDeviceBase>::onCreateAddDeviceConfig(const DeviceInfoPtr& info, const StringPtr& prefix)
 {
-    if (this->clientComm->getProtocolVersion() < 27)
+    if (this->clientComm->getProtocolVersion() >= 27)
+        return this->clientComm->createAddDeviceConfig(this->remoteGlobalId, info, prefix);
+
+    if (this->clientComm->getProtocolVersion() < 19)
     {
-        const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
-        return managerUtils.createAddDeviceConfig(info, prefix, this->template borrowPtr<DevicePtr>());
+        DAQ_THROW_EXCEPTION(ServerVersionTooLowException);
     }
 
-    return this->clientComm->createAddDeviceConfig(this->remoteGlobalId, info, prefix);
+    const PropertyObjectPtr legacyConfig = this->clientComm->getDefaultAddDeviceConfig(this->remoteGlobalId);
+    const auto streamingTypes = getLegacyStreamingTypes(legacyConfig, info.getServerCapabilities());
+
+    const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
+    auto config = managerUtils.createAddDeviceConfig(info, prefix, this->template borrowPtr<DevicePtr>(), streamingTypes);
+    config.setScanOnAdd(getLegacyScanOnAdd(legacyConfig, config.getScanOnAdd()));
+    return config;
 }
 
 template <class TDeviceBase>

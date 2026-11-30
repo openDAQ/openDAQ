@@ -1273,9 +1273,23 @@ TEST_F(ConfigProtocolIntegrationTest, CreateAddDeviceConfigOnOldServer)
     clientManager.addModule(createWithImplementation<IModule, ClientStreamingTypesModule>(NullContext()));
     connectClient(26);
 
-    const auto config = clientDevice.createAddDeviceConfig(createMirroredDeviceInfo(), "daqmirrored");
+    const auto info = DeviceInfo("daqmirrored://device");
+    const auto infoInternal = info.asPtr<IDeviceInfoInternal>();
+    infoInternal.addServerCapability(ServerCapability("mock_streaming_c", "c", ProtocolType::Streaming).setPrefix("daqmockc"));
+    infoInternal.addServerCapability(ServerCapability("m", "m", ProtocolType::Configuration).setPrefix("daqmirrored"));
+
+    const auto config = clientDevice.createAddDeviceConfig(info, "daqmirrored");
     ASSERT_EQ(config.getDeviceType().getId(), "mock_mirrored");
-    ASSERT_EQ(config.getStreamingOptions().getAvailableStreamingConfigs().getKeyList(), List<IString>("mock_streaming_b"));
+    const auto options = config.getStreamingOptions();
+    ASSERT_EQ(options.getAvailableStreamingConfigs().getKeyList(), List<IString>("mock_streaming_c"));
+    ASSERT_EQ(options.getStreamingType(), "mock_streaming_c");
+}
+
+TEST_F(ConfigProtocolIntegrationTest, CreateAddDeviceConfigFailsBelowProtocol19)
+{
+    connectClient(18);
+
+    ASSERT_THROW(clientDevice.createAddDeviceConfig(createMirroredDeviceInfo(), "daqmirrored"), ServerVersionTooLowException);
 }
 
 TEST_F(ConfigProtocolIntegrationTest, CreateAddDeviceConfigErrorsReachClient)

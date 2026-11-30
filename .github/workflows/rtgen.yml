@@ -77,10 +77,10 @@ jobs:
           # - rtgen.exe and the generators come from the build.
           # - The templates come from the sources: ILMerge leaves some of them out of the build output.
           # - The third-party assemblies come from the build when it has them. ILMerge merges some
-          #   of them into the generators, so the committed ones are kept for those.
+          #   of them into the generators, and the build does not copy System.ValueTuple.dll, so the
+          #   committed ones are kept for those.
           src=shared/tools/RTGen/src/project
           failed=0
-          kept=()
           mkdir -p rtgen-bin/Templates
 
           while read -r f; do
@@ -107,7 +107,6 @@ jobs:
                   cp "$rtgen_out/$f" "rtgen-bin/$f"
                 else
                   cp "$rtgen_bin/$f" "rtgen-bin/$f"
-                  kept+=("$f")
                 fi
                 ;;
             esac
@@ -120,17 +119,6 @@ jobs:
               echo "::warning::$template is not committed in $rtgen_bin/Templates"
             fi
           done
-
-          {
-            echo "### RTGen"
-            echo
-            echo "\`rtgen-bin\` holds the build, laid out as \`$rtgen_bin\`."
-            if [ "${#kept[@]}" -gt 0 ]; then
-              echo "The build does not output these files, so they are copied from \`$rtgen_bin\`:"
-              echo
-              printf -- "- \`%s\`\n" "${kept[@]}"
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload RTGen
         uses: actions/upload-artifact@v4

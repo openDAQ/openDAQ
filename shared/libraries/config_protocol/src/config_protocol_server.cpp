@@ -866,13 +866,7 @@ ConfigProtocolServer::RpcScopeTracker::~RpcScopeTracker()
 
 SerializerPtr ConfigProtocolServer::createSerializer()
 {
-    SerializerPtr serializer;
-    if (protocolVersion < 11)
-        serializer = JsonSerializerWithVersion(2);
-    else if (protocolVersion < 26)
-        serializer = JsonSerializerWithVersion(3);
-    else
-        serializer = JsonSerializer();
+    auto serializer = CreateConfigProtocolSerializer(protocolVersion);
     serializer.setUser(user);
     return serializer;
 }

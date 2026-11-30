@@ -211,11 +211,7 @@ protected:
                                   LockingStrategy lockingStrategy = LockingStrategy::OwnLock);
 
     void serializeCustomObjectValues(const SerializerPtr& serializer, bool forUpdate) override;
-    ErrCode serializePropertyValue(const StringPtr& name,
-                                   const ObjectPtr<IBaseObject>& value,
-                                   ISerializer* serializer,
-                                   bool forUpdate) override;
-    ErrCode serializeProperty(const PropertyPtr& property, ISerializer* serializer) override;
+    Int getMinSerializerVersion(const StringPtr& propertyName) override;
     void updateDevice(const std::string& deviceId,
                       const SerializedObjectPtr& serializedDevice,
                       const BaseObjectPtr& context);
@@ -2062,29 +2058,11 @@ inline IoFolderConfigPtr GenericDevice<TInterface, Interfaces...>::addIoFolder(c
 }
 
 template <typename TInterface, typename... Interfaces>
-ErrCode GenericDevice<TInterface, Interfaces...>::serializePropertyValue(const StringPtr& name,
-                                                                         const ObjectPtr<IBaseObject>& value,
-                                                                         ISerializer* serializer,
-                                                                         bool forUpdate)
+Int GenericDevice<TInterface, Interfaces...>::getMinSerializerVersion(const StringPtr& propertyName)
 {
-    Int version;
-    OPENDAQ_RETURN_IF_FAILED(serializer->getVersion(&version));
-
-    if ((name == "DaqDeviceInfo" || name == "daqSynchronization") && version < 4)
-        return OPENDAQ_IGNORED;
-    return Super::serializePropertyValue(name, value, serializer, forUpdate);
-}
-
-template <typename TInterface, typename... Interfaces>
-ErrCode GenericDevice<TInterface, Interfaces...>::serializeProperty(const PropertyPtr& property, ISerializer* serializer)
-{
-    Int version;
-    OPENDAQ_RETURN_IF_FAILED(serializer->getVersion(&version));
-
-    const auto name = property.getName();
-    if ((name == "DaqDeviceInfo" || name == "daqSynchronization") && version < 4)
-        return OPENDAQ_IGNORED;
-    return Super::serializeProperty(property, serializer);
+    if (propertyName == "DaqDeviceInfo" || propertyName == "daqSynchronization")
+        return 4;
+    return Super::getMinSerializerVersion(propertyName);
 }
 
 template <typename TInterface, typename ... Interfaces>

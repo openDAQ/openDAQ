@@ -687,11 +687,7 @@ uint16_t ConfigProtocolClientComm::getProtocolVersion() const
 
 SerializerPtr ConfigProtocolClientComm::createSerializer() const
 {
-    if (protocolVersion < 10)
-        return JsonSerializerWithVersion(1);
-    if (protocolVersion < 26)
-        return JsonSerializerWithVersion(2);
-    return JsonSerializer();
+    return CreateConfigProtocolSerializer(protocolVersion);
 }
 
 bool ConfigProtocolClientComm::isComponentNested(const StringPtr& componentGlobalId)

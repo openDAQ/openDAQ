@@ -37,6 +37,12 @@ jobs:
     timeout-minutes: 30
 
     steps:
+      # The artifact copies the templates from the sources: keep their committed LF line endings
+      - name: Check out with LF line endings
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+
       - name: Checkout
         uses: actions/checkout@v4
 

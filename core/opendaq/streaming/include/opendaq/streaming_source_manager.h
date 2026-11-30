@@ -510,7 +510,7 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
             continue;
 
         const TransportOptionPtr selected = streamingConfig.getTransportOption();
-        if (selected.assigned() && !AnnouncesTransportOption(cap, selected.getId()))
+        if (selected.assigned() && !detail::AnnouncesTransportOption(cap, selected.getId()))
         {
             LOG_D("Device {}: capability {} does not announce the selected transport option", device.getGlobalId(), capabilityProtocolId);
             continue;
@@ -518,16 +518,16 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
 
         // The streaming connects with a copy of the config that has the port of this capability.
         // onCreateStreaming does not know the capability.
-        const bool usesCapabilityPort = selected.assigned() && HasPortProperty(streamingConfig.getTypeConfig());
+        const bool usesCapabilityPort = selected.assigned() && detail::HasPortProperty(streamingConfig.getTypeConfig());
         AddStreamingConfigPtr capabilityConfig = streamingConfig;
         if (usesCapabilityPort)
         {
             capabilityConfig = streamingConfig.asPtr<IPropertyObjectInternal>().clone().asPtr<IAddStreamingConfig, AddStreamingConfigPtr>();
-            capabilityConfig.setPort(GetConnectionPort(streamingConfig.getTypeConfig(),
-                                                       streamingConfig.getAvailableTransportOptions(),
-                                                       selected,
-                                                       cap.getConnectionString(),
-                                                       cap));
+            capabilityConfig.setPort(detail::GetConnectionPort(streamingConfig.getTypeConfig(),
+                                                               streamingConfig.getAvailableTransportOptions(),
+                                                               selected,
+                                                               cap.getConnectionString(),
+                                                               cap));
         }
 
         const auto withStreamingPort = [usesCapabilityPort, &capabilityConfig](const StringPtr& connectionString) -> StringPtr

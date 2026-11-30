@@ -24,47 +24,38 @@
 
 BEGIN_NAMESPACE_OPENDAQ
 
-/*!
- * @brief Checks whether a type config has the String property TransportOptionConfigProperty.
- */
+// The transport selection that the module manager and the mirrored devices share. Not part of the API: the header is
+// public only because streaming_source_manager.h uses it, and modules compile that one.
+namespace detail
+{
+
+// Whether a type config has the String property TransportOptionConfigProperty
 inline bool HasTransportOptionProperty(const PropertyObjectPtr& typeConfig)
 {
     return typeConfig.assigned() && typeConfig.hasProperty(TransportOptionConfigProperty) &&
            typeConfig.getProperty(TransportOptionConfigProperty).getValueType() == ctString;
 }
 
-/*!
- * @brief Checks whether a type config has the Int property PortConfigProperty.
- */
+// Whether a type config has the Int property PortConfigProperty
 inline bool HasPortProperty(const PropertyObjectPtr& typeConfig)
 {
     return typeConfig.assigned() && typeConfig.hasProperty(PortConfigProperty) &&
            typeConfig.getProperty(PortConfigProperty).getValueType() == ctInt;
 }
 
-/*!
- * @brief Checks whether a server capability announces a transport option.
- * @returns True as well when the capability announces no options, as a server of an older version does.
- */
+// Whether a server capability announces a transport option.
+// True as well when it announces no options, as a server of an older version does.
 inline bool AnnouncesTransportOption(const ServerCapabilityPtr& capability, const StringPtr& id)
 {
     const auto announced = capability.getAvailableTransportOptions();
     return !announced.assigned() || announced.getCount() == 0 || announced.hasKey(id);
 }
 
-/*!
- * @brief Gets the port to connect at over the selected transport option.
- * @param typeConfig The type config. Its `Port` follows the selected option unless the user changed it.
- * @param options The options to select from. The first one is the default option.
- * @param selected The selected option.
- * @param connectionString The connection string to connect with.
- * @param capability The server capability the connection goes through, if any.
- * @returns
- * - the `Port` of the type config, if it differs from the port of the selected option;
- * - otherwise the port of the connection string, if the default option is selected and the string names another port;
- * - otherwise the port the capability announces for the selected option;
- * - otherwise the port of the selected option.
- */
+// The port to connect at over the selected option:
+// - the Port of the type config, if it differs from the port of the selected option (the user changed it);
+// - otherwise the port of the connection string, if the default (first) option is selected and the string names another port;
+// - otherwise the port that the capability, if any, announces for the selected option;
+// - otherwise the port of the selected option.
 inline Int GetConnectionPort(const PropertyObjectPtr& typeConfig,
                              const DictPtr<IString, ITransportOption>& options,
                              const TransportOptionPtr& selected,
@@ -91,6 +82,8 @@ inline Int GetConnectionPort(const PropertyObjectPtr& typeConfig,
     }
 
     return selected.getPort();
+}
+
 }
 
 END_NAMESPACE_OPENDAQ

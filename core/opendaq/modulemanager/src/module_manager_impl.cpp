@@ -219,7 +219,7 @@ inline StringPtr SetCapabilityConnectionPort(const StringPtr& connectionString,
     if (!selected.assigned())
         return connectionString;
 
-    if (!AnnouncesTransportOption(capability, selected.getId()))
+    if (!detail::AnnouncesTransportOption(capability, selected.getId()))
     {
         DAQ_THROW_EXCEPTION(NotFoundException,
                             R"(The server capability "{}" does not announce the transport option "{}")",
@@ -227,7 +227,8 @@ inline StringPtr SetCapabilityConnectionPort(const StringPtr& connectionString,
                             selected.getId());
     }
 
-    const Int port = GetConnectionPort(config.getTypeConfig(), config.getAvailableTransportOptions(), selected, connectionString, capability);
+    const Int port =
+        detail::GetConnectionPort(config.getTypeConfig(), config.getAvailableTransportOptions(), selected, connectionString, capability);
     return ReplaceConnectionStringPort(connectionString, port);
 }
 
@@ -258,9 +259,9 @@ PropertyObjectPtr CreateConnectionConfig(const ConfigPtr& config,
         return connectionConfig;
     }
 
-    const Int port = GetConnectionPort(typeConfig, options, selected, connectionString, capability);
+    const Int port = detail::GetConnectionPort(typeConfig, options, selected, connectionString, capability);
     WarnIfPortDiffersFromConnectionString(port, connectionString, loggerComponent);
-    if (HasPortProperty(connectionConfig))
+    if (detail::HasPortProperty(connectionConfig))
         connectionConfig.setPropertyValue(PortConfigProperty, port);
 
     return connectionConfig;
@@ -1931,12 +1932,12 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
                 {
                     // A legacy config sets a port by a Port other than the default; otherwise the port follows the option
                     const TransportOptionPtr selected = options.get(id);
-                    if (HasPortProperty(streamingTypeConfig) && GetLegacyPortSet(streamingTypeConfig, streamingType) == -1)
+                    if (detail::HasPortProperty(streamingTypeConfig) && GetLegacyPortSet(streamingTypeConfig, streamingType) == -1)
                         streamingTypeConfig.setPropertyValue(PortConfigProperty, selected.getPort());
 
-                    const Int port = GetConnectionPort(streamingTypeConfig, options, selected, targetConnectionString);
+                    const Int port = detail::GetConnectionPort(streamingTypeConfig, options, selected, targetConnectionString);
                     WarnIfPortDiffersFromConnectionString(port, targetConnectionString, loggerComponent);
-                    if (HasPortProperty(streamingTypeConfig))
+                    if (detail::HasPortProperty(streamingTypeConfig))
                         streamingTypeConfig.setPropertyValue(PortConfigProperty, port);
                 }
             }

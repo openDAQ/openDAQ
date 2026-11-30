@@ -1,5 +1,6 @@
 #include <property_value_event_args_ptr.h>
 #include <testutils/testutils.h>
+#include <testutils/daq_memcheck_listener.h>
 #include <gmock/gmock.h>
 #include <coreobjects/property_object_factory.h>
 #include <coreobjects/property_object_class_ptr.h>
@@ -2980,6 +2981,8 @@ TEST_F(PropertyObjectDeathTest, RecursiveLockGuardReleasedOnOtherThread)
 {
     // The statement starts a thread, so the child process runs it from the start of the test
     GTEST_FLAG_SET(death_test_style, "threadsafe");
+    // GoogleTest keeps the child's output in the parent after the death test, which the MSVC Debug leak check counts
+    MemCheckListener::expectMemoryLeak = true;
 
     // The guard cannot unlock the mutex of another thread; the exception leaves its destructor and ends the process
     ASSERT_DEATH(

@@ -5,6 +5,7 @@
 #include <opendaq/container_utils.h>
 #include <opendaq/connection_string_utils.h>
 #include <opendaq/transport_selection_utils.h>
+#include <opendaq/transport_selection_properties.h>
 #include <opendaq/custom_log.h>
 #include <opendaq/module_ptr.h>
 #include <opendaq/module_manager_exceptions.h>

@@ -5,7 +5,7 @@
 #include <opendaq/component_type_builder_factory.h>
 #include <opendaq/container_utils.h>
 #include <opendaq/device_info_factory.h>
-#include <opendaq/transport_option_factory.h>
+#include <opendaq/transport_selection_properties.h>
 #include <opendaq/transport_option_impl.h>
 #include <testutils/testutils.h>
 #include <testutils/transport_options.h>

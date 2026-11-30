@@ -22,29 +22,6 @@ BEGIN_NAMESPACE_OPENDAQ
 
 /*!
  * @ingroup opendaq_transport_option
- * @brief The device or streaming type config property that holds the id of the transport option to connect over.
- *
- * A String property. A module whose type lists transport options declares it in the type's default config, with the id
- * of the default option as its default value. The add fails with OPENDAQ_ERR_NOTFOUND when it holds the id of an option
- * that is not available.
- */
-inline constexpr const char* TransportOptionConfigProperty = "TransportOption";
-
-/*!
- * @ingroup opendaq_transport_option
- * @brief The device or streaming type config property with the port to connect to.
- *
- * An Int property. A module whose type lists transport options declares it next to TransportOptionConfigProperty, with
- * the port of the default option as its default value. Its minimum and maximum value limit the port.
- *
- * The module gets the property set to the port to connect at, chosen as IAddDeviceConfig and IAddStreamingConfig
- * describe. The connection string the module gets can name another port: the module connects at the port of this
- * property.
- */
-inline constexpr const char* PortConfigProperty = "Port";
-
-/*!
- * @ingroup opendaq_transport_option
  * @addtogroup opendaq_transport_option_factories Factories
  * @{
  */

@@ -19,7 +19,7 @@
 #include <opendaq/connection_string_utils.h>
 #include <opendaq/container_utils.h>
 #include <opendaq/server_capability_ptr.h>
-#include <opendaq/transport_option_factory.h>
+#include <opendaq/transport_selection_properties.h>
 #include <opendaq/transport_option_ptr.h>
 #include <optional>
 

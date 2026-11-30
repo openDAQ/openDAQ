@@ -14,7 +14,7 @@
 #include <opendaq/component_private_ptr.h>
 #include <opendaq/component_type_builder_factory.h>
 #include <opendaq/add_streaming_options_ptr.h>
-#include <opendaq/transport_option_factory.h>
+#include <opendaq/transport_selection_properties.h>
 #include <testutils/testutils.h>
 #include <testutils/transport_options.h>
 

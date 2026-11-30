@@ -10,7 +10,7 @@
 #include <opendaq/device_impl.h>
 #include <opendaq/add_streaming_options_ptr.h>
 #include <opendaq/add_component_config_factory.h>
-#include <opendaq/transport_option_factory.h>
+#include <opendaq/transport_selection_properties.h>
 #include <opendaq/transport_option_impl.h>
 #include <opendaq/component_private_ptr.h>
 #include <coretypes/updatable_ptr.h>

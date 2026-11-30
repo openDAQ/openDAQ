@@ -21,7 +21,7 @@
 #include <coreobjects/property_object_protected_ptr.h>
 #include <coretypes/exceptions.h>
 #include <opendaq/container_utils.h>
-#include <opendaq/transport_option_factory.h>
+#include <opendaq/transport_selection_properties.h>
 #include <opendaq/transport_option_ptr.h>
 #include <opendaq/transport_selection_utils.h>
 #include <algorithm>

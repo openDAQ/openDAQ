@@ -4,7 +4,7 @@
 #include <opendaq/streaming_type_utils.h>
 #include <opendaq/client_type.h>
 #include <opendaq/custom_log.h>
-#include <opendaq/transport_option_factory.h>
+#include <opendaq/transport_selection_properties.h>
 #include <coreobjects/property_object_factory.h>
 #include <coreobjects/property_factory.h>
 #include <coreobjects/property_object_internal_ptr.h>

@@ -26,7 +26,6 @@
 #include <coreobjects/object_lock_guard_ptr.h>
 #include <coretypes/coretypes.h>
 #include <coretypes/impl.h>
-#include <cassert>
 #include <mutex>
 
 BEGIN_NAMESPACE_OPENDAQ
@@ -155,11 +154,13 @@ inline RecursiveLockGuardImpl::RecursiveLockGuardImpl(MutexPtr lock)
 
 inline RecursiveLockGuardImpl::~RecursiveLockGuardImpl()
 {
-    // Fails only for a guard released on a thread other than the one that took it; a destructor cannot report it
+    // Fails only for a guard released on a thread other than the one that took it; the exception leaves a destructor and ends the process
     const ErrCode errCode = mutex->unlockRecursive();
-    assert(OPENDAQ_SUCCEEDED(errCode));
     if (OPENDAQ_FAILED(errCode))
-        daqClearErrorInfo();
+    {
+        DAQ_EXTEND_ERROR_INFO(errCode, "Recursive lock guard released on a thread other than the one that created it, its mutex stays locked");
+        checkErrorInfo(errCode);
+    }
 }
 
 // PropertyUpdateStack

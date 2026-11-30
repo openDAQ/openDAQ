@@ -2974,6 +2974,24 @@ TEST_F(PropertyObjectTest, DetachedObjectKeepsItsMutex)
     expectLocksMutex(objB, rootMutex);
 }
 
+using PropertyObjectDeathTest = PropertyObjectTest;
+
+TEST_F(PropertyObjectDeathTest, RecursiveLockGuardReleasedOnOtherThread)
+{
+    // The statement starts a thread, so the child process runs it from the start of the test
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+
+    // The guard cannot unlock the mutex of another thread; the exception leaves its destructor and ends the process
+    ASSERT_DEATH(
+        {
+            const auto obj = PropertyObject();
+            auto lockGuard = obj.asPtr<IPropertyObjectInternal>().getRecursiveLockGuard();
+            std::thread thread([&lockGuard] { lockGuard.release(); });
+            thread.join();
+        },
+        "");
+}
+
 TEST_F(PropertyObjectTest, CloneKeepsLockingStrategy)
 {
     const auto propObj = PropertyObject();

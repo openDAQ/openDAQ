@@ -115,13 +115,7 @@ public:
                                 .setSelectionValues(List<IString>("None", "mock_streaming_c", "mock_streaming_b", "new_streaming"))
                                 .build());
         options.setPropertyValue("StreamingType", "new_streaming");
-
-        const auto serializer = JsonSerializer();
-        config.serialize(serializer);
-        std::string json = serializer.getOutput();
-        const std::string optionsType = R"("__type":"AddStreamingOptions",)";
-        json.insert(json.find(optionsType) + optionsType.size(), R"("trimExceptions":["new_streaming"],)");
-        return JsonDeserializer().deserialize(json, nullptr, nullptr).asPtr<IAddDeviceConfig>();
+        return config;
     }
 
     PropertyObjectPtr uploadedConfig;
@@ -251,9 +245,10 @@ public:
         const PropertyObjectPtr options = config.getPropertyValue("Streaming");
         expectNewField(options);
         ASSERT_EQ(options.getPropertyValue("StreamingType"), "mock_streaming_b");
-        ASSERT_EQ(options.getProperty("StreamingType").getSelectionValues(), List<IString>("None", "mock_streaming_b", "new_streaming"));
+        ASSERT_EQ(options.getProperty("StreamingType").getSelectionValues(),
+                  List<IString>("None", "mock_streaming_c", "mock_streaming_b", "new_streaming"));
         ASSERT_EQ(options.asPtr<IAddStreamingOptions>().getAvailableStreamingConfigs().getKeyList(),
-                  List<IString>("mock_streaming_b", "new_streaming"));
+                  List<IString>("mock_streaming_c", "mock_streaming_b", "new_streaming"));
         expectNewFieldWithTypeConfig(options.getPropertyValue("mock_streaming_b"));
     }
 

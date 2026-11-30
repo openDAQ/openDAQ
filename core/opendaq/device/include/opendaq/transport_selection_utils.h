@@ -15,18 +15,22 @@
  */
 
 #pragma once
+#include <coreobjects/property_factory.h>
 #include <coreobjects/property_object_ptr.h>
+#include <coretypes/dictobject_factory.h>
+#include <coretypes/exceptions.h>
 #include <opendaq/connection_string_utils.h>
 #include <opendaq/container_utils.h>
 #include <opendaq/server_capability_ptr.h>
 #include <opendaq/transport_selection_properties.h>
 #include <opendaq/transport_option_ptr.h>
+#include <algorithm>
 #include <optional>
+#include <string>
 
 BEGIN_NAMESPACE_OPENDAQ
 
-// The transport selection that the module manager and the mirrored devices share. Not part of the API: the header is
-// public only because streaming_source_manager.h uses it, and modules compile that one.
+// Not part of the API
 namespace detail
 {
 
@@ -50,6 +54,30 @@ inline bool AnnouncesTransportOption(const ServerCapabilityPtr& capability, cons
 {
     const auto announced = capability.getAvailableTransportOptions();
     return !announced.assigned() || announced.getCount() == 0 || announced.hasKey(id);
+}
+
+inline void AddTransportOptionObject(const PropertyObjectPtr& container, const TransportOptionPtr& option)
+{
+    std::string name = option.getId();
+    name.erase(std::remove_if(name.begin(), name.end(), [](char c) { return c == '/' || c == '.' || c == '[' || c == ']'; }),
+               name.end());
+    if (name.empty() || container.hasProperty(name))
+        DAQ_THROW_EXCEPTION(InvalidValueException, R"(Transport option "{}" cannot be told apart from another one)", option.getId());
+
+    container.addProperty(ObjectProperty(name, option));
+}
+
+inline DictPtr<IString, ITransportOption> TransportOptionsOf(const PropertyObjectPtr& container)
+{
+    auto options = Dict<IString, ITransportOption>();
+    for (const auto& prop : container.getAllProperties())
+    {
+        const auto option = container.getPropertyValue(prop.getName()).asPtrOrNull<ITransportOption, TransportOptionPtr>();
+        if (option.assigned())
+            options.set(option.getId(), option);
+    }
+
+    return options;
 }
 
 // The port to connect at over the selected option:

@@ -24,8 +24,6 @@
 #include <opendaq/transport_selection_properties.h>
 #include <opendaq/transport_option_ptr.h>
 #include <opendaq/transport_selection_utils.h>
-#include <algorithm>
-#include <string>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -51,15 +49,7 @@ inline PropertyObjectPtr AvailableTransportOptionsObject(const DictPtr<IString, 
 {
     auto container = PropertyObject();
     for (const auto& [id, option] : options)
-    {
-        std::string name = id;
-        name.erase(std::remove_if(name.begin(), name.end(), [](char c) { return c == '/' || c == '.' || c == '[' || c == ']'; }),
-                   name.end());
-        if (name.empty() || container.hasProperty(name))
-            DAQ_THROW_EXCEPTION(InvalidValueException, R"(Transport option "{}" cannot be told apart from another one)", option.getId());
-
-        container.addProperty(ObjectProperty(name, option));
-    }
+        detail::AddTransportOptionObject(container, option);
 
     return container;
 }
@@ -67,15 +57,11 @@ inline PropertyObjectPtr AvailableTransportOptionsObject(const DictPtr<IString, 
 // The option of the config with the given id, or unassigned
 inline TransportOptionPtr FindTransportOption(const PropertyObjectPtr& config, const StringPtr& id)
 {
-    const PropertyObjectPtr container = config.getPropertyValue(AvailableTransportOptionsProperty);
-    for (const auto& prop : container.getAllProperties())
-    {
-        const auto option = container.getPropertyValue(prop.getName()).asPtrOrNull<ITransportOption, TransportOptionPtr>();
-        if (option.assigned() && option.getId() == id)
-            return option;
-    }
+    const auto options = detail::TransportOptionsOf(config.getPropertyValue(AvailableTransportOptionsProperty));
+    if (!options.hasKey(id))
+        return nullptr;
 
-    return nullptr;
+    return options.get(id);
 }
 
 inline bool HasTransportOptions(const PropertyObjectPtr& config)
@@ -125,15 +111,7 @@ inline ErrCode GetAvailableTransportOptions(const PropertyObjectPtr& config, IDi
     // A new dictionary on each call, frozen so that a change to it fails instead of being lost
     return daqTry([&]
     {
-        const PropertyObjectPtr container = config.getPropertyValue(AvailableTransportOptionsProperty);
-        auto options = Dict<IString, ITransportOption>();
-        for (const auto& prop : container.getAllProperties())
-        {
-            const auto option = container.getPropertyValue(prop.getName()).asPtrOrNull<ITransportOption, TransportOptionPtr>();
-            if (option.assigned())
-                options.set(option.getId(), option);
-        }
-
+        auto options = detail::TransportOptionsOf(config.getPropertyValue(AvailableTransportOptionsProperty));
         options.freeze();
         *transportOptions = options.detach();
     });

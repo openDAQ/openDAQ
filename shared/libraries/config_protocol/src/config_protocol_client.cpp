@@ -398,7 +398,7 @@ AddDeviceConfigPtr ConfigProtocolClientComm::createAddDeviceConfig(const std::st
                                                                    const DeviceInfoPtr& info,
                                                                    const StringPtr& prefix)
 {
-    const auto command = ClientCommand("CreateAddDeviceConfig", 26);
+    const auto command = ClientCommand("CreateAddDeviceConfig", 27);
     requireMinServerVersion(command);
 
     const auto params = Dict<IString, IBaseObject>(
@@ -493,7 +493,7 @@ SerializerPtr ConfigProtocolClientComm::createSerializer() const
 {
     if (getProtocolVersion() < 10)
         return JsonSerializerWithVersion(1);
-    if (getProtocolVersion() < 26)
+    if (getProtocolVersion() < 27)
         return JsonSerializerWithVersion(2);
     return JsonSerializerWithVersion(4);
 }

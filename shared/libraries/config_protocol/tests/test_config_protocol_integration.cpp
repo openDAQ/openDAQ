@@ -1271,7 +1271,7 @@ TEST_F(ConfigProtocolIntegrationTest, CreateAddDeviceConfigOnOldServer)
     clientContext = Context(nullptr, Logger(), TypeManager(), ModuleManager("[[none]]"));
     const ModuleManagerPtr clientManager = clientContext.getModuleManager();
     clientManager.addModule(createWithImplementation<IModule, ClientStreamingTypesModule>(NullContext()));
-    connectClient(25);
+    connectClient(26);
 
     const auto config = clientDevice.createAddDeviceConfig(createMirroredDeviceInfo(), "daqmirrored");
     ASSERT_EQ(config.getDeviceType().getId(), "mock_mirrored");
@@ -1287,7 +1287,7 @@ TEST_F(ConfigProtocolIntegrationTest, CreateAddDeviceConfigErrorsReachClient)
 TEST_F(ConfigProtocolIntegrationTest, AddDeviceResolvesDaqConnectionStringOnOldServer)
 {
     const auto mock = dynamic_cast<test_utils::MockDevice2Impl*>(serverDevice.getObject());
-    connectClient(25);
+    connectClient(26);
 
     ASSERT_THROW(clientDevice.addDevice("daq://Testing_smart?Opt=1", createAddDeviceConfigForPrefix("daqmockx")), NotFoundException);
     ASSERT_EQ(mock->lastAddDeviceConnectionString, "mock://test?Opt=1");
@@ -1295,7 +1295,7 @@ TEST_F(ConfigProtocolIntegrationTest, AddDeviceResolvesDaqConnectionStringOnOldS
 
 TEST_F(ConfigProtocolIntegrationTest, AddDevicesResolvesDaqConnectionStringsOnOldServer)
 {
-    connectClient(25);
+    connectClient(26);
 
     const auto config = createAddDeviceConfigForPrefix("daqmockx");
     const auto connectionArgs =
@@ -1331,7 +1331,7 @@ TEST_F(ConfigProtocolIntegrationTest, AddDeviceSendsDaqConnectionStringUnchanged
     ASSERT_THROW(clientDevice.addDevice("daq://Testing_smart", createAddDeviceConfigForPrefix("daqmockx")), NotFoundException);
     ASSERT_EQ(mock->lastAddDeviceConnectionString, "daq://Testing_smart");
 
-    connectClient(25);
+    connectClient(26);
     mock->lastAddDeviceConnectionString = nullptr;
     ASSERT_THROW(clientDevice.addDevice("daq://Testing_smart"), NotFoundException);
     ASSERT_EQ(mock->lastAddDeviceConnectionString, "daq://Testing_smart");
@@ -1427,13 +1427,13 @@ TEST_F(ConfigProtocolIntegrationTest, ClientDeviceHasAddDeviceConfigOfServerDevi
     serverSubDevice.asPtr<IDevicePrivate>().setAsRoot();
     serverSubDevice.asPtr<IComponentPrivate>().setComponentConfig(addConfig);
 
-    connectClient(26);
+    connectClient(27);
     const auto config = clientDevice.getDevices()[0].getAddDeviceConfig();
     ASSERT_TRUE(config.assigned());
     ASSERT_EQ(config.getDeviceType().getId(), "dev");
     ASSERT_EQ(config.getStreamingOptions().getStreamingConfig().getStreamingType().getId(), "s1");
 
-    connectClient(25);
+    connectClient(26);
     ASSERT_FALSE(clientDevice.getDevices()[0].getAddDeviceConfig().assigned());
 }
 

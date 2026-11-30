@@ -296,7 +296,7 @@ StringPtr GenericConfigClientDeviceImpl<TDeviceBase>::resolveAddConnectionString
 {
     const auto addDeviceConfig = config.asPtrOrNull<IAddDeviceConfig>(true);
     const std::string connectionStringStr = connectionString;
-    if (this->clientComm->getProtocolVersion() >= 26 || !addDeviceConfig.assigned() || connectionStringStr.rfind("daq://", 0) != 0)
+    if (this->clientComm->getProtocolVersion() >= 27 || !addDeviceConfig.assigned() || connectionStringStr.rfind("daq://", 0) != 0)
         return connectionString;
 
     const auto optionsPos = connectionStringStr.find('?');
@@ -331,7 +331,7 @@ template <class TDeviceBase>
 PropertyObjectPtr GenericConfigClientDeviceImpl<TDeviceBase>::trimAddDeviceConfig(const PropertyObjectPtr& config)
 {
     const auto configPrivate = config.asPtrOrNull<IAddDeviceConfigPrivate>(true);
-    if (this->clientComm->getProtocolVersion() < 26 || !configPrivate.assigned())
+    if (this->clientComm->getProtocolVersion() < 27 || !configPrivate.assigned())
         return config;
 
     return configPrivate.trim();
@@ -360,7 +360,7 @@ PropertyObjectPtr GenericConfigClientDeviceImpl<TDeviceBase>::onCreateDefaultAdd
 template <class TDeviceBase>
 AddDeviceConfigPtr GenericConfigClientDeviceImpl<TDeviceBase>::onCreateAddDeviceConfig(const DeviceInfoPtr& info, const StringPtr& prefix)
 {
-    if (this->clientComm->getProtocolVersion() < 26)
+    if (this->clientComm->getProtocolVersion() < 27)
     {
         const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
         return managerUtils.createAddDeviceConfig(info, prefix, this->template borrowPtr<DevicePtr>());

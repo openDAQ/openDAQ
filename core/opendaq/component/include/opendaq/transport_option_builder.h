@@ -28,7 +28,7 @@ BEGIN_NAMESPACE_OPENDAQ
  * @brief Builds a transport option.
  *
  * The id is given when the builder is created and cannot be changed. The other fields default to port 0,
- * SecurityMode::None and no client certificate required.
+ * SecurityMode::None, no client certificate required and an empty description.
  */
 DECLARE_OPENDAQ_INTERFACE(ITransportOptionBuilder, IBaseObject)
 {
@@ -84,6 +84,19 @@ DECLARE_OPENDAQ_INTERFACE(ITransportOptionBuilder, IBaseObject)
      * @param[out] required True when the user has to supply a client certificate to connect over this option.
      */
     virtual ErrCode INTERFACE_FUNC getCertificateRequired(Bool* required) = 0;
+
+    // [returnSelf]
+    /*!
+     * @brief Sets the description of the option, a short text for the user (e.g. "TLS with a client certificate").
+     * @param description The description of the option. Null gives an empty description.
+     */
+    virtual ErrCode INTERFACE_FUNC setDescription(IString* description) = 0;
+
+    /*!
+     * @brief Gets the description of the option.
+     * @param[out] description The description of the option.
+     */
+    virtual ErrCode INTERFACE_FUNC getDescription(IString** description) = 0;
 };
 /*!@}*/
 

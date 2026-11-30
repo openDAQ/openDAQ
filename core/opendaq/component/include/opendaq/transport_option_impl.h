@@ -40,6 +40,7 @@ public:
     ErrCode INTERFACE_FUNC getPort(Int* port) override;
     ErrCode INTERFACE_FUNC getSecurityMode(SecurityMode* securityMode) override;
     ErrCode INTERFACE_FUNC getCertificateRequired(Bool* required) override;
+    ErrCode INTERFACE_FUNC getDescription(IString** description) override;
 
     ErrCode INTERFACE_FUNC getInterfaceIds(SizeT* idCount, IntfID** ids) override;
 

@@ -241,7 +241,7 @@ TEST_F(ServerCapabilityTest, SerializeDeserializeTransportOptions)
         ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming)
             .setAvailableTransportOptions(TransportOptionsById({TestTransportOption("wss", 7443, SecurityMode::Encrypted, True),
                                                                 TestTransportOption("tls", 7421, SecurityMode::Encrypted),
-                                                                TestTransportOption("plain", 7420)}));
+                                                                TransportOptionBuilder("plain").setPort(7420).setDescription("Plain").build()}));
 
     const auto serializer = JsonSerializer();
     capability.serialize(serializer);
@@ -256,6 +256,7 @@ TEST_F(ServerCapabilityTest, SerializeDeserializeTransportOptions)
     ASSERT_EQ(options.getValueList()[1].getPort(), 7421);
     ASSERT_EQ(options.getValueList()[0].getSecurityMode(), SecurityMode::Encrypted);
     ASSERT_TRUE(options.getValueList()[0].getCertificateRequired());
+    ASSERT_EQ(options.getValueList()[2].getDescription(), "Plain");
     ASSERT_EQ(newCapability.getPort(), 7443);
     // What an older client reads
     ASSERT_EQ(newCapability.getPropertyValue("Port"), 7443);

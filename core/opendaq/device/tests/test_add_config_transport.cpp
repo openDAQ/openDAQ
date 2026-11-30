@@ -228,6 +228,19 @@ TEST_F(AddConfigTransportTest, StartsWithFirstOptionTheServerAnnounces)
     ExpectSelection(StreamingConfig(config), "tls", 7500);
 }
 
+// Only the port comes from the server: the other fields, the description included, are those of the client type
+TEST_F(AddConfigTransportTest, OptionDescribedByType)
+{
+    const auto typeOptions = TransportOptionsById({TransportOptionBuilder("plain").setPort(7420).setDescription("Client").build()});
+    const auto serverOptions = TransportOptionsById({TransportOptionBuilder("plain").setPort(7510).setDescription("Server").build()});
+
+    const auto config = AddDeviceConfig(CreateDeviceType(typeOptions), nullptr, ServerCapabilities(serverOptions), True);
+
+    const TransportOptionPtr option = config.getAvailableTransportOptions().get("plain");
+    ASSERT_EQ(option.getPort(), 7510);
+    ASSERT_EQ(option.getDescription(), "Client");
+}
+
 // The port starts at the port of the selected option as the server announces it
 TEST_F(AddConfigTransportTest, StartsWithPortOfServer)
 {

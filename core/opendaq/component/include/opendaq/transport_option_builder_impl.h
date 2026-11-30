@@ -35,12 +35,15 @@ public:
     ErrCode INTERFACE_FUNC getSecurityMode(SecurityMode* securityMode) override;
     ErrCode INTERFACE_FUNC setCertificateRequired(Bool required) override;
     ErrCode INTERFACE_FUNC getCertificateRequired(Bool* required) override;
+    ErrCode INTERFACE_FUNC setDescription(IString* description) override;
+    ErrCode INTERFACE_FUNC getDescription(IString** description) override;
 
 private:
     StringPtr id;
     Int port;
     SecurityMode securityMode;
     Bool certificateRequired;
+    StringPtr description;
 };
 
 END_NAMESPACE_OPENDAQ

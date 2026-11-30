@@ -46,8 +46,8 @@ enum class SecurityMode : EnumType
  * supports, with their default ports; a server capability lists the ones the server serves, with the ports it serves
  * them on.
  *
- * The option is a Property object with the read-only `"Id"`, `"Port"`, `"SecurityMode"` and `"CertificateRequired"`
- * properties.
+ * The option is a Property object with the read-only `"Id"`, `"Port"`, `"SecurityMode"`, `"CertificateRequired"` and
+ * `"Description"` properties.
  */
 /*#
  * [interfaceLibrary(IPropertyObject, "coreobjects")]
@@ -80,6 +80,12 @@ DECLARE_OPENDAQ_INTERFACE(ITransportOption, IPropertyObject)
      * config) to connect over this option.
      */
     virtual ErrCode INTERFACE_FUNC getCertificateRequired(Bool* required) = 0;
+
+    /*!
+     * @brief Gets the description of the option, a short text for the user (e.g. "TLS with a client certificate").
+     * @param[out] description The description; empty when the module gives none.
+     */
+    virtual ErrCode INTERFACE_FUNC getDescription(IString** description) = 0;
 };
 /*!@}*/
 

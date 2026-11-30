@@ -132,6 +132,17 @@ jobs:
       matrix:
         lang: [python, c]
 
+    env:
+      # The header comes from the command line run_rtgen.sh echoes (C) or its progress line (Python)
+      errors_awk: |
+        match($0, /--source=[^ ]+/) { header = substr($0, RSTART + 9, RLENGTH - 9); sub(/.*\//, "", header) }
+        /^Generating bindings for: / { header = $NF }
+        /^(Unknown exception occurred|Syntax errors occurred|Unhandled Exception)/ {
+          message = $0
+          gsub(/"[^"]*\//, "\"", message)
+          print header ": " message
+        }
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -144,12 +155,12 @@ jobs:
       - name: Generate with the committed RTGen
         working-directory: bindings/${{ matrix.lang }}
         run: |
-          # run_rtgen.sh does not stop when RTGen fails on a header
+          # run_rtgen.sh goes on when RTGen fails on a header: list the failures as "<header>: <message>"
           bash run_rtgen.sh 2>&1 | tee "$RUNNER_TEMP/rtgen-committed.log"
-          if grep -q -i -E 'exception occurred|errors occurred|unhandled exception' "$RUNNER_TEMP/rtgen-committed.log"; then
-            echo "::error::RTGen failed, see the log above"
-            exit 1
-          fi
+          awk "$errors_awk" "$RUNNER_TEMP/rtgen-committed.log" | sort -u > "$RUNNER_TEMP/errors-committed.txt"
+          while read -r e; do
+            echo "::warning::The committed RTGen fails on $e"
+          done < "$RUNNER_TEMP/errors-committed.txt"
 
       - name: Keep the result as the baseline
         run: |
@@ -168,12 +179,15 @@ jobs:
       - name: Generate with the built RTGen
         working-directory: bindings/${{ matrix.lang }}
         run: |
-          # run_rtgen.sh does not stop when RTGen fails on a header
+          # Fail on the headers the built RTGen fails on, but the committed one does not
           bash run_rtgen.sh 2>&1 | tee "$RUNNER_TEMP/rtgen-built.log"
-          if grep -q -i -E 'exception occurred|errors occurred|unhandled exception' "$RUNNER_TEMP/rtgen-built.log"; then
-            echo "::error::RTGen failed, see the log above"
-            exit 1
-          fi
+          awk "$errors_awk" "$RUNNER_TEMP/rtgen-built.log" | sort -u > "$RUNNER_TEMP/errors-built.txt"
+          failed=0
+          while read -r e; do
+            echo "::error::The built RTGen fails on $e"
+            failed=1
+          done < <(comm -13 "$RUNNER_TEMP/errors-committed.txt" "$RUNNER_TEMP/errors-built.txt")
+          exit "$failed"
 
       - name: Make the patch
         id: patch

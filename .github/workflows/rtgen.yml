@@ -13,13 +13,6 @@ name: RTGen
 # With `rebuild` off, the bindings are regenerated with the committed RTGen.
 
 on:
-  # TODO: remove before merge, leaving the manual run only
-  pull_request:
-    paths:
-      - shared/tools/RTGen/**
-      - bindings/python/run_rtgen.sh
-      - bindings/c/run_rtgen.sh
-      - .github/workflows/rtgen.yml
   workflow_dispatch:
     inputs:
       rebuild:
@@ -38,13 +31,12 @@ env:
   rtgen_bin: shared/tools/RTGen/bin
   rtgen_sln: shared/tools/RTGen/src/project/RTGen.sln
   rtgen_out: shared/tools/RTGen/src/project/bin/Release
-  # A pull request run has no inputs: it rebuilds
-  rebuild: ${{ github.event_name != 'workflow_dispatch' || inputs.rebuild }}
+  rebuild: ${{ inputs.rebuild }}
 
 jobs:
   build:
     name: Build RTGen
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.rebuild }}
+    if: ${{ inputs.rebuild }}
     runs-on: windows-2022
     timeout-minutes: 30
 

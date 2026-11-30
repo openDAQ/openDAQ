@@ -670,7 +670,7 @@ TEST_F(AddDeviceConfigLegacyTest, NoStreamingOptionsDoesNotConnectStreaming)
 TEST_F(AddDeviceConfigLegacyTest, ToLegacySetsCredentialProperties)
 {
     const auto authenticatedTypes = Dict<IString, IStreamingType>({{OtherId, createAuthenticatedStreamingType(OtherId)}});
-    const auto config = AddDeviceConfig(createAuthenticatedDeviceType(), authenticatedTypes, True);
+    const auto config = AddDeviceConfig(createAuthenticatedDeviceType(), authenticatedTypes, nullptr, True);
     config.getAuthenticationConfig().setAuthenticationMethod(StandardUserNamePasswordId);
     config.getAuthenticationConfig().setSuppliedCredential(credential("user", "pw"));
     const auto streamingAuthentication = config.getStreamingOptions().getAvailableStreamingConfigs().get(OtherId).getAuthenticationConfig();
@@ -696,7 +696,7 @@ TEST_F(AddDeviceConfigLegacyTest, BindClearsCredsAndPropsOfAuthenticatedTypes)
 {
     const auto deviceType = createAuthenticatedDeviceType();
     const auto authenticatedTypes = Dict<IString, IStreamingType>({{OtherId, createAuthenticatedStreamingType(OtherId)}});
-    const auto config = AddDeviceConfig(deviceType, authenticatedTypes, True);
+    const auto config = AddDeviceConfig(deviceType, authenticatedTypes, nullptr, True);
     config.getTypeConfig().setPropertyValue("Username", "user");
     config.getTypeConfig().setPropertyValue("Password", "pw");
     config.getAuthenticationConfig().setAuthenticationMethod(StandardUserNamePasswordId);
@@ -726,7 +726,7 @@ TEST_F(AddDeviceConfigLegacyTest, BindClearsCredsAndPropsOfAuthenticatedTypes)
 TEST_F(AddDeviceConfigLegacyTest, BindKeepsCredPropsOfTypesWithoutModernAuth)
 {
     const auto deviceType = createDeviceType();
-    const auto config = AddDeviceConfig(deviceType, streamingTypes, True);
+    const auto config = AddDeviceConfig(deviceType, streamingTypes, nullptr, True);
     config.getTypeConfig().setPropertyValue("Username", "user");
     config.getTypeConfig().setPropertyValue("Password", "pw");
     const auto options = config.getStreamingOptions();

@@ -41,11 +41,11 @@ void defineIDataPacket(pybind11::module_ m, PyDaqIntf<daq::IDataPacket, daq::IPa
 {
     cls.doc() = "Packet that contains data sent by a signal. The data can be either explicit, or implicit.";
 
-    m.def("DataPacket", [](daq::IDataDescriptor* descriptor, const size_t sampleCount, std::variant<daq::INumber*, int64_t, double, daq::IEvalValue*>& offset){
+    m.def("DataPacket", [](daq::IDataDescriptor* descriptor, const size_t sampleCount, std::variant<daq::INumber*, double, int64_t, daq::IEvalValue*>& offset){
         return daq::DataPacket_Create(descriptor, sampleCount, getVariantValue<daq::INumber*>(offset));
     }, py::arg("descriptor"), py::arg("sample_count"), py::arg("offset"));
 
-    m.def("DataPacketWithDomain", [](daq::IDataPacket* domainPacket, daq::IDataDescriptor* descriptor, const size_t sampleCount, std::variant<daq::INumber*, int64_t, double, daq::IEvalValue*>& offset){
+    m.def("DataPacketWithDomain", [](daq::IDataPacket* domainPacket, daq::IDataDescriptor* descriptor, const size_t sampleCount, std::variant<daq::INumber*, double, int64_t, daq::IEvalValue*>& offset){
         return daq::DataPacketWithDomain_Create(domainPacket, descriptor, sampleCount, getVariantValue<daq::INumber*>(offset));
     }, py::arg("domain_packet"), py::arg("descriptor"), py::arg("sample_count"), py::arg("offset"));
 

@@ -518,21 +518,17 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
 
         // The streaming connects with a copy of the config that has the port of this capability.
         // onCreateStreaming does not know the capability.
-        const bool usesCapabilityPort = selected.assigned() && detail::HasPortProperty(streamingConfig.getTypeConfig());
+        const auto port = detail::GetConnectionPort(streamingConfig, cap.getConnectionString(), cap);
         AddStreamingConfigPtr capabilityConfig = streamingConfig;
-        if (usesCapabilityPort)
+        if (port.has_value() && detail::HasPortProperty(streamingConfig.getTypeConfig()))
         {
             capabilityConfig = streamingConfig.asPtr<IPropertyObjectInternal>().clone().asPtr<IAddStreamingConfig, AddStreamingConfigPtr>();
-            capabilityConfig.setPort(detail::GetConnectionPort(streamingConfig.getTypeConfig(),
-                                                               streamingConfig.getAvailableTransportOptions(),
-                                                               selected,
-                                                               cap.getConnectionString(),
-                                                               cap));
+            capabilityConfig.setPort(port.value());
         }
 
-        const auto withStreamingPort = [usesCapabilityPort, &capabilityConfig](const StringPtr& connectionString) -> StringPtr
+        const auto withStreamingPort = [&port](const StringPtr& connectionString) -> StringPtr
         {
-            return usesCapabilityPort ? ReplaceConnectionStringPort(connectionString, capabilityConfig.getPort()) : connectionString;
+            return port.has_value() ? detail::WithConnectionPort(connectionString, port.value()) : connectionString;
         };
 
         // Prioritize discovery addresses if available for this protocol

@@ -456,7 +456,7 @@ TEST_F(TransportSelectionTest, PortOfStringIsNotUsedForOtherOption)
     config.setTransportOption("tls");
 
     ASSERT_EQ(create("dev://host:7500", config), OPENDAQ_SUCCESS);
-    expectConnection("dev://host:7500", "tls", 7421);
+    expectConnection("dev://host:7421", "tls", 7421);
 }
 
 TEST_F(TransportSelectionTest, SamePortSetAndInString)
@@ -474,7 +474,7 @@ TEST_F(TransportSelectionTest, PortSetWinsOverOtherPortInString)
     config.setPort(7500);
 
     ASSERT_EQ(create("dev://host:7600", config), OPENDAQ_SUCCESS);
-    expectConnection("dev://host:7600", "plain", 7500);
+    expectConnection("dev://host:7500", "plain", 7500);
 }
 
 TEST_F(TransportSelectionTest, ConnectionStringSelectsOptionAndPort)
@@ -495,7 +495,7 @@ TEST_F(TransportSelectionTest, ConnectionStringWithUnknownOptionRejected)
 TEST_F(TransportSelectionTest, ConnectionStringPortWinsOverOtherPortInString)
 {
     ASSERT_EQ(create("dev://host:7600?Port=7500", configFor("dev://host")), OPENDAQ_SUCCESS);
-    expectConnection("dev://host:7600", "plain", 7500);
+    expectConnection("dev://host:7500", "plain", 7500);
 }
 
 TEST_F(TransportSelectionTest, ConnectionStringOptionsDoNotChangeConfigOfUser)
@@ -515,7 +515,7 @@ TEST_F(TransportSelectionTest, LegacyPortWinsOverPortInString)
     legacy.addProperty(IntProperty(PortConfigProperty, 7500));
 
     ASSERT_EQ(create("dev://host:7600", legacy), OPENDAQ_SUCCESS);
-    expectConnection("dev://host:7600", "plain", 7500);
+    expectConnection("dev://host:7500", "plain", 7500);
 }
 
 TEST_F(TransportSelectionTest, LegacyConfigUsesFirstOption)
@@ -625,7 +625,7 @@ TEST_F(TransportSelectionTest, StreamingDoesNotUsePortOfStringForOtherOption)
     config.setTransportOption("tls");
 
     addStreaming("str://host:7500", config);
-    expectStreamingConnection("str://host:7500", "tls", 7431);
+    expectStreamingConnection("str://host:7431", "tls", 7431);
 }
 
 TEST_F(TransportSelectionTest, StreamingPortSetWinsOverOtherPortInString)
@@ -634,7 +634,7 @@ TEST_F(TransportSelectionTest, StreamingPortSetWinsOverOtherPortInString)
     config.setPort(7500);
 
     addStreaming("str://host:7600", config);
-    expectStreamingConnection("str://host:7600", "plain", 7500);
+    expectStreamingConnection("str://host:7500", "plain", 7500);
 }
 
 TEST_F(TransportSelectionTest, StreamingConfigOfUserStaysAsItIs)
@@ -661,7 +661,7 @@ TEST_F(TransportSelectionTest, StreamingWithLegacyPortWinsOverPortInString)
     legacy.setPropertyValue(PortConfigProperty, 7600);
 
     addStreaming("str://host:7700", legacy);
-    expectStreamingConnection("str://host:7700", "plain", 7600);
+    expectStreamingConnection("str://host:7600", "plain", 7600);
 }
 
 // Nobody adds the selection to a legacy config without it: the module merges it with its default config
@@ -709,7 +709,7 @@ TEST_F(TransportSelectionTest, StreamingWithLegacyConfigOfType)
     const auto legacy = type.createDefaultConfig();
     legacy.setPropertyValue(PortConfigProperty, 7500);
     addStreaming("str://host:7700", legacy);
-    expectStreamingConnection("str://host:7700", "plain", 7500);
+    expectStreamingConnection("str://host:7500", "plain", 7500);
 }
 
 // A device as discovery reports it now: its capability has a connection string, but announces no options

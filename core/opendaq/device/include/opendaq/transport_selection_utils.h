@@ -21,6 +21,7 @@
 #include <opendaq/server_capability_ptr.h>
 #include <opendaq/transport_option_factory.h>
 #include <opendaq/transport_option_ptr.h>
+#include <optional>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -82,6 +83,23 @@ inline Int GetConnectionPort(const PropertyObjectPtr& typeConfig,
     }
 
     return selected.getPort();
+}
+
+// The connection string with the port of the connection. A string that names no port stays as it is.
+inline StringPtr WithConnectionPort(const StringPtr& connectionString, Int port)
+{
+    return GetConnectionStringPort(connectionString).has_value() ? ReplaceConnectionStringPort(connectionString, port) : connectionString;
+}
+
+// The port to connect at with an add device or add streaming config; none when the config selects no option
+template <typename ConfigPtr>
+std::optional<Int> GetConnectionPort(const ConfigPtr& config, const StringPtr& connectionString, const ServerCapabilityPtr& capability = nullptr)
+{
+    const TransportOptionPtr selected = config.getTransportOption();
+    if (!selected.assigned())
+        return std::nullopt;
+
+    return GetConnectionPort(config.getTypeConfig(), config.getAvailableTransportOptions(), selected, connectionString, capability);
 }
 
 }

@@ -20,6 +20,7 @@
 ## Python
 
 - [#1322](https://github.com/openDAQ/openDAQ/pull/1322) Expose the function block type options: the `FunctionBlockInputPolicy` enum and the read-only `IFunctionBlockType` properties `input_policy`, `singleton` and `common_settings_type_id`. `common_settings_type_id` is `None` when the type does not declare a common settings relationship. The options can only be read from Python, as the component type builder has no Python binding.
+- [#1417](https://github.com/openDAQ/openDAQ/pull/1417) Build the Python wheels for 3.15, for Python 3.9 to 3.15. pybind11 is bumped to 3.1.0.
 
 ## Bug fixes
 

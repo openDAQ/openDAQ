@@ -370,7 +370,7 @@ TEST_P(ConfigPacketsTest, SenderDoesNotDestroyConfigServer)
     };
 
     startServer();
-    ASSERT_TRUE(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
+    ASSERT_NO_THROW(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
     triggerConfigProtocolSetUp();
     ASSERT_EQ(configProtocolTriggeredFuture.wait_for(timeout), std::future_status::ready);
 

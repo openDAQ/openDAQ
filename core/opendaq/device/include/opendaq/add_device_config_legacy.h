@@ -111,7 +111,7 @@ PUBLIC_EXPORT Bool getLegacyScanOnAdd(const PropertyObjectPtr& legacyConfig, Boo
  * It takes the values of the type's entry in the `Streaming` section, copied as `fromLegacyAddDeviceConfig` copies them.
  * The `General` keys `Username`, `Password`, `ClientType` and `ExclusiveControlDropOthers` go into it as in `fromLegacyAddDeviceConfig`.
  * Without an entry for the type, the type config takes only the `General` keys.
- * Any other config is the type config itself, and null gives the default config of the Streaming type.
+ * Any other config is taken as the type config, copied, and null gives the default config of the Streaming type.
  * The `Username` and `Password` of the type config go into the authentication config as in `fromLegacyAddDeviceConfig`.
  */
 PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyObjectPtr& config, const StreamingTypePtr& streamingType);

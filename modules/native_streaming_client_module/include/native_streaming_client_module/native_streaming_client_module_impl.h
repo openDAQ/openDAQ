@@ -39,10 +39,12 @@ public:
     ListPtr<IDeviceInfo> onGetAvailableDevices() override;
     DictPtr<IString, IDeviceType> onGetAvailableDeviceTypes() override;
     DictPtr<IString, IStreamingType> onGetAvailableStreamingTypes() override;
+    DevicePtr onCreateDevice(const StringPtr& connectionString, const ComponentPtr& parent, const PropertyObjectPtr& config) override;
     DevicePtr onCreateAuthenticatedDevice(const StringPtr& connectionString,
                                           const ComponentPtr& parent,
                                           const PropertyObjectPtr& config,
                                           const LoginParametersPtr& loginParameters) override;
+    StreamingPtr onCreateStreaming(const StringPtr& connectionString, const PropertyObjectPtr& config) override;
     StreamingPtr onCreateAuthenticatedStreaming(const StringPtr& connectionString,
                                                 const PropertyObjectPtr& config,
                                                 const LoginParametersPtr& loginParameters) override;

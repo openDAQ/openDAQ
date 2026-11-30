@@ -16,6 +16,7 @@
 #include <coretypes/ctutils.h>
 #include <coretypes/validation.h>
 #include <opendaq/device_private_ptr.h>
+#include <opendaq/add_streaming_config_private_ptr.h>
 #include <string>
 #include <future>
 #include <boost/algorithm/string.hpp>
@@ -964,7 +965,7 @@ ErrCode ModuleManagerImpl::getAvailableDeviceTypes(IDict** deviceTypes)
 
 DictPtr<IString, IString> ModuleManagerImpl::resolveCredentials(const AuthenticationConfigPtr& authenticationConfig,
                                                                 const CredentialRequestPtr& credentialRequest,
-                                                                const DictPtr<IString, IString>& cachedCredential) const
+                                                                const DictPtr<IString, IString>& userCredentials) const
 {
     // A field-less method (e.g. "Anonymous") needs no credentials at all - no provider consultation, no
     // supplied-credential check, regardless of whether one is registered.
@@ -972,7 +973,7 @@ DictPtr<IString, IString> ModuleManagerImpl::resolveCredentials(const Authentica
         return Dict<IString, IString>();
 
     const DictPtr<IString, IString> suppliedCredential =
-        cachedCredential.assigned() ? cachedCredential : authenticationConfig.getSuppliedCredential();
+        userCredentials.assigned() ? userCredentials : authenticationConfig.getSuppliedCredential();
 
     if (suppliedCredential.assigned() && suppliedCredential.getCount() > 0)
     {
@@ -1118,7 +1119,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
 
     const AddDeviceConfigPtr unboundAddDeviceConfig = toAddDeviceConfig();
 
-    // Binding drops the supplied credentials, so they are cached before. The device credentials are used to connect,
+    // Binding drops the supplied credentials, so they are taken before. The device credentials are used to connect,
     // the streaming ones are kept by the created device.
     const DictPtr<IString, IString> deviceCredentials = GetSuppliedCredential(unboundAddDeviceConfig);
     DictPtr<IString, IString> streamingCredentials;
@@ -1205,7 +1206,7 @@ DevicePtr ModuleManagerImpl::connectDevice(const StringPtr& connectionStringPtr,
                                            const DeviceTypePtr& deviceType,
                                            const PropertyObjectPtr& deviceTypeConfig,
                                            const AuthenticationConfigPtr& authenticationConfig,
-                                           const DictPtr<IString, IString>& cachedCredential)
+                                           const DictPtr<IString, IString>& userCredentials)
 {
     const auto hasDeviceType = [&deviceType](const ModulePtr& module)
     {
@@ -1236,7 +1237,7 @@ DevicePtr ModuleManagerImpl::connectDevice(const StringPtr& connectionStringPtr,
                                                .setAuthenticationMethod(authenticationConfig.getSelectedAuthenticationMethod())
                                                .setComponentType(deviceType)
                                                .build();
-            credentials = resolveCredentials(authenticationConfig, credentialRequest, cachedCredential);
+            credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials);
 
             auto loginParameters = LoginParametersBuilder()
                                        .setAuthenticationMethod(authenticationConfig.getSelectedAuthenticationMethod())
@@ -1904,13 +1905,25 @@ DeviceInfoPtr ModuleManagerImpl::getDiscoveredDeviceInfo(const DeviceInfoPtr& de
 
 StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionString,
                                                   const PropertyObjectPtr& config,
-                                                  const DevicePtr& owner) const
+                                                  const DevicePtr& owner)
 {
-    const AddStreamingConfigPtr addStreamingConfig = config.asPtrOrNull<IAddStreamingConfig>(true);
+    DictPtr<IString, IStreamingType> streamingTypes;
+    checkErrorInfo(getAvailableStreamingTypes(&streamingTypes));
 
-    const StreamingTypePtr configType = addStreamingConfig.assigned() ? addStreamingConfig.getStreamingType() : nullptr;
+    // Turn the input into an add streaming config. No code below reads the input config.
     const std::string prefix = getPrefixFromConnectionString(connectionString);
-    if (configType.assigned() && configType.getConnectionStringPrefix() != prefix)
+    AddStreamingConfigPtr unboundAddStreamingConfig = config.asPtrOrNull<IAddStreamingConfig>(true);
+    const bool legacyConfig = !unboundAddStreamingConfig.assigned();
+    if (legacyConfig)
+    {
+        const auto streamingType = FindTypeByPrefix<StreamingTypePtr>(streamingTypes, prefix);
+        if (!streamingType.assigned())
+            return nullptr;
+        unboundAddStreamingConfig = fromLegacyAddStreamingConfig(config, streamingType);
+    }
+
+    const StreamingTypePtr configType = unboundAddStreamingConfig.getStreamingType();
+    if (configType.getConnectionStringPrefix() != prefix)
     {
         DAQ_THROW_EXCEPTION(InvalidParameterException,
                             R"(Prefix "{}" differs from the prefix "{}" of the streaming type "{}")",
@@ -1919,16 +1932,20 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
                             configType.getId());
     }
 
+    if (!streamingTypes.hasKey(configType.getId()))
+        return nullptr;
+
+    // Binding drops the supplied credentials, so they are taken before.
+    const DictPtr<IString, IString> userCredentials = GetSuppliedCredential(unboundAddStreamingConfig);
+    const AddStreamingConfigPtr addStreamingConfig =
+        unboundAddStreamingConfig.asPtr<IAddStreamingConfigPrivate>().bind(streamingTypes);
+    const AuthenticationConfigPtr authenticationConfig = addStreamingConfig.getAuthenticationConfig();
+
     StringPtr targetConnectionString = connectionString;
-    PropertyObjectPtr typeConfig;
-    if (addStreamingConfig.assigned())
+    if (!legacyConfig)
     {
         WarnIfPortSetOverridesConnectionString(GetPortSet(addStreamingConfig), connectionString, loggerComponent);
         targetConnectionString = PutPortSetInConnectionString(addStreamingConfig, connectionString);
-    }
-    else if (config.assigned())
-    {
-        checkErrorInfo(config.asPtr<IPropertyObjectInternal>()->clone(&typeConfig));
     }
 
     StreamingPtr streaming;
@@ -1941,28 +1958,20 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
         const ErrCode errCode = module->getAvailableStreamingTypes(&types);
         if (OPENDAQ_FAILED(errCode))
             daqClearErrorInfo();
-        if (!types.assigned())
+        if (!types.assigned() || !types.hasKey(configType.getId()))
             continue;
 
-        const StreamingTypePtr streamingType = configType.assigned()
-                                                   ? (types.hasKey(configType.getId()) ? types.get(configType.getId()) : nullptr)
-                                                   : FindTypeByPrefix<StreamingTypePtr>(types, prefix);
-        if (!streamingType.assigned())
-            continue;
+        const StreamingTypePtr streamingType = types.get(configType.getId());
 
         PropertyObjectPtr streamingTypeConfig;
-        AuthenticationConfigPtr authenticationConfig;
-        if (addStreamingConfig.assigned())
+        if (!legacyConfig)
         {
             streamingTypeConfig =
                 CreateConnectionConfig(addStreamingConfig, streamingType, addStreamingConfig.getTypeConfig(), targetConnectionString);
-            authenticationConfig = addStreamingConfig.getAuthenticationConfig();
         }
         else
         {
-            const AddStreamingConfigPtr legacyStreamingConfig = fromLegacyAddStreamingConfig(typeConfig, streamingType);
-            streamingTypeConfig = legacyStreamingConfig.getTypeConfig();
-            authenticationConfig = legacyStreamingConfig.getAuthenticationConfig();
+            streamingTypeConfig = addStreamingConfig.getTypeConfig();
 
             // The module connects by the selection properties; a config without them gets the default option
             if (const auto options = streamingType.getAvailableTransportOptions(); options.getCount() > 0)
@@ -2011,7 +2020,7 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
                                                    .setAuthenticationMethod(authenticationConfig.getSelectedAuthenticationMethod())
                                                    .setComponentType(streamingType)
                                                    .build();
-                const DictPtr<IString, IString> credentials = resolveCredentials(authenticationConfig, credentialRequest);
+                const DictPtr<IString, IString> credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials);
 
                 const auto loginParameters = LoginParametersBuilder()
                                                  .setAuthenticationMethod(authenticationConfig.getSelectedAuthenticationMethod())

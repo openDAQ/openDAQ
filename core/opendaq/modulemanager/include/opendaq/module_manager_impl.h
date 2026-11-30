@@ -86,7 +86,7 @@ private:
                             const DeviceTypePtr& deviceType,
                             const PropertyObjectPtr& deviceTypeConfig,
                             const AuthenticationConfigPtr& authenticationConfig,
-                            const DictPtr<IString, IString>& cachedCredential);
+                            const DictPtr<IString, IString>& userCredentials);
 
     static void PopulateDeviceTypeConfigFromConnStrOptions(PropertyObjectPtr& deviceTypeConfig,
                                                            const tsl::ordered_map<std::string, ObjectPtr<IBaseObject>>& options);
@@ -126,15 +126,15 @@ private:
 
     StreamingPtr onCreateStreaming(const StringPtr& connectionString,
                                    const PropertyObjectPtr& config,
-                                   const DevicePtr& owner) const;
+                                   const DevicePtr& owner);
 
     // Resolves the credentials for `credentialRequest` - for auth method with at least one field. Consumes
-    // whichever single credential provider this manager was constructed with. If `cachedCredential` (the one
-    // cached from a user-provided config before binding) or else `authenticationConfig.getSuppliedCredential()`
+    // whichever single credential provider this manager was constructed with. If `userCredentials` (the ones
+    // supplied in the user's config, taken before binding) or else `authenticationConfig.getSuppliedCredential()`
     // returns one, it is used directly instead of asking the provider to obtain one.
     DictPtr<IString, IString> resolveCredentials(const AuthenticationConfigPtr& authenticationConfig,
                                                  const CredentialRequestPtr& credentialRequest,
-                                                 const DictPtr<IString, IString>& cachedCredential = nullptr) const;
+                                                 const DictPtr<IString, IString>& userCredentials = nullptr) const;
 
     DictPtr<IString, IDeviceInfo> discoverDevicesWithIpModification();
     std::pair<StringPtr, DeviceInfoPtr> populateDiscoveredDevice(const discovery::MdnsDiscoveredDevice& discoveredDevice);

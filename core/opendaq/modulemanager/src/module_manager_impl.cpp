@@ -1511,7 +1511,11 @@ ErrCode ModuleManagerImpl::getDiscoveryInfo(IDeviceInfo** deviceInfo, IString* m
     return OPENDAQ_NOTFOUND;
 }
 
-ErrCode ModuleManagerImpl::createAddDeviceConfig(IAddDeviceConfig** config, IDeviceInfo* info, IString* prefix, IDevice* parent)
+ErrCode ModuleManagerImpl::createAddDeviceConfig(IAddDeviceConfig** config,
+                                                 IDeviceInfo* info,
+                                                 IString* prefix,
+                                                 IDevice* parent,
+                                                 IDict* streamingTypes)
 {
     OPENDAQ_PARAM_NOT_NULL(config);
     OPENDAQ_PARAM_NOT_NULL(info);
@@ -1523,11 +1527,12 @@ ErrCode ModuleManagerImpl::createAddDeviceConfig(IAddDeviceConfig** config, IDev
 
         DictPtr<IString, IDeviceType> deviceTypes;
         checkErrorInfo((parent != nullptr) ? parent->getAvailableDeviceTypes(&deviceTypes) : getAvailableDeviceTypes(&deviceTypes));
-        DictPtr<IString, IStreamingType> streamingTypes;
-        checkErrorInfo(getAvailableStreamingTypes(&streamingTypes));
+        DictPtr<IString, IStreamingType> candidateTypes = streamingTypes;
+        if (!candidateTypes.assigned())
+            checkErrorInfo(getAvailableStreamingTypes(&candidateTypes));
 
         const auto deviceType = chooseDeviceType(infoPtr, prefixPtr, deviceTypes);
-        *config = createAddDeviceConfigForType(deviceType, infoPtr.getServerCapabilities(), streamingTypes).detach();
+        *config = createAddDeviceConfigForType(deviceType, infoPtr.getServerCapabilities(), candidateTypes).detach();
     });
 }
 

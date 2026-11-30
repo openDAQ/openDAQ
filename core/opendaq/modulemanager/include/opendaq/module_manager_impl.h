@@ -73,7 +73,8 @@ public:
     ErrCode INTERFACE_FUNC createAddDeviceConfig(IAddDeviceConfig** config,
                                                  IDeviceInfo* info,
                                                  IString* prefix = nullptr,
-                                                 IDevice* parent = nullptr) override;
+                                                 IDevice* parent = nullptr,
+                                                 IDict* streamingTypes = nullptr) override;
     ErrCode INTERFACE_FUNC createBoundAddDeviceConfig(IAddDeviceConfig** config,
                                                       /* ISerializedObject */ IBaseObject* saved,
                                                       IDevice* parent = nullptr) override;

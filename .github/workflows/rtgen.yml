@@ -55,26 +55,64 @@ jobs:
       - name: Lay out as ${{ env.rtgen_bin }}
         shell: bash
         run: |
-          # Take the files the repository commits in rtgen_bin, so the artifact can replace it as is
-          mapfile -t files < <(git ls-files "$rtgen_bin" | sed "s#^$rtgen_bin/##")
-          missing=0
-          for f in "${files[@]}"; do
-            if [ ! -f "$rtgen_out/$f" ]; then
-              echo "::error::$f is not in the build output"
-              missing=1
-              continue
-            fi
-            mkdir -p "rtgen-bin/$(dirname "$f")"
-            cp "$rtgen_out/$f" "rtgen-bin/$f"
-          done
-          [ "$missing" -eq 0 ] || exit 1
+          # The artifact holds the files the repository commits in rtgen_bin, so it can replace it as is.
+          # - rtgen.exe and the generators come from the build.
+          # - The templates come from the sources: ILMerge leaves some of them out of the build output.
+          # - The third-party assemblies come from the build when it has them. ILMerge merges some
+          #   of them into the generators, so the committed ones are kept for those.
+          src=shared/tools/RTGen/src/project
+          failed=0
+          kept=()
+          mkdir -p rtgen-bin/Templates
 
-          # Files the build has, but the repository does not commit
-          (cd "$rtgen_out" && find . -type f \( -name '*.dll' -o -name '*.exe' -o -name '*.template' \) | sed 's#^\./##' | sort) > built.txt
-          printf '%s\n' "${files[@]}" | sort > committed.txt
-          comm -23 built.txt committed.txt | while read -r f; do
-            echo "::warning::$f is built, but not committed in $rtgen_bin"
+          while read -r f; do
+            case "$f" in
+              Templates/*)
+                template=$(find "$src" -path "*/Templates/${f#Templates/}" | head -n 1)
+                if [ -z "$template" ]; then
+                  echo "::error::$f has no source in $src"
+                  failed=1
+                else
+                  cp "$template" "rtgen-bin/$f"
+                fi
+                ;;
+              rtgen.exe | rtgen.exe.config | RTGen.*.dll)
+                if [ -f "$rtgen_out/$f" ]; then
+                  cp "$rtgen_out/$f" "rtgen-bin/$f"
+                else
+                  echo "::error::$f is not in the build output"
+                  failed=1
+                fi
+                ;;
+              *)
+                if [ -f "$rtgen_out/$f" ]; then
+                  cp "$rtgen_out/$f" "rtgen-bin/$f"
+                else
+                  cp "$rtgen_bin/$f" "rtgen-bin/$f"
+                  kept+=("$f")
+                fi
+                ;;
+            esac
+          done < <(git ls-files "$rtgen_bin" | sed "s#^$rtgen_bin/##")
+          [ "$failed" -eq 0 ] || exit 1
+
+          # Templates the sources have, but the repository does not commit
+          find "$src" -path '*/Templates/*.template' | while read -r template; do
+            if [ ! -f "$rtgen_bin/Templates/$(basename "$template")" ]; then
+              echo "::warning::$template is not committed in $rtgen_bin/Templates"
+            fi
           done
+
+          {
+            echo "### RTGen"
+            echo
+            echo "\`rtgen-bin\` holds the build, laid out as \`$rtgen_bin\`."
+            if [ "${#kept[@]}" -gt 0 ]; then
+              echo "The build does not output these files, so they are copied from \`$rtgen_bin\`:"
+              echo
+              printf -- "- \`%s\`\n" "${kept[@]}"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload RTGen
         uses: actions/upload-artifact@v4

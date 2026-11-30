@@ -173,7 +173,7 @@ void defineIPropertyBuilder(pybind11::module_ m, PyDaqIntf<daq::IPropertyBuilder
             const auto objectPtr = daq::PropertyBuilderPtr::Borrow(object);
             return objectPtr.getMinValue().detach();
         },
-        [](daq::IPropertyBuilder *object, std::variant<daq::INumber*, double, int64_t, daq::IEvalValue*>& min)
+        [](daq::IPropertyBuilder *object, std::variant<daq::INumber*, int64_t, double, daq::IEvalValue*>& min)
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyBuilderPtr::Borrow(object);
@@ -188,7 +188,7 @@ void defineIPropertyBuilder(pybind11::module_ m, PyDaqIntf<daq::IPropertyBuilder
             const auto objectPtr = daq::PropertyBuilderPtr::Borrow(object);
             return objectPtr.getMaxValue().detach();
         },
-        [](daq::IPropertyBuilder *object, std::variant<daq::INumber*, double, int64_t, daq::IEvalValue*>& max)
+        [](daq::IPropertyBuilder *object, std::variant<daq::INumber*, int64_t, double, daq::IEvalValue*>& max)
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyBuilderPtr::Borrow(object);

@@ -16,10 +16,9 @@
 #pragma once
 #include <coretypes/stringobject.h>
 #include <coretypes/integer.h>
+#include <coreobjects/property_object.h>
 
 BEGIN_NAMESPACE_OPENDAQ
-
-struct ITransportOptionBuilder;
 
 /*!
  * @ingroup opendaq_component_type
@@ -47,10 +46,14 @@ enum class SecurityMode : EnumType
  * supports, with their default ports; a server capability lists the ones the server serves, with the ports it serves
  * them on.
  *
- * A server capability keeps each option as a plain Property object with the `"Id"`, `"Port"`, `"SecurityMode"` and
- * `"CertificateRequired"` properties, so that a peer that does not know this interface still reads the capability.
+ * The option is a Property object with the read-only `"Id"`, `"Port"`, `"SecurityMode"` and `"CertificateRequired"`
+ * properties.
  */
-DECLARE_OPENDAQ_INTERFACE(ITransportOption, IBaseObject)
+/*#
+ * [interfaceLibrary(IPropertyObject, "coreobjects")]
+ * [interfaceSmartPtr(IPropertyObject, GenericPropertyObjectPtr, "<coreobjects/property_object_ptr.h>")]
+ */
+DECLARE_OPENDAQ_INTERFACE(ITransportOption, IPropertyObject)
 {
     /*!
      * @brief Gets the id of the option, unique within a component type (e.g. "plain", "tls").
@@ -78,24 +81,6 @@ DECLARE_OPENDAQ_INTERFACE(ITransportOption, IBaseObject)
      */
     virtual ErrCode INTERFACE_FUNC getCertificateRequired(Bool* required) = 0;
 };
-/*!@}*/
-
-/*!
- * @ingroup opendaq_transport_option
- * @addtogroup opendaq_transport_option_factories Factories
- * @{
- */
-
-/*!
- * @brief Creates a transport option from the values set on a builder.
- * @param builder The transport option builder.
- * @throws InvalidParameterException when the id is null or empty, or the security mode is not valid.
- */
-OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(
-    LIBRARY_FACTORY, TransportOptionFromBuilder, ITransportOption,
-    ITransportOptionBuilder*, builder
-)
-
 /*!@}*/
 
 END_NAMESPACE_OPENDAQ

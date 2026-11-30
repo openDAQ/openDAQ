@@ -190,7 +190,7 @@ TEST_F(NativeTlsTest, ServerPublishesOptionPerListener)
     {
         ids.insert(capability.getProtocolId().toStdString());
         expectOptions(capability, {{WsOption, PlainPort}, {WssOption, TlsPort}});
-        ASSERT_EQ(test_helpers::capabilityPort(capability), PlainPort) << capability.getProtocolId();
+        ASSERT_EQ(capability.getPort(), PlainPort) << capability.getProtocolId();
     }
 
     ASSERT_EQ(ids, (std::set<std::string>{PlainStreamingId, PlainConfigId}));
@@ -210,7 +210,7 @@ TEST_F(NativeTlsTest, ConnectDeviceServerAuthentication)
     const auto connectionInfo = device.getInfo().getConfigurationConnectionInfo();
     ASSERT_EQ(connectionInfo.getProtocolId(), PlainConfigId);
     ASSERT_EQ(connectionInfo.getPrefix(), "daq.nd");
-    ASSERT_EQ(test_helpers::capabilityPort(connectionInfo), TlsPort);
+    ASSERT_EQ(connectionInfo.getPort(), TlsPort);
 
     // only the option the connection uses
     expectConnectedOver(device, WssOption, TlsPort);
@@ -230,7 +230,7 @@ TEST_F(NativeTlsTest, CompletedCapabilitiesNameTheirOwnPort)
     {
         const auto capability = device.getInfo().getServerCapability(id);
         const std::string capabilityConnectionString = capability.getConnectionString().toStdString();
-        ASSERT_EQ(test_helpers::capabilityPort(capability), PlainPort) << id;
+        ASSERT_EQ(capability.getPort(), PlainPort) << id;
         ASSERT_NE(capabilityConnectionString.find(":" + std::to_string(PlainPort)), std::string::npos) << id << " " << capabilityConnectionString;
     }
 }
@@ -429,7 +429,7 @@ TEST_F(NativeTlsTest, TlsOnlyServer)
     {
         ids.insert(capability.getProtocolId().toStdString());
         expectOptions(capability, {{WssOption, TlsPort}});
-        ASSERT_EQ(test_helpers::capabilityPort(capability), TlsPort) << capability.getProtocolId();
+        ASSERT_EQ(capability.getPort(), TlsPort) << capability.getProtocolId();
     }
     ASSERT_EQ(ids, (std::set<std::string>{PlainStreamingId, PlainConfigId}));
 
@@ -554,7 +554,7 @@ TEST_F(NativeTlsTest, CapabilitiesRemovedForTlsOnlyServer)
     for (const auto& capability : capabilities)
     {
         expectOptions(capability, {{WssOption, TlsPort}});
-        ASSERT_EQ(test_helpers::capabilityPort(capability), TlsPort) << capability.getProtocolId();
+        ASSERT_EQ(capability.getPort(), TlsPort) << capability.getProtocolId();
     }
 
     instance.removeServer(server);
@@ -720,7 +720,7 @@ TEST_F(NativeTlsTest, TlsOnlyServerIsDiscoveredAtTlsPort)
 
     for (const auto& [id, capability] : found)
     {
-        ASSERT_EQ(test_helpers::capabilityPort(capability), TlsPort) << id;
+        ASSERT_EQ(capability.getPort(), TlsPort) << id;
 
         const std::string connectionString = capability.getConnectionString().toStdString();
         ASSERT_NE(connectionString.find(":" + std::to_string(TlsPort)), std::string::npos) << id << " " << connectionString;

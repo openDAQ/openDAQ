@@ -82,21 +82,21 @@ class TestTransportOptions(opendaq_test.TestCase):
 
         names = list(config.available_transport_options.keys())
         self.assertEqual(names[0], 'plain')
-        self.assertEqual(config.selected_transport_option.id, 'plain')
+        self.assertEqual(config.transport_option.id, 'plain')
         self.assertEqual(config.port, 7420)
 
         config.port = 9000
         self.assertEqual(config.port, 9000)
         # DISCARD PORT: with the rebased #1391 a port set before stays when another option is selected
         config.transport_option = names[-1]
-        self.assertEqual(config.selected_transport_option.id, names[-1])
+        self.assertEqual(config.transport_option.id, names[-1])
         self.assertEqual(config.port, 9000)
 
         with self.assertRaises(RuntimeError):
             config.transport_option = 'wss'
 
         streaming_config = config.streaming_options.available_streaming_configs['OpenDAQNativeStreaming']
-        self.assertEqual(streaming_config.selected_transport_option.id, 'plain')
+        self.assertEqual(streaming_config.transport_option.id, 'plain')
         self.assertEqual(streaming_config.port, 7420)
 
     def test_add_device_config_without_options(self):
@@ -143,14 +143,14 @@ class TestAddDeviceConfig(opendaq_test.TestCase):
 
         self.assertEqual(len(config.device_type.available_transport_options), 0)
         self.assertEqual(len(config.available_transport_options), 0)
-        self.assertIsNone(config.selected_transport_option)
+        self.assertIsNone(config.transport_option)
         self.assertEqual(config.port, -1)
         config.port = 7500
         self.assertEqual(config.port, 7500)
 
         streaming_config = config.streaming_options.available_streaming_configs['OpenDAQLTStreaming']
         self.assertEqual(len(streaming_config.available_transport_options), 0)
-        self.assertIsNone(streaming_config.selected_transport_option)
+        self.assertIsNone(streaming_config.transport_option)
         self.assertEqual(streaming_config.port, -1)
         streaming_config.port = 7600
         self.assertEqual(streaming_config.port, 7600)
@@ -163,7 +163,7 @@ class TestAddDeviceConfig(opendaq_test.TestCase):
         for add_config in (config, streaming_config):
             option_ids = list(add_config.available_transport_options.keys())
             self.assertEqual(option_ids[0], 'ws')
-            self.assertEqual(add_config.selected_transport_option.id, 'ws')
+            self.assertEqual(add_config.transport_option.id, 'ws')
             self.assertEqual(add_config.port, 7420)
 
             # 'wss' is listed only when the Native modules are built with TLS
@@ -184,8 +184,6 @@ class TestTransportOption(opendaq_test.TestCase):
         self.assertEqual(option.port, 7422)
         self.assertEqual(option.security_mode, opendaq.SecurityMode.Encrypted)
         self.assertTrue(option.certificate_required)
-
-        self.assertEqual(opendaq.TransportOptionFromBuilder(builder).id, 'tls')
 
     def test_builder_from_existing(self):
         builder = opendaq.TransportOptionBuilder('tls')
@@ -214,6 +212,17 @@ class TestTransportOption(opendaq_test.TestCase):
     def test_builder_with_empty_id_rejected(self):
         with self.assertRaises(RuntimeError):
             opendaq.TransportOptionBuilder('').build()
+
+    def test_is_property_object(self):
+        builder = opendaq.TransportOptionBuilder('tls')
+        builder.port = 7422
+        option = builder.build()
+
+        self.assertEqual(option.get_property_value('Id'), 'tls')
+        self.assertEqual(option.get_property_value('Port'), 7422)
+        with self.assertRaises(RuntimeError):
+            option.set_property_value('Port', 9000)
+        self.assertEqual(option.port, 7422)
 
 class TestDeviceAddConfig(opendaq_test.TestCase):
 

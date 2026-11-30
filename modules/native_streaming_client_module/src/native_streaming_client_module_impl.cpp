@@ -755,31 +755,7 @@ Bool NativeStreamingClientModule::onCompleteServerCapability(const ServerCapabil
         return false;
     }
 
-    Int port;
-    if (const TransportOptionPtr defaultOption = FirstValue(target.getAvailableTransportOptions()); defaultOption.assigned())
-    {
-        port = defaultOption.getPort();
-    }
-    else
-    {
-        // A server older than the transport options announces only the Port of the capability
-#if defined(__GNUC__)
-    #pragma GCC diagnostic push
-    #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-#endif
-#ifdef _MSC_VER
-    #pragma warning(push)
-    #pragma warning(disable : 4996)
-#endif
-        port = target.getPort();
-#ifdef _MSC_VER
-    #pragma warning(pop)
-#endif
-#if defined(__GNUC__)
-    #pragma GCC diagnostic pop
-#endif
-    }
-
+    Int port = target.getPort();
     if (port == -1)
     {
         port = DEFAULT_PORT;

@@ -771,12 +771,15 @@ TEST_F(TransportSelectionTest, SmartConnectionToCapabilityWithoutOptions)
     expectConnection("dev://host:7421", "tls", 7421);
 }
 
-// The legacy config lists the ports of the type, but connects at the port of the server
+// A legacy config connects at the port of the server unless it sets a port
 TEST_F(TransportSelectionTest, SmartConnectionWithLegacyConfig)
 {
     utils().getAvailableDevices();
 
     ASSERT_EQ(create("daq://m_s", PropertyObject()), OPENDAQ_SUCCESS);
+    expectConnection("dev://host:17420", "plain", 17420);
+
+    ASSERT_EQ(create("daq://m_s", utils().createDefaultAddDeviceConfig()), OPENDAQ_SUCCESS);
     expectConnection("dev://host:17420", "plain", 17420);
 
     auto legacy = PropertyObject();
@@ -785,14 +788,15 @@ TEST_F(TransportSelectionTest, SmartConnectionWithLegacyConfig)
     expectConnection("dev://host:7600", "plain", 7600);
 }
 
-TEST_F(TransportSelectionTest, SmartConnectionToServerWithoutSelectedOptionRejected)
+// The default option of a legacy config gives way to the options of the server
+TEST_F(TransportSelectionTest, SmartConnectionWithLegacyConfigToServerWithOtherOption)
 {
     module->availableDevices.clear();
     module->availableDevices.pushBack(DeviceInfoAnnouncing(TransportOptionsById({TestTransportOption("tls", 17422, SecurityMode::Encrypted)})));
     utils().getAvailableDevices();
 
-    ASSERT_EQ(create("daq://m_s", PropertyObject()), OPENDAQ_ERR_NOTFOUND);
-    ASSERT_EQ(module->connectionStrings.getCount(), 0u);
+    ASSERT_EQ(create("daq://m_s", utils().createDefaultAddDeviceConfig()), OPENDAQ_SUCCESS);
+    expectConnection("dev://host:17422", "tls", 17422);
 }
 
 // A port the user set does not skip the check, as the streaming of a device does not either

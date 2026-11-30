@@ -1057,7 +1057,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
 
         const auto deviceType = selectDeviceType();
         if (inputConfig.assigned())
-            return fromLegacyAddDeviceConfig(inputConfig, deviceType, streamingTypes, scanOnAdd, loggerComponent);
+            return fromLegacyAddDeviceConfig(inputConfig, deviceType, streamingTypes, capabilities, scanOnAdd, loggerComponent);
         return createAddDeviceConfigForType(deviceType, capabilities, streamingTypes);
     };
 

@@ -718,11 +718,13 @@ protected:
 
     static AddDeviceConfigPtr FromLegacy(const PropertyObjectPtr& legacy,
                                          const DeviceTypePtr& deviceType = CreateDeviceType(),
-                                         const StreamingTypePtr& streamingType = CreateStreamingType())
+                                         const StreamingTypePtr& streamingType = CreateStreamingType(),
+                                         const ListPtr<IServerCapability>& capabilities = nullptr)
     {
         return fromLegacyAddDeviceConfig(legacy,
                                          deviceType,
                                          Dict<IString, IStreamingType>({{"str", streamingType}}),
+                                         capabilities,
                                          True,
                                          Logger().getOrAddComponent("AddConfigTransportLegacyTest"));
     }
@@ -775,6 +777,47 @@ TEST_F(AddConfigTransportLegacyTest, LegacyRoundTripKeepsSelectionAndPort)
 
     ExpectSelection(config, "plain", 7500);
     ExpectSelection(StreamingConfig(config), "tls", 7600);
+}
+
+// The selection of a default legacy config follows the options of the server, as without a config
+TEST_F(AddConfigTransportLegacyTest, FromLegacyTakesOptionOfServer)
+{
+    const auto serverOptions = TransportOptionsById({TestTransportOption("plain", 7510)});
+
+    const auto config = FromLegacy(LegacyConfig(), CreateDeviceType(), CreateStreamingType(), ServerCapabilities(serverOptions));
+
+    ExpectSelection(config, "plain", 7510);
+    ExpectSelection(StreamingConfig(config), "plain", 7510);
+}
+
+TEST_F(AddConfigTransportLegacyTest, FromLegacyTakesPortOfServer)
+{
+    const auto config = FromLegacy(LegacyConfig(), CreateDeviceType(), CreateStreamingType(), ServerCapabilities(TlsFirstServerOptions()));
+
+    ExpectSelection(config, "tls", 7500);
+    ExpectSelection(StreamingConfig(config), "tls", 7500);
+}
+
+TEST_F(AddConfigTransportLegacyTest, FromLegacyOptionOfEntryWinsOverServer)
+{
+    const auto legacy = LegacyConfig();
+    Entry(legacy, "Device", "dev").setPropertyValue(TransportOptionConfigProperty, "plain");
+
+    const auto config = FromLegacy(legacy, CreateDeviceType(), CreateStreamingType(), ServerCapabilities(TlsFirstServerOptions()));
+
+    ExpectSelection(config, "plain", 7510);
+    ExpectSelection(StreamingConfig(config), "tls", 7500);
+}
+
+TEST_F(AddConfigTransportLegacyTest, FromLegacyPortOfEntryWinsOverServer)
+{
+    const auto legacy = LegacyConfig();
+    Entry(legacy, "Streaming", "str").setPropertyValue(PortConfigProperty, 9000);
+
+    const auto config = FromLegacy(legacy, CreateDeviceType(), CreateStreamingType(), ServerCapabilities(TlsFirstServerOptions()));
+
+    ExpectSelection(config, "tls", 7500);
+    ExpectSelection(StreamingConfig(config), "tls", 9000);
 }
 
 // A type without transport options keeps the legacy Port in the module's Port

@@ -210,14 +210,20 @@ jobs:
             echo "### ${{ matrix.lang }} bindings"
             echo
             if [ -s "$patch" ]; then
-              echo "$rtgen changes the committed bindings:"
+              echo "Some committed bindings carry hand edits, which the patch reverts: leave those files out with \`git apply --exclude=<path>\`."
               echo
-              echo '```'
-              git diff --stat -- bindings/${{ matrix.lang }}
-              echo '```'
+              echo "<details><summary>$patch</summary>"
               echo
-              echo "Apply \`$patch\` from the \`rtgen-${{ matrix.lang }}-patch\` artifact with \`git apply $patch\`."
-              echo "Some committed bindings carry hand edits, which the patch reverts: leave those files out with \`--exclude=<path>\`."
+              # A step summary holds up to 1 MiB
+              if [ "$(wc -c < "$patch")" -le 512000 ]; then
+                echo '````diff'
+                cat "$patch"
+                echo '````'
+              else
+                echo "The patch is too large to show here, see the artifact."
+              fi
+              echo
+              echo "</details>"
             else
               echo "$rtgen generates the committed bindings."
             fi

@@ -59,6 +59,7 @@
 - [#1386](https://github.com/openDAQ/openDAQ/pull/1386) Fix a hang when a native streaming client is destroyed: its transport thread is drained instead of stopped, and a connection attempt still in flight is closed (libNativeStreaming v1.0.23), so removing a device that is connecting or reconnecting to a host that does not answer no longer blocks.
 - [#1386](https://github.com/openDAQ/openDAQ/pull/1386) The native inactivity timeout runs from the moment connection activity monitoring starts, so a peer that never sends anything after connecting is timed out like any other silent peer. Before, the timeout started with the first received frame.
 - [#1411](https://github.com/openDAQ/openDAQ/pull/1411) Fix a streaming being destroyed on its own thread, and the process aborting, when it is released while it delivers packets
+- [#1416](https://github.com/openDAQ/openDAQ/pull/1416) Fix a deadlock of the native server when a client disconnects while server threads send core events: the thread sending through the session no longer destroys the client's configuration server.
 
 ## Misc
 

@@ -759,7 +759,7 @@ ErrCode ModuleManagerImpl::getAvailableDeviceTypes(IDict** deviceTypes)
 
 DictPtr<IString, IString> ModuleManagerImpl::resolveCredentials(const AuthenticationConfigPtr& authenticationConfig,
                                                                 const CredentialRequestPtr& credentialRequest,
-                                                                const DictPtr<IString, IString>& cachedCredential) const
+                                                                const DictPtr<IString, IString>& userCredentials) const
 {
     // A field-less method (e.g. "Anonymous") needs no credentials at all - no provider consultation, no
     // supplied-credential check, regardless of whether one is registered.
@@ -767,7 +767,7 @@ DictPtr<IString, IString> ModuleManagerImpl::resolveCredentials(const Authentica
         return Dict<IString, IString>();
 
     const DictPtr<IString, IString> suppliedCredential =
-        cachedCredential.assigned() ? cachedCredential : authenticationConfig.getSuppliedCredential();
+        userCredentials.assigned() ? userCredentials : authenticationConfig.getSuppliedCredential();
 
     if (suppliedCredential.assigned() && suppliedCredential.getCount() > 0)
     {
@@ -913,7 +913,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
 
     const AddDeviceConfigPtr unboundAddDeviceConfig = toAddDeviceConfig();
 
-    // Binding drops the supplied credentials, so they are cached before. The device credentials are used to connect,
+    // Binding drops the supplied credentials, so they are taken before. The device credentials are used to connect,
     // the streaming ones are kept by the created device.
     const DictPtr<IString, IString> deviceCredentials = GetSuppliedCredential(unboundAddDeviceConfig);
     DictPtr<IString, IString> streamingCredentials;
@@ -984,7 +984,7 @@ DevicePtr ModuleManagerImpl::connectDevice(const StringPtr& connectionStringPtr,
                                            const DeviceTypePtr& deviceType,
                                            const PropertyObjectPtr& deviceTypeConfig,
                                            const AuthenticationConfigPtr& authenticationConfig,
-                                           const DictPtr<IString, IString>& cachedCredential)
+                                           const DictPtr<IString, IString>& userCredentials)
 {
     const auto hasDeviceType = [&deviceType](const ModulePtr& module)
     {
@@ -1015,7 +1015,7 @@ DevicePtr ModuleManagerImpl::connectDevice(const StringPtr& connectionStringPtr,
                                                .setAuthenticationMethod(authenticationConfig.getSelectedAuthenticationMethod())
                                                .setComponentType(deviceType)
                                                .build();
-            credentials = resolveCredentials(authenticationConfig, credentialRequest, cachedCredential);
+            credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials);
 
             auto loginParameters = LoginParametersBuilder()
                                        .setAuthenticationMethod(authenticationConfig.getSelectedAuthenticationMethod())
@@ -1729,8 +1729,8 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
     if (!streamingTypes.hasKey(configType.getId()))
         return nullptr;
 
-    // Binding drops the supplied credential, so it is cached before.
-    const DictPtr<IString, IString> cachedCredential = GetSuppliedCredential(unboundAddStreamingConfig);
+    // Binding drops the supplied credentials, so they are taken before.
+    const DictPtr<IString, IString> userCredentials = GetSuppliedCredential(unboundAddStreamingConfig);
     const AddStreamingConfigPtr addStreamingConfig =
         unboundAddStreamingConfig.asPtr<IAddStreamingConfigPrivate>().bind(streamingTypes);
     const PropertyObjectPtr streamingTypeConfig = addStreamingConfig.getTypeConfig();
@@ -1778,7 +1778,7 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
                                                    .setAuthenticationMethod(authenticationConfig.getSelectedAuthenticationMethod())
                                                    .setComponentType(streamingType)
                                                    .build();
-                const DictPtr<IString, IString> credentials = resolveCredentials(authenticationConfig, credentialRequest, cachedCredential);
+                const DictPtr<IString, IString> credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials);
 
                 const auto loginParameters = LoginParametersBuilder()
                                                  .setAuthenticationMethod(authenticationConfig.getSelectedAuthenticationMethod())

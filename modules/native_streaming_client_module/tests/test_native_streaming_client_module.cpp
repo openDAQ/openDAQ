@@ -90,12 +90,12 @@ TEST_F(NativeStreamingClientModuleTest, CreateDeviceConnectionFailed)
     ASSERT_THROW(module.createAuthenticatedDevice("daq.nd://127.0.0.1", nullptr, nullptr, anonymousLogin()), NotFoundException);
 }
 
-TEST_F(NativeStreamingClientModuleTest, PlainCreateCreatesNothing)
+TEST_F(NativeStreamingClientModuleTest, PlainCreateNotImplemented)
 {
     auto module = CreateModule();
 
-    ASSERT_FALSE(module.createDevice("daq.nd://127.0.0.1", nullptr).assigned());
-    ASSERT_FALSE(module.createStreaming("daq.ns://127.0.0.1", nullptr).assigned());
+    ASSERT_THROW(module.createDevice("daq.nd://127.0.0.1", nullptr), NotImplementedException);
+    ASSERT_THROW(module.createStreaming("daq.ns://127.0.0.1", nullptr), NotImplementedException);
 }
 
 TEST_F(NativeStreamingClientModuleTest, CreateStreamingWithNullArguments)

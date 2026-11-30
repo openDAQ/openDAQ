@@ -39,7 +39,6 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingConfigPrivate, IBaseObject)
      * @param streamingTypes The available Streaming types, keyed by ID
      * @param[out] bound The bound config
      * @retval OPENDAQ_ERR_NOTFOUND when the Streaming type is not among the given types.
-     * @retval OPENDAQ_ERR_INVALIDVALUE when the values of this config don't fit the given type.
      *
      * The bound config is created from the default configs of the given type, with the values of this config applied.
      * Unset values take the current defaults of the given type.

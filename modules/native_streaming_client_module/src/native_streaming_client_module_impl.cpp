@@ -325,6 +325,13 @@ void NativeStreamingClientModule::populateDefaultTransportLayerConfig(PropertyOb
     }
 }
 
+DevicePtr NativeStreamingClientModule::onCreateDevice(const StringPtr& /*connectionString*/,
+                                                      const ComponentPtr& /*parent*/,
+                                                      const PropertyObjectPtr& /*config*/)
+{
+    DAQ_THROW_EXCEPTION(NotImplementedException, "Native devices are created through createAuthenticatedDevice");
+}
+
 DevicePtr NativeStreamingClientModule::onCreateAuthenticatedDevice(const StringPtr& connectionString,
                                                                    const ComponentPtr& parent,
                                                                    const PropertyObjectPtr& config,
@@ -603,6 +610,11 @@ StreamingPtr NativeStreamingClientModule::createNativeStreaming(const StringPtr&
         );
     nativeStreaming.asPtr<INativeStreamingPrivate>()->upgradeToSafeProcessingCallbacks();
     return nativeStreaming;
+}
+
+StreamingPtr NativeStreamingClientModule::onCreateStreaming(const StringPtr& /*connectionString*/, const PropertyObjectPtr& /*config*/)
+{
+    DAQ_THROW_EXCEPTION(NotImplementedException, "Native streaming is created through createAuthenticatedStreaming");
 }
 
 StreamingPtr NativeStreamingClientModule::onCreateAuthenticatedStreaming(const StringPtr& connectionString,

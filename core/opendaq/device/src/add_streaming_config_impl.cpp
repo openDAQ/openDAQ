@@ -77,14 +77,7 @@ ErrCode AddStreamingConfigImpl::bind(IDict* streamingTypes, IAddStreamingConfig*
             checkErrorInfo(config.asPtr<IUpdatable>()->updateInternal(saved, nullptr));
         };
 
-        try
-        {
-            JsonDeserializer().callCustomProc(update, serializer.getOutput());
-        }
-        catch (const DaqException& e)
-        {
-            DAQ_THROW_EXCEPTION(InvalidValueException, "{}", e.what());
-        }
+        JsonDeserializer().callCustomProc(update, serializer.getOutput());
 
         ClearLegacyCredentials(config.getTypeConfig(), config.getAuthenticationConfig());
         *bound = config.detach();

@@ -479,33 +479,37 @@ TEST_F(TransportSelectionTest, PortSetWinsOverOtherPortInString)
 
 TEST_F(TransportSelectionTest, ConnectionStringSelectsOptionAndPort)
 {
-    ASSERT_EQ(create("dev://host?TransportOption='tls'", configFor("dev://host")), OPENDAQ_SUCCESS);
+    ASSERT_EQ(create("dev://host?TransportOption='tls'", nullptr), OPENDAQ_SUCCESS);
     expectConnection("dev://host", "tls", 7421);
 
     ASSERT_EQ(create("dev://host?TransportOption='tls'&Port=7500", nullptr), OPENDAQ_SUCCESS);
     expectConnection("dev://host", "tls", 7500);
 }
 
+TEST_F(TransportSelectionTest, ConnectionStringSelectsOptionForLegacyConfig)
+{
+    ASSERT_EQ(create("dev://host?TransportOption='tls'", PropertyObject()), OPENDAQ_SUCCESS);
+    expectConnection("dev://host", "tls", 7421);
+}
+
 TEST_F(TransportSelectionTest, ConnectionStringWithUnknownOptionRejected)
 {
-    ASSERT_EQ(create("dev://host?TransportOption='wss'", configFor("dev://host")), OPENDAQ_ERR_NOTFOUND);
+    ASSERT_EQ(create("dev://host?TransportOption='wss'", nullptr), OPENDAQ_ERR_NOTFOUND);
     ASSERT_EQ(module->connectionStrings.getCount(), 0u);
 }
 
 TEST_F(TransportSelectionTest, ConnectionStringPortWinsOverOtherPortInString)
 {
-    ASSERT_EQ(create("dev://host:7600?Port=7500", configFor("dev://host")), OPENDAQ_SUCCESS);
+    ASSERT_EQ(create("dev://host:7600?Port=7500", nullptr), OPENDAQ_SUCCESS);
     expectConnection("dev://host:7500", "plain", 7500);
 }
 
-TEST_F(TransportSelectionTest, ConnectionStringOptionsDoNotChangeConfigOfUser)
+// An add device config selects the transport itself
+TEST_F(TransportSelectionTest, ConnectionStringTransportWithAddDeviceConfigRejected)
 {
-    const auto config = configFor("dev://host");
-
-    ASSERT_EQ(create("dev://host?TransportOption='tls'&Port=7500", config), OPENDAQ_SUCCESS);
-
-    ASSERT_EQ(config.getTransportOption().getId(), "plain");
-    ASSERT_EQ(config.getPort(), 7420);
+    ASSERT_EQ(create("dev://host?TransportOption='tls'", configFor("dev://host")), OPENDAQ_ERR_INVALIDPARAMETER);
+    ASSERT_EQ(create("dev://host?Port=7500", configFor("dev://host")), OPENDAQ_ERR_INVALIDPARAMETER);
+    ASSERT_EQ(module->connectionStrings.getCount(), 0u);
 }
 
 // The port of a legacy config wins over the port of the connection string, as it always did

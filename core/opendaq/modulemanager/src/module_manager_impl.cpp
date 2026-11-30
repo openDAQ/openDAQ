@@ -193,24 +193,38 @@ inline void WarnIfConnectionStringPortReplaced(const StringPtr& connectionString
     }
 }
 
-// Applies "?TransportOption='id'" and "?Port=number" of a connection string to a config with transport options
-inline void ApplyConnectionStringTransportOptions(const AddDeviceConfigPtr& config,
-                                                  const tsl::ordered_map<std::string, BaseObjectPtr>& options)
+// Applies the "?Name=value" options of a connection string to the type config.
+// With transport options, TransportOption and Port select the transport as setTransportOption and setPort do,
+// so that the port follows the option. An add device config of the user sets them itself, not the string.
+inline void ApplyConnectionStringOptions(const AddDeviceConfigPtr& config,
+                                         const tsl::ordered_map<std::string, BaseObjectPtr>& options,
+                                         bool configOfUser,
+                                         const StringPtr& connectionString)
 {
-    if (config.getAvailableTransportOptions().getCount() == 0)
+    const bool selectsTransport = config.getAvailableTransportOptions().getCount() > 0;
+    const PropertyObjectPtr typeConfig = config.getTypeConfig();
+    for (const auto& [name, value] : options)
+    {
+        const bool selection = selectsTransport && (name == TransportOptionConfigProperty || name == PortConfigProperty);
+        if (selection && configOfUser)
+        {
+            DAQ_THROW_EXCEPTION(InvalidParameterException,
+                                R"(The connection string "{}" sets the transport option or port. With an add device config, set them with setTransportOption and setPort)",
+                                connectionString);
+        }
+
+        if (!selection && typeConfig.hasProperty(name))
+            typeConfig.setPropertyValue(name, value);
+    }
+
+    if (!selectsTransport)
         return;
 
+    // The option first: the port follows it unless the string sets one
     if (const auto it = options.find(TransportOptionConfigProperty); it != options.end())
-    {
-        const StringPtr id = it->second.asPtr<IEvalValue, EvalValuePtr>().getResult();
-        config.setTransportOption(id);
-    }
-
+        config.setTransportOption(it->second.asPtr<IEvalValue, EvalValuePtr>().getResult());
     if (const auto it = options.find(PortConfigProperty); it != options.end())
-    {
-        const Int port = it->second.asPtr<IEvalValue, EvalValuePtr>().getResult();
-        config.setPort(port);
-    }
+        config.setPort(it->second.asPtr<IEvalValue, EvalValuePtr>().getResult());
 }
 
 // Fails when the server announces options, but none that the type lists
@@ -1062,7 +1076,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     };
 
     const AddDeviceConfigPtr addDeviceConfig = toAddDeviceConfig();
-    ApplyConnectionStringTransportOptions(addDeviceConfig, connectionStringOptions);
+    ApplyConnectionStringOptions(addDeviceConfig, connectionStringOptions, inputAddDeviceConfig.assigned(), connectionString);
 
     // Check the device type and resolve the address
     ServerCapabilityPtr connectionCapability;
@@ -1108,8 +1122,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
         CheckCapabilityAnnouncesTransportOption(connectionCapability, addDeviceConfig);
 
     // Connect through the module that has the device type
-    PropertyObjectPtr deviceTypeConfig = addDeviceConfig.getTypeConfig();
-    PopulateDeviceTypeConfigFromConnStrOptions(deviceTypeConfig, connectionStringOptions);
+    const PropertyObjectPtr deviceTypeConfig = addDeviceConfig.getTypeConfig();
 
     const auto port = detail::GetConnectionPort(addDeviceConfig, connectionStringPtr, connectionCapability);
     if (port.has_value())
@@ -1385,17 +1398,6 @@ StringPtr ModuleManagerImpl::ConvertIfOldIdProtocol(const StringPtr& id)
     if (id == "openDAQ OpcUa")
         return "OpenDAQOPCUA";
     return id;
-}
-
-void ModuleManagerImpl::PopulateDeviceTypeConfigFromConnStrOptions(
-    PropertyObjectPtr& deviceTypeConfig,
-    const tsl::ordered_map<std::string, ObjectPtr<IBaseObject>>& options)
-{
-    for (const auto& item: options)
-    {
-        if (deviceTypeConfig.hasProperty(item.first))
-            deviceTypeConfig.setPropertyValue(item.first, item.second);
-    }
 }
 
 ErrCode ModuleManagerImpl::createFunctionBlock(IFunctionBlock** functionBlock, IString* id, IComponent* parent, IPropertyObject* config, IString* localId)

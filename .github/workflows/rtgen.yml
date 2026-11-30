@@ -1,16 +1,19 @@
-name: Build RTGen
+name: RTGen
 
 # Builds RTGen from shared/tools/RTGen/src and regenerates the Python and C
 # bindings with it.
 #
 # - rtgen-bin: the build, laid out as shared/tools/RTGen/bin. Copy it there
 #   to commit a new RTGen.
-# - rtgen-<lang>-patch: what the build changes in the committed bindings.
-#   Apply it from the repository root with `git apply`. Some committed
-#   bindings carry hand edits, which a regeneration reverts: leave those
-#   files out with `--exclude=<path>`.
+# - rtgen-<lang>-patch: what the regeneration changes in the committed
+#   bindings. Apply it from the repository root with `git apply`. Some
+#   committed bindings carry hand edits, which a regeneration reverts: leave
+#   those files out with `--exclude=<path>`.
+#
+# With `rebuild` off, the bindings are regenerated with the committed RTGen.
 
 on:
+  # TODO: remove before merge, leaving the manual run only
   pull_request:
     paths:
       - shared/tools/RTGen/**
@@ -18,6 +21,11 @@ on:
       - bindings/c/run_rtgen.sh
       - .github/workflows/rtgen.yml
   workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Build RTGen from its sources and regenerate the bindings with the build
+        type: boolean
+        default: true
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -30,10 +38,13 @@ env:
   rtgen_bin: shared/tools/RTGen/bin
   rtgen_sln: shared/tools/RTGen/src/project/RTGen.sln
   rtgen_out: shared/tools/RTGen/src/project/bin/Release
+  # A pull request run has no inputs: it rebuilds
+  rebuild: ${{ github.event_name != 'workflow_dispatch' || inputs.rebuild }}
 
 jobs:
   build:
     name: Build RTGen
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.rebuild }}
     runs-on: windows-2022
     timeout-minutes: 30
 
@@ -131,6 +142,8 @@ jobs:
   bindings:
     name: Regenerate ${{ matrix.lang }} bindings
     needs: build
+    # Also when the build is skipped: the bindings are then regenerated with the committed RTGen
+    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -160,9 +173,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends mono-runtime
 
       - name: Replace ${{ env.rtgen_bin }} with the build
+        if: env.rebuild == 'true'
         run: rm -rf "$rtgen_bin"
 
       - name: Download RTGen
+        if: env.rebuild == 'true'
         uses: actions/download-artifact@v4
         with:
           name: rtgen-bin
@@ -185,11 +200,17 @@ jobs:
           git add -A -N -- bindings/${{ matrix.lang }}
           git diff -- bindings/${{ matrix.lang }} > "$patch"
 
+          if [ "$rebuild" = "true" ]; then
+            rtgen="The built RTGen"
+          else
+            rtgen="The committed RTGen"
+          fi
+
           {
             echo "### ${{ matrix.lang }} bindings"
             echo
             if [ -s "$patch" ]; then
-              echo "The built RTGen changes the committed bindings:"
+              echo "$rtgen changes the committed bindings:"
               echo
               echo '```'
               git diff --stat -- bindings/${{ matrix.lang }}
@@ -198,7 +219,7 @@ jobs:
               echo "Apply \`$patch\` from the \`rtgen-${{ matrix.lang }}-patch\` artifact with \`git apply $patch\`."
               echo "Some committed bindings carry hand edits, which the patch reverts: leave those files out with \`--exclude=<path>\`."
             else
-              echo "The built RTGen generates the committed bindings."
+              echo "$rtgen generates the committed bindings."
             fi
             if [ -s "$RUNNER_TEMP/errors.txt" ]; then
               echo

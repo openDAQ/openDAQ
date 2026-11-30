@@ -62,6 +62,16 @@ daqErrCode daqTransportOptionBuilder_getCertificateRequired(daqTransportOptionBu
     return reinterpret_cast<daq::ITransportOptionBuilder*>(self)->getCertificateRequired(required);
 }
 
+daqErrCode daqTransportOptionBuilder_setDescription(daqTransportOptionBuilder* self, daqString* description)
+{
+    return reinterpret_cast<daq::ITransportOptionBuilder*>(self)->setDescription(reinterpret_cast<daq::IString*>(description));
+}
+
+daqErrCode daqTransportOptionBuilder_getDescription(daqTransportOptionBuilder* self, daqString** description)
+{
+    return reinterpret_cast<daq::ITransportOptionBuilder*>(self)->getDescription(reinterpret_cast<daq::IString**>(description));
+}
+
 daqErrCode daqTransportOptionBuilder_createTransportOptionBuilder(daqTransportOptionBuilder** obj, daqString* id)
 {
     daq::ITransportOptionBuilder* ptr = nullptr;

@@ -310,7 +310,11 @@ TEST_F(COpendaqDeviceTest, TransportOption)
     static_assert(daqSecurityModeSigned == static_cast<int>(daq::SecurityMode::Signed));
     static_assert(daqSecurityModeEncrypted == static_cast<int>(daq::SecurityMode::Encrypted));
 
-    const auto builder = daq::TransportOptionBuilder("tls").setPort(7422).setSecurityMode(daq::SecurityMode::Encrypted).setCertificateRequired(True);
+    const auto builder = daq::TransportOptionBuilder("tls")
+                             .setPort(7422)
+                             .setSecurityMode(daq::SecurityMode::Encrypted)
+                             .setCertificateRequired(True)
+                             .setDescription("TLS");
     daqTransportOption* option = nullptr;
     ASSERT_EQ(daqTransportOptionBuilder_build((daqTransportOptionBuilder*) builder.getObject(), &option), DAQ_SUCCESS);
     const auto optionPtr = daq::TransportOptionPtr::Adopt((daq::ITransportOption*) option);
@@ -330,6 +334,10 @@ TEST_F(COpendaqDeviceTest, TransportOption)
     daqBool required = False;
     daqTransportOption_getCertificateRequired(option, &required);
     ASSERT_TRUE(required);
+
+    daqString* description = nullptr;
+    daqTransportOption_getDescription(option, &description);
+    ASSERT_EQ(daq::StringPtr::Adopt((daq::IString*) description), "TLS");
 }
 
 TEST_F(COpendaqDeviceTest, TransportOptionBuilder)
@@ -346,6 +354,12 @@ TEST_F(COpendaqDeviceTest, TransportOptionBuilder)
     ASSERT_EQ(daqTransportOptionBuilder_setPort(builder, 7422), DAQ_SUCCESS);
     ASSERT_EQ(daqTransportOptionBuilder_setSecurityMode(builder, daqSecurityModeEncrypted), DAQ_SUCCESS);
     ASSERT_EQ(daqTransportOptionBuilder_setCertificateRequired(builder, True), DAQ_SUCCESS);
+    const daq::StringPtr description = "TLS";
+    ASSERT_EQ(daqTransportOptionBuilder_setDescription(builder, (daqString*) description.getObject()), DAQ_SUCCESS);
+
+    daqString* builderDescription = nullptr;
+    daqTransportOptionBuilder_getDescription(builder, &builderDescription);
+    ASSERT_EQ(daq::StringPtr::Adopt((daq::IString*) builderDescription), "TLS");
 
     daqInt builderPort = 0;
     daqTransportOptionBuilder_getPort(builder, &builderPort);
@@ -358,12 +372,14 @@ TEST_F(COpendaqDeviceTest, TransportOptionBuilder)
     ASSERT_EQ(builtPtr.getPort(), 7422);
     ASSERT_EQ(builtPtr.getSecurityMode(), daq::SecurityMode::Encrypted);
     ASSERT_TRUE(builtPtr.getCertificateRequired());
+    ASSERT_EQ(builtPtr.getDescription(), "TLS");
 
     daqTransportOptionBuilder* copy = nullptr;
     ASSERT_EQ(daqTransportOptionBuilder_createTransportOptionBuilderFromExisting(&copy, built), DAQ_SUCCESS);
     const auto copyPtr = daq::TransportOptionBuilderPtr::Adopt((daq::ITransportOptionBuilder*) copy);
     ASSERT_EQ(copyPtr.getId(), "tls");
     ASSERT_EQ(copyPtr.getSecurityMode(), daq::SecurityMode::Encrypted);
+    ASSERT_EQ(copyPtr.getDescription(), "TLS");
 }
 
 TEST_F(COpendaqDeviceTest, ComponentTypeTransportOptions)

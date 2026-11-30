@@ -41,3 +41,8 @@ daqErrCode daqTransportOption_getCertificateRequired(daqTransportOption* self, d
 {
     return reinterpret_cast<daq::ITransportOption*>(self)->getCertificateRequired(required);
 }
+
+daqErrCode daqTransportOption_getDescription(daqTransportOption* self, daqString** description)
+{
+    return reinterpret_cast<daq::ITransportOption*>(self)->getDescription(reinterpret_cast<daq::IString**>(description));
+}

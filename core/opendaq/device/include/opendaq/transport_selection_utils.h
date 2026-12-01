@@ -31,7 +31,7 @@
 BEGIN_NAMESPACE_OPENDAQ
 
 // Not part of the API
-namespace detail
+namespace transport_selection
 {
 
 // Whether a type config has the String property TransportOptionConfigProperty

@@ -510,7 +510,7 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
             continue;
 
         const TransportOptionPtr selected = streamingConfig.getTransportOption();
-        if (selected.assigned() && !detail::AnnouncesTransportOption(cap, selected.getId()))
+        if (selected.assigned() && !transport_selection::AnnouncesTransportOption(cap, selected.getId()))
         {
             LOG_D("Device {}: capability {} does not announce the selected transport option", device.getGlobalId(), capabilityProtocolId);
             continue;
@@ -518,9 +518,9 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
 
         // The streaming connects with a copy of the config that has the port of this capability.
         // onCreateStreaming does not know the capability.
-        const auto port = detail::GetConnectionPort(streamingConfig, cap.getConnectionString(), cap);
+        const auto port = transport_selection::GetConnectionPort(streamingConfig, cap.getConnectionString(), cap);
         AddStreamingConfigPtr capabilityConfig = streamingConfig;
-        if (port.has_value() && detail::HasPortProperty(streamingConfig.getTypeConfig()))
+        if (port.has_value() && transport_selection::HasPortProperty(streamingConfig.getTypeConfig()))
         {
             capabilityConfig = streamingConfig.asPtr<IPropertyObjectInternal>().clone().asPtr<IAddStreamingConfig, AddStreamingConfigPtr>();
             capabilityConfig.setPort(port.value());
@@ -528,7 +528,7 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
 
         const auto withStreamingPort = [&port](const StringPtr& connectionString) -> StringPtr
         {
-            return port.has_value() ? detail::WithConnectionPort(connectionString, port.value()) : connectionString;
+            return port.has_value() ? transport_selection::WithConnectionPort(connectionString, port.value()) : connectionString;
         };
 
         // Prioritize discovery addresses if available for this protocol

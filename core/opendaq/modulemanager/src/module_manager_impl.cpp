@@ -245,7 +245,7 @@ void CheckServerAnnouncesTypeOptions(const ConfigPtr& config, const ComponentTyp
 inline void CheckCapabilityAnnouncesTransportOption(const ServerCapabilityPtr& capability, const AddDeviceConfigPtr& config)
 {
     const TransportOptionPtr selected = config.getTransportOption();
-    if (selected.assigned() && !detail::AnnouncesTransportOption(capability, selected.getId()))
+    if (selected.assigned() && !transport_selection::AnnouncesTransportOption(capability, selected.getId()))
     {
         DAQ_THROW_EXCEPTION(NotFoundException,
                             R"(The server capability "{}" does not announce the transport option "{}")",
@@ -261,7 +261,7 @@ inline PropertyObjectPtr CreateConnectionConfig(const PropertyObjectPtr& typeCon
     if (typeConfig.assigned())
         checkErrorInfo(typeConfig.asPtr<IPropertyObjectInternal>()->clone(&connectionConfig));
 
-    if (port.has_value() && detail::HasPortProperty(connectionConfig))
+    if (port.has_value() && transport_selection::HasPortProperty(connectionConfig))
         connectionConfig.setPropertyValue(PortConfigProperty, port.value());
 
     return connectionConfig;
@@ -1125,12 +1125,12 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     // Connect through the module that has the device type
     const PropertyObjectPtr deviceTypeConfig = addDeviceConfig.getTypeConfig();
 
-    const auto port = detail::GetConnectionPort(addDeviceConfig, connectionStringPtr, connectionCapability);
+    const auto port = transport_selection::GetConnectionPort(addDeviceConfig, connectionStringPtr, connectionCapability);
     if (port.has_value())
     {
         if (!connectionCapability.assigned())
             WarnIfConnectionStringPortReplaced(connectionStringPtr, port.value(), loggerComponent);
-        connectionStringPtr = detail::WithConnectionPort(connectionStringPtr, port.value());
+        connectionStringPtr = transport_selection::WithConnectionPort(connectionStringPtr, port.value());
     }
     const auto connectionConfig = CreateConnectionConfig(deviceTypeConfig, port);
 
@@ -1915,11 +1915,11 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
         if (addStreamingConfig.assigned())
         {
             CheckServerAnnouncesTypeOptions(addStreamingConfig, streamingType, connectionString);
-            const auto port = detail::GetConnectionPort(addStreamingConfig, connectionString);
+            const auto port = transport_selection::GetConnectionPort(addStreamingConfig, connectionString);
             if (port.has_value())
             {
                 WarnIfConnectionStringPortReplaced(connectionString, port.value(), loggerComponent);
-                streamingConnectionString = detail::WithConnectionPort(connectionString, port.value());
+                streamingConnectionString = transport_selection::WithConnectionPort(connectionString, port.value());
             }
             streamingTypeConfig = CreateConnectionConfig(addStreamingConfig.getTypeConfig(), port);
         }
@@ -1938,13 +1938,13 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
                 {
                     // A legacy config sets a port by a Port other than the default; otherwise the port follows the option
                     const TransportOptionPtr selected = options.get(id);
-                    if (detail::HasPortProperty(streamingTypeConfig) && GetLegacyPortSet(streamingTypeConfig, streamingType) == -1)
+                    if (transport_selection::HasPortProperty(streamingTypeConfig) && GetLegacyPortSet(streamingTypeConfig, streamingType) == -1)
                         streamingTypeConfig.setPropertyValue(PortConfigProperty, selected.getPort());
 
-                    const Int port = detail::GetConnectionPort(streamingTypeConfig, options, selected, connectionString);
+                    const Int port = transport_selection::GetConnectionPort(streamingTypeConfig, options, selected, connectionString);
                     WarnIfConnectionStringPortReplaced(connectionString, port, loggerComponent);
-                    streamingConnectionString = detail::WithConnectionPort(connectionString, port);
-                    if (detail::HasPortProperty(streamingTypeConfig))
+                    streamingConnectionString = transport_selection::WithConnectionPort(connectionString, port);
+                    if (transport_selection::HasPortProperty(streamingTypeConfig))
                         streamingTypeConfig.setPropertyValue(PortConfigProperty, port);
                 }
             }

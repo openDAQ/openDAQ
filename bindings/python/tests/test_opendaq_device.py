@@ -125,11 +125,12 @@ class TestTransportOption(opendaq_test.TestCase):
         builder = opendaq.TransportOptionBuilder('tls')
         builder.port = 7422
         option = builder.build()
+        properties = opendaq.IPropertyObject.cast_from(option)
 
-        self.assertEqual(option.get_property_value('Id'), 'tls')
-        self.assertEqual(option.get_property_value('Port'), 7422)
+        self.assertEqual(properties.get_property_value('Id'), 'tls')
+        self.assertEqual(properties.get_property_value('Port'), 7422)
         with self.assertRaises(RuntimeError):
-            option.set_property_value('Port', 9000)
+            properties.set_property_value('Port', 9000)
         self.assertEqual(option.port, 7422)
 
 class TestDeviceAddConfig(opendaq_test.TestCase):

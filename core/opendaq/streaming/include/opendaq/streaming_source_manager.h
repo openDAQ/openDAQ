@@ -561,21 +561,6 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
             continue;
         }
 
-        // The streaming connects with a copy of the config that has the port of this capability.
-        // onCreateStreaming does not know the capability.
-        const auto port = detail::GetConnectionPort(streamingConfig, cap.getConnectionString(), cap);
-        AddStreamingConfigPtr capabilityConfig = streamingConfig;
-        if (port.has_value() && detail::HasPortProperty(streamingConfig.getTypeConfig()))
-        {
-            capabilityConfig = streamingConfig.asPtr<IPropertyObjectInternal>().clone().asPtr<IAddStreamingConfig, AddStreamingConfigPtr>();
-            capabilityConfig.setPort(port.value());
-        }
-
-        const auto withStreamingPort = [&port](const StringPtr& connectionString) -> StringPtr
-        {
-            return port.has_value() ? detail::WithConnectionPort(connectionString, port.value()) : connectionString;
-        };
-
         // Prioritize discovery addresses if available for this protocol
         ListPtr<IAddressInfo> addressesToUse =
             (discoveredAddrsByProtocol.count(capabilityProtocolId) > 0) ? discoveredAddrsByProtocol.at(capabilityProtocolId) : cap.getAddressInfo();
@@ -584,18 +569,29 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
 
         auto streamingConnectionStrings = List<IString>();
         for (const auto& addressInfo : suitableAddressesInfo)
-            streamingConnectionStrings.pushBack(withStreamingPort(addressInfo.getConnectionString()));
+            streamingConnectionStrings.pushBack(addressInfo.getConnectionString());
         if (streamingConnectionStrings.empty())
-            streamingConnectionStrings.pushBack(withStreamingPort(cap.getConnectionString()));
-
+            streamingConnectionStrings.pushBack(cap.getConnectionString());
 
         // try all suitable addresses until the first successful streaming connection
-        for (const auto& connectionString : streamingConnectionStrings)
+        for (const auto& addressConnectionString : streamingConnectionStrings)
         {
-            if (!connectionString.assigned())
+            if (!addressConnectionString.assigned())
                 continue;
 
-            establishedStreaming = connect(connectionString, capabilityConfig);
+            // The port of each address, as its own connection string gives it, unless the selection sets another.
+            // The streaming connects with a copy of the config that has that port; onCreateStreaming does not know the capability.
+            const auto port = detail::GetConnectionPort(streamingConfig, addressConnectionString, cap);
+            AddStreamingConfigPtr addressConfig = streamingConfig;
+            if (port.has_value() && detail::HasPortProperty(streamingConfig.getTypeConfig()))
+            {
+                addressConfig = streamingConfig.asPtr<IPropertyObjectInternal>().clone().asPtr<IAddStreamingConfig, AddStreamingConfigPtr>();
+                addressConfig.setPort(port.value());
+            }
+            const StringPtr connectionString =
+                port.has_value() ? detail::WithConnectionPort(addressConnectionString, port.value()) : addressConnectionString;
+
+            establishedStreaming = connect(connectionString, addressConfig);
             if (!establishedStreaming.assigned())
                 continue;
 

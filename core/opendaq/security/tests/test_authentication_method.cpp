@@ -1,6 +1,10 @@
 #include <gtest/gtest.h>
 #include <opendaq/authentication_method_factory.h>
 #include <opendaq/authentication_method_internal_ptr.h>
+#include <coreobjects/property_object_ptr.h>
+#include <coreobjects/property_object_protected_ptr.h>
+#include <coreobjects/property_object_internal_ptr.h>
+#include "test_helpers.h"
 
 using AuthenticationMethodTest = testing::Test;
 
@@ -132,5 +136,124 @@ TEST_F(AuthenticationMethodTest, CredentialAcceptionAllFieldsOptional)
     ASSERT_TRUE(method.acceptsCredentials(Dict<IString, IString>()));
     ASSERT_TRUE(method.acceptsCredentials(Dict<IString, IString>({{"Field", ""}})));
 }
+
+// A field id is the name of a property of the "Fields" object, so it can't contain a '.'.
+TEST_F(AuthenticationMethodTest, FieldIdWithDotThrows)
+{
+    const auto fields = Dict<IString, ICredentialField>({{"User.Name", CredentialField("User.Name", CredentialFieldKind::Text, "User name")}});
+
+    ASSERT_THROW(AuthenticationMethod("Test", fields, "Test"), InvalidParameterException);
+}
+
+// An authentication method is an immutable property object - frozen, with read-only properties. Its credential fields are
+// the read-only children of the frozen "Fields" object, in declaration order. The same holds for a created, a cloned and
+// a deserialized method.
+class AuthenticationMethodImmutabilityTest : public testing::TestWithParam<test_helpers::ObjectOrigin>
+{
+protected:
+    // Test values only: a field of each kind, both required and optional, one with metadata, and not in alphabetical order,
+    // so that the declaration order is distinguishable from a sorted one
+    static AuthenticationMethodPtr createMethod()
+    {
+        const auto fields = Dict<IString, ICredentialField>(
+            {{"TestFieldC", CredentialField("TestFieldC", CredentialFieldKind::Text, "Test field C name")},
+             {"TestFieldA", CredentialField("TestFieldA", CredentialFieldKind::Secret, "Test field A name")},
+             {"TestFieldB",
+              CredentialField("TestFieldB",
+                              CredentialFieldKind::FilePath,
+                              "Test field B name",
+                              False,
+                              Dict<IString, IString>({{"TestKey", "TestValue"}}))}});
+        return AuthenticationMethod("TestMethodId", fields, "Test method description");
+    }
+
+    AuthenticationMethodPtr obtainMethod() const
+    {
+        return test_helpers::obtainObject(GetParam(), createMethod());
+    }
+};
+
+TEST_P(AuthenticationMethodImmutabilityTest, KeepsValues)
+{
+    const AuthenticationMethodPtr method = obtainMethod();
+
+    ASSERT_EQ(method.getId(), "TestMethodId");
+    ASSERT_EQ(method.getDescription(), "Test method description");
+
+    const auto fields = method.getFields();
+    ASSERT_EQ(fields.getKeyList(), List<IString>("TestFieldC", "TestFieldA", "TestFieldB"));
+
+    const CredentialFieldPtr fieldC = fields.get("TestFieldC");
+    ASSERT_EQ(fieldC.getId(), "TestFieldC");
+    ASSERT_EQ(fieldC.getKind(), CredentialFieldKind::Text);
+    ASSERT_EQ(fieldC.getName(), "Test field C name");
+    ASSERT_TRUE(fieldC.isRequired());
+    ASSERT_EQ(fieldC.getMetadata().getCount(), 0u);
+
+    const CredentialFieldPtr fieldA = fields.get("TestFieldA");
+    ASSERT_EQ(fieldA.getId(), "TestFieldA");
+    ASSERT_EQ(fieldA.getKind(), CredentialFieldKind::Secret);
+    ASSERT_EQ(fieldA.getName(), "Test field A name");
+    ASSERT_TRUE(fieldA.isRequired());
+    ASSERT_EQ(fieldA.getMetadata().getCount(), 0u);
+
+    const CredentialFieldPtr fieldB = fields.get("TestFieldB");
+    const auto expectedMetadata = Dict<IString, IString>({{"TestKey", "TestValue"}});
+    ASSERT_EQ(fieldB.getId(), "TestFieldB");
+    ASSERT_EQ(fieldB.getKind(), CredentialFieldKind::FilePath);
+    ASSERT_EQ(fieldB.getName(), "Test field B name");
+    ASSERT_FALSE(fieldB.isRequired());
+    ASSERT_EQ(fieldB.getMetadata(), expectedMetadata);
+}
+
+TEST_P(AuthenticationMethodImmutabilityTest, IsFrozenWithReadOnlyProperties)
+{
+    const PropertyObjectPtr methodObject = obtainMethod().asPtr<IPropertyObject>();
+
+    ASSERT_TRUE(methodObject.isFrozen());
+    for (const auto& property : methodObject.getAllProperties())
+        ASSERT_TRUE(property.getReadOnly()) << property.getName();
+}
+
+TEST_P(AuthenticationMethodImmutabilityTest, SettersThrow)
+{
+    const PropertyObjectPtr methodObject = obtainMethod().asPtr<IPropertyObject>();
+
+    ASSERT_THROW(methodObject.setPropertyValue("Description", "OtherTestMethodDescription"), FrozenException);
+    ASSERT_THROW(methodObject.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue("Description", "OtherTestMethodDescription"), FrozenException);
+    ASSERT_THROW(methodObject.addProperty(StringProperty("OtherTestProperty", "")), FrozenException);
+}
+
+TEST_P(AuthenticationMethodImmutabilityTest, FieldsObjectIsFrozenWithReadOnlyFieldsInDeclarationOrder)
+{
+    const PropertyObjectPtr fieldsObject = obtainMethod().asPtr<IPropertyObject>().getPropertyValue("Fields");
+
+    ASSERT_TRUE(fieldsObject.isFrozen());
+    const auto fieldProperties = fieldsObject.getAllProperties();
+    ASSERT_EQ(fieldProperties.getCount(), 3u);
+    ASSERT_EQ(fieldProperties[0].getName(), "TestFieldC");
+    ASSERT_EQ(fieldProperties[1].getName(), "TestFieldA");
+    ASSERT_EQ(fieldProperties[2].getName(), "TestFieldB");
+    for (const auto& property : fieldProperties)
+        ASSERT_TRUE(property.getReadOnly()) << property.getName();
+    ASSERT_THROW(fieldsObject.addProperty(StringProperty("OtherTestFieldId", "")), FrozenException);
+}
+
+// The fields dictionary returned by the method is frozen, and so is each field in it.
+TEST_P(AuthenticationMethodImmutabilityTest, FieldsAreFrozen)
+{
+    auto fields = obtainMethod().getFields();
+
+    ASSERT_THROW(fields.remove("TestFieldA"), FrozenException);
+    for (const auto& [fieldId, field] : fields)
+        ASSERT_TRUE(field.asPtr<IPropertyObject>().isFrozen()) << fieldId;
+}
+
+INSTANTIATE_TEST_SUITE_P(ObjectOrigins,
+                         AuthenticationMethodImmutabilityTest,
+                         testing::Values(test_helpers::ObjectOrigin::Created,
+                                         test_helpers::ObjectOrigin::Cloned,
+                                         test_helpers::ObjectOrigin::Deserialized),
+                         test_helpers::objectOriginName);
 
 END_NAMESPACE_OPENDAQ

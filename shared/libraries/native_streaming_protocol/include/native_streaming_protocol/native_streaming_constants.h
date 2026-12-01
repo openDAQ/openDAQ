@@ -35,6 +35,8 @@ static constexpr const char* CONST_NATIVE_TRANSPORT_WS = "ws";
 static constexpr const char* CONST_NATIVE_TRANSPORT_WSS = "wss";
 
 static constexpr const char* CONST_NATIVE_SERVICE_NAME = "_opendaq-streaming-native._tcp.local.";
+static constexpr const char* CONST_NATIVE_WS_SERVICE_NAME = "_opendaq-ns-ws._tcp.local.";
+static constexpr const char* CONST_NATIVE_WSS_SERVICE_NAME = "_opendaq-ns-wss._tcp.local.";
 static constexpr const char* CONST_NATIVE_SERVICE_CAPABILITY = "OPENDAQ_NS";
 
 static constexpr const char* PROPERTY_ENABLE_PLAIN_TRANSPORT_SERVER = "EnablePlainTransport";

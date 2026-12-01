@@ -19,6 +19,8 @@
 #include <opendaq/thread_name.h>
 #include <native_streaming_protocol/native_streaming_transport_options.h>
 #include <native_streaming_protocol/async_exception_guard.h>
+#include <algorithm>
+#include <map>
 
 BEGIN_NAMESPACE_OPENDAQ_NATIVE_STREAMING_CLIENT_MODULE
 using namespace discovery;
@@ -64,6 +66,61 @@ DictPtr<IString, ITransportOption> SupportedTransportOptions(const DictPtr<IStri
     return supported;
 }
 
+using DiscoveredServices = std::vector<MdnsDiscoveredDevice>;
+
+bool isSupportedServiceName(const std::string& serviceName)
+{
+    if (serviceName == CONST_NATIVE_WS_SERVICE_NAME || serviceName == CONST_NATIVE_WSS_SERVICE_NAME)
+        return true;
+
+    // Backward compatibility - enable discovery of older devices
+    if (serviceName == CONST_NATIVE_SERVICE_NAME)
+        return true;
+
+    return false;
+}
+
+// The legacy service announces the ws channel
+TransportOptionPtr transportOptionFromService(const MdnsDiscoveredDevice& service)
+{
+    const auto id = service.serviceName == CONST_NATIVE_WSS_SERVICE_NAME ? CONST_NATIVE_TRANSPORT_WSS : CONST_NATIVE_TRANSPORT_WS;
+    return NativeTransportOption(id, service.servicePort);
+}
+
+bool isServiceOf(const MdnsDiscoveredDevice& service, const char* serviceName)
+{
+    return service.serviceName == serviceName;
+}
+
+std::vector<DiscoveredServices> groupByDevice(const std::vector<MdnsDiscoveredDevice>& entries)
+{
+    std::map<std::string, DiscoveredServices> byDevice;
+    std::vector<DiscoveredServices> groups;
+    for (const auto& entry : entries)
+    {
+        if (!isSupportedServiceName(entry.serviceName))
+            continue;
+
+        const auto manufacturer = entry.getPropertyOrDefault("manufacturer");
+        const auto serialNumber = entry.getPropertyOrDefault("serialNumber");
+        if (manufacturer.empty() || serialNumber.empty())
+            groups.push_back({entry});
+        else
+            byDevice[manufacturer + "_" + serialNumber].push_back(entry);
+    }
+
+    for (auto& [_, services] : byDevice)
+    {
+        const bool hasWs = std::any_of(services.begin(), services.end(), [](const auto& s) { return isServiceOf(s, CONST_NATIVE_WS_SERVICE_NAME); });
+        if (hasWs)
+            services.erase(std::remove_if(services.begin(), services.end(), [](const auto& s) { return isServiceOf(s, CONST_NATIVE_SERVICE_NAME); }),
+                           services.end());
+        groups.push_back(std::move(services));
+    }
+
+    return groups;
+}
+
 }
 
 NativeStreamingClientModule::NativeStreamingClientModule(ContextPtr context)
@@ -85,7 +142,9 @@ NativeStreamingClientModule::NativeStreamingClientModule(ContextPtr context)
     const auto uuidBoost = gen();
     transportClientUuidBase = boost::uuids::to_string(uuidBoost);
 
-    discoveryClient.initMdnsClient(List<IString>(CONST_NATIVE_SERVICE_NAME));
+    discoveryClient.initMdnsClient(List<IString>(CONST_NATIVE_SERVICE_NAME,
+                                                 CONST_NATIVE_WS_SERVICE_NAME,
+                                                 CONST_NATIVE_WSS_SERVICE_NAME));
 }
 
 NativeStreamingClientModule::~NativeStreamingClientModule()
@@ -160,10 +219,10 @@ void NativeStreamingClientModule::SetupProtocolAddresses(const MdnsDiscoveredDev
 ListPtr<IDeviceInfo> NativeStreamingClientModule::onGetAvailableDevices()
 {
     auto availableDevices = List<IDeviceInfo>();
-    for (const auto& device : discoveryClient.discoverMdnsDevices())
+    for (const auto& services : groupByDevice(discoveryClient.discoverMdnsDevices()))
     {
-        availableDevices.pushBack(populateDiscoveredConfigurationDevice(device));
-        availableDevices.pushBack(populateDiscoveredStreamingDevice(device));
+        availableDevices.pushBack(populateDiscoveredConfigurationDevice(services));
+        availableDevices.pushBack(populateDiscoveredStreamingDevice(services));
     }
     return availableDevices;
 }
@@ -918,13 +977,14 @@ bool NativeStreamingClientModule::ValidateConnectionString(const StringPtr& conn
     }
 }
 
-DeviceInfoPtr NativeStreamingClientModule::populateDiscoveredConfigurationDevice(const MdnsDiscoveredDevice& discoveredDevice)
+DeviceInfoPtr NativeStreamingClientModule::populateDiscoveredConfigurationDevice(const std::vector<MdnsDiscoveredDevice>& services)
 {
+    const auto& discoveredDevice = services.front();
     auto cap = ServerCapability(CONST_NATIVE_CONFIG_ID, CONST_NATIVE_CONFIG_ID, ProtocolType::ConfigurationAndStreaming);
 
     SetupProtocolAddresses(discoveredDevice, cap, CONST_NATIVE_CONFIG_PREFIX);
-    if (discoveredDevice.servicePort > 0)
-        cap.setPort(discoveredDevice.servicePort);
+    for (const auto& service : services)
+        cap.addAvailableTransportOption(transportOptionFromService(service));
     cap.setCoreEventsEnabled(true);
     cap.setProtocolVersion(discoveredDevice.getPropertyOrDefault("protocolVersion", ""));
     for (const auto& id : discovery_common::DiscoveryUtils::populateAuthenticationMethods(discoveredDevice.getPropertyOrDefault("authMethods", "")))
@@ -934,13 +994,14 @@ DeviceInfoPtr NativeStreamingClientModule::populateDiscoveredConfigurationDevice
         DiscoveryClient::populateDiscoveredInfoProperties, discoveredDevice, cap, createDeviceType());
 }
 
-DeviceInfoPtr NativeStreamingClientModule::populateDiscoveredStreamingDevice(const MdnsDiscoveredDevice& discoveredDevice)
+DeviceInfoPtr NativeStreamingClientModule::populateDiscoveredStreamingDevice(const std::vector<MdnsDiscoveredDevice>& services)
 {
+    const auto& discoveredDevice = services.front();
     auto cap = ServerCapability(CONST_NATIVE_STREAMING_ID, CONST_NATIVE_STREAMING_ID, ProtocolType::Streaming);
 
     SetupProtocolAddresses(discoveredDevice, cap, CONST_NATIVE_STREAMING_PREFIX);
-    if (discoveredDevice.servicePort > 0)
-        cap.setPort(discoveredDevice.servicePort);
+    for (const auto& service : services)
+        cap.addAvailableTransportOption(transportOptionFromService(service));
     for (const auto& id : discovery_common::DiscoveryUtils::populateAuthenticationMethods(discoveredDevice.getPropertyOrDefault("authMethods", "")))
         cap.addAuthenticationMethod(id);
 

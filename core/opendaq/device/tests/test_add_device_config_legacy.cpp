@@ -629,7 +629,7 @@ TEST_F(AddDeviceConfigLegacyTest, DeviceConfigSuppliesLegacyCredentials)
 
     const auto authenticatedTypes = Dict<IString, IStreamingType>(
         {{NativeId, createAuthenticatedStreamingType(NativeId)}, {OtherId, createAuthenticatedStreamingType(OtherId)}});
-    const auto config = fromLegacyAddDeviceConfig(legacy, createAuthenticatedDeviceType(), authenticatedTypes, True, loggerComponent);
+    const auto config = fromLegacyAddDeviceConfig(legacy, createAuthenticatedDeviceType(), authenticatedTypes, nullptr, True, loggerComponent);
     const auto streamingConfigs = config.getStreamingOptions().getAvailableStreamingConfigs();
 
     assertCredential(config.getAuthenticationConfig(), credential("devuser", "devpw"));
@@ -647,7 +647,7 @@ TEST_F(AddDeviceConfigLegacyTest, DeviceConfigWithoutUsernameSuppliesNoCredentia
     typeSection(legacy, "Streaming", OtherId).setPropertyValue("Password", "streamingpw");
 
     const auto authenticatedTypes = Dict<IString, IStreamingType>({{OtherId, createAuthenticatedStreamingType(OtherId)}});
-    const auto config = fromLegacyAddDeviceConfig(legacy, createAuthenticatedDeviceType(), authenticatedTypes, True, loggerComponent);
+    const auto config = fromLegacyAddDeviceConfig(legacy, createAuthenticatedDeviceType(), authenticatedTypes, nullptr, True, loggerComponent);
 
     assertNoCredential(config.getAuthenticationConfig());
     assertNoCredential(config.getStreamingOptions().getAvailableStreamingConfigs().get(OtherId).getAuthenticationConfig());

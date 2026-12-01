@@ -575,11 +575,12 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
             break;
     }
 
-    const auto tryUnadvertisedStreaming = [this, &device, &deviceConnectionAddress, &connect]() -> StreamingPtr
+    const auto ownerDevice = ownerDeviceRef.assigned() ? ownerDeviceRef.getRef() : nullptr;
+    const bool isOwner = ownerDevice.assigned() && device.getGlobalId() == ownerDevice.getGlobalId();
+
+    const auto tryUnadvertisedStreaming = [this, &device, &deviceConnectionAddress, &connect, isOwner]() -> StreamingPtr
     {
-        const auto ownerDevice = ownerDeviceRef.assigned() ? ownerDeviceRef.getRef() : nullptr;
         const auto configurationConnectionInfo = device.getInfo().getConfigurationConnectionInfo();
-        const bool isOwner = ownerDevice.assigned() && device.getGlobalId() == ownerDevice.getGlobalId();
         if (!isOwner || !configurationConnectionInfo.assigned())
             return nullptr;
 
@@ -613,9 +614,15 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
         device.addStreamingSource(establishedStreaming);
         LOG_I("Device {} has automatically added streaming connection {}", device.getGlobalId(), establishedStreaming.getConnectionString());
     }
-    else
+    else if (isOwner)
     {
         LOG_W("Device {} failed to automatically add streaming connection for {} protocol", device.getGlobalId(), requiredStreamingPrefix);
+    }
+    else
+    {
+        LOG_I("Device {} has no streaming connection of its own for {} protocol, it streams through its parent",
+              device.getGlobalId(),
+              requiredStreamingPrefix);
     }
 }
 

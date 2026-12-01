@@ -143,6 +143,9 @@ PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyO
  * `AllowedStreamingProtocols` is empty.
  * A selected Streaming type gives a `PrioritizedStreamingProtocols` list with only its ID.
  * No selection turns `AutomaticallyConnectStreaming` off.
+ * `Auto` gives a `PrioritizedStreamingProtocols` list of the listed types in the order of `orderStreamingTypes`,
+ * followed by `OpenDAQNativeStreaming` and `OpenDAQLTStreaming` when they are not listed.
+ * `AutomaticallyConnectStreaming` stays on for `Auto`.
  * The streaming mode gives the `StreamingConnectionHeuristic` of the same name.
  * A Mirrored or Unspecified Device type without streaming options turns `AutomaticallyConnectStreaming` off.
  */

@@ -80,27 +80,34 @@ inline DictPtr<IString, ITransportOption> TransportOptionsOf(const PropertyObjec
     return options;
 }
 
-// The port to connect at over the selected option:
-// - the Port of the type config, if it differs from the port of the selected option (the user changed it);
-// - otherwise the port of the connection string, if the default (first) option is selected and the string names another port;
-// - otherwise the port that the capability, if any, announces for the selected option;
-// - otherwise the port of the selected option.
-inline Int GetConnectionPort(const PropertyObjectPtr& typeConfig,
-                             const DictPtr<IString, ITransportOption>& options,
-                             const TransportOptionPtr& selected,
-                             const StringPtr& connectionString,
-                             const ServerCapabilityPtr& capability = nullptr)
+// Whether the option or port differs from the selection the config started with: the module's option, if listed, and its port
+template <typename ConfigPtr>
+bool TransportChanged(const ConfigPtr& config, const TransportOptionPtr& selected, Int port)
 {
-    const Int port = HasPortProperty(typeConfig) ? static_cast<Int>(typeConfig.getPropertyValue(PortConfigProperty)) : selected.getPort();
-    if (port != selected.getPort())
-        return port;
+    const auto options = config.getAvailableTransportOptions();
+    const StringPtr moduleDefault = config.getTypeConfig().getProperty(TransportOptionConfigProperty).getDefaultValue();
+    const TransportOptionPtr starting = options.hasKey(moduleDefault) ? options.get(moduleDefault) : FirstValue(options);
+    return selected.getId() != starting.getId() || port != starting.getPort();
+}
 
-    const TransportOptionPtr defaultOption = FirstValue(options);
-    const auto stringPort = GetConnectionStringPort(connectionString);
-    if (selected.getId() == defaultOption.getId() && stringPort.has_value() && stringPort.value() != defaultOption.getPort())
-        return stringPort.value();
+// The connection string with the port of the connection. A string that names no port stays as it is.
+inline StringPtr WithConnectionPort(const StringPtr& connectionString, Int port)
+{
+    return GetConnectionStringPort(connectionString).has_value() ? ReplaceConnectionStringPort(connectionString, port) : connectionString;
+}
 
-    if (capability.assigned())
+// The port to connect at, as IAddDeviceConfig describes it; none when the config has no option or port to select
+template <typename ConfigPtr>
+std::optional<Int> GetConnectionPort(const ConfigPtr& config, const StringPtr& connectionString, const ServerCapabilityPtr& capability = nullptr)
+{
+    const PropertyObjectPtr typeConfig = config.getTypeConfig();
+    const TransportOptionPtr selected = config.getTransportOption();
+    if (!selected.assigned() || !HasPortProperty(typeConfig))
+        return std::nullopt;
+
+    // A capability gives the port of its server, unless the config holds another port than it lists for the option
+    const Int port = typeConfig.getPropertyValue(PortConfigProperty);
+    if (capability.assigned() && port == selected.getPort())
     {
         const auto announced = capability.getAvailableTransportOptions();
         if (announced.assigned() && announced.hasKey(selected.getId()))
@@ -110,24 +117,8 @@ inline Int GetConnectionPort(const PropertyObjectPtr& typeConfig,
         }
     }
 
-    return selected.getPort();
-}
-
-// The connection string with the port of the connection. A string that names no port stays as it is.
-inline StringPtr WithConnectionPort(const StringPtr& connectionString, Int port)
-{
-    return GetConnectionStringPort(connectionString).has_value() ? ReplaceConnectionStringPort(connectionString, port) : connectionString;
-}
-
-// The port to connect at with an add device or add streaming config; none when the config selects no option
-template <typename ConfigPtr>
-std::optional<Int> GetConnectionPort(const ConfigPtr& config, const StringPtr& connectionString, const ServerCapabilityPtr& capability = nullptr)
-{
-    const TransportOptionPtr selected = config.getTransportOption();
-    if (!selected.assigned())
-        return std::nullopt;
-
-    return GetConnectionPort(config.getTypeConfig(), config.getAvailableTransportOptions(), selected, connectionString, capability);
+    const auto stringPort = GetConnectionStringPort(connectionString);
+    return stringPort.has_value() && !TransportChanged(config, selected, port) ? stringPort.value() : port;
 }
 
 }

@@ -520,7 +520,7 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
         // onCreateStreaming does not know the capability.
         const auto port = transport_selection::GetConnectionPort(streamingConfig, cap.getConnectionString(), cap);
         AddStreamingConfigPtr capabilityConfig = streamingConfig;
-        if (port.has_value() && transport_selection::HasPortProperty(streamingConfig.getTypeConfig()))
+        if (port.has_value())
         {
             capabilityConfig = streamingConfig.asPtr<IPropertyObjectInternal>().clone().asPtr<IAddStreamingConfig, AddStreamingConfigPtr>();
             capabilityConfig.setPort(port.value());

@@ -42,13 +42,16 @@ BEGIN_NAMESPACE_OPENDAQ
  *
  * A Streaming type can list several transport options, each using another transport layer for the connection. The
  * config selects one of them. The selection and the port are the `TransportOption` and `Port` properties that the
- * module declares in the type config. The port follows the selected option unless it is changed.
+ * module declares in the type config. Selecting an option sets the port to the port of that option.
  *
  * The streaming connects at the first of these ports:
- * 1. the port of the type config, if it differs from the port of the selected option;
- * 2. the port named by the connection string the streaming is added with (e.g. "daq.ns://127.0.0.1:7420"), if the
- *    default (first) option is selected;
- * 3. the port of the selected option.
+ * 1. the port of the type config, if its transport option or port is not the one the config was created with;
+ * 2. the port named by the connection string the streaming is added with (e.g. "daq.ns://127.0.0.1:7420");
+ * 3. the port of the type config.
+ *
+ * The streaming that comes with an added device connects through each server capability of the device at the port the
+ * capability announces for the selected option, unless the type config holds another port than
+ * getAvailableTransportOptions lists for that option.
  */
 DECLARE_OPENDAQ_INTERFACE(IAddStreamingConfig, IBaseObject)
 {
@@ -83,7 +86,7 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingConfig, IBaseObject)
      * @retval OPENDAQ_ERR_INVALIDSTATE if the type config has no `TransportOption` property.
      * @retval OPENDAQ_ERR_NOTFOUND if none of the options has that id.
      *
-     * The port changes to the port of the selected option, unless it was changed before.
+     * The port changes to the port of the selected option.
      */
     virtual ErrCode INTERFACE_FUNC setTransportOption(IString* id) = 0;
 
@@ -98,14 +101,15 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingConfig, IBaseObject)
 
     /*!
      * @brief Sets the port the streaming connects to.
-     * @param port The port; -1 to use the port of the selected option again.
+     * @param port The port
      * @retval OPENDAQ_ERR_INVALIDSTATE if the type config has no `Port` property.
      */
     virtual ErrCode INTERFACE_FUNC setPort(Int port) = 0;
 
     /*!
      * @brief Gets the port the streaming connects to.
-     * @param[out] port The `Port` of the type config; -1 if it has no such property.
+     * @param[out] port The `Port` of the type config
+     * @retval OPENDAQ_ERR_INVALIDSTATE if the type config has no `Port` property.
      */
     virtual ErrCode INTERFACE_FUNC getPort(Int* port) = 0;
 };

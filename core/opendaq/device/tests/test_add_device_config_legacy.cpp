@@ -420,7 +420,7 @@ TEST_F(AddDeviceConfigLegacyTest, AdapterDropsStreamingSection)
     ASSERT_EQ(config.getTypeConfig().getPropertyValue("Port"), 1);
 }
 
-TEST_F(AddDeviceConfigLegacyTest, StreamingConfigPassesOtherConfigs)
+TEST_F(AddDeviceConfigLegacyTest, StreamingConfigLeavesOtherConfigsToTheModule)
 {
     const auto streamingType = streamingTypes.get(LtId);
     ASSERT_FALSE(fromLegacyAddStreamingConfig(nullptr, streamingType).assigned());
@@ -429,7 +429,7 @@ TEST_F(AddDeviceConfigLegacyTest, StreamingConfigPassesOtherConfigs)
     {
         const auto config = createLegacyConfig();
         config.removeProperty(name);
-        ASSERT_EQ(fromLegacyAddStreamingConfig(config, streamingType), config);
+        ASSERT_FALSE(fromLegacyAddStreamingConfig(config, streamingType).assigned());
     }
 }
 
@@ -443,7 +443,7 @@ TEST_F(AddDeviceConfigLegacyTest, StreamingConfigTakesItsEntryAndGeneralCredenti
     entry.setPropertyValue("Port", 1);
     entry.setPropertyValue("Username", "ltuser");
 
-    const auto typeConfig = fromLegacyAddStreamingConfig(legacy, streamingTypes.get(LtId));
+    const auto typeConfig = fromLegacyAddStreamingConfig(legacy, streamingTypes.get(LtId)).getTypeConfig();
 
     ASSERT_EQ(typeConfig.getPropertyValue("Port"), 1);
     ASSERT_EQ(typeConfig.getPropertyValue("Username"), "ltuser");
@@ -459,7 +459,7 @@ TEST_F(AddDeviceConfigLegacyTest, StreamingConfigWithoutEntryTakesGeneralCredent
     const auto expected = createTypeConfig();
     expected.setPropertyValue("Username", "user");
 
-    ASSERT_EQ(serialize(fromLegacyAddStreamingConfig(legacy, streamingTypes.get(LtId))), serialize(expected));
+    ASSERT_EQ(serialize(fromLegacyAddStreamingConfig(legacy, streamingTypes.get(LtId)).getTypeConfig()), serialize(expected));
 }
 
 TEST_F(AddDeviceConfigLegacyTest, NoStreamingOptionsDoesNotConnectStreaming)

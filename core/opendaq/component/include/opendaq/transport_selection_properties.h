@@ -36,8 +36,7 @@ inline constexpr const char* TransportOptionConfigProperty = "TransportOption";
  * the port of the default option as its default value. Its minimum and maximum value limit the port.
  *
  * The module gets the property set to the port to connect at, chosen as IAddDeviceConfig and IAddStreamingConfig
- * describe. The connection string the module gets can name another port: the module connects at the port of this
- * property.
+ * describe. A connection string that names a port names the same one.
  */
 inline constexpr const char* PortConfigProperty = "Port";
 

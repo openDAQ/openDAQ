@@ -132,13 +132,10 @@ inline ErrCode SetTransportOption(const PropertyObjectPtr& config, IString* id)
         if (!option.assigned())
             return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTFOUND, fmt::format(R"(There is no transport option "{}" to select)", idStr));
 
-        // A port the user changed stays; otherwise it follows the selected option
-        const auto previous = FindTransportOption(config, typeConfig.getPropertyValue(TransportOptionConfigProperty));
-        if (transport_selection::HasPortProperty(typeConfig) &&
-            (!previous.assigned() || static_cast<Int>(typeConfig.getPropertyValue(PortConfigProperty)) == previous.getPort()))
+        typeConfig.setPropertyValue(TransportOptionConfigProperty, idStr);
+        if (transport_selection::HasPortProperty(typeConfig))
             typeConfig.setPropertyValue(PortConfigProperty, option.getPort());
 
-        typeConfig.setPropertyValue(TransportOptionConfigProperty, idStr);
         return OPENDAQ_SUCCESS;
     });
 }
@@ -158,16 +155,7 @@ inline ErrCode SetPort(const PropertyObjectPtr& config, Int port)
         if (!transport_selection::HasPortProperty(typeConfig))
             return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDSTATE, "The type config has no Port property");
 
-        Int value = port;
-        if (port == -1)
-        {
-            TransportOptionPtr selected;
-            if (transport_selection::HasTransportOptionProperty(typeConfig))
-                selected = FindTransportOption(config, typeConfig.getPropertyValue(TransportOptionConfigProperty));
-            value = selected.assigned() ? selected.getPort() : static_cast<Int>(typeConfig.getProperty(PortConfigProperty).getDefaultValue());
-        }
-
-        typeConfig.setPropertyValue(PortConfigProperty, value);
+        typeConfig.setPropertyValue(PortConfigProperty, port);
         return OPENDAQ_SUCCESS;
     });
 }
@@ -179,7 +167,11 @@ inline ErrCode GetPort(const PropertyObjectPtr& config, Int* port)
     return daqTry([&]
     {
         const PropertyObjectPtr typeConfig = TypeConfigOf(config);
-        *port = transport_selection::HasPortProperty(typeConfig) ? static_cast<Int>(typeConfig.getPropertyValue(PortConfigProperty)) : -1;
+        if (!transport_selection::HasPortProperty(typeConfig))
+            return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDSTATE, "The type config has no Port property");
+
+        *port = typeConfig.getPropertyValue(PortConfigProperty);
+        return OPENDAQ_SUCCESS;
     });
 }
 

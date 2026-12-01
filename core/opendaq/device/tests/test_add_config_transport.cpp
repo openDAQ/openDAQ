@@ -282,7 +282,8 @@ TEST_F(AddConfigTransportTest, PortFollowsSelectedOption)
     ExpectSelection(streamingConfig, "tls", 7421);
 }
 
-TEST_F(AddConfigTransportTest, ChangedPortStays)
+// Selecting an option sets its port, also over a port that was set before
+TEST_F(AddConfigTransportTest, SelectingAnOptionSetsItsPort)
 {
     const auto config = CreateConfig();
     const auto streamingConfig = StreamingConfig(config);
@@ -291,40 +292,8 @@ TEST_F(AddConfigTransportTest, ChangedPortStays)
 
     config.setTransportOption("plain");
     streamingConfig.setTransportOption("plain");
-    ASSERT_EQ(config.getTransportOption().getPort(), 7420);
-    ASSERT_EQ(config.getPort(), 9000);
-    ASSERT_EQ(streamingConfig.getPort(), 9001);
-
-    config.setTransportOption("tls");
-    ASSERT_EQ(config.getPort(), 9000);
-}
-
-// A port equal to the one of the selected option cannot be told from a port that was not changed
-TEST_F(AddConfigTransportTest, PortEqualToOptionPortFollows)
-{
-    const auto config = CreateConfig();
-    config.setPort(7421);
-
-    config.setTransportOption("plain");
-    ASSERT_EQ(config.getPort(), 7420);
-}
-
-TEST_F(AddConfigTransportTest, SetPortMinusOneUsesOptionPortAgain)
-{
-    const auto config = CreateConfig();
-    config.setPort(9000);
-    config.setPort(-1);
-    ExpectSelection(config, "tls", 7421);
-
-    config.setTransportOption("plain");
-    config.setPort(9000);
-    config.setPort(-1);
     ExpectSelection(config, "plain", 7420);
-
-    const auto streamingConfig = AddStreamingConfig(CreateStreamingType());
-    streamingConfig.setPort(9000);
-    streamingConfig.setPort(-1);
-    ExpectSelection(streamingConfig, "tls", 7421);
+    ExpectSelection(streamingConfig, "plain", 7420);
 }
 
 TEST_F(AddConfigTransportTest, InvalidSelection)
@@ -367,8 +336,6 @@ TEST_F(AddConfigTransportTest, WithoutTransportOptions)
     ASSERT_EQ(config.getPort(), 7000);
     config.setPort(7500);
     ASSERT_EQ(config.getPort(), 7500);
-    config.setPort(-1);
-    ASSERT_EQ(config.getPort(), 7000);
 
     ASSERT_FALSE(StreamingConfig(config).getTransportOption().assigned());
     ASSERT_EQ(StreamingConfig(config).getPort(), 7000);
@@ -390,7 +357,7 @@ TEST_F(AddConfigTransportTest, TypeConfigWithoutSelectionProperties)
             ASSERT_EQ(device.getAvailableTransportOptions().getKeyList(), List<IString>("tls", "plain"));
             ASSERT_FALSE(device.getTransportOption().assigned());
             ASSERT_THROW(device.setTransportOption("plain"), InvalidStateException);
-            ASSERT_EQ(device.getPort(), -1);
+            ASSERT_THROW(device.getPort(), InvalidStateException);
             ASSERT_THROW(device.setPort(7500), InvalidStateException);
         }
         else
@@ -398,7 +365,7 @@ TEST_F(AddConfigTransportTest, TypeConfigWithoutSelectionProperties)
             ASSERT_EQ(streaming.getAvailableTransportOptions().getKeyList(), List<IString>("tls", "plain"));
             ASSERT_FALSE(streaming.getTransportOption().assigned());
             ASSERT_THROW(streaming.setTransportOption("plain"), InvalidStateException);
-            ASSERT_EQ(streaming.getPort(), -1);
+            ASSERT_THROW(streaming.getPort(), InvalidStateException);
             ASSERT_THROW(streaming.setPort(7500), InvalidStateException);
         }
     }
@@ -855,7 +822,7 @@ TEST_F(AddConfigTransportLegacyTest, FromLegacyPortOfTypeWithoutPortDropped)
 
     const auto config = FromLegacy(legacy, deviceType);
 
-    ASSERT_EQ(config.getPort(), -1);
+    ASSERT_THROW(config.getPort(), InvalidStateException);
     ASSERT_FALSE(config.getTypeConfig().hasProperty(PortConfigProperty));
 }
 

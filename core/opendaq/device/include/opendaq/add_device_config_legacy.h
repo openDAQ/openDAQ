@@ -15,6 +15,7 @@
  */
 #pragma once
 #include <opendaq/add_device_config_ptr.h>
+#include <opendaq/add_streaming_config_ptr.h>
 #include <opendaq/device_type_ptr.h>
 #include <opendaq/streaming_type_ptr.h>
 #include <opendaq/logger_component_ptr.h>
@@ -62,6 +63,7 @@ PUBLIC_EXPORT PropertyObjectPtr createLegacyAddDeviceConfig(const DictPtr<IStrin
  * The config lists and selects the transport options as AddDeviceConfig does with the same capabilities.
  * A `TransportOption` or `Port` of `Device.<id>` or `Streaming.<id>` replaces that selection only when it is not the default.
  * A `Port` left at the default is the port of the selected option.
+ * A `TransportOption` that the config does not list fails with NotFoundException.
  * A missing `General` or `Device.<id>` section is read from the legacy config itself.
  * A missing `Streaming` section lists every loaded Streaming type the Device type can take.
  * A present `Streaming` section lists only those that have an entry in it.
@@ -99,22 +101,24 @@ PUBLIC_EXPORT AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectP
 PUBLIC_EXPORT Bool getLegacyScanOnAdd(const PropertyObjectPtr& legacyConfig, Bool scanOnAdd);
 
 /*!
- * @brief Translates a legacy config into the type config of a Streaming type.
+ * @brief Translates a legacy config into the add streaming config of a Streaming type.
  * @param config The config
  * @param streamingType The Streaming type the config is created for
- * @returns The type config, or the config as given when it isn't a legacy config
+ * @returns The add streaming config, or null when the module of the Streaming type takes the config as given
  * @throws InvalidValueException when the type config rejects a value of the `Streaming` entry.
- * @throws NotFoundException when a `General` selection value is not in its selection.
+ * @throws NotFoundException when a `General` selection value is not in its selection, or the Streaming type does not list
+ * the `TransportOption` of the entry.
  * @throws ConversionFailedException when a `General` value can't be converted to its property's type.
  *
  * A legacy config has `Device`, `Streaming` and `General` sections.
- * Any other config, null included, is returned as given.
- * The type config is the default config of the Streaming type.
- * It takes the values of the type's entry in the `Streaming` section, copied as `fromLegacyAddDeviceConfig` copies them.
+ * Any other config, null included, is the entry of the Streaming type itself.
+ * It is translated only for a Streaming type that lists transport options, and null is returned otherwise.
+ * The type config takes the values of the entry, copied as `fromLegacyAddDeviceConfig` copies them and selecting the
+ * transport option and port as it does.
  * The `General` keys `Username`, `Password`, `ClientType` and `ExclusiveControlDropOthers` go into it as in `fromLegacyAddDeviceConfig`.
  * Without an entry for the type, the type config takes only the `General` keys.
  */
-PUBLIC_EXPORT PropertyObjectPtr fromLegacyAddStreamingConfig(const PropertyObjectPtr& config, const StreamingTypePtr& streamingType);
+PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyObjectPtr& config, const StreamingTypePtr& streamingType);
 
 /*!
  * @brief Translates an Add device config into a legacy config with `Device`, `Streaming` and `General` sections.

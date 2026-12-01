@@ -114,17 +114,31 @@ static void translateTypeConfig(const PropertyObjectPtr& target, const PropertyO
             target.setPropertyValue(name, general.getPropertyValue(name));
 }
 
+// The value an entry sets for a property of the type config: one that is not the default of the type
+static BaseObjectPtr valueSet(const PropertyObjectPtr& entry, const PropertyObjectPtr& typeConfig, const StringPtr& name)
+{
+    if (!entry.hasProperty(name) || !typeConfig.hasProperty(name))
+        return nullptr;
+
+    const auto value = entry.getPropertyValue(name);
+    return value == typeConfig.getProperty(name).getDefaultValue() ? BaseObjectPtr() : value;
+}
+
 template <typename ConfigPtr>
 static void translateConfig(const ConfigPtr& config, const PropertyObjectPtr& entry, const PropertyObjectPtr& general)
 {
     const PropertyObjectPtr typeConfig = config.getTypeConfig();
     const TransportOptionPtr selected = config.getTransportOption();
+    const StringPtr option = valueSet(entry, typeConfig, TransportOptionConfigProperty);
+    const BaseObjectPtr port = valueSet(entry, typeConfig, PortConfigProperty);
     translateTypeConfig(typeConfig, entry, general);
+    if (!selected.assigned())
+        return;
 
-    if (selected.assigned() && leftAtDefault(typeConfig, TransportOptionConfigProperty, typeConfig))
-        typeConfig.setPropertyValue(TransportOptionConfigProperty, selected.getId());
-    if (leftAtDefault(typeConfig, PortConfigProperty, typeConfig))
-        config.setPort(-1);
+    // The entry keeps the option and port the config starts with, unless it sets its own; the port follows the option
+    config.setTransportOption(option.assigned() ? option : selected.getId());
+    if (port.assigned())
+        config.setPort(port);
 }
 
 }
@@ -262,18 +276,23 @@ Bool getLegacyScanOnAdd(const PropertyObjectPtr& legacyConfig, Bool scanOnAdd)
     return general.getPropertyValue(LegacyAddDeviceConfig::ScanOnAdd);
 }
 
-PropertyObjectPtr fromLegacyAddStreamingConfig(const PropertyObjectPtr& config, const StreamingTypePtr& streamingType)
+AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyObjectPtr& config, const StreamingTypePtr& streamingType)
 {
-    if (!config.assigned() || !config.hasProperty(LegacyAddDeviceConfig::DeviceSection) ||
-        !config.hasProperty(LegacyAddDeviceConfig::StreamingSection) || !config.hasProperty(LegacyAddDeviceConfig::GeneralSection))
-        return config;
+    const auto legacyConfig = config.assigned() ? config : PropertyObject();
+    const bool hasSections = legacyConfig.hasProperty(LegacyAddDeviceConfig::DeviceSection) &&
+                             legacyConfig.hasProperty(LegacyAddDeviceConfig::StreamingSection) &&
+                             legacyConfig.hasProperty(LegacyAddDeviceConfig::GeneralSection);
+    if (!hasSections && streamingType.getAvailableTransportOptions().getCount() == 0)
+        return nullptr;
 
-    const auto general = detail::createGeneral(config.getPropertyValue(LegacyAddDeviceConfig::GeneralSection), False);
-    const PropertyObjectPtr streamingSection = config.getPropertyValue(LegacyAddDeviceConfig::StreamingSection);
+    // Without the sections, the config is the entry of the type itself
+    const auto general = detail::createGeneral(detail::sectionOf(legacyConfig, LegacyAddDeviceConfig::GeneralSection), False);
+    const auto streamingSection = detail::sectionOf(legacyConfig, LegacyAddDeviceConfig::StreamingSection);
+    const auto entry = hasSections ? detail::sectionOf(streamingSection, streamingType.getId()) : legacyConfig;
 
-    auto typeConfig = streamingType.createDefaultConfig();
-    detail::translateTypeConfig(typeConfig, detail::sectionOf(streamingSection, streamingType.getId()), general);
-    return typeConfig;
+    const auto streamingConfig = AddStreamingConfig(streamingType);
+    detail::translateConfig(streamingConfig, entry, general);
+    return streamingConfig;
 }
 
 PropertyObjectPtr toLegacyAddDeviceConfig(const AddDeviceConfigPtr& config)

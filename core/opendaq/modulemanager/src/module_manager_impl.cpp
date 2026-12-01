@@ -2,8 +2,6 @@
 #include <opendaq/module_manager_impl.h>
 #include <opendaq/module_manager_ptr.h>
 #include <opendaq/transport_option_impl.h>
-#include <opendaq/container_utils.h>
-#include <opendaq/connection_string_utils.h>
 #include <opendaq/transport_selection_utils.h>
 #include <opendaq/transport_selection_properties.h>
 #include <opendaq/custom_log.h>
@@ -59,7 +57,6 @@
 #include <opendaq/add_component_config_factory.h>
 #include <opendaq/add_streaming_config_ptr.h>
 #include <opendaq/add_streaming_options_ptr.h>
-#include <coretypes/integer_factory.h>
 #include <opendaq/streaming_type_utils.h>
 
 BEGIN_NAMESPACE_OPENDAQ
@@ -123,77 +120,6 @@ TypePtr FindTypeByPrefix(const Types& types, const StringPtr& prefix)
     return nullptr;
 }
 
-// The id of the transport option the type config of a device or streaming type holds, or unassigned if it holds none
-inline StringPtr GetSelectedTransportOption(const PropertyObjectPtr& typeConfig)
-{
-    if (!typeConfig.assigned() || !typeConfig.hasProperty(TransportOptionConfigProperty))
-        return nullptr;
-    return typeConfig.getPropertyValue(TransportOptionConfigProperty);
-}
-
-// Fails with OPENDAQ_ERR_NOTFOUND when the type config holds the id of a transport option the type does not list
-inline ErrCode CheckSelectedTransportOption(const ComponentTypePtr& type, const PropertyObjectPtr& typeConfig)
-{
-    const StringPtr selected = GetSelectedTransportOption(typeConfig);
-    if (!selected.assigned())
-        return OPENDAQ_SUCCESS;
-
-    DictPtr<IString, ITransportOption> options;
-    if (OPENDAQ_FAILED(type->getAvailableTransportOptions(&options)))
-    {
-        daqClearErrorInfo();
-        return OPENDAQ_SUCCESS;
-    }
-
-    // A type that lists no options leaves the property to its module
-    if (!options.assigned() || options.getCount() == 0 || options.hasKey(selected))
-        return OPENDAQ_SUCCESS;
-
-    std::string ids;
-    for (const auto& id : options.getKeyList())
-        ids += (ids.empty() ? "" : ", ") + id.toStdString();
-
-    return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTFOUND,
-                               fmt::format("The {} type '{}' has no transport option '{}'; it lists: {}",
-                                           type.asPtrOrNull<IStreamingType>().assigned() ? "streaming" : "device",
-                                           type.getId(),
-                                           selected,
-                                           ids));
-}
-
-// Returns the port set on a legacy streaming config, or -1.
-// A Port equal to the default Port of the type's own config is not a set port.
-inline Int GetLegacyPortSet(const PropertyObjectPtr& config, const StreamingTypePtr& type)
-{
-    if (!config.hasProperty(PortConfigProperty) || config.getProperty(PortConfigProperty).getValueType() != ctInt)
-        return -1;
-
-    const Int port = config.getPropertyValue(PortConfigProperty);
-    if (port < 0)
-        return -1;
-
-    const PropertyObjectPtr typeDefaultConfig = type.createDefaultConfig();
-    if (!typeDefaultConfig.assigned() || !typeDefaultConfig.hasProperty(PortConfigProperty) ||
-        typeDefaultConfig.getProperty(PortConfigProperty).getValueType() != ctInt)
-        return port;
-
-    const Int defaultPort = typeDefaultConfig.getProperty(PortConfigProperty).getDefaultValue();
-    return port == defaultPort ? -1 : port;
-}
-
-// Only for a connection string of the user: the string of a server capability changes its port without a warning
-inline void WarnIfConnectionStringPortReplaced(const StringPtr& connectionString, Int port, const LoggerComponentPtr& loggerComponent)
-{
-    const auto stringPort = GetConnectionStringPort(connectionString);
-    if (stringPort.has_value() && stringPort.value() != port)
-    {
-        LOG_W(R"(The port {} of the connection string "{}" is replaced by the port {} of the connection)",
-              stringPort.value(),
-              connectionString,
-              port);
-    }
-}
-
 // Applies the "?Name=value" options of a connection string to the type config.
 // With transport options, TransportOption and Port select the transport as setTransportOption and setPort do,
 // so that the port follows the option. An add device config of the user sets them itself, not the string.
@@ -254,15 +180,30 @@ inline void CheckCapabilityAnnouncesTransportOption(const ServerCapabilityPtr& c
     }
 }
 
-// The config the module connects with: a copy of the type config with the port of the connection
-inline PropertyObjectPtr CreateConnectionConfig(const PropertyObjectPtr& typeConfig, const std::optional<Int>& port)
+// The config the module connects with: a copy of the type config with the port to connect at, which the string gets too
+template <typename ConfigPtr>
+PropertyObjectPtr CreateConnectionConfig(const ConfigPtr& config,
+                                         StringPtr& connectionString,
+                                         const LoggerComponentPtr& loggerComponent,
+                                         const ServerCapabilityPtr& capability = nullptr)
 {
+    const PropertyObjectPtr typeConfig = config.getTypeConfig();
     PropertyObjectPtr connectionConfig;
     if (typeConfig.assigned())
         checkErrorInfo(typeConfig.asPtr<IPropertyObjectInternal>()->clone(&connectionConfig));
 
-    if (port.has_value() && transport_selection::HasPortProperty(connectionConfig))
+    if (const auto port = transport_selection::GetConnectionPort(config, connectionString, capability); port.has_value())
+    {
+        // Only for a connection string of the user: the string of a server capability changes its port without a warning
+        const StringPtr userString = connectionString;
+        connectionString = transport_selection::WithConnectionPort(connectionString, port.value());
+        if (!capability.assigned() && connectionString != userString)
+        {
+            LOG_W(R"(The port of the connection string "{}" is replaced by the port {} of the type config)", userString, port.value());
+        }
+
         connectionConfig.setPropertyValue(PortConfigProperty, port.value());
+    }
 
     return connectionConfig;
 }
@@ -1123,17 +1064,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
         CheckCapabilityAnnouncesTransportOption(connectionCapability, addDeviceConfig);
 
     // Connect through the module that has the device type
-    const PropertyObjectPtr deviceTypeConfig = addDeviceConfig.getTypeConfig();
-
-    const auto port = transport_selection::GetConnectionPort(addDeviceConfig, connectionStringPtr, connectionCapability);
-    if (port.has_value())
-    {
-        if (!connectionCapability.assigned())
-            WarnIfConnectionStringPortReplaced(connectionStringPtr, port.value(), loggerComponent);
-        connectionStringPtr = transport_selection::WithConnectionPort(connectionStringPtr, port.value());
-    }
-    const auto connectionConfig = CreateConnectionConfig(deviceTypeConfig, port);
-
+    const auto connectionConfig = CreateConnectionConfig(addDeviceConfig, connectionStringPtr, loggerComponent, connectionCapability);
     const DevicePtr device = connectDevice(connectionStringPtr, parent, deviceType, connectionConfig, authenticationConfig);
     if (device.assigned())
     {
@@ -1885,12 +1816,6 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
                             configType.getId());
     }
 
-    PropertyObjectPtr typeConfig;
-    if (!addStreamingConfig.assigned() && config.assigned())
-    {
-        checkErrorInfo(config.asPtr<IPropertyObjectInternal>()->clone(&typeConfig));
-    }
-
     StreamingPtr streaming;
 
     for (const auto& library : libraries)
@@ -1910,44 +1835,19 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
         if (!streamingType.assigned())
             continue;
 
+        // A legacy config of a type with transport options becomes an add streaming config; any other goes to the module as given
         StringPtr streamingConnectionString = connectionString;
         PropertyObjectPtr streamingTypeConfig;
-        if (addStreamingConfig.assigned())
+        const auto streamingConfig =
+            addStreamingConfig.assigned() ? addStreamingConfig : fromLegacyAddStreamingConfig(config, streamingType);
+        if (streamingConfig.assigned())
         {
-            CheckServerAnnouncesTypeOptions(addStreamingConfig, streamingType, connectionString);
-            const auto port = transport_selection::GetConnectionPort(addStreamingConfig, connectionString);
-            if (port.has_value())
-            {
-                WarnIfConnectionStringPortReplaced(connectionString, port.value(), loggerComponent);
-                streamingConnectionString = transport_selection::WithConnectionPort(connectionString, port.value());
-            }
-            streamingTypeConfig = CreateConnectionConfig(addStreamingConfig.getTypeConfig(), port);
+            CheckServerAnnouncesTypeOptions(streamingConfig, streamingType, connectionString);
+            streamingTypeConfig = CreateConnectionConfig(streamingConfig, streamingConnectionString, loggerComponent);
         }
-        else
+        else if (config.assigned())
         {
-            streamingTypeConfig = fromLegacyAddStreamingConfig(typeConfig, streamingType);
-
-            const auto options = streamingType.getAvailableTransportOptions();
-            if (options.getCount() > 0)
-            {
-                if (!streamingTypeConfig.assigned())
-                    streamingTypeConfig = streamingType.createDefaultConfig();
-
-                checkErrorInfo(CheckSelectedTransportOption(streamingType, streamingTypeConfig));
-                if (const StringPtr id = GetSelectedTransportOption(streamingTypeConfig); id.assigned())
-                {
-                    // A legacy config sets a port by a Port other than the default; otherwise the port follows the option
-                    const TransportOptionPtr selected = options.get(id);
-                    if (transport_selection::HasPortProperty(streamingTypeConfig) && GetLegacyPortSet(streamingTypeConfig, streamingType) == -1)
-                        streamingTypeConfig.setPropertyValue(PortConfigProperty, selected.getPort());
-
-                    const Int port = transport_selection::GetConnectionPort(streamingTypeConfig, options, selected, connectionString);
-                    WarnIfConnectionStringPortReplaced(connectionString, port, loggerComponent);
-                    streamingConnectionString = transport_selection::WithConnectionPort(connectionString, port);
-                    if (transport_selection::HasPortProperty(streamingTypeConfig))
-                        streamingTypeConfig.setPropertyValue(PortConfigProperty, port);
-                }
-            }
+            checkErrorInfo(config.asPtr<IPropertyObjectInternal>()->clone(&streamingTypeConfig));
         }
 
         if (authenticationConfig.assigned() && !streamingType.asPtr<IComponentTypePrivate>().getSupportedAuthenticationMethods().getCount())

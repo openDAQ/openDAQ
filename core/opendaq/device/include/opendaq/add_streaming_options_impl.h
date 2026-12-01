@@ -64,7 +64,7 @@ protected:
                                    bool forUpdate) override;
 
 private:
-    static constexpr const char* DefaultStreamingType = streaming_selection::None;
+    static constexpr const char* DefaultStreamingType = streaming_selection::Auto;
 
     ListPtr<IString> offeredTypeIds(bool withConfig = false);
     bool isSelectable(const StringPtr& typeId);

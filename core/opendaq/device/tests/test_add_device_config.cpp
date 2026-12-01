@@ -128,7 +128,7 @@ TEST_F(AddDeviceConfigTest, StreamingDefaults)
 
     ASSERT_EQ(options.getStreamingMode(), StreamingMode::MinHops);
     ASSERT_FALSE(options.getStreamingConfig().assigned());
-    ASSERT_EQ(options.asPtr<IPropertyObject>().getPropertyValue("StreamingType"), "None");
+    ASSERT_EQ(options.asPtr<IPropertyObject>().getPropertyValue("StreamingType"), "Auto");
     ASSERT_EQ(options.asPtr<IPropertyObject>().getProperty("StreamingType").getSelectionValues(), List<IString>("None", "Auto", "b", "a"));
 
     const auto configs = options.getAvailableStreamingConfigs();
@@ -237,6 +237,9 @@ TEST_F(AddDeviceConfigTest, StreamingOptionsVisibleOnlyForSelectedType)
         return names;
     };
 
+    ASSERT_EQ(visibleNames(), (std::vector<std::string>{"StreamingType", "StreamingMode"}));
+
+    options.setStreamingType(nullptr);
     ASSERT_EQ(visibleNames(), (std::vector<std::string>{"StreamingType"}));
 
     options.setStreamingType("a");
@@ -250,7 +253,7 @@ TEST_F(AddDeviceConfigTest, StreamingSelection)
 {
     const auto options = createMirroredConfig().getStreamingOptions();
     const auto configs = options.getAvailableStreamingConfigs();
-    ASSERT_FALSE(options.getStreamingType().assigned());
+    ASSERT_EQ(options.getStreamingType(), "Auto");
 
     options.setStreamingType("a");
     ASSERT_EQ(options.getStreamingType(), "a");
@@ -511,7 +514,7 @@ TEST_F(AddDeviceConfigTest, BindDefaultStreamingOptions)
     const auto streamingTypes = Dict<IString, IStreamingType>({{"a", createStreamingType("a")}});
 
     const auto boundOptions = bindSaved(serializeForUpdate(config), deviceTypes, streamingTypes).getStreamingOptions();
-    ASSERT_FALSE(boundOptions.getStreamingType().assigned());
+    ASSERT_EQ(boundOptions.getStreamingType(), "Auto");
     ASSERT_EQ(boundOptions.getStreamingMode(), StreamingMode::MinHops);
 }
 
@@ -570,7 +573,7 @@ TEST_F(AddDeviceConfigTest, BindDeviceKindChange)
     ASSERT_FALSE(bindSaved(mirroredSave, types(DeviceKind::Adapter), nullptr).getStreamingOptions().assigned());
     ASSERT_FALSE(bindSaved(mirroredSave, types(DeviceKind::Root), nullptr).getStreamingOptions().assigned());
     const auto boundOptions = bindSaved(adapterSave, types(DeviceKind::Mirrored), nullptr).getStreamingOptions();
-    ASSERT_FALSE(boundOptions.getStreamingType().assigned());
+    ASSERT_EQ(boundOptions.getStreamingType(), "Auto");
     ASSERT_EQ(boundOptions.getAvailableStreamingConfigs().getCount(), 0u);
 }
 

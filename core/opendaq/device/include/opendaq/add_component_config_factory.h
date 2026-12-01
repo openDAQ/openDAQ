@@ -39,7 +39,7 @@ BEGIN_NAMESPACE_OPENDAQ
  *
  * The streaming types are ignored unless the Device type is Mirrored or Unspecified.
  * Such a config has streaming options also when no streaming types are given.
- * No Streaming type is selected.
+ * Its streaming options select `Auto`.
  */
 inline AddDeviceConfigPtr AddDeviceConfig(const DeviceTypePtr& deviceType,
                                           const DictPtr<IString, IStreamingType>& streamingTypes,

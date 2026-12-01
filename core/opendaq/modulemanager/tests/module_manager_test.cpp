@@ -792,7 +792,6 @@ TEST_F(ModuleManagerTypesTest, ReservedStreamingTypeIdLogsWarning)
     const auto config = manager.asPtr<IModuleManagerUtils>().createAddDeviceConfig(DeviceInfo("mockdev://"));
     const auto options = config.getStreamingOptions();
     ASSERT_EQ(options.getAvailableStreamingConfigs().getKeyList(), List<IString>("mockstr"));
-    ASSERT_EQ(options.getStreamingConfig().getStreamingType().getId(), "mockstr");
 
     bool logged = false;
     while (!logged && lastMessage.waitForMessage(1000))
@@ -930,6 +929,20 @@ protected:
         const auto options = config.getStreamingOptions();
         const auto streamingConfig = options.assigned() ? options.getStreamingConfig() : nullptr;
         return streamingConfig.assigned() ? streamingConfig.getStreamingType().getId().toStdString() : "";
+    }
+
+    std::string resolved(const AddDeviceConfigPtr& config)
+    {
+        Caps caps;
+        for (const auto& id : listed(config))
+            caps.push_back({id, streaming});
+        module->connectedCapabilities = deviceInfo("", caps).getServerCapabilities();
+        module->returnDevices = true;
+
+        const auto connectionString = config.getDeviceType().getConnectionStringPrefix() + "://dev";
+        const auto parent = Component(NullContext(), nullptr, "parent");
+        const auto device = manager.asPtr<IModuleManagerUtils>().createDevice(connectionString, parent, config);
+        return selected(device.asPtr<IComponentPrivate>(true).getComponentConfig().asPtr<IAddDeviceConfig>());
     }
 
     TypesTestModule* module = nullptr;
@@ -1077,7 +1090,7 @@ TEST_F(ModuleManagerAddConfigTest, DiscoveredStreamingTypes)
     {
         const auto config = create(deviceInfo("daq://x", row.caps), "mockdev");
         ASSERT_EQ(listed(config), row.expectedListed);
-        ASSERT_EQ(selected(config), row.expectedSelected);
+        ASSERT_EQ(resolved(config), row.expectedSelected);
     }
 }
 
@@ -1086,14 +1099,14 @@ TEST_F(ModuleManagerAddConfigTest, ConnectionStringOnly)
     const auto bare = create(deviceInfo("mockdev://"));
     ASSERT_EQ(bare.getDeviceType().getId(), "mockdev");
     ASSERT_EQ(listed(bare), (Strs{"mockstr", "free"}));
-    ASSERT_EQ(selected(bare), "mockstr");
+    ASSERT_EQ(resolved(bare), "mockstr");
 
     const auto withHost = create(deviceInfo("mockdev://192.168.0.1"), "mockdev");
     ASSERT_EQ(withHost.getDeviceType().getId(), "mockdev");
 
     const auto unlinked = create(deviceInfo("unlinked://"));
     ASSERT_EQ(listed(unlinked), (Strs{"mockstr", "free"}));
-    ASSERT_EQ(selected(unlinked), "mockstr");
+    ASSERT_EQ(resolved(unlinked), "mockstr");
 
     AddDeviceConfigPtr config;
     ASSERT_EQ(create(deviceInfo("mockdev://"), "extdev", config), OPENDAQ_ERR_INVALIDPARAMETER);
@@ -1104,9 +1117,9 @@ TEST_F(ModuleManagerAddConfigTest, NativeSelectedWithoutLinkedType)
 {
     module->addStreamingType("OpenDAQNativeStreaming", nullptr, streamingConfig());
 
-    ASSERT_EQ(selected(create(deviceInfo("unlinked://"))), "OpenDAQNativeStreaming");
-    ASSERT_EQ(selected(create(deviceInfo("mockdev://"))), "mockstr");
-    ASSERT_EQ(selected(create(deviceInfo("daq://x", {{"unlinked", cfg}, {"free", streaming}}))), "free");
+    ASSERT_EQ(resolved(create(deviceInfo("unlinked://"))), "OpenDAQNativeStreaming");
+    ASSERT_EQ(resolved(create(deviceInfo("mockdev://"))), "mockstr");
+    ASSERT_EQ(resolved(create(deviceInfo("daq://x", {{"unlinked", cfg}, {"free", streaming}}))), "free");
 }
 
 class ParentTypesTestDevice : public Device
@@ -1240,11 +1253,11 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceSelectsAdvertisedStreamingType)
     ASSERT_EQ(selected(storedConfig()), "free");
 
     const AddDeviceConfigPtr config = utils.createAddDeviceConfig(info);
-    config.getStreamingOptions().setStreamingType(streaming_selection::Auto);
+    ASSERT_EQ(config.getStreamingOptions().getStreamingType(), streaming_selection::Auto);
     module->connectedCapabilities = deviceInfo("mockdev://dev", {{"mockstr", streaming}}).getServerCapabilities();
-    const auto resolved = storedConfig(config);
-    ASSERT_EQ(listed(resolved), (Strs{"mockstr"}));
-    ASSERT_EQ(selected(resolved), "mockstr");
+    const auto stored = storedConfig(config);
+    ASSERT_EQ(listed(stored), (Strs{"mockstr"}));
+    ASSERT_EQ(selected(stored), "mockstr");
     ASSERT_EQ(listed(config), (Strs{"free"}));
 }
 

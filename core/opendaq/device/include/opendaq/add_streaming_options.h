@@ -50,8 +50,7 @@ enum class StreamingMode : EnumType
  * Only the selected config is visible.
  * `StreamingMode` is visible only while `None` is not selected.
  * The `StreamingType` selection holds `None` and `Auto` followed by the IDs of the listed Streaming types.
- * `None` is selected by default.
- * `Auto` selects the Streaming type automatically at connection time.
+ * `Auto` is selected by default, and selects the Streaming type automatically at connection time.
  * A device is added without streaming while `None` is selected.
  * No config is visible while `Auto` is selected.
  * `getStreamingType` returns null instead of `None`.

@@ -1994,6 +1994,13 @@ TEST_F(ConfigCoreEventTest, ReconnectRestoreClientConfigWithChangedDevice)
     ASSERT_EQ(clientDevice.getDevices(search::Recursive(search::Any())).getCount(), 3u);
 }
 
+TEST_F(ConfigCoreEventTest, ReconnectRestoreClientConfigBelowProtocolVersion26KeepsDeviceInfo)
+{
+    connectClient(24);
+    client->reconnect(True);
+    ASSERT_EQ(serverDevice.getInfo().getLocation(), "loc");
+}
+
 TEST_F(ConfigCoreEventTest, ReconnectComponentUpdateEndDeviceInfo)
 {
     serverDevice.asPtr<IPropertyObjectInternal>().disableCoreEventTrigger();

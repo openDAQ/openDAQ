@@ -22,6 +22,7 @@
 #include <coretypes/string_ptr.h>
 #include <coretypes/dictobject_factory.h>
 #include <coretypes/baseobject_factory.h>
+#include <coretypes/json_serializer_factory.h>
 #include <coreobjects/user_ptr.h>
 #include <opendaq/client_type.h>
 #include <set>
@@ -192,6 +193,23 @@ inline std::set<uint16_t> GetSupportedConfigProtocolVersions()
         return versions;
     }();
     return supportedVersions;
+}
+
+inline Int GetConfigProtocolSerializerVersion(uint16_t protocolVersion)
+{
+    if (protocolVersion < 10)
+        return 1;
+    if (protocolVersion < 11)
+        return 2;
+    // AEC_mix: version 4 also carries the add device config form of #1407, which clients below protocol 27 cannot read
+    if (protocolVersion < 27)
+        return 3;
+    return 4;
+}
+
+inline SerializerPtr CreateConfigProtocolSerializer(uint16_t protocolVersion)
+{
+    return JsonSerializerWithVersion(GetConfigProtocolSerializerVersion(protocolVersion));
 }
 
 }

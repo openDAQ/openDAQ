@@ -1680,7 +1680,7 @@ TEST_F(ConfigProtocolIntegrationTest, ServerFunctionBlocksNeedProtocolVersion26)
     ASSERT_EQ(serverDevice.getServers()[0].getFunctionBlocks().getCount(), 0u);
 }
 
-TEST_F(ConfigProtocolIntegrationTest, ServerWritesDeviceInfoKeyBelowProtocolVersion26)
+TEST_F(ConfigProtocolIntegrationTest, ServerWritesOnlyDeviceInfoKeyBelowProtocolVersion27)
 {
     const auto serverReplies = [this](uint16_t protocolVersion)
     {
@@ -1694,6 +1694,11 @@ TEST_F(ConfigProtocolIntegrationTest, ServerWritesDeviceInfoKeyBelowProtocolVers
         return replies;
     };
 
-    ASSERT_THAT(serverReplies(24), HasSubstr("\"deviceInfo\":"));
-    ASSERT_THAT(serverReplies(26), Not(HasSubstr("\"deviceInfo\":")));
+    const auto oldReplies = serverReplies(24);
+    ASSERT_THAT(oldReplies, HasSubstr("\"deviceInfo\":"));
+    ASSERT_THAT(oldReplies, Not(HasSubstr("DaqDeviceInfo")));
+
+    const auto newReplies = serverReplies(27);
+    ASSERT_THAT(newReplies, Not(HasSubstr("\"deviceInfo\":")));
+    ASSERT_THAT(newReplies, HasSubstr("DaqDeviceInfo"));
 }

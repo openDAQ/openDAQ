@@ -488,17 +488,15 @@ TEST_F(TransportSelectionTest, StreamingWithLegacyConfig)
     expectStreamingConnection("str://host", "tls", 7431);
 }
 
-// Nobody adds the selection to a legacy config without it: the module merges it with its default config
+// A config with only a port selects the default option at that port
 TEST_F(TransportSelectionTest, StreamingWithLegacyConfigWithoutSelection)
 {
     auto legacy = PropertyObject();
-    legacy.addProperty(IntProperty(PortConfigProperty, 7600));
+    legacy.addProperty(IntProperty(PortConfigProperty, 7430));
+    legacy.setPropertyValue(PortConfigProperty, 7600);
 
     addStreaming("str://host:7700", legacy);
-
-    const PropertyObjectPtr typeConfig = module->streamingTypeConfigs[0];
-    ASSERT_FALSE(typeConfig.hasProperty(TransportOptionConfigProperty));
-    ASSERT_EQ(typeConfig.getPropertyValue(PortConfigProperty), 7600);
+    expectStreamingConnection("str://host:7600", "plain", 7600);
 }
 
 // A daq:// connection string connects at the port of the selected option on the server, also after a save and load

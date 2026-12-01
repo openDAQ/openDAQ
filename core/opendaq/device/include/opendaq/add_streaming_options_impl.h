@@ -62,8 +62,9 @@ protected:
                                    bool forUpdate) override;
 
 private:
-    ListPtr<IString> offeredTypeIds();
+    ListPtr<IString> offeredTypeIds(bool withConfig = false);
     bool isOffered(const StringPtr& typeId);
+    AddStreamingConfigPtr getConfig(const StringPtr& typeId);
 };
 
 END_NAMESPACE_OPENDAQ

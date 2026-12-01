@@ -70,7 +70,11 @@ public:
     ErrCode INTERFACE_FUNC completeDeviceCapabilities(IDevice* device) override;
     ErrCode INTERFACE_FUNC createDevices(IDict** devices, IDict* connectionArgs, IComponent* parent, IDict* errCodes = nullptr, IDict* errorInfos = nullptr) override;
     ErrCode INTERFACE_FUNC getDiscoveryInfo(IDeviceInfo** deviceInfo, IString* manufacturer, IString* serialNumber) override;
-    ErrCode INTERFACE_FUNC createAddDeviceConfig(IAddDeviceConfig** config, IDeviceInfo* info, IString* prefix = nullptr) override;
+    ErrCode INTERFACE_FUNC createAddDeviceConfig(IAddDeviceConfig** config,
+                                                 IDeviceInfo* info,
+                                                 IString* prefix = nullptr,
+                                                 IDevice* parent = nullptr,
+                                                 IDict* streamingTypes = nullptr) override;
     ErrCode INTERFACE_FUNC createBoundAddDeviceConfig(IAddDeviceConfig** config,
                                                       /* ISerializedObject */ IBaseObject* saved,
                                                       IDevice* parent = nullptr) override;
@@ -81,14 +85,14 @@ private:
                             const ComponentPtr& parent,
                             const DeviceTypePtr& deviceType,
                             const PropertyObjectPtr& deviceTypeConfig,
-                            const AuthenticationConfigPtr& authenticationConfig);
+                            const AuthenticationConfigPtr& authenticationConfig,
+                            const DictPtr<IString, IString>& userCredentials);
 
     std::string getPrefixFromConnectionString(std::string connectionString) const;
     static std::pair<std::string, tsl::ordered_map<std::string, BaseObjectPtr>> SplitConnectionStringAndOptions(const std::string& connectionString);
 
     DeviceInfoPtr getSmartConnectionDeviceInfo(const StringPtr& inputConnectionString) const;
     DeviceInfoPtr getDiscoveredDeviceInfo(const DeviceInfoPtr& deviceInfo) const;
-    StringPtr resolveSmartConnectionString(const ServerCapabilityPtr& selectedCapability, AddressType primaryAddressType) const;
     DeviceTypePtr chooseDeviceType(const DeviceInfoPtr& info,
                                    const StringPtr& prefix,
                                    const DictPtr<IString, IDeviceType>& deviceTypes) const;
@@ -119,18 +123,15 @@ private:
 
     StreamingPtr onCreateStreaming(const StringPtr& connectionString,
                                    const PropertyObjectPtr& config,
-                                   const AuthenticationConfigPtr& authenticationConfig,
-                                   const DevicePtr& owner) const;
-
-    // Returns `authenticationConfig` unchanged if assigned. Otherwise builds and returns the default config for
-    // `componentType`, or unassigned if `componentType` doesn't support authentication.
-    AuthenticationConfigPtr resolveDefaultAuthenticationConfig(const AuthenticationConfigPtr& authenticationConfig, const ComponentTypePtr& componentType) const;
+                                   const DevicePtr& owner);
 
     // Resolves the credentials for `credentialRequest` - for auth method with at least one field. Consumes
-    // whichever single credential provider this manager was constructed with. If
-    // `authenticationConfig.getSuppliedCredential()` returns one, it is used directly instead of asking the
-    // provider to obtain one.
-    DictPtr<IString, IString> resolveCredentials(const AuthenticationConfigPtr& authenticationConfig, const CredentialRequestPtr& credentialRequest) const;
+    // whichever single credential provider this manager was constructed with. If `userCredentials` (the ones
+    // supplied in the user's config, taken before binding) or else `authenticationConfig.getSuppliedCredential()`
+    // returns one, it is used directly instead of asking the provider to obtain one.
+    DictPtr<IString, IString> resolveCredentials(const AuthenticationConfigPtr& authenticationConfig,
+                                                 const CredentialRequestPtr& credentialRequest,
+                                                 const DictPtr<IString, IString>& userCredentials = nullptr) const;
 
     DictPtr<IString, IDeviceInfo> discoverDevicesWithIpModification();
     std::pair<StringPtr, DeviceInfoPtr> populateDiscoveredDevice(const discovery::MdnsDiscoveredDevice& discoveredDevice);

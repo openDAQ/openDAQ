@@ -10,7 +10,7 @@
 #include <coreobjects/property_factory.h>
 #include <coretypes/json_serializer_factory.h>
 #include <coretypes/json_deserializer_factory.h>
-#include <opendaq/component_type_private_ptr.h>
+#include <opendaq/authentication_config_ptr.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -26,24 +26,6 @@ static const char* AuthenticationConfig = "AuthenticationConfig";
 static const char* DeviceTypeKey = "deviceType";
 static const char* DeviceTypeIdKey = "deviceTypeId";
 static const char* PropValuesKey = "propValues";
-
-// The options of `options` that the type lists as well.
-// They keep the order and ports of `options`. The security mode and certificate requirement come from the type's option.
-DictPtr<IString, ITransportOption> knownTransportOptions(const DictPtr<IString, ITransportOption>& options,
-                                                         const DictPtr<IString, ITransportOption>& typeOptions)
-{
-    auto known = Dict<IString, ITransportOption>();
-    for (const auto& [id, option] : options)
-    {
-        if (!typeOptions.hasKey(id))
-            continue;
-
-        const TransportOptionPtr typeOption = typeOptions.get(id);
-        known.set(id, TransportOptionBuilderCopy(typeOption).setPort(option.getPort()).build());
-    }
-
-    return known;
-}
 
 // The transport options that `capabilities` announce for a type and the type lists as well.
 // Returns the type's own options when the server announces none, and an empty dict when the type knows none of them.
@@ -63,7 +45,7 @@ DictPtr<IString, ITransportOption> announcedTransportOptions(const ListPtr<IServ
         if (!announced.assigned() || announced.getCount() == 0)
             continue;
 
-        return knownTransportOptions(announced, typeOptions);
+        return add_config::KnownTransportOptions(announced, typeOptions);
     }
 
     return typeOptions;
@@ -112,6 +94,8 @@ void AddDeviceConfigImpl::addConfigProperties(const DictPtr<IString, ITransportO
     Super::addProperty(SparseSelectionProperty(
         add_device_config::PrimaryAddressType, add_device_config::addressTypeNames(), static_cast<Int>(AddressType::IPv4)));
     Super::addProperty(BoolProperty(add_device_config::ScanOnAdd, scanOnAdd));
+    if (const auto authenticationConfig = deviceType.createAuthenticationConfig(); authenticationConfig.assigned())
+        Super::addProperty(ObjectProperty(add_device_config::AuthenticationConfig, authenticationConfig));
 
     add_config::AddTransportSelection(objPtr, transportOptions);
 
@@ -127,8 +111,6 @@ void AddDeviceConfigImpl::addConfigProperties(const DictPtr<IString, ITransportO
 
     const auto options = createWithImplementation<IAddStreamingOptions, AddStreamingOptionsImpl>(streamingConfigs);
     Super::addProperty(ObjectProperty(add_device_config::Streaming, options));
-    if (this->deviceType.asPtr<IComponentTypePrivate>().getSupportedAuthenticationMethods().getCount() > 0)
-        Super::addProperty(ObjectProperty(add_device_config::AuthenticationConfig, deviceType.createAuthenticationConfig()));
 }
 
 ErrCode AddDeviceConfigImpl::getDeviceType(IDeviceType** type)
@@ -194,10 +176,12 @@ ErrCode AddDeviceConfigImpl::getAuthenticationConfig(IAuthenticationConfig** con
 {
     OPENDAQ_PARAM_NOT_NULL(config);
 
-    if (this->deviceType.asPtr<IComponentTypePrivate>().getSupportedAuthenticationMethods().getCount() == 0)
-        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOT_SUPPORTED, "This device type supports no authentication method");
-
-    return daqTry([&] { *config = objPtr.getPropertyValue(add_device_config::AuthenticationConfig).asPtr<IAuthenticationConfig>().detach(); });
+    return daqTry([&]
+    {
+        *config = objPtr.hasProperty(add_device_config::AuthenticationConfig)
+                      ? objPtr.getPropertyValue(add_device_config::AuthenticationConfig).asPtr<IAuthenticationConfig>().detach()
+                      : nullptr;
+    });
 }
 
 ErrCode AddDeviceConfigImpl::clone(IPropertyObject** cloned)
@@ -231,6 +215,12 @@ ErrCode AddDeviceConfigImpl::bind(IDict* deviceTypes, IDict* streamingTypes, IAd
             config = BindSaved(saved, deviceTypes, streamingTypes, scanOnAddDefault, objPtr.asPtr<IAddDeviceConfig>());
         };
         JsonDeserializer().callCustomProc(bindSaved, serializer.getOutput());
+
+        AddStreamingConfigImpl::ClearLegacyCredentials(config.getTypeConfig(), config.getAuthenticationConfig());
+        if (const auto options = config.getStreamingOptions(); options.assigned())
+            for (const auto& [_, streamingConfig] : options.getAvailableStreamingConfigs())
+                AddStreamingConfigImpl::ClearLegacyCredentials(streamingConfig.getTypeConfig(), streamingConfig.getAuthenticationConfig());
+
         *bound = config.detach();
     });
 }
@@ -325,13 +315,13 @@ AddDeviceConfigPtr AddDeviceConfigImpl::BindSaved(const SerializedObjectPtr& sav
             if (!sourceStreamingConfigs.hasKey(streamingType.getId()))
                 return typeOptions;
 
-            return add_device_config::knownTransportOptions(
+            return add_config::KnownTransportOptions(
                 sourceStreamingConfigs.get(streamingType.getId()).getAvailableTransportOptions(), typeOptions);
         };
 
         const auto typeOptions = deviceType.getAvailableTransportOptions();
         const auto deviceOptions =
-            source.assigned() ? add_device_config::knownTransportOptions(source.getAvailableTransportOptions(), typeOptions) : typeOptions;
+            source.assigned() ? add_config::KnownTransportOptions(source.getAvailableTransportOptions(), typeOptions) : typeOptions;
 
         auto config = createWithImplementation<IAddDeviceConfig, AddDeviceConfigImpl>(deviceType, Partial());
         dynamic_cast<AddDeviceConfigImpl*>(config.getObject())

@@ -2,7 +2,9 @@
 #include <opendaq/address_info_utils.h>
 #include <opendaq/add_component_config_factory.h>
 #include <opendaq/streaming_type_utils.h>
+#include <opendaq/streaming_type_factory.h>
 #include <opendaq/client_type.h>
+#include <opendaq/authentication_method_factory.h>
 #include <opendaq/custom_log.h>
 #include <opendaq/transport_selection_properties.h>
 #include <coreobjects/property_object_factory.h>
@@ -114,17 +116,57 @@ static void translateTypeConfig(const PropertyObjectPtr& target, const PropertyO
             target.setPropertyValue(name, general.getPropertyValue(name));
 }
 
+// A TransportOption left at the default of the module takes the option the config started with,
+// and a Port left at the default takes the port of the selected option
+template <typename ConfigPtr>
+static void followSelection(const ConfigPtr& config, const TransportOptionPtr& selected, const PropertyObjectPtr& defaults)
+{
+    const PropertyObjectPtr typeConfig = config.getTypeConfig();
+    if (selected.assigned() && leftAtDefault(typeConfig, TransportOptionConfigProperty, defaults))
+        typeConfig.setPropertyValue(TransportOptionConfigProperty, selected.getId());
+    if (leftAtDefault(typeConfig, PortConfigProperty, defaults))
+        config.setPort(-1);
+}
+
 template <typename ConfigPtr>
 static void translateConfig(const ConfigPtr& config, const PropertyObjectPtr& entry, const PropertyObjectPtr& general)
 {
     const PropertyObjectPtr typeConfig = config.getTypeConfig();
     const TransportOptionPtr selected = config.getTransportOption();
     translateTypeConfig(typeConfig, entry, general);
+    followSelection(config, selected, typeConfig);
+}
 
-    if (selected.assigned() && leftAtDefault(typeConfig, TransportOptionConfigProperty, typeConfig))
-        typeConfig.setPropertyValue(TransportOptionConfigProperty, selected.getId());
-    if (leftAtDefault(typeConfig, PortConfigProperty, typeConfig))
-        config.setPort(-1);
+static void applyLegacyCredentials(const AuthenticationConfigPtr& authenticationConfig, const PropertyObjectPtr& typeConfig)
+{
+    if (!authenticationConfig.assigned() || !typeConfig.assigned() || !typeConfig.hasProperty(LegacyAddDeviceConfig::Username))
+        return;
+
+    const StringPtr username = typeConfig.getPropertyValue(LegacyAddDeviceConfig::Username);
+    if (username.getLength() == 0 || !authenticationConfig.getAuthenticationMethods().hasKey(StandardUserNamePasswordId))
+        return;
+
+    const StringPtr password =
+        typeConfig.hasProperty(LegacyAddDeviceConfig::Password) ? StringPtr(typeConfig.getPropertyValue(LegacyAddDeviceConfig::Password)) : String("");
+    authenticationConfig.setAuthenticationMethod(StandardUserNamePasswordId);
+    authenticationConfig.setSuppliedCredential(Dict<IString, IString>({{"UserName", username}, {"Password", password}}));
+}
+
+static PropertyObjectPtr toLegacyTypeConfig(const PropertyObjectPtr& typeConfig, const AuthenticationConfigPtr& authenticationConfig)
+{
+    const PropertyObjectPtr legacyTypeConfig = typeConfig.asPtr<IPropertyObjectInternal>().clone();
+    if (!authenticationConfig.assigned() || authenticationConfig.getSelectedAuthenticationMethod().getId() != StandardUserNamePasswordId)
+        return legacyTypeConfig;
+
+    const auto credential = authenticationConfig.getSuppliedCredential();
+    if (credential.getCount() == 0)
+        return legacyTypeConfig;
+
+    if (legacyTypeConfig.hasProperty(LegacyAddDeviceConfig::Username) && credential.hasKey("UserName"))
+        legacyTypeConfig.setPropertyValue(LegacyAddDeviceConfig::Username, credential.get("UserName"));
+    if (legacyTypeConfig.hasProperty(LegacyAddDeviceConfig::Password) && credential.hasKey("Password"))
+        legacyTypeConfig.setPropertyValue(LegacyAddDeviceConfig::Password, credential.get("Password"));
+    return legacyTypeConfig;
 }
 
 }
@@ -211,13 +253,12 @@ AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectPtr& input,
     const auto streamingConfigs = options.assigned() ? options.getAvailableStreamingConfigs() : Dict<IString, IAddStreamingConfig>();
 
     const auto deviceSection = detail::sectionOf(legacyConfig, LegacyAddDeviceConfig::DeviceSection);
-    const auto deviceEntry = detail::sectionOf(deviceSection, deviceType.getId(), legacyConfig);
-    detail::translateConfig(config, deviceEntry, general);
-
+    detail::translateConfig(config, detail::sectionOf(deviceSection, deviceType.getId(), legacyConfig), general);
+    detail::applyLegacyCredentials(config.getAuthenticationConfig(), config.getTypeConfig());
     for (const auto& [typeId, streamingConfig] : streamingConfigs)
     {
-        const auto streamingEntry = detail::sectionOf(streamingSection, typeId);
-        detail::translateConfig(streamingConfig, streamingEntry, general);
+        detail::translateConfig(streamingConfig, detail::sectionOf(streamingSection, typeId), general);
+        detail::applyLegacyCredentials(streamingConfig.getAuthenticationConfig(), streamingConfig.getTypeConfig());
     }
 
     const StringPtr addressType = general.getPropertyValue(LegacyAddDeviceConfig::PrimaryAddressType);
@@ -262,30 +303,54 @@ Bool getLegacyScanOnAdd(const PropertyObjectPtr& legacyConfig, Bool scanOnAdd)
     return general.getPropertyValue(LegacyAddDeviceConfig::ScanOnAdd);
 }
 
-PropertyObjectPtr fromLegacyAddStreamingConfig(const PropertyObjectPtr& config, const StreamingTypePtr& streamingType)
+DictPtr<IString, IStreamingType> getLegacyStreamingTypes(const PropertyObjectPtr& legacyConfig,
+                                                         const ListPtr<IServerCapability>& capabilities)
 {
-    if (!config.assigned() || !config.hasProperty(LegacyAddDeviceConfig::DeviceSection) ||
-        !config.hasProperty(LegacyAddDeviceConfig::StreamingSection) || !config.hasProperty(LegacyAddDeviceConfig::GeneralSection))
-        return config;
+    const auto streamingSection =
+        detail::sectionOf(legacyConfig.assigned() ? legacyConfig : PropertyObject(), LegacyAddDeviceConfig::StreamingSection);
+    auto streamingTypes = Dict<IString, IStreamingType>();
+    for (const auto& property : streamingSection.getAllProperties())
+    {
+        const StringPtr id = property.getName();
+        const auto hasProtocolId = [&id](const ServerCapabilityPtr& capability)
+        {
+            return capability.getProtocolId() == id;
+        };
+        const auto capability = std::find_if(capabilities.begin(), capabilities.end(), hasProtocolId);
+        const StringPtr prefix = (capability != capabilities.end()) ? getServerCapabilityPrefix(*capability) : StringPtr("");
+        streamingTypes.set(id, StreamingType(id, id, "", prefix, streamingSection.getPropertyValue(id)));
+    }
 
-    const auto general = detail::createGeneral(config.getPropertyValue(LegacyAddDeviceConfig::GeneralSection), False);
-    const PropertyObjectPtr streamingSection = config.getPropertyValue(LegacyAddDeviceConfig::StreamingSection);
+    return streamingTypes;
+}
 
-    auto typeConfig = streamingType.createDefaultConfig();
-    detail::translateTypeConfig(typeConfig, detail::sectionOf(streamingSection, streamingType.getId()), general);
-    return typeConfig;
+AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyObjectPtr& config, const StreamingTypePtr& streamingType)
+{
+    auto addStreamingConfig = AddStreamingConfig(streamingType);
+    if (config.assigned() && config.hasProperty(LegacyAddDeviceConfig::DeviceSection) &&
+        config.hasProperty(LegacyAddDeviceConfig::StreamingSection) && config.hasProperty(LegacyAddDeviceConfig::GeneralSection))
+    {
+        const auto general = detail::createGeneral(config.getPropertyValue(LegacyAddDeviceConfig::GeneralSection), False);
+        const PropertyObjectPtr streamingSection = config.getPropertyValue(LegacyAddDeviceConfig::StreamingSection);
+        detail::translateConfig(addStreamingConfig, detail::sectionOf(streamingSection, streamingType.getId()), general);
+    }
+    else if (config.assigned())
+    {
+        const TransportOptionPtr selected = addStreamingConfig.getTransportOption();
+        addStreamingConfig.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue("TypeConfig", config.asPtr<IPropertyObjectInternal>().clone());
+        if (selected.assigned())
+            detail::followSelection(addStreamingConfig, selected, streamingType.createDefaultConfig());
+    }
+
+    detail::applyLegacyCredentials(addStreamingConfig.getAuthenticationConfig(), addStreamingConfig.getTypeConfig());
+    return addStreamingConfig;
 }
 
 PropertyObjectPtr toLegacyAddDeviceConfig(const AddDeviceConfigPtr& config)
 {
-    const auto cloneTypeConfig = [](const PropertyObjectPtr& typeConfig) -> PropertyObjectPtr
-    {
-        return typeConfig.asPtr<IPropertyObjectInternal>().clone();
-    };
-
     auto deviceSection = PropertyObject();
-    const auto deviceEntry = cloneTypeConfig(config.getTypeConfig());
-    deviceSection.addProperty(ObjectProperty(config.getDeviceType().getId(), deviceEntry));
+    deviceSection.addProperty(ObjectProperty(config.getDeviceType().getId(),
+                                             detail::toLegacyTypeConfig(config.getTypeConfig(), config.getAuthenticationConfig())));
 
     auto streamingSection = PropertyObject();
     auto general = createLegacyGeneralConfig(config.getScanOnAdd());
@@ -297,10 +362,9 @@ PropertyObjectPtr toLegacyAddDeviceConfig(const AddDeviceConfigPtr& config)
     if (options.assigned())
     {
         for (const auto& [typeId, streamingConfig] : options.getAvailableStreamingConfigs())
-        {
-            const auto streamingEntry = cloneTypeConfig(streamingConfig.getTypeConfig());
-            streamingSection.addProperty(ObjectProperty(typeId, streamingEntry));
-        }
+            if (streamingConfig.assigned())
+                streamingSection.addProperty(ObjectProperty(
+                    typeId, detail::toLegacyTypeConfig(streamingConfig.getTypeConfig(), streamingConfig.getAuthenticationConfig())));
 
         const auto selected = options.getStreamingConfig();
         if (selected.assigned())

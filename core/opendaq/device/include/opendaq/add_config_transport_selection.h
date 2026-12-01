@@ -23,6 +23,7 @@
 #include <opendaq/container_utils.h>
 #include <opendaq/transport_selection_properties.h>
 #include <opendaq/transport_option_ptr.h>
+#include <opendaq/transport_option_factory.h>
 #include <opendaq/transport_selection_utils.h>
 
 BEGIN_NAMESPACE_OPENDAQ
@@ -52,6 +53,24 @@ inline PropertyObjectPtr AvailableTransportOptionsObject(const DictPtr<IString, 
         detail::AddTransportOptionObject(container, option);
 
     return container;
+}
+
+// The options of `options` that the type lists as well.
+// They keep the order and ports of `options`. The security mode and certificate requirement come from the type's option.
+inline DictPtr<IString, ITransportOption> KnownTransportOptions(const DictPtr<IString, ITransportOption>& options,
+                                                                const DictPtr<IString, ITransportOption>& typeOptions)
+{
+    auto known = Dict<IString, ITransportOption>();
+    for (const auto& [id, option] : options)
+    {
+        if (!typeOptions.hasKey(id))
+            continue;
+
+        const TransportOptionPtr typeOption = typeOptions.get(id);
+        known.set(id, TransportOptionBuilderCopy(typeOption).setPort(option.getPort()).build());
+    }
+
+    return known;
 }
 
 // The option of the config with the given id, or unassigned

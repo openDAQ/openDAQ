@@ -437,6 +437,40 @@ TEST_F(AddDeviceConfigTest, BindSaveForm)
     ASSERT_EQ(boundOptions.getStreamingConfig().getTypeConfig().getPropertyValue("Id"), "changed");
 }
 
+TEST_F(AddDeviceConfigTest, BindSelectsGivenStreamingTypeId)
+{
+    const auto config = createMirroredConfig();
+    const auto options = config.getStreamingOptions();
+    options.setStreamingType("a");
+    options.setStreamingMode(StreamingMode::MinConnections);
+    options.getStreamingConfig().getTypeConfig().setPropertyValue("Id", "changedA");
+    options.getAvailableStreamingConfigs().get("b").getTypeConfig().setPropertyValue("Id", "changedB");
+
+    const auto configPrivate = config.asPtr<IAddDeviceConfigPrivate>();
+    const auto deviceTypes = Dict<IString, IDeviceType>({{"dev", config.getDeviceType()}});
+    const auto streamingTypes =
+        Dict<IString, IStreamingType>({{"a", createStreamingType("a")}, {"b", createStreamingType("b")}, {"c", createStreamingType("c")}});
+    const auto bindWith = [&](const StringPtr& typeId)
+    {
+        const auto bound = configPrivate.bind(deviceTypes, streamingTypes, typeId);
+        return bound.getStreamingOptions();
+    };
+
+    const auto unlisted = bindWith("c");
+    ASSERT_EQ(unlisted.getStreamingType(), "c");
+    ASSERT_EQ(unlisted.getAvailableStreamingConfigs().getKeyList(), List<IString>("c"));
+    ASSERT_EQ(unlisted.getStreamingConfig().getTypeConfig().getPropertyValue("Id"), "c");
+    ASSERT_EQ(unlisted.getStreamingMode(), StreamingMode::MinConnections);
+
+    const auto unselected = bindWith("b");
+    ASSERT_EQ(unselected.getAvailableStreamingConfigs().getKeyList(), List<IString>("b"));
+    ASSERT_EQ(unselected.getStreamingConfig().getTypeConfig().getPropertyValue("Id"), "b");
+
+    ASSERT_EQ(bindWith("a").getStreamingConfig().getTypeConfig().getPropertyValue("Id"), "changedA");
+
+    ASSERT_FALSE(bindWith("x").assigned());
+}
+
 TEST_F(AddDeviceConfigTest, BindSaveFormTakesUnsetScanOnAddFromCaller)
 {
     const auto deviceTypes = Dict<IString, IDeviceType>({{"dev", createDeviceType(DeviceKind::Mirrored)}});

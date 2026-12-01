@@ -47,7 +47,10 @@ public:
     ErrCode INTERFACE_FUNC getStreamingOptions(IAddStreamingOptions** options) override;
     ErrCode INTERFACE_FUNC getAuthenticationConfig(IAuthenticationConfig** config) override;
 
-    ErrCode INTERFACE_FUNC bind(IDict* deviceTypes, IDict* streamingTypes, IAddDeviceConfig** bound) override;
+    ErrCode INTERFACE_FUNC bind(IDict* deviceTypes,
+                                IDict* streamingTypes,
+                                IAddDeviceConfig** bound,
+                                IString* streamingTypeId = nullptr) override;
 
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
 
@@ -59,7 +62,8 @@ public:
     static AddDeviceConfigPtr Bind(const SerializedObjectPtr& saved,
                                    const DictPtr<IString, IDeviceType>& deviceTypes,
                                    const DictPtr<IString, IStreamingType>& streamingTypes,
-                                   Bool scanOnAdd);
+                                   Bool scanOnAdd,
+                                   const StringPtr& streamingTypeId = nullptr);
 
 protected:
     ErrCode serializeCustomValues(ISerializer* serializer, bool forUpdate) override;

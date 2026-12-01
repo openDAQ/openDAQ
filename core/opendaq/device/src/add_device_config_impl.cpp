@@ -48,11 +48,7 @@ AddDeviceConfigImpl::AddDeviceConfigImpl(const DeviceTypePtr& deviceType,
     if (!takesStreamings(deviceType) || !streamingTypes.assigned() || streamingTypes.getCount() == 0)
         return;
 
-    auto streamingConfigs = Dict<IString, IAddStreamingConfig>();
-    for (const auto& [typeId, streamingType] : streamingTypes)
-        streamingConfigs.set(typeId, createWithImplementation<IAddStreamingConfig, AddStreamingConfigImpl>(streamingType));
-
-    const auto options = createWithImplementation<IAddStreamingOptions, AddStreamingOptionsImpl>(streamingConfigs);
+    const auto options = createWithImplementation<IAddStreamingOptions, AddStreamingOptionsImpl>(streamingTypes);
     Super::addProperty(ObjectProperty(add_device_config::Streaming, options));
 }
 

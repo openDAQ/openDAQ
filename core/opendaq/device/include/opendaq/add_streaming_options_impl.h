@@ -16,6 +16,7 @@
 #pragma once
 #include <opendaq/add_streaming_options_ptr.h>
 #include <opendaq/add_streaming_config_ptr.h>
+#include <opendaq/streaming_type_ptr.h>
 #include <coreobjects/property_object_impl.h>
 
 BEGIN_NAMESPACE_OPENDAQ
@@ -33,7 +34,7 @@ class AddStreamingOptionsImpl : public GenericPropertyObjectImpl<IPropertyObject
 public:
     using Super = GenericPropertyObjectImpl<IPropertyObject, IAddStreamingOptions>;
 
-    explicit AddStreamingOptionsImpl(const DictPtr<IString, IAddStreamingConfig>& streamingConfigs);
+    explicit AddStreamingOptionsImpl(const DictPtr<IString, IStreamingType>& streamingTypes);
     explicit AddStreamingOptionsImpl(Partial);
 
     ErrCode INTERFACE_FUNC getAvailableStreamingConfigs(IDict** configs) override;

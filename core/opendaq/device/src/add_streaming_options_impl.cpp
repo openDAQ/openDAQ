@@ -1,4 +1,5 @@
 #include <opendaq/add_streaming_options_impl.h>
+#include <opendaq/add_streaming_config_impl.h>
 #include <coreobjects/property_factory.h>
 #include <coreobjects/eval_value_factory.h>
 #include <opendaq/streaming_type_utils.h>
@@ -36,11 +37,11 @@ DictPtr<Int, IString> streamingModeNames()
 }
 }
 
-AddStreamingOptionsImpl::AddStreamingOptionsImpl(const DictPtr<IString, IAddStreamingConfig>& streamingConfigs)
+AddStreamingOptionsImpl::AddStreamingOptionsImpl(const DictPtr<IString, IStreamingType>& streamingTypes)
     : Super()
 {
     auto selectionValues = List<IString>(add_streaming_options::NoStreamingType);
-    for (const auto& [typeId, config] : streamingConfigs)
+    for (const auto& [typeId, streamingType] : streamingTypes)
     {
         if (isStreamingTypeIdReserved(typeId))
             DAQ_THROW_EXCEPTION(InvalidParameterException, R"(Streaming type ID "{}" is reserved)", typeId);
@@ -61,8 +62,9 @@ AddStreamingOptionsImpl::AddStreamingOptionsImpl(const DictPtr<IString, IAddStre
     addOptionsProperty(SparseSelectionPropertyBuilder(
         add_streaming_options::StreamingMode, add_streaming_options::streamingModeNames(), static_cast<Int>(StreamingMode::MinHops)));
 
-    for (const auto& [typeId, config] : streamingConfigs)
+    for (const auto& [typeId, streamingType] : streamingTypes)
     {
+        const auto config = createWithImplementation<IAddStreamingConfig, AddStreamingConfigImpl>(streamingType);
         const auto visible = EvalValue(fmt::format("${} == '{}'", add_streaming_options::StreamingType, typeId));
         Super::addProperty(ObjectPropertyBuilder(typeId, config).setVisible(visible).build());
     }

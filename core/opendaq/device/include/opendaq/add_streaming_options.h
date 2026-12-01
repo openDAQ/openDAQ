@@ -26,12 +26,12 @@ BEGIN_NAMESPACE_OPENDAQ
  */
 
 /*!
- * @brief How nested devices of an added device stream.
+ * @brief How streaming connections are laid out across the nested devices of an added device.
  *
  * MinHops serves every nested device that lists the selected Streaming type with its own streaming connection.
  * MinConnections streams every nested device through its parent's connection.
  */
-enum class StreamingMode : EnumType
+enum class StreamingTopology : EnumType
 {
     MinHops = 0,
     MinConnections
@@ -48,7 +48,7 @@ enum class StreamingMode : EnumType
  *
  * Lists one streaming config per offered Streaming type as a child object named by the Streaming type ID.
  * Only the selected config is visible.
- * `StreamingMode` is visible only while a Streaming type is selected.
+ * `StreamingTopology` is visible only while a Streaming type is selected.
  * The `StreamingType` selection holds the ID of the selected Streaming type, and `None` while none is selected.
  * `getStreamingType` returns null instead of `None`.
  * A device is added without streaming while none is selected.
@@ -87,18 +87,18 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingOptions, IBaseObject)
     virtual ErrCode INTERFACE_FUNC getStreamingConfig(IAddStreamingConfig** config) = 0;
 
     /*!
-     * @brief Gets the streaming mode.
-     * @param[out] mode The streaming mode
+     * @brief Gets the streaming topology.
+     * @param[out] topology The streaming topology
      *
      * MinHops by default.
      */
-    virtual ErrCode INTERFACE_FUNC getStreamingMode(StreamingMode* mode) = 0;
+    virtual ErrCode INTERFACE_FUNC getStreamingTopology(StreamingTopology* topology) = 0;
 
     /*!
-     * @brief Sets the streaming mode.
-     * @param mode The streaming mode
+     * @brief Sets the streaming topology.
+     * @param topology The streaming topology
      */
-    virtual ErrCode INTERFACE_FUNC setStreamingMode(StreamingMode mode) = 0;
+    virtual ErrCode INTERFACE_FUNC setStreamingTopology(StreamingTopology topology) = 0;
 };
 
 /*!@}*/

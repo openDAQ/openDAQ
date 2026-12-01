@@ -497,7 +497,9 @@ PropertyObjectPtr NativeStreamingClientModule::createConnectionDefaultConfig(Nat
     auto defaultConfig = PropertyObject();
 
     defaultConfig.addProperty(ObjectProperty("TransportLayerConfig", createTransportLayerDefaultConfig()));
-    defaultConfig.addProperty(IntProperty("Port", DEFAULT_PORT));
+    // The transport selection lives in the type config; the add configs select an option and port through it
+    defaultConfig.addProperty(StringProperty(TransportOptionConfigProperty, CONST_NATIVE_TRANSPORT_WS));
+    defaultConfig.addProperty(IntProperty(PortConfigProperty, DEFAULT_PORT));
     defaultConfig.addProperty(StringPropertyBuilder("Username", "")
                                   .setDescription("Deprecated: supply the credential through the authentication config instead")
                                   .build());

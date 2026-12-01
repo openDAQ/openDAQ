@@ -129,7 +129,7 @@ TEST_F(AddDeviceConfigTest, StreamingDefaults)
     ASSERT_EQ(options.getStreamingMode(), StreamingMode::MinHops);
     ASSERT_FALSE(options.getStreamingConfig().assigned());
     ASSERT_EQ(options.asPtr<IPropertyObject>().getPropertyValue("StreamingType"), "None");
-    ASSERT_EQ(options.asPtr<IPropertyObject>().getProperty("StreamingType").getSelectionValues(), List<IString>("None", "b", "a"));
+    ASSERT_EQ(options.asPtr<IPropertyObject>().getProperty("StreamingType").getSelectionValues(), List<IString>("None", "Auto", "b", "a"));
 
     const auto configs = options.getAvailableStreamingConfigs();
     ASSERT_EQ(configs.getKeyList(), List<IString>("b", "a"));
@@ -154,7 +154,7 @@ TEST_F(AddDeviceConfigTest, MirroredWithoutStreamingTypesHasStreamingOptions)
 {
     const auto assertEmpty = [](const AddStreamingOptionsPtr& options)
     {
-        ASSERT_EQ(options.asPtr<IPropertyObject>().getProperty("StreamingType").getSelectionValues(), List<IString>("None"));
+        ASSERT_EQ(options.asPtr<IPropertyObject>().getProperty("StreamingType").getSelectionValues(), List<IString>("None", "Auto"));
         ASSERT_EQ(options.getAvailableStreamingConfigs().getCount(), 0u);
     };
 
@@ -218,7 +218,7 @@ TEST_F(AddDeviceConfigTest, EnumSelectionValues)
 
 TEST_F(AddDeviceConfigTest, ReservedStreamingTypeIdRejected)
 {
-    for (const auto& id : {"", "a.b", "a'b", "StreamingType", "StreamingMode", "None"})
+    for (const auto& id : {"", "a.b", "a'b", "StreamingType", "StreamingMode", "None", "Auto"})
     {
         const auto streamingTypes = Dict<IString, IStreamingType>({{"a", createStreamingType("a")}, {id, createStreamingType("a")}});
         ASSERT_THROW(AddDeviceConfig(createDeviceType(DeviceKind::Mirrored), streamingTypes, true), InvalidParameterException) << id;
@@ -241,6 +241,9 @@ TEST_F(AddDeviceConfigTest, StreamingOptionsVisibleOnlyForSelectedType)
 
     options.setStreamingType("a");
     ASSERT_EQ(visibleNames(), (std::vector<std::string>{"StreamingType", "StreamingMode", "a"}));
+
+    options.setStreamingType("Auto");
+    ASSERT_EQ(visibleNames(), (std::vector<std::string>{"StreamingType", "StreamingMode"}));
 }
 
 TEST_F(AddDeviceConfigTest, StreamingSelection)
@@ -258,8 +261,12 @@ TEST_F(AddDeviceConfigTest, StreamingSelection)
     ASSERT_EQ(options.getStreamingType(), "b");
     ASSERT_EQ(options.getStreamingConfig().getObject(), configs.get("b").getObject());
 
+    options.setStreamingType("Auto");
+    ASSERT_EQ(options.getStreamingType(), "Auto");
+    ASSERT_FALSE(options.getStreamingConfig().assigned());
+
     ASSERT_THROW(options.setStreamingType("unknown"), NotFoundException);
-    ASSERT_EQ(options.asPtr<IPropertyObject>().getPropertyValue("StreamingType"), "b");
+    ASSERT_EQ(options.asPtr<IPropertyObject>().getPropertyValue("StreamingType"), "Auto");
 
     for (const auto& none : {StringPtr(), String(""), String("None")})
     {
@@ -445,6 +452,20 @@ TEST_F(AddDeviceConfigTest, BindSaveForm)
     ASSERT_EQ(boundOptions.getAvailableStreamingConfigs().getKeyList(), List<IString>("a"));
     ASSERT_EQ(boundOptions.getStreamingConfig().getStreamingType().getObject(), streamingTypes.get("a").getObject());
     ASSERT_EQ(boundOptions.getStreamingConfig().getTypeConfig().getPropertyValue("Id"), "changed");
+}
+
+TEST_F(AddDeviceConfigTest, BindAutoDropsStreamingConfigs)
+{
+    const auto config = createMirroredConfig();
+    config.getStreamingOptions().setStreamingType("Auto");
+    const auto deviceTypes = Dict<IString, IDeviceType>({{"dev", config.getDeviceType()}});
+
+    const auto streamingTypes = Dict<IString, IStreamingType>(
+        {{"a", createStreamingType("a")}, {"c", createStreamingType("c")}, {"Auto", createStreamingType("Auto")}});
+
+    const auto boundOptions = bindSaved(serializeForUpdate(config), deviceTypes, streamingTypes).getStreamingOptions();
+    ASSERT_EQ(boundOptions.getStreamingType(), "Auto");
+    ASSERT_EQ(boundOptions.getAvailableStreamingConfigs().getCount(), 0u);
 }
 
 TEST_F(AddDeviceConfigTest, BindSelectsGivenStreamingTypeId)

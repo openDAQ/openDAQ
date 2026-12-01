@@ -235,7 +235,7 @@ AddDeviceConfigPtr AddDeviceConfigImpl::Bind(const SerializedObjectPtr& saved,
             typeId = AddStreamingOptionsImpl::SavedStreamingType(savedValues.readSerializedObject(add_device_config::Streaming));
 
         auto selectedStreamingType = Dict<IString, IStreamingType>();
-        if (typeId.assigned() && givenStreamingTypes.hasKey(typeId))
+        if (typeId.assigned() && !isStreamingTypeIdReserved(typeId) && givenStreamingTypes.hasKey(typeId))
             selectedStreamingType.set(typeId, givenStreamingTypes.get(typeId));
 
         auto config = createWithImplementation<IAddDeviceConfig, AddDeviceConfigImpl>(deviceType, selectedStreamingType, scanOnAdd);

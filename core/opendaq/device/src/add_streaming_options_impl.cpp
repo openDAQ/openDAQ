@@ -40,7 +40,7 @@ AddStreamingOptionsImpl::AddStreamingOptionsImpl(const DictPtr<IString, IStreami
     : Super()
 {
     const auto listedTypes = streamingTypes.assigned() ? streamingTypes : Dict<IString, IStreamingType>();
-    auto selectionValues = List<IString>(streaming_selection::None);
+    auto selectionValues = List<IString>(streaming_selection::None, streaming_selection::Auto);
     for (const auto& [typeId, streamingType] : listedTypes)
     {
         if (isStreamingTypeIdReserved(typeId))
@@ -55,7 +55,7 @@ AddStreamingOptionsImpl::AddStreamingOptionsImpl(const DictPtr<IString, IStreami
         checkErrorInfo(Super::addProperty(builder.build()));
     };
 
-    Super::addProperty(StringPropertyBuilder(add_streaming_options::StreamingType, streaming_selection::None)
+    Super::addProperty(StringPropertyBuilder(add_streaming_options::StreamingType, DefaultStreamingType)
                            .setSelectionValues(selectionValues)
                            .build());
     addOptionsProperty(SparseSelectionPropertyBuilder(
@@ -114,7 +114,7 @@ ErrCode AddStreamingOptionsImpl::getStreamingConfig(IAddStreamingConfig** config
     {
         StringPtr id;
         checkErrorInfo(getStreamingType(&id));
-        *config = id.assigned() ? getConfig(id).detach() : nullptr;
+        *config = (id.assigned() && !streaming_selection::isPseudoTypeId(id)) ? getConfig(id).detach() : nullptr;
     });
 }
 
@@ -169,7 +169,7 @@ ErrCode AddStreamingOptionsImpl::updateInternal(ISerializedObject* obj, IBaseObj
         const auto values = saved.readSerializedObject(add_streaming_options::PropValuesKey);
 
         const auto selected = SavedStreamingType(saved);
-        checkErrorInfo(setStreamingType(isOffered(selected) ? selected : nullptr));
+        checkErrorInfo(setStreamingType(isSelectable(selected) ? selected : nullptr));
 
         if (values.hasKey(add_streaming_options::StreamingMode))
             checkErrorInfo(setStreamingMode(static_cast<StreamingMode>(values.readInt(add_streaming_options::StreamingMode))));
@@ -238,11 +238,11 @@ ErrCode AddStreamingOptionsImpl::Deserialize(ISerializedObject* serialized,
 StringPtr AddStreamingOptionsImpl::SavedStreamingType(const SerializedObjectPtr& saved)
 {
     if (!saved.hasKey(add_streaming_options::PropValuesKey))
-        return streaming_selection::None;
+        return DefaultStreamingType;
 
     const auto values = saved.readSerializedObject(add_streaming_options::PropValuesKey);
     if (!values.hasKey(add_streaming_options::StreamingType))
-        return streaming_selection::None;
+        return DefaultStreamingType;
 
     return values.readString(add_streaming_options::StreamingType);
 }
@@ -268,10 +268,10 @@ AddStreamingConfigPtr AddStreamingOptionsImpl::getConfig(const StringPtr& typeId
     return objPtr.getPropertyValue(typeId).asPtrOrNull<IAddStreamingConfig>();
 }
 
-bool AddStreamingOptionsImpl::isOffered(const StringPtr& typeId)
+bool AddStreamingOptionsImpl::isSelectable(const StringPtr& typeId)
 {
-    const auto typeIds = offeredTypeIds();
-    return std::find(typeIds.begin(), typeIds.end(), typeId) != typeIds.end();
+    const ListPtr<IString> selectionValues = objPtr.getProperty(add_streaming_options::StreamingType).getSelectionValues();
+    return std::find(selectionValues.begin(), selectionValues.end(), typeId) != selectionValues.end();
 }
 
 OPENDAQ_REGISTER_DESERIALIZE_FACTORY(AddStreamingOptionsImpl)

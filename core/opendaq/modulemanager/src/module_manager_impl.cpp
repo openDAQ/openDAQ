@@ -972,7 +972,12 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     const auto resolveStreamingType = [&]() -> AddDeviceConfigPtr
     {
         const auto options = addDeviceConfig.getStreamingOptions();
-        if (!selectStreamingOnConnect || !options.assigned())
+        if (!options.assigned())
+            return addDeviceConfig;
+
+        const StringPtr typeId = options.getStreamingType();
+        const bool autoSelected = typeId.assigned() && typeId == streaming_selection::Auto;
+        if (!selectStreamingOnConnect && !autoSelected)
             return addDeviceConfig;
 
         const auto advertisedTypes = getAdvertisedStreamingTypes(device.getInfo().getServerCapabilities(), streamingTypes);

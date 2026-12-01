@@ -15,6 +15,7 @@
 #include <opendaq/device_info_factory.h>
 #include <opendaq/module_manager_utils_ptr.h>
 #include <opendaq/add_streaming_options_ptr.h>
+#include <opendaq/streaming_type_utils.h>
 #include <opendaq/device_info_internal_ptr.h>
 #include <opendaq/device_impl.h>
 #include <opendaq/module_manager_errors.h>
@@ -1219,9 +1220,9 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceSelectsAdvertisedStreamingType)
 
     const ModuleManagerUtilsPtr utils = manager;
     const auto parent = Component(NullContext(), nullptr, "parent");
-    const auto storedConfig = [&]()
+    const auto storedConfig = [&](const AddDeviceConfigPtr& config = nullptr)
     {
-        const auto device = utils.createDevice("mockdev://dev", parent);
+        const auto device = utils.createDevice("mockdev://dev", parent, config);
         return device.asPtr<IComponentPrivate>(true).getComponentConfig().asPtr<IAddDeviceConfig>();
     };
 
@@ -1237,6 +1238,14 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceSelectsAdvertisedStreamingType)
     module->availableDevices.pushBack(info);
     utils.getAvailableDevices();
     ASSERT_EQ(selected(storedConfig()), "free");
+
+    const AddDeviceConfigPtr config = utils.createAddDeviceConfig(info);
+    config.getStreamingOptions().setStreamingType(streaming_selection::Auto);
+    module->connectedCapabilities = deviceInfo("mockdev://dev", {{"mockstr", streaming}}).getServerCapabilities();
+    const auto resolved = storedConfig(config);
+    ASSERT_EQ(listed(resolved), (Strs{"mockstr"}));
+    ASSERT_EQ(selected(resolved), "mockstr");
+    ASSERT_EQ(listed(config), (Strs{"free"}));
 }
 
 TEST_F(ModuleManagerAddConfigTest, CreateStreamingConfig)

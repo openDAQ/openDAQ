@@ -18,7 +18,7 @@
 - [#1398](https://github.com/openDAQ/openDAQ/pull/1398) `createAddDeviceConfig` picks the default device type from the device's capabilities: native configuration first, else the first Mirrored type. The default streaming type is the one linked to the device type, else native streaming, else the first one the device advertises. `addDevice` without a config uses the same defaults.
 - [#1401](https://github.com/openDAQ/openDAQ/pull/1401) Devices start in the Operation mode by default.
 - [#1322](https://github.com/openDAQ/openDAQ/pull/1322) Add the `InputPolicy`, `Singleton` and `CommonSettingsTypeId` options to function block types: how their blocks create input ports, at most one instance per parent (enforced by the core), and common settings for nested blocks of another type.
-- [#1407](https://github.com/openDAQ/openDAQ/pull/1407) `createAddDeviceConfig` works on a remote device. A server at protocol 26 or later builds the config. For an older server, the client builds it from the server's device types.
+- [#1407](https://github.com/openDAQ/openDAQ/pull/1407) `createAddDeviceConfig` works on a remote device. A server at protocol 27 or later builds the config. For a server at protocol 19 to 26, the client builds it from the server's device types and the streaming types of its default add device config. Older servers fail with `OPENDAQ_ERR_SERVER_VERSION_TOO_LOW`.
 
 ## Python
 
@@ -143,7 +143,7 @@ The module manager no longer ignores the error code returned by `IModuleAuthenti
 
 ### [#1407](https://github.com/openDAQ/openDAQ/pull/1407) A remote device's add config is an `IAddDeviceConfig`
 
-On a client connected with protocol 26 or later, `IComponentPrivate::getComponentConfig` of a remote device that its server added through the module manager returns an `IAddDeviceConfig`, not the old three-section config.
+On a client connected with protocol 27 or later, `IComponentPrivate::getComponentConfig` of a remote device that its server added through the module manager returns an `IAddDeviceConfig`, not the old three-section config.
 Read its values through the `IAddDeviceConfig` getters instead of property names.
 
 ## Required module changes

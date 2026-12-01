@@ -115,13 +115,7 @@ public:
                                 .setSelectionValues(List<IString>("None", "mock_streaming_c", "mock_streaming_b", "new_streaming"))
                                 .build());
         options.setPropertyValue("StreamingType", "new_streaming");
-
-        const auto serializer = JsonSerializer();
-        config.serialize(serializer);
-        std::string json = serializer.getOutput();
-        const std::string optionsType = R"("__type":"AddStreamingOptions",)";
-        json.insert(json.find(optionsType) + optionsType.size(), R"("trimExceptions":["new_streaming"],)");
-        return JsonDeserializer().deserialize(json, nullptr, nullptr).asPtr<IAddDeviceConfig>();
+        return config;
     }
 
     PropertyObjectPtr uploadedConfig;
@@ -251,9 +245,10 @@ public:
         const PropertyObjectPtr options = config.getPropertyValue("Streaming");
         expectNewField(options);
         ASSERT_EQ(options.getPropertyValue("StreamingType"), "mock_streaming_b");
-        ASSERT_EQ(options.getProperty("StreamingType").getSelectionValues(), List<IString>("None", "mock_streaming_b", "new_streaming"));
+        ASSERT_EQ(options.getProperty("StreamingType").getSelectionValues(),
+                  List<IString>("None", "mock_streaming_c", "mock_streaming_b", "new_streaming"));
         ASSERT_EQ(options.asPtr<IAddStreamingOptions>().getAvailableStreamingConfigs().getKeyList(),
-                  List<IString>("mock_streaming_b", "new_streaming"));
+                  List<IString>("mock_streaming_c", "mock_streaming_b", "new_streaming"));
         expectNewFieldWithTypeConfig(options.getPropertyValue("mock_streaming_b"));
     }
 
@@ -1286,11 +1281,25 @@ TEST_F(ConfigProtocolIntegrationTest, CreateAddDeviceConfigOnOldServer)
     clientContext = Context(nullptr, Logger(), TypeManager(), ModuleManager("[[none]]"));
     const ModuleManagerPtr clientManager = clientContext.getModuleManager();
     clientManager.addModule(createWithImplementation<IModule, ClientStreamingTypesModule>(NullContext()));
-    connectClient(25);
+    connectClient(26);
 
-    const auto config = clientDevice.createAddDeviceConfig(createMirroredDeviceInfo(), "daqmirrored");
+    const auto info = DeviceInfo("daqmirrored://device");
+    const auto infoInternal = info.asPtr<IDeviceInfoInternal>();
+    infoInternal.addServerCapability(ServerCapability("mock_streaming_c", "c", ProtocolType::Streaming).setPrefix("daqmockc"));
+    infoInternal.addServerCapability(ServerCapability("m", "m", ProtocolType::Configuration).setPrefix("daqmirrored"));
+
+    const auto config = clientDevice.createAddDeviceConfig(info, "daqmirrored");
     ASSERT_EQ(config.getDeviceType().getId(), "mock_mirrored");
-    ASSERT_EQ(config.getStreamingOptions().getAvailableStreamingConfigs().getKeyList(), List<IString>("mock_streaming_b"));
+    const auto options = config.getStreamingOptions();
+    ASSERT_EQ(options.getAvailableStreamingConfigs().getKeyList(), List<IString>("mock_streaming_c"));
+    ASSERT_EQ(options.getStreamingType(), "mock_streaming_c");
+}
+
+TEST_F(ConfigProtocolIntegrationTest, CreateAddDeviceConfigFailsBelowProtocol19)
+{
+    connectClient(18);
+
+    ASSERT_THROW(clientDevice.createAddDeviceConfig(createMirroredDeviceInfo(), "daqmirrored"), ServerVersionTooLowException);
 }
 
 TEST_F(ConfigProtocolIntegrationTest, CreateAddDeviceConfigErrorsReachClient)
@@ -1302,7 +1311,7 @@ TEST_F(ConfigProtocolIntegrationTest, CreateAddDeviceConfigErrorsReachClient)
 TEST_F(ConfigProtocolIntegrationTest, AddDeviceResolvesDaqConnectionStringOnOldServer)
 {
     const auto mock = dynamic_cast<test_utils::MockDevice2Impl*>(serverDevice.getObject());
-    connectClient(25);
+    connectClient(26);
 
     ASSERT_THROW(clientDevice.addDevice("daq://Testing_smart?Opt=1", createAddDeviceConfigForPrefix("daqmockx")), NotFoundException);
     ASSERT_EQ(mock->lastAddDeviceConnectionString, "mock://test?Opt=1");
@@ -1310,7 +1319,7 @@ TEST_F(ConfigProtocolIntegrationTest, AddDeviceResolvesDaqConnectionStringOnOldS
 
 TEST_F(ConfigProtocolIntegrationTest, AddDevicesResolvesDaqConnectionStringsOnOldServer)
 {
-    connectClient(25);
+    connectClient(26);
 
     const auto config = createAddDeviceConfigForPrefix("daqmockx");
     const auto connectionArgs =
@@ -1346,7 +1355,7 @@ TEST_F(ConfigProtocolIntegrationTest, AddDeviceSendsDaqConnectionStringUnchanged
     ASSERT_THROW(clientDevice.addDevice("daq://Testing_smart", createAddDeviceConfigForPrefix("daqmockx")), NotFoundException);
     ASSERT_EQ(mock->lastAddDeviceConnectionString, "daq://Testing_smart");
 
-    connectClient(25);
+    connectClient(26);
     mock->lastAddDeviceConnectionString = nullptr;
     ASSERT_THROW(clientDevice.addDevice("daq://Testing_smart"), NotFoundException);
     ASSERT_EQ(mock->lastAddDeviceConnectionString, "daq://Testing_smart");
@@ -1442,13 +1451,13 @@ TEST_F(ConfigProtocolIntegrationTest, ClientDeviceHasAddDeviceConfigOfServerDevi
     serverSubDevice.asPtr<IDevicePrivate>().setAsRoot();
     serverSubDevice.asPtr<IComponentPrivate>().setComponentConfig(addConfig);
 
-    connectClient(26);
+    connectClient(27);
     const auto config = clientDevice.getDevices()[0].getAddDeviceConfig();
     ASSERT_TRUE(config.assigned());
     ASSERT_EQ(config.getDeviceType().getId(), "dev");
     ASSERT_EQ(config.getStreamingOptions().getStreamingConfig().getStreamingType().getId(), "s1");
 
-    connectClient(25);
+    connectClient(26);
     ASSERT_FALSE(clientDevice.getDevices()[0].getAddDeviceConfig().assigned());
 }
 

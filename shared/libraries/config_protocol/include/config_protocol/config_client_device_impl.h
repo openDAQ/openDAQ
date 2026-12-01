@@ -20,7 +20,8 @@
 #include <config_protocol/config_protocol_deserialize_context_impl.h>
 #include <opendaq/component_holder_ptr.h>
 #include <opendaq/address_info_utils.h>
-#include <opendaq/add_device_config_private_ptr.h>
+#include <opendaq/add_device_config_legacy.h>
+#include <opendaq/exceptions.h>
 
 namespace daq::config_protocol
 {
@@ -103,7 +104,6 @@ private:
     StringPtr resolveAddConnectionString(const StringPtr& connectionString,
                                          const PropertyObjectPtr& config,
                                          ListPtr<IDeviceInfo>& availableDevices);
-    PropertyObjectPtr trimAddDeviceConfig(const PropertyObjectPtr& config);
 };
 
 template <class TDeviceBase>
@@ -160,8 +160,7 @@ DevicePtr GenericConfigClientDeviceImpl<TDeviceBase>::onAddDevice(const StringPt
 {
     ListPtr<IDeviceInfo> availableDevices;
     const StringPtr resolvedConnectionString = resolveAddConnectionString(connectionString, config, availableDevices);
-    const ComponentHolderPtr devHolder = this->clientComm->addDevice(
-        this->remoteGlobalId, resolvedConnectionString, trimAddDeviceConfig(config), this->devices);
+    const ComponentHolderPtr devHolder = this->clientComm->addDevice(this->remoteGlobalId, resolvedConnectionString, config, this->devices);
 
     DevicePtr dev = devHolder.getComponent();
     if (!this->devices.hasItem(dev.getLocalId()))
@@ -201,7 +200,7 @@ DictPtr<IString, IDevice> GenericConfigClientDeviceImpl<TDeviceBase>::onAddDevic
 
         if (OPENDAQ_SUCCEEDED(errCode))
         {
-            resolvedArgs.set(resolved, trimAddDeviceConfig(config));
+            resolvedArgs.set(resolved, config);
             resolvedConnectionStrings.emplace(connectionString, resolved);
             return;
         }
@@ -296,7 +295,7 @@ StringPtr GenericConfigClientDeviceImpl<TDeviceBase>::resolveAddConnectionString
 {
     const auto addDeviceConfig = config.asPtrOrNull<IAddDeviceConfig>(true);
     const std::string connectionStringStr = connectionString;
-    if (this->clientComm->getProtocolVersion() >= 26 || !addDeviceConfig.assigned() || connectionStringStr.rfind("daq://", 0) != 0)
+    if (this->clientComm->getProtocolVersion() >= 27 || !addDeviceConfig.assigned() || connectionStringStr.rfind("daq://", 0) != 0)
         return connectionString;
 
     const auto optionsPos = connectionStringStr.find('?');
@@ -328,16 +327,6 @@ StringPtr GenericConfigClientDeviceImpl<TDeviceBase>::resolveAddConnectionString
 }
 
 template <class TDeviceBase>
-PropertyObjectPtr GenericConfigClientDeviceImpl<TDeviceBase>::trimAddDeviceConfig(const PropertyObjectPtr& config)
-{
-    const auto configPrivate = config.asPtrOrNull<IAddDeviceConfigPrivate>(true);
-    if (this->clientComm->getProtocolVersion() < 26 || !configPrivate.assigned())
-        return config;
-
-    return configPrivate.trim();
-}
-
-template <class TDeviceBase>
 void GenericConfigClientDeviceImpl<TDeviceBase>::onRemoveDevice(const DevicePtr& device)
 {
     if (!device.assigned())
@@ -360,13 +349,21 @@ PropertyObjectPtr GenericConfigClientDeviceImpl<TDeviceBase>::onCreateDefaultAdd
 template <class TDeviceBase>
 AddDeviceConfigPtr GenericConfigClientDeviceImpl<TDeviceBase>::onCreateAddDeviceConfig(const DeviceInfoPtr& info, const StringPtr& prefix)
 {
-    if (this->clientComm->getProtocolVersion() < 26)
+    if (this->clientComm->getProtocolVersion() >= 27)
+        return this->clientComm->createAddDeviceConfig(this->remoteGlobalId, info, prefix);
+
+    if (this->clientComm->getProtocolVersion() < 19)
     {
-        const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
-        return managerUtils.createAddDeviceConfig(info, prefix, this->template borrowPtr<DevicePtr>());
+        DAQ_THROW_EXCEPTION(ServerVersionTooLowException);
     }
 
-    return this->clientComm->createAddDeviceConfig(this->remoteGlobalId, info, prefix);
+    const PropertyObjectPtr legacyConfig = this->clientComm->getDefaultAddDeviceConfig(this->remoteGlobalId);
+    const auto streamingTypes = getLegacyStreamingTypes(legacyConfig, info.getServerCapabilities());
+
+    const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
+    auto config = managerUtils.createAddDeviceConfig(info, prefix, this->template borrowPtr<DevicePtr>(), streamingTypes);
+    config.setScanOnAdd(getLegacyScanOnAdd(legacyConfig, config.getScanOnAdd()));
+    return config;
 }
 
 template <class TDeviceBase>

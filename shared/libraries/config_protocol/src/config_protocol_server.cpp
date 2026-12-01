@@ -88,7 +88,7 @@ ConfigProtocolServer::ConfigProtocolServer(DevicePtr rootDevice,
     , user(user)
     , connectionType(connectionType)
     , protocolVersion(0)
-    , supportedServerVersions(std::set<uint16_t>({17, 18, 19, 20, 21, 22, 23, 24, 25, 26}))
+    , supportedServerVersions(std::set<uint16_t>({17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27}))
     , streamingConsumer(this->daqContext, externalSignalsFolder)
 {
     assert(user.assigned());
@@ -860,7 +860,7 @@ SerializerPtr ConfigProtocolServer::createSerializer()
         serializer = JsonSerializer();
     else if (protocolVersion < 11)
         serializer = JsonSerializerWithVersion(2);
-    else if (protocolVersion < 26)
+    else if (protocolVersion < 27)
         serializer = JsonSerializerWithVersion(3);
     else
         serializer = JsonSerializer();

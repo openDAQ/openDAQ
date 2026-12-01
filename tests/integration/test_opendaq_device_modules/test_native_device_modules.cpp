@@ -5573,9 +5573,9 @@ TEST_F(NativeDeviceModulesTest, GatewayAddsDeviceWithAddDeviceConfig)
     ASSERT_EQ(stored.getTypeConfig().getPropertyValue("ConfigProtocolRequestTimeout"), 5000);
 }
 
-TEST_F(NativeDeviceModulesTest, GatewayAddsDiscoveredDeviceWithAddDeviceConfigAtProtocol25)
+TEST_F(NativeDeviceModulesTest, GatewayAddsDiscoveredDeviceWithAddDeviceConfigAtProtocol26)
 {
-    const StringPtr serialNumber = "GatewayAddsDiscoveredDeviceAtProtocol25";
+    const StringPtr serialNumber = "GatewayAddsDiscoveredDeviceAtProtocol26";
     const PropertyObjectPtr leafDeviceConfig = PropertyObject();
     leafDeviceConfig.addProperty(StringProperty("SerialNumber", serialNumber));
 
@@ -5593,9 +5593,9 @@ TEST_F(NativeDeviceModulesTest, GatewayAddsDiscoveredDeviceWithAddDeviceConfigAt
     addNativeClientModule(client);
     const StringPtr gatewayConnectionString = "daq.nd://127.0.0.1:7421";
     const auto gatewayConfig = client.createAddDeviceConfig(DeviceInfo(gatewayConnectionString));
-    gatewayConfig.getTypeConfig().setPropertyValue("ProtocolVersion", 25);
+    gatewayConfig.getTypeConfig().setPropertyValue("ProtocolVersion", 26);
     const auto clientGatewayDevice = client.addDevice(gatewayConnectionString, gatewayConfig);
-    ASSERT_EQ(clientGatewayDevice.getInfo().getConfigurationConnectionInfo().getProtocolVersion(), "25");
+    ASSERT_EQ(clientGatewayDevice.getInfo().getConfigurationConnectionInfo().getProtocolVersion(), "26");
 
     DeviceInfoPtr leafInfo;
     for (const auto& info : clientGatewayDevice.getAvailableDevices())

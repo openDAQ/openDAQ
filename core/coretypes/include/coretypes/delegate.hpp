@@ -57,8 +57,8 @@ namespace detail
 template<
 	typename T,
 	template<size_t, size_t, typename, typename...> class Spec = spec::inplace,
-	size_t size = detail::default_capacity,
-	size_t align = detail::default_alignment<T>::value
+	size_t size = ::detail::default_capacity,
+	size_t align = ::detail::default_alignment<T>::value
 >
 class delegate; // unspecified
 
@@ -169,7 +169,7 @@ public:
 	using invoke_ptr_t = R(*)(Args...);
 
 	explicit pure() noexcept :
-		invoke_ptr_{ detail::empty_pure<R, Args...> }
+		invoke_ptr_{ ::detail::empty_pure<R, Args...> }
 	{}
 
 	template<typename T> explicit pure(T&& func_ptr) noexcept :
@@ -195,7 +195,7 @@ public:
 	bool empty() const noexcept
 	{
 		return invoke_ptr_ == static_cast<invoke_ptr_t>(
-			detail::empty_pure<R, Args...>);
+			::detail::empty_pure<R, Args...>);
 	}
 
 	template<typename T> T* target() const noexcept
@@ -220,14 +220,14 @@ public:
 	using invoke_ptr_t = R(*)(storage_t&, Args&&...);
 
 	explicit inplace_triv() noexcept :
-		invoke_ptr_{ detail::empty_inplace<R, storage_t, Args...> }
+		invoke_ptr_{ ::detail::empty_inplace<R, storage_t, Args...> }
 	{
 		new(&storage_)std::nullptr_t{ nullptr };
 	}
 
 	template<
 		typename T,
-		typename C = typename detail::closure_decay<T, R, Args...>::type
+		typename C = typename ::detail::closure_decay<T, R, Args...>::type
 	> explicit inplace_triv(T&& closure) :
 		invoke_ptr_{ static_cast<invoke_ptr_t>(
 			[](storage_t& storage, Args&&... args) -> R
@@ -296,14 +296,14 @@ public:
 	using destructor_ptr_t = void(*)(storage_t&);
 
 	explicit inplace() noexcept :
-		invoke_ptr_{ detail::empty_inplace<R, storage_t, Args...> },
+		invoke_ptr_{ ::detail::empty_inplace<R, storage_t, Args...> },
 		copy_ptr_{ copy_op<std::nullptr_t, storage_t>() },
 		destructor_ptr_{ nullptr }
 	{}
 
 	template<
 		typename T,
-		typename C = typename detail::closure_decay<T, R, Args...>::type
+		typename C = typename ::detail::closure_decay<T, R, Args...>::type
 	> explicit inplace(T&& closure) noexcept :
 		invoke_ptr_{ static_cast<invoke_ptr_t>(
 			[](storage_t& storage, Args&&... args) -> R
@@ -443,7 +443,7 @@ template<
 	size_t size,
 	size_t align
 >
-class delegate<R(Args...), Spec, size, align> : public detail::DelegateBase
+class delegate<R(Args...), Spec, size, align> : public ::detail::DelegateBase
 {
 public:
 	using result_type = R;

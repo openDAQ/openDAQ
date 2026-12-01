@@ -877,6 +877,8 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     else if (const auto info = findDiscoveredDeviceInfo(connectionStringPtr); info.assigned())
         capabilities = info.getServerCapabilities();
 
+    const bool selectStreamingOnConnect = !inputConfig.assigned();
+
     // Turn the input into an add device config. No code below reads the input config.
     const auto selectDeviceType = [&]() -> DeviceTypePtr
     {
@@ -962,14 +964,28 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
 
     const DevicePtr device =
         connectDevice(connectionStringPtr, parent, deviceType, deviceTypeConfig, authenticationConfig, deviceCredentials);
-    if (device.assigned())
+    if (!device.assigned())
+        return device;
+
+    onCompleteCapabilities(device, discoveredDeviceInfo);
+
+    const auto resolveStreamingType = [&]() -> AddDeviceConfigPtr
     {
-        onCompleteCapabilities(device, discoveredDeviceInfo);
-        if (const auto devicePrivate = device.asPtrOrNull<IDevicePrivate>(true); devicePrivate.assigned())
-            devicePrivate.setStreamingCredentials(streamingCredentials);
-        if (const auto& componentPrivate = device.asPtrOrNull<IComponentPrivate>(true); componentPrivate.assigned())
-            componentPrivate.setComponentConfig(addDeviceConfig);
-    }
+        const auto options = addDeviceConfig.getStreamingOptions();
+        if (!selectStreamingOnConnect || !options.assigned())
+            return addDeviceConfig;
+
+        const auto advertisedTypes = getAdvertisedStreamingTypes(device.getInfo().getServerCapabilities(), streamingTypes);
+        const auto streamingType = selectStreamingType(getListableStreamingTypes(advertisedTypes, loggerComponent), deviceType);
+        const StringPtr resolvedTypeId = streamingType.assigned() ? streamingType.getId() : String("");
+        return addDeviceConfig.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, streamingTypes, resolvedTypeId);
+    };
+
+    if (const auto devicePrivate = device.asPtrOrNull<IDevicePrivate>(true); devicePrivate.assigned())
+        devicePrivate.setStreamingCredentials(streamingCredentials);
+
+    if (const auto& componentPrivate = device.asPtrOrNull<IComponentPrivate>(true); componentPrivate.assigned())
+        componentPrivate.setComponentConfig(resolveStreamingType());
     return device;
 }
 

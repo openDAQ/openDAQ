@@ -531,8 +531,13 @@ public:
     {
         createdConnectionStrings.pushBack(connectionString);
         createdConfigs.pushBack(config);
-        if (returnDevices)
-            *device = createWithImplementation<IDevice, ScanTestDevice>(NullContext(), nullptr, String("dev")).detach();
+        if (!returnDevices)
+            return OPENDAQ_SUCCESS;
+
+        DevicePtr created = createWithImplementation<IDevice, ScanTestDevice>(NullContext(), nullptr, String("dev"));
+        for (const auto& capability : connectedCapabilities)
+            created.getInfo().asPtr<IDeviceInfoInternal>().addServerCapability(capability);
+        *device = created.detach();
         return OPENDAQ_SUCCESS;
     }
 
@@ -578,6 +583,7 @@ public:
     ListPtr<IString> createdConnectionStrings = List<IString>();
     ListPtr<IPropertyObject> createdConfigs = List<IPropertyObject>();
     ListPtr<IDeviceInfo> availableDevices = List<IDeviceInfo>();
+    ListPtr<IServerCapability> connectedCapabilities = List<IServerCapability>();
     bool failDeviceTypes = false;
     bool returnDevices = false;
 };
@@ -1207,27 +1213,30 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceResolvesSmartForConfigType)
     daqClearErrorInfo();
 }
 
-TEST_F(ModuleManagerAddConfigTest, CreateDeviceListsStreamingTypesOfDiscoveredDevice)
+TEST_F(ModuleManagerAddConfigTest, CreateDeviceSelectsAdvertisedStreamingType)
 {
-    const auto info = deviceInfo("x://discovered", {{"mockdev", cfg}, {"free", streaming}});
-    info.setManufacturer("m");
-    info.setSerialNumber("discovered");
-    module->availableDevices.pushBack(info);
     module->returnDevices = true;
 
     const ModuleManagerUtilsPtr utils = manager;
     const auto parent = Component(NullContext(), nullptr, "parent");
-    const auto storedConfig = [&](const char* connectionString)
+    const auto storedConfig = [&]()
     {
-        const auto device = utils.createDevice(connectionString, parent);
+        const auto device = utils.createDevice("mockdev://dev", parent);
         return device.asPtr<IComponentPrivate>(true).getComponentConfig().asPtr<IAddDeviceConfig>();
     };
 
-    const auto discovered = storedConfig("mockdev://mockdev0");
-    ASSERT_EQ(listed(discovered), (Strs{"free"}));
-    ASSERT_EQ(selected(discovered), "free");
+    ASSERT_EQ(selected(storedConfig()), "");
 
-    ASSERT_EQ(selected(storedConfig("mockdev://undiscovered")), "mockstr");
+    module->connectedCapabilities = deviceInfo("mockdev://dev", {{"free", streaming}}).getServerCapabilities();
+    ASSERT_EQ(selected(storedConfig()), "free");
+    module->connectedCapabilities.clear();
+
+    const auto info = deviceInfo("x://discovered", {{"mockdev", cfg}, {"free", streaming}});
+    info.setManufacturer("openDAQ");
+    info.setSerialNumber("scan_test");
+    module->availableDevices.pushBack(info);
+    utils.getAvailableDevices();
+    ASSERT_EQ(selected(storedConfig()), "free");
 }
 
 TEST_F(ModuleManagerAddConfigTest, CreateStreamingConfig)

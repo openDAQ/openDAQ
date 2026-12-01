@@ -3529,6 +3529,30 @@ TEST_F(NativeDeviceModulesTest, SameStreamingAddress)
     ASSERT_EQ(sources[0].getConnectionString(), "daq.ns://127.0.0.1:7420/");
 }
 
+TEST_F(NativeDeviceModulesTest, AddWithoutConfigStreamsThroughAdvertisedType)
+{
+    SKIP_TEST_MAC_CI;
+
+    const auto server = test_helpers::createInstance("[[none]]");
+    addRefDeviceModule(server);
+    addNativeServerModule(server);
+    addLtServerModule(server);
+
+    server.setRootDevice("daqref.root://device0");
+    server.addServer("OpenDAQNativeStreaming", nullptr);
+    server.getInfo().asPtr<IDeviceInfoInternal>(true).removeServerCapability("OpenDAQNativeStreaming");
+    server.addServer("OpenDAQLTStreaming", nullptr);
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+    addLtClientModule(client);
+
+    const MirroredDeviceConfigPtr dev = client.addDevice("daq.nd://127.0.0.1");
+    const auto sources = dev.getStreamingSources();
+    ASSERT_EQ(sources.getCount(), 1u);
+    ASSERT_EQ(sources[0].getConnectionString().toStdString().rfind("daq.lt://", 0), 0u);
+}
+
 TEST_F(NativeDeviceModulesTest, LimitConfigConnections)
 {
     SKIP_TEST_MAC_CI;

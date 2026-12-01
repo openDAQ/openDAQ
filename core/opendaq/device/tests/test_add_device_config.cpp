@@ -150,13 +150,23 @@ TEST_F(AddDeviceConfigTest, UnspecifiedAndUnknownKindsHaveStreamingOptions)
     }
 }
 
-TEST_F(AddDeviceConfigTest, MirroredWithoutStreamingTypesHasNoStreamingOptions)
+TEST_F(AddDeviceConfigTest, MirroredWithoutStreamingTypesHasStreamingOptions)
 {
+    const auto assertEmpty = [](const AddStreamingOptionsPtr& options)
+    {
+        ASSERT_EQ(options.asPtr<IPropertyObject>().getProperty("StreamingType").getSelectionValues(), List<IString>("None"));
+        ASSERT_EQ(options.getAvailableStreamingConfigs().getCount(), 0u);
+    };
+
     for (const auto& streamingTypes : {DictPtr<IString, IStreamingType>(), Dict<IString, IStreamingType>()})
     {
         const auto config = AddDeviceConfig(createDeviceType(DeviceKind::Mirrored), streamingTypes, true);
-        ASSERT_FALSE(config.asPtr<IPropertyObject>().hasProperty("Streaming"));
-        ASSERT_FALSE(config.getStreamingOptions().assigned());
+        assertEmpty(config.getStreamingOptions());
+        assertEmpty(roundTrip(config).asPtr<IAddDeviceConfig>().getStreamingOptions());
+
+        const auto deviceTypes = Dict<IString, IDeviceType>({{"dev", config.getDeviceType()}});
+        const auto givenTypes = Dict<IString, IStreamingType>({{"a", createStreamingType("a")}});
+        assertEmpty(bindSaved(serializeForUpdate(config), deviceTypes, givenTypes).getStreamingOptions());
     }
 }
 
@@ -468,7 +478,20 @@ TEST_F(AddDeviceConfigTest, BindSelectsGivenStreamingTypeId)
 
     ASSERT_EQ(bindWith("a").getStreamingConfig().getTypeConfig().getPropertyValue("Id"), "changedA");
 
-    ASSERT_FALSE(bindWith("x").assigned());
+    const auto notGiven = bindWith("x");
+    ASSERT_FALSE(notGiven.getStreamingType().assigned());
+    ASSERT_EQ(notGiven.getAvailableStreamingConfigs().getCount(), 0u);
+}
+
+TEST_F(AddDeviceConfigTest, BindDefaultStreamingOptions)
+{
+    const auto config = createMirroredConfig();
+    const auto deviceTypes = Dict<IString, IDeviceType>({{"dev", config.getDeviceType()}});
+    const auto streamingTypes = Dict<IString, IStreamingType>({{"a", createStreamingType("a")}});
+
+    const auto boundOptions = bindSaved(serializeForUpdate(config), deviceTypes, streamingTypes).getStreamingOptions();
+    ASSERT_FALSE(boundOptions.getStreamingType().assigned());
+    ASSERT_EQ(boundOptions.getStreamingMode(), StreamingMode::MinHops);
 }
 
 TEST_F(AddDeviceConfigTest, BindSaveFormTakesUnsetScanOnAddFromCaller)
@@ -525,7 +548,9 @@ TEST_F(AddDeviceConfigTest, BindDeviceKindChange)
 
     ASSERT_FALSE(bindSaved(mirroredSave, types(DeviceKind::Adapter), nullptr).getStreamingOptions().assigned());
     ASSERT_FALSE(bindSaved(mirroredSave, types(DeviceKind::Root), nullptr).getStreamingOptions().assigned());
-    ASSERT_FALSE(bindSaved(adapterSave, types(DeviceKind::Mirrored), nullptr).getStreamingOptions().assigned());
+    const auto boundOptions = bindSaved(adapterSave, types(DeviceKind::Mirrored), nullptr).getStreamingOptions();
+    ASSERT_FALSE(boundOptions.getStreamingType().assigned());
+    ASSERT_EQ(boundOptions.getAvailableStreamingConfigs().getCount(), 0u);
 }
 
 TEST_F(AddDeviceConfigTest, BindMalformedSaveForm)
@@ -557,7 +582,9 @@ TEST_F(AddDeviceConfigTest, BindDropsUnknownStreamingType)
     const auto deviceTypes = Dict<IString, IDeviceType>({{"dev", config.getDeviceType()}});
     const auto streamingTypes = Dict<IString, IStreamingType>({{"linked", createStreamingType("linked", "dev")}});
 
-    ASSERT_FALSE(config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, streamingTypes).getStreamingOptions().assigned());
+    const auto boundOptions = config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, streamingTypes).getStreamingOptions();
+    ASSERT_FALSE(boundOptions.getStreamingType().assigned());
+    ASSERT_EQ(boundOptions.getAvailableStreamingConfigs().getCount(), 0u);
 }
 
 TEST_F(AddDeviceConfigTest, BindDropsUndefinedSavedValues)

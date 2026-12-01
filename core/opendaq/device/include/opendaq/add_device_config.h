@@ -40,7 +40,7 @@ BEGIN_NAMESPACE_OPENDAQ
  * The Device type is fixed when the config is created, and its ID is the read-only `DeviceType` property.
  * The nested config objects are created with the config and never replaced.
  * The `Streaming` child object holds the streaming options.
- * It exists only for Mirrored and Unspecified Device types with at least one listed Streaming type.
+ * It exists only for Mirrored and Unspecified Device types.
  */
 DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfig, IBaseObject)
 {

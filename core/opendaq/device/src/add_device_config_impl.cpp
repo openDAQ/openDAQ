@@ -45,7 +45,7 @@ AddDeviceConfigImpl::AddDeviceConfigImpl(const DeviceTypePtr& deviceType,
     if (const auto authenticationConfig = deviceType.createAuthenticationConfig(); authenticationConfig.assigned())
         Super::addProperty(ObjectProperty(add_device_config::AuthenticationConfig, authenticationConfig));
 
-    if (!takesStreamings(deviceType) || !streamingTypes.assigned() || streamingTypes.getCount() == 0)
+    if (!takesStreamings(deviceType))
         return;
 
     const auto options = createWithImplementation<IAddStreamingOptions, AddStreamingOptionsImpl>(streamingTypes);
@@ -241,7 +241,7 @@ AddDeviceConfigPtr AddDeviceConfigImpl::Bind(const SerializedObjectPtr& saved,
         auto config = createWithImplementation<IAddDeviceConfig, AddDeviceConfigImpl>(deviceType, selectedStreamingType, scanOnAdd);
         checkErrorInfo(config.asPtr<IUpdatable>()->updateInternal(saved, nullptr));
         if (const auto options = config.getStreamingOptions(); streamingTypeId.assigned() && options.assigned())
-            options.setStreamingType(streamingTypeId);
+            options.setStreamingType(selectedStreamingType.hasKey(streamingTypeId) ? streamingTypeId : nullptr);
         return config;
     }
     catch (const DaqException& e)

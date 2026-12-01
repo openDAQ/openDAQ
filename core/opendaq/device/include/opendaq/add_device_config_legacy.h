@@ -72,7 +72,6 @@ PUBLIC_EXPORT PropertyObjectPtr createLegacyAddDeviceConfig(const DictPtr<IStrin
  * A `PrimaryAddressType` other than `IPv4`, `IPv6` or blank logs a warning.
  *
  * Adapter and Root Device types get no streaming options, and the streaming keys of `General` are ignored.
- * Without listed Streaming types the config has no streaming options either.
  * The streaming mode is MinHops for the `MinHops` heuristic, and MinConnections otherwise.
  * The selected Streaming type is the first prioritized protocol among the listed types that `AllowedStreamingProtocols` allows.
  * Without one, it is chosen from those types by `selectStreamingType`.

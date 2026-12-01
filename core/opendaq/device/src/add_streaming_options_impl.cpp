@@ -39,8 +39,9 @@ DictPtr<Int, IString> streamingModeNames()
 AddStreamingOptionsImpl::AddStreamingOptionsImpl(const DictPtr<IString, IStreamingType>& streamingTypes)
     : Super()
 {
+    const auto listedTypes = streamingTypes.assigned() ? streamingTypes : Dict<IString, IStreamingType>();
     auto selectionValues = List<IString>(streaming_selection::None);
-    for (const auto& [typeId, streamingType] : streamingTypes)
+    for (const auto& [typeId, streamingType] : listedTypes)
     {
         if (isStreamingTypeIdReserved(typeId))
             DAQ_THROW_EXCEPTION(InvalidParameterException, R"(Streaming type ID "{}" is reserved)", typeId);
@@ -60,7 +61,7 @@ AddStreamingOptionsImpl::AddStreamingOptionsImpl(const DictPtr<IString, IStreami
     addOptionsProperty(SparseSelectionPropertyBuilder(
         add_streaming_options::StreamingMode, add_streaming_options::streamingModeNames(), static_cast<Int>(StreamingMode::MinHops)));
 
-    for (const auto& [typeId, streamingType] : streamingTypes)
+    for (const auto& [typeId, streamingType] : listedTypes)
     {
         const auto config = createWithImplementation<IAddStreamingConfig, AddStreamingConfigImpl>(streamingType);
         const auto visible = EvalValue(fmt::format("${} == '{}'", add_streaming_options::StreamingType, typeId));
@@ -158,6 +159,13 @@ ErrCode AddStreamingOptionsImpl::updateInternal(ISerializedObject* obj, IBaseObj
     return daqTry([&]
     {
         const auto saved = SerializedObjectPtr::Borrow(obj);
+        if (!saved.hasKey(add_streaming_options::PropValuesKey))
+        {
+            checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::StreamingType)));
+            checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::StreamingMode)));
+            return;
+        }
+
         const auto values = saved.readSerializedObject(add_streaming_options::PropValuesKey);
 
         const auto selected = SavedStreamingType(saved);
@@ -229,6 +237,9 @@ ErrCode AddStreamingOptionsImpl::Deserialize(ISerializedObject* serialized,
 
 StringPtr AddStreamingOptionsImpl::SavedStreamingType(const SerializedObjectPtr& saved)
 {
+    if (!saved.hasKey(add_streaming_options::PropValuesKey))
+        return streaming_selection::None;
+
     const auto values = saved.readSerializedObject(add_streaming_options::PropValuesKey);
     if (!values.hasKey(add_streaming_options::StreamingType))
         return streaming_selection::None;

@@ -91,21 +91,6 @@ ErrCode TransportOptionImpl::getDescription(IString** description)
     return daqTry([&] { *description = objPtr.getPropertyValue(transport_option::Description).asPtr<IString>().detach(); });
 }
 
-ErrCode TransportOptionImpl::getInterfaceIds(SizeT* idCount, IntfID** ids)
-{
-    OPENDAQ_PARAM_NOT_NULL(idCount);
-
-    *idCount = InterfaceIds::Count() + 1;
-    if (ids == nullptr)
-        return OPENDAQ_SUCCESS;
-
-    **ids = IPropertyObject::Id;
-    (*ids)++;
-
-    InterfaceIds::AddInterfaceIds(*ids);
-    return OPENDAQ_SUCCESS;
-}
-
 ErrCode TransportOptionImpl::getSerializeId(ConstCharPtr* serializeId) const
 {
     OPENDAQ_PARAM_NOT_NULL(serializeId);
@@ -135,7 +120,7 @@ ErrCode TransportOptionImpl::Deserialize(ISerializedObject* serialized,
                        context,
                        factoryCallback,
                        [](const SerializedObjectPtr& /*serialized*/, const BaseObjectPtr& /*context*/, const StringPtr& /*className*/)
-                       { return createWithImplementation<ITransportOption, TransportOptionImpl>(); })
+                       { return createWithImplementation<IPropertyObject, TransportOptionImpl>(); })
                        .detach();
         });
 }
@@ -147,7 +132,7 @@ ErrCode TransportOptionImpl::clone(IPropertyObject** cloned)
     return daqTry(
         [&]
         {
-            auto obj = createWithImplementation<ITransportOption, TransportOptionImpl>();
+            auto obj = createWithImplementation<IPropertyObject, TransportOptionImpl>();
             dynamic_cast<TransportOptionImpl*>(obj.getObject())->configureClonedMembers(getCloneParameters());
             *cloned = obj.detach();
         });

@@ -74,7 +74,12 @@ TEST_F(TransportOptionTest, InvalidRejected)
 
 TEST_F(TransportOptionTest, ReadOnlyPropertyObject)
 {
-    const auto option = TransportOptionBuilder("tls").setPort(7422).setSecurityMode(SecurityMode::Encrypted).setDescription("TLS").build();
+    const auto option = TransportOptionBuilder("tls")
+                            .setPort(7422)
+                            .setSecurityMode(SecurityMode::Encrypted)
+                            .setDescription("TLS")
+                            .build()
+                            .asPtr<IPropertyObject>();
 
     ASSERT_EQ(option.getPropertyValue("Id"), "tls");
     ASSERT_EQ(option.getPropertyValue("Port"), 7422);
@@ -108,6 +113,6 @@ TEST_F(TransportOptionTest, SerializeAndClone)
         ASSERT_EQ(copy.getSecurityMode(), SecurityMode::Signed);
         ASSERT_TRUE(copy.getCertificateRequired());
         ASSERT_EQ(copy.getDescription(), "TLS");
-        ASSERT_THROW(copy.setPropertyValue("Port", 9000), AccessDeniedException);
+        ASSERT_THROW(copy.asPtr<IPropertyObject>().setPropertyValue("Port", 9000), AccessDeniedException);
     }
 }

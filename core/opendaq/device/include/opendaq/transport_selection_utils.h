@@ -64,7 +64,7 @@ inline void AddTransportOptionObject(const PropertyObjectPtr& container, const T
     if (name.empty() || container.hasProperty(name))
         DAQ_THROW_EXCEPTION(InvalidValueException, R"(Transport option "{}" cannot be told apart from another one)", option.getId());
 
-    container.addProperty(ObjectProperty(name, option));
+    container.addProperty(ObjectProperty(name, option.asPtr<IPropertyObject>()));
 }
 
 inline DictPtr<IString, ITransportOption> TransportOptionsOf(const PropertyObjectPtr& container)

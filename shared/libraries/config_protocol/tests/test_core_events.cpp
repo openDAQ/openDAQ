@@ -501,7 +501,7 @@ TEST_F(ConfigCoreEventTest, AddDeviceConfigReachesOldClientInLegacyForm)
 
     const auto serverFb = serverDevice.getDevices()[0].getFunctionBlocks()[0];
     setAddDeviceConfig(serverFb);
-    connectClient(25);
+    connectClient(26);
 
     const auto clientFb = clientDevice.getDevices()[0].getFunctionBlocks()[0];
     ASSERT_TRUE(isLegacy(clientFb.asPtr<IComponentPrivate>().getComponentConfig()));
@@ -514,6 +514,27 @@ TEST_F(ConfigCoreEventTest, AddDeviceConfigReachesOldClientInLegacyForm)
 
     const FolderConfigPtr clientFolder = clientDevice.getItem("FB");
     ASSERT_TRUE(isLegacy(clientFolder.getItem("newFb").asPtr<IComponentPrivate>().getComponentConfig()));
+}
+
+TEST_F(ConfigCoreEventTest, AddDeviceConfigReachesServerInFormOfProtocolVersion)
+{
+    const auto deviceType = DeviceTypeBuilder().setId("dev").setName("dev").setConnectionStringPrefix("dev").build();
+    const auto addConfig = AddDeviceConfig(deviceType, nullptr, False);
+    addConfig.asPtr<IPropertyObject>().addProperty(ObjectProperty("__AuthenticationConfig", PropertyObject()));
+
+    const auto mock = dynamic_cast<test_utils::MockDevice2Impl*>(serverDevice.getObject());
+
+    connectClient(27);
+    const auto device = clientDevice.addDevice("mock://test", addConfig);
+    const auto uploadedConfig = mock->lastAddDeviceConfig.asPtrOrNull<IAddDeviceConfig>();
+    ASSERT_TRUE(uploadedConfig.assigned());
+    ASSERT_TRUE(uploadedConfig.asPtr<IPropertyObject>().hasProperty("__AuthenticationConfig"));
+
+    clientDevice.removeDevice(device);
+    connectClient(26);
+    clientDevice.addDevice("mock://test", addConfig);
+    ASSERT_FALSE(mock->lastAddDeviceConfig.supportsInterface<IAddDeviceConfig>());
+    ASSERT_TRUE(mock->lastAddDeviceConfig.hasProperty("General"));
 }
 
 TEST_F(ConfigCoreEventTest, ServerComponentAdded)

@@ -77,4 +77,12 @@ void defineITransportOption(pybind11::module_ m, PyDaqIntf<daq::ITransportOption
             return objectPtr.getCertificateRequired();
         },
         "Tells whether the connection over this option needs a client certificate.");
+    cls.def_property_readonly("description",
+        [](daq::ITransportOption *object)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::TransportOptionPtr::Borrow(object);
+            return objectPtr.getDescription().toStdString();
+        },
+        "Gets the description of the option, a short text for the user (e.g. \"TLS with a client certificate\").");
 }

@@ -10,7 +10,7 @@
 #include <opendaq/device_impl.h>
 #include <opendaq/add_streaming_options_ptr.h>
 #include <opendaq/add_component_config_factory.h>
-#include <opendaq/transport_option_factory.h>
+#include <opendaq/transport_selection_properties.h>
 #include <opendaq/transport_option_impl.h>
 #include <opendaq/component_private_ptr.h>
 #include <coretypes/updatable_ptr.h>
@@ -42,6 +42,15 @@ private:
     DeviceInfoConfigPtr info;
 };
 
+// The default config of a module that declares the selection: the default option and its port
+PropertyObjectPtr SelectionConfig(const StringPtr& option, Int port)
+{
+    auto config = PropertyObject();
+    config.addProperty(StringProperty(TransportOptionConfigProperty, option));
+    config.addProperty(IntProperty(PortConfigProperty, port));
+    return config;
+}
+
 // Lists transport options on its types and records the devices it is asked to create
 class TransportTestModule : public MockModuleImpl
 {
@@ -54,6 +63,7 @@ public:
                                     .setName("dev")
                                     .setConnectionStringPrefix("dev")
                                     .setDeviceKind(DeviceKind::Mirrored)
+                                    .setDefaultConfig(SelectionConfig("plain", 7420))
                                     .setAvailableTransportOptions(TransportOptionsById(
                                         {TestTransportOption("plain", 7420), TestTransportOption("tls", 7421, SecurityMode::Encrypted)}))
                                     .build();
@@ -63,6 +73,7 @@ public:
                                        .setId("str")
                                        .setName("str")
                                        .setConnectionStringPrefix("str")
+                                       .setDefaultConfig(SelectionConfig("plain", 7430))
                                        .setAvailableTransportOptions(TransportOptionsById(
                                            {TestTransportOption("plain", 7430), TestTransportOption("tls", 7431, SecurityMode::Encrypted)}))
                                        .build();
@@ -70,20 +81,6 @@ public:
 
         // A type of a module that does not use transport options
         deviceTypes.set("legacy", DeviceTypeBuilder().setId("legacy").setName("legacy").setConnectionStringPrefix("legacy").build());
-
-        // A type whose module has a Port of its own in the type config
-        auto portConfig = PropertyObject();
-        portConfig.addProperty(IntProperty(PortConfigProperty, 7000));
-        deviceTypes.set("ported",
-                        DeviceTypeBuilder()
-                            .setId("ported")
-                            .setName("ported")
-                            .setConnectionStringPrefix("ported")
-                            .setDeviceKind(DeviceKind::Mirrored)
-                            .setDefaultConfig(portConfig)
-                            .setAvailableTransportOptions(TransportOptionsById(
-                                {TestTransportOption("plain", 7420), TestTransportOption("tls", 7421, SecurityMode::Encrypted)}))
-                            .build());
     }
 
     ErrCode INTERFACE_FUNC getAvailableDeviceTypes(IDict** types) override
@@ -270,7 +267,6 @@ TEST_F(TransportSelectionTest, DeviceGetsSelectionOfDefaultOption)
     ASSERT_EQ(lastTypeConfig().getPropertyValue(TransportOptionConfigProperty), "plain");
     ASSERT_EQ(lastTypeConfig().getPropertyValue(PortConfigProperty), 7420);
 
-    // A config of the type itself carries no selection
     const DeviceTypePtr type = module->deviceTypes.get("dev");
     ASSERT_EQ(create("dev://host", type.createDefaultConfig()), OPENDAQ_SUCCESS);
     ASSERT_EQ(lastTypeConfig().getPropertyValue(TransportOptionConfigProperty), "plain");
@@ -290,13 +286,12 @@ TEST_F(TransportSelectionTest, StreamingGetsSelectionOfDefaultOption)
     }
 }
 
-// A type config that holds the id of an option the type does not list is rejected. The streaming shows it: the type
-// config of a device is built from the type's default config, which drops a TransportOption the type does not declare.
+// A type config that holds the id of an option the type does not list is rejected
 TEST_F(TransportSelectionTest, UnknownTransportOptionRejected)
 {
     const StreamingTypePtr type = module->streamingTypes.get("str");
     const PropertyObjectPtr config = type.createDefaultConfig();
-    config.addProperty(StringProperty(TransportOptionConfigProperty, "wss"));
+    config.setPropertyValue(TransportOptionConfigProperty, "wss");
 
     ASSERT_THROW(utils().createStreaming("str://host", config), NotFoundException);
     ASSERT_EQ(module->streamingTypeConfigs.getCount(), 0u);
@@ -327,7 +322,8 @@ static DeviceInfoConfigPtr DeviceInfoAnnouncing(const DictPtr<IString, ITranspor
     return info;
 }
 
-// The config lists the announced options the type knows, in the server's order with its ports and the type's attributes
+// The config lists the announced options the type knows, in the server's order with its ports and the type's attributes.
+// It selects the module's default.
 TEST_F(TransportSelectionTest, ConfigListsOnlyOptionsTheTypeKnows)
 {
     const AddDeviceConfigPtr config = utils().createAddDeviceConfig(DeviceInfoAnnouncing(TransportOptionsById(
@@ -341,8 +337,8 @@ TEST_F(TransportSelectionTest, ConfigListsOnlyOptionsTheTypeKnows)
     ASSERT_EQ(options.get("plain").getSecurityMode(), SecurityMode::None);
     ASSERT_FALSE(options.get("plain").getCertificateRequired());
 
-    ASSERT_EQ(config.getTransportOption().getId(), "tls");
-    ASSERT_EQ(config.getPort(), 17422);
+    ASSERT_EQ(config.getTransportOption().getId(), "plain");
+    ASSERT_EQ(config.getPort(), 17420);
 }
 
 // A server that announces only options the type does not know leaves the config without options, also once serialized
@@ -355,7 +351,7 @@ TEST_F(TransportSelectionTest, ConfigWithoutOptionsTheTypeKnows)
 
     ASSERT_EQ(config.getAvailableTransportOptions().getCount(), 0u);
     ASSERT_FALSE(config.getTransportOption().assigned());
-    ASSERT_EQ(config.getPort(), -1);
+    ASSERT_EQ(config.getPort(), 7420);
 
     const auto serializer = JsonSerializer();
     config.serialize(serializer);
@@ -363,7 +359,7 @@ TEST_F(TransportSelectionTest, ConfigWithoutOptionsTheTypeKnows)
 
     ASSERT_EQ(deserialized.getAvailableTransportOptions().getCount(), 0u);
     ASSERT_FALSE(deserialized.getTransportOption().assigned());
-    ASSERT_EQ(deserialized.getPort(), -1);
+    ASSERT_EQ(deserialized.getPort(), 7420);
 
     const auto streamingConfig = deserialized.getStreamingOptions().getAvailableStreamingConfigs().get("str");
     ASSERT_EQ(streamingConfig.getAvailableTransportOptions().getCount(), 0u);
@@ -415,7 +411,7 @@ TEST_F(TransportSelectionTest, HandMadeDeviceInfoListsTypeOptions)
     ASSERT_EQ(withPort.getPort(), 7421);
 }
 
-// A Device type without options has no port until one is set, whatever the connection string of the device info names
+// A Device type without options and without a Port in its config has no port, whatever the connection string names
 TEST_F(TransportSelectionTest, HandMadeDeviceInfoWithoutTypeOptions)
 {
     const AddDeviceConfigPtr config = utils().createAddDeviceConfig(DeviceInfo("legacy://host:9000"));
@@ -447,13 +443,20 @@ TEST_F(TransportSelectionTest, PortSetIsUsedAndStringStaysAsItIs)
     expectConnection("dev://host", "tls", 7500);
 }
 
-TEST_F(TransportSelectionTest, PortOfStringIsUsed)
+TEST_F(TransportSelectionTest, PortOfStringIsUsedForDefaultOption)
+{
+    ASSERT_EQ(create("dev://host:7500", configFor("dev://host")), OPENDAQ_SUCCESS);
+    expectConnection("dev://host:7500", "plain", 7500);
+}
+
+// The port of the string is for the default option: tls must not connect to the port of plain
+TEST_F(TransportSelectionTest, PortOfStringIsNotUsedForOtherOption)
 {
     const auto config = configFor("dev://host");
     config.setTransportOption("tls");
 
     ASSERT_EQ(create("dev://host:7500", config), OPENDAQ_SUCCESS);
-    expectConnection("dev://host:7500", "tls", 7500);
+    expectConnection("dev://host:7421", "tls", 7421);
 }
 
 TEST_F(TransportSelectionTest, SamePortSetAndInString)
@@ -471,38 +474,42 @@ TEST_F(TransportSelectionTest, PortSetWinsOverOtherPortInString)
     config.setPort(7500);
 
     ASSERT_EQ(create("dev://host:7600", config), OPENDAQ_SUCCESS);
-    expectConnection("dev://host:7600", "plain", 7500);
+    expectConnection("dev://host:7500", "plain", 7500);
 }
 
 TEST_F(TransportSelectionTest, ConnectionStringSelectsOptionAndPort)
 {
-    ASSERT_EQ(create("dev://host?TransportOption='tls'", configFor("dev://host")), OPENDAQ_SUCCESS);
+    ASSERT_EQ(create("dev://host?TransportOption='tls'", nullptr), OPENDAQ_SUCCESS);
     expectConnection("dev://host", "tls", 7421);
 
     ASSERT_EQ(create("dev://host?TransportOption='tls'&Port=7500", nullptr), OPENDAQ_SUCCESS);
     expectConnection("dev://host", "tls", 7500);
 }
 
+TEST_F(TransportSelectionTest, ConnectionStringSelectsOptionForLegacyConfig)
+{
+    ASSERT_EQ(create("dev://host?TransportOption='tls'", PropertyObject()), OPENDAQ_SUCCESS);
+    expectConnection("dev://host", "tls", 7421);
+}
+
 TEST_F(TransportSelectionTest, ConnectionStringWithUnknownOptionRejected)
 {
-    ASSERT_EQ(create("dev://host?TransportOption='wss'", configFor("dev://host")), OPENDAQ_ERR_NOTFOUND);
+    ASSERT_EQ(create("dev://host?TransportOption='wss'", nullptr), OPENDAQ_ERR_NOTFOUND);
     ASSERT_EQ(module->connectionStrings.getCount(), 0u);
 }
 
 TEST_F(TransportSelectionTest, ConnectionStringPortWinsOverOtherPortInString)
 {
-    ASSERT_EQ(create("dev://host:7600?Port=7500", configFor("dev://host")), OPENDAQ_SUCCESS);
-    expectConnection("dev://host:7600", "plain", 7500);
+    ASSERT_EQ(create("dev://host:7600?Port=7500", nullptr), OPENDAQ_SUCCESS);
+    expectConnection("dev://host:7500", "plain", 7500);
 }
 
-TEST_F(TransportSelectionTest, ConnectionStringOptionsDoNotChangeConfigOfUser)
+// An add device config selects the transport itself
+TEST_F(TransportSelectionTest, ConnectionStringTransportWithAddDeviceConfigRejected)
 {
-    const auto config = configFor("dev://host");
-
-    ASSERT_EQ(create("dev://host?TransportOption='tls'&Port=7500", config), OPENDAQ_SUCCESS);
-
-    ASSERT_EQ(config.getTransportOption().getId(), "plain");
-    ASSERT_EQ(config.getPort(), 7420);
+    ASSERT_EQ(create("dev://host?TransportOption='tls'", configFor("dev://host")), OPENDAQ_ERR_INVALIDPARAMETER);
+    ASSERT_EQ(create("dev://host?Port=7500", configFor("dev://host")), OPENDAQ_ERR_INVALIDPARAMETER);
+    ASSERT_EQ(module->connectionStrings.getCount(), 0u);
 }
 
 // The port of a legacy config wins over the port of the connection string, as it always did
@@ -512,7 +519,7 @@ TEST_F(TransportSelectionTest, LegacyPortWinsOverPortInString)
     legacy.addProperty(IntProperty(PortConfigProperty, 7500));
 
     ASSERT_EQ(create("dev://host:7600", legacy), OPENDAQ_SUCCESS);
-    expectConnection("dev://host:7600", "plain", 7500);
+    expectConnection("dev://host:7500", "plain", 7500);
 }
 
 TEST_F(TransportSelectionTest, LegacyConfigUsesFirstOption)
@@ -521,37 +528,19 @@ TEST_F(TransportSelectionTest, LegacyConfigUsesFirstOption)
     expectConnection("dev://host:7600", "plain", 7600);
 }
 
-TEST_F(TransportSelectionTest, ModulePortGetsFinalPort)
+// The Port of the type config is the port that setPort sets
+TEST_F(TransportSelectionTest, PortOfTypeConfigIsUsed)
 {
-    const auto config = configFor("ported://host");
-    config.setTransportOption("tls");
-
-    ASSERT_EQ(create("ported://host", config), OPENDAQ_SUCCESS);
-    expectConnection("ported://host", "tls", 7421);
-    ASSERT_EQ(config.getTypeConfig().getPropertyValue(PortConfigProperty), 7000);
-}
-
-TEST_F(TransportSelectionTest, ModulePortInsteadOfSetPortRejected)
-{
-    const auto config = configFor("ported://host");
+    const auto config = configFor("dev://host");
     config.getTypeConfig().setPropertyValue(PortConfigProperty, 7500);
 
-    ASSERT_EQ(create("ported://host", config), OPENDAQ_ERR_INVALIDPARAMETER);
-    ASSERT_EQ(module->connectionStrings.getCount(), 0u);
-
-    config.setPort(7500);
-    ASSERT_EQ(create("ported://host", config), OPENDAQ_SUCCESS);
-    expectConnection("ported://host", "plain", 7500);
+    ASSERT_EQ(create("dev://host", config), OPENDAQ_SUCCESS);
+    expectConnection("dev://host", "plain", 7500);
 }
 
-TEST_F(TransportSelectionTest, TypeWithoutOptionsGetsPortSetInString)
+TEST_F(TransportSelectionTest, TypeWithoutPortRejectsPort)
 {
-    const auto config = configFor("legacy://host");
-    config.setPort(9000);
-
-    ASSERT_EQ(create("legacy://host", config), OPENDAQ_SUCCESS);
-    ASSERT_EQ(lastConnectionString(), "legacy://host:9000");
-    ASSERT_FALSE(lastTypeConfig().assigned() && lastTypeConfig().hasProperty(TransportOptionConfigProperty));
+    ASSERT_THROW(configFor("legacy://host").setPort(9000), InvalidStateException);
 }
 
 TEST_F(TransportSelectionTest, TypeWithoutOptionsKeepsString)
@@ -568,19 +557,18 @@ TEST_F(TransportSelectionTest, ServerWithoutOptionsTheTypeKnowsRejected)
     ASSERT_EQ(module->connectionStrings.getCount(), 0u);
 }
 
-// The selection goes to the module in a copy of the type config
-TEST_F(TransportSelectionTest, StoredConfigHoldsSelectionOutsideTypeConfig)
+// The module gets a copy of the type config with the final port; the stored config keeps the port of the option
+TEST_F(TransportSelectionTest, StoredConfigKeepsItsPort)
 {
     const auto config = configFor("dev://host");
-    config.setTransportOption("tls");
 
-    const DevicePtr device = createDevice("dev://host", config);
+    const DevicePtr device = createDevice("dev://host:7500", config);
 
     const PropertyObjectPtr storedConfig = device.asPtr<IComponentPrivate>(true).getComponentConfig();
     const auto stored = storedConfig.asPtr<IAddDeviceConfig, AddDeviceConfigPtr>();
-    ASSERT_EQ(stored.getTransportOption().getId(), "tls");
-    ASSERT_FALSE(stored.getTypeConfig().hasProperty(TransportOptionConfigProperty));
-    ASSERT_TRUE(lastTypeConfig().hasProperty(TransportOptionConfigProperty));
+    ASSERT_EQ(stored.getTypeConfig().getPropertyValue(TransportOptionConfigProperty), "plain");
+    ASSERT_EQ(stored.getTypeConfig().getPropertyValue(PortConfigProperty), 7420);
+    ASSERT_EQ(lastTypeConfig().getPropertyValue(PortConfigProperty), 7500);
 }
 
 TEST_F(TransportSelectionTest, SavedDeviceConnectsWithItsSelection)
@@ -629,13 +617,19 @@ TEST_F(TransportSelectionTest, StreamingUsesPortSet)
     expectStreamingConnection("str://host", "tls", 7500);
 }
 
-TEST_F(TransportSelectionTest, StreamingUsesPortOfString)
+TEST_F(TransportSelectionTest, StreamingUsesPortOfStringForDefaultOption)
+{
+    addStreaming("str://host:7500", streamingConfig());
+    expectStreamingConnection("str://host:7500", "plain", 7500);
+}
+
+TEST_F(TransportSelectionTest, StreamingDoesNotUsePortOfStringForOtherOption)
 {
     const auto config = streamingConfig();
     config.setTransportOption("tls");
 
     addStreaming("str://host:7500", config);
-    expectStreamingConnection("str://host:7500", "tls", 7500);
+    expectStreamingConnection("str://host:7431", "tls", 7431);
 }
 
 TEST_F(TransportSelectionTest, StreamingPortSetWinsOverOtherPortInString)
@@ -644,30 +638,22 @@ TEST_F(TransportSelectionTest, StreamingPortSetWinsOverOtherPortInString)
     config.setPort(7500);
 
     addStreaming("str://host:7600", config);
-    expectStreamingConnection("str://host:7600", "plain", 7500);
+    expectStreamingConnection("str://host:7500", "plain", 7500);
 }
 
 TEST_F(TransportSelectionTest, StreamingConfigOfUserStaysAsItIs)
 {
     const auto config = streamingConfig();
-    config.setTransportOption("tls");
 
-    addStreaming("str://host", config);
+    addStreaming("str://host:7500", config);
 
-    ASSERT_FALSE(config.getTypeConfig().hasProperty(TransportOptionConfigProperty));
-    ASSERT_FALSE(config.getTypeConfig().hasProperty(PortConfigProperty));
+    ASSERT_EQ(config.getTypeConfig().getPropertyValue(PortConfigProperty), 7430);
 }
 
-TEST_F(TransportSelectionTest, StreamingTypeWithoutOptionsGetsPortSetInString)
+TEST_F(TransportSelectionTest, StreamingTypeWithoutPortRejectsPort)
 {
     const auto type = StreamingTypeBuilder().setId("plainstr").setName("plainstr").setConnectionStringPrefix("plainstr").build();
-    module->streamingTypes.set("plainstr", type);
-    const auto config = AddStreamingConfig(type);
-    config.setPort(9000);
-
-    addStreaming("plainstr://host", config);
-
-    ASSERT_EQ(module->streamingConnectionStrings[0], "plainstr://host:9000");
+    ASSERT_THROW(AddStreamingConfig(type).setPort(9000), InvalidStateException);
 }
 
 // A legacy config connects at the port it sets, then at the port of the string, then at the port of its option.
@@ -675,11 +661,24 @@ TEST_F(TransportSelectionTest, StreamingTypeWithoutOptionsGetsPortSetInString)
 
 TEST_F(TransportSelectionTest, StreamingWithLegacyPortWinsOverPortInString)
 {
+    const auto legacy = module->streamingTypes.get("str").createDefaultConfig();
+    legacy.setPropertyValue(PortConfigProperty, 7600);
+
+    addStreaming("str://host:7700", legacy);
+    expectStreamingConnection("str://host:7600", "plain", 7600);
+}
+
+// Nobody adds the selection to a legacy config without it: the module merges it with its default config
+TEST_F(TransportSelectionTest, StreamingWithLegacyConfigWithoutSelection)
+{
     auto legacy = PropertyObject();
     legacy.addProperty(IntProperty(PortConfigProperty, 7600));
 
     addStreaming("str://host:7700", legacy);
-    expectStreamingConnection("str://host:7700", "plain", 7600);
+
+    const PropertyObjectPtr typeConfig = module->streamingTypeConfigs[0];
+    ASSERT_FALSE(typeConfig.hasProperty(TransportOptionConfigProperty));
+    ASSERT_EQ(typeConfig.getPropertyValue(PortConfigProperty), 7600);
 }
 
 TEST_F(TransportSelectionTest, StreamingWithoutConfigUsesPortOfString)
@@ -693,38 +692,28 @@ TEST_F(TransportSelectionTest, StreamingWithoutConfigUsesPortOfString)
 
 TEST_F(TransportSelectionTest, StreamingWithLegacyConfigUsesPortOfSelectedOption)
 {
-    auto legacy = PropertyObject();
-    legacy.addProperty(StringProperty(TransportOptionConfigProperty, "tls"));
+    const auto legacy = module->streamingTypes.get("str").createDefaultConfig();
+    legacy.setPropertyValue(TransportOptionConfigProperty, "tls");
 
     addStreaming("str://host", legacy);
     expectStreamingConnection("str://host", "tls", 7431);
 }
 
-// A Port equal to the default Port of the type's own config is not a set port
-TEST_F(TransportSelectionTest, StreamingWithLegacyConfigOfTypeWithOwnPort)
+// A Port equal to the default of the type's config is not a port the user set
+TEST_F(TransportSelectionTest, StreamingWithLegacyConfigOfType)
 {
-    auto portConfig = PropertyObject();
-    portConfig.addProperty(IntProperty(PortConfigProperty, 7000));
-    const auto type = StreamingTypeBuilder()
-                          .setId("portedstr")
-                          .setName("portedstr")
-                          .setConnectionStringPrefix("portedstr")
-                          .setDefaultConfig(portConfig)
-                          .setAvailableTransportOptions(TransportOptionsById(
-                              {TestTransportOption("plain", 7430), TestTransportOption("tls", 7431, SecurityMode::Encrypted)}))
-                          .build();
-    module->streamingTypes.set("portedstr", type);
+    const StreamingTypePtr type = module->streamingTypes.get("str");
 
-    addStreaming("portedstr://host:7700", type.createDefaultConfig());
-    expectStreamingConnection("portedstr://host:7700", "plain", 7700);
+    addStreaming("str://host:7700", type.createDefaultConfig());
+    expectStreamingConnection("str://host:7700", "plain", 7700);
 
-    addStreaming("portedstr://host", type.createDefaultConfig());
-    expectStreamingConnection("portedstr://host", "plain", 7430);
+    addStreaming("str://host", type.createDefaultConfig());
+    expectStreamingConnection("str://host", "plain", 7430);
 
     const auto legacy = type.createDefaultConfig();
     legacy.setPropertyValue(PortConfigProperty, 7500);
-    addStreaming("portedstr://host:7700", legacy);
-    expectStreamingConnection("portedstr://host:7700", "plain", 7500);
+    addStreaming("str://host:7700", legacy);
+    expectStreamingConnection("str://host:7500", "plain", 7500);
 }
 
 // A device as discovery reports it now: its capability has a connection string, but announces no options
@@ -786,12 +775,15 @@ TEST_F(TransportSelectionTest, SmartConnectionToCapabilityWithoutOptions)
     expectConnection("dev://host:7421", "tls", 7421);
 }
 
-// The legacy config lists the ports of the type, but connects at the port of the server
+// A legacy config connects at the port of the server unless it sets a port
 TEST_F(TransportSelectionTest, SmartConnectionWithLegacyConfig)
 {
     utils().getAvailableDevices();
 
     ASSERT_EQ(create("daq://m_s", PropertyObject()), OPENDAQ_SUCCESS);
+    expectConnection("dev://host:17420", "plain", 17420);
+
+    ASSERT_EQ(create("daq://m_s", utils().createDefaultAddDeviceConfig()), OPENDAQ_SUCCESS);
     expectConnection("dev://host:17420", "plain", 17420);
 
     auto legacy = PropertyObject();
@@ -800,18 +792,19 @@ TEST_F(TransportSelectionTest, SmartConnectionWithLegacyConfig)
     expectConnection("dev://host:7600", "plain", 7600);
 }
 
-TEST_F(TransportSelectionTest, SmartConnectionToServerWithoutSelectedOptionRejected)
+// The default option of a legacy config gives way to the options of the server
+TEST_F(TransportSelectionTest, SmartConnectionWithLegacyConfigToServerWithOtherOption)
 {
     module->availableDevices.clear();
     module->availableDevices.pushBack(DeviceInfoAnnouncing(TransportOptionsById({TestTransportOption("tls", 17422, SecurityMode::Encrypted)})));
     utils().getAvailableDevices();
 
-    ASSERT_EQ(create("daq://m_s", PropertyObject()), OPENDAQ_ERR_NOTFOUND);
-    ASSERT_EQ(module->connectionStrings.getCount(), 0u);
+    ASSERT_EQ(create("daq://m_s", utils().createDefaultAddDeviceConfig()), OPENDAQ_SUCCESS);
+    expectConnection("dev://host:17422", "tls", 17422);
 }
 
-// Unlike the streaming of a device, which skips such a capability
-TEST_F(TransportSelectionTest, SmartConnectionWithPortSetToServerWithoutSelectedOption)
+// A port the user set does not skip the check, as the streaming of a device does not either
+TEST_F(TransportSelectionTest, SmartConnectionWithPortSetToServerWithoutSelectedOptionRejected)
 {
     module->availableDevices.clear();
     module->availableDevices.pushBack(DeviceInfoAnnouncing(TransportOptionsById({TestTransportOption("tls", 17422, SecurityMode::Encrypted)})));
@@ -820,8 +813,8 @@ TEST_F(TransportSelectionTest, SmartConnectionWithPortSetToServerWithoutSelected
     const AddDeviceConfigPtr config = utils().createAddDeviceConfig(DiscoveredDeviceInfo());
     config.setPort(9000);
 
-    ASSERT_EQ(create("daq://m_s", config), OPENDAQ_SUCCESS);
-    expectConnection("dev://host:9000", "plain", 9000);
+    ASSERT_EQ(create("daq://m_s", config), OPENDAQ_ERR_NOTFOUND);
+    ASSERT_EQ(module->connectionStrings.getCount(), 0u);
 }
 
 TEST_F(TransportSelectionTest, SavedSmartConnectionKeepsOptionAndPort)

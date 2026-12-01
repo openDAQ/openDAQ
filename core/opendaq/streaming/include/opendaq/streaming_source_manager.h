@@ -40,6 +40,7 @@
 #include <opendaq/mirrored_input_port_config_ptr.h>
 #include <opendaq/connection_string_utils.h>
 #include <opendaq/transport_selection_utils.h>
+#include <coreobjects/property_object_internal_ptr.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -515,13 +516,13 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
     // Build a map of discovered addresses by protocol ID for quick lookup
     const auto discoveredAddrsByProtocol = buildDiscoveredStreamingAddrsByProtocol(device);
 
-    const auto connect = [&managerUtils, &device, this](const StringPtr& connectionString)
+    const auto connect = [&managerUtils, &device](const StringPtr& connectionString, const AddStreamingConfigPtr& config)
     {
         StreamingPtr streaming;
         const auto errCode = daqTry(
             [&]()
             {
-                streaming = managerUtils.createStreaming(connectionString, streamingConfig, device);
+                streaming = managerUtils.createStreaming(connectionString, config, device);
                 return OPENDAQ_SUCCESS;
             });
         if (OPENDAQ_FAILED(errCode))
@@ -553,16 +554,26 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
 
         advertised = true;
 
-        if (!AnnouncesSelectedTransportOption(streamingConfig, cap))
+        const TransportOptionPtr selected = streamingConfig.getTransportOption();
+        if (selected.assigned() && !detail::AnnouncesTransportOption(cap, selected.getId()))
         {
             LOG_D("Device {}: capability {} does not announce the selected transport option", device.getGlobalId(), capabilityProtocolId);
             continue;
         }
 
-        const auto streamingPort = GetCapabilityConnectionPort(streamingConfig, streamingConfig.getStreamingType(), cap);
-        const auto withStreamingPort = [&streamingPort](const StringPtr& connectionString) -> StringPtr
+        // The streaming connects with a copy of the config that has the port of this capability.
+        // onCreateStreaming does not know the capability.
+        const auto port = detail::GetConnectionPort(streamingConfig, cap.getConnectionString(), cap);
+        AddStreamingConfigPtr capabilityConfig = streamingConfig;
+        if (port.has_value() && detail::HasPortProperty(streamingConfig.getTypeConfig()))
         {
-            return streamingPort.has_value() ? ReplaceConnectionStringPort(connectionString, streamingPort.value()) : connectionString;
+            capabilityConfig = streamingConfig.asPtr<IPropertyObjectInternal>().clone().asPtr<IAddStreamingConfig, AddStreamingConfigPtr>();
+            capabilityConfig.setPort(port.value());
+        }
+
+        const auto withStreamingPort = [&port](const StringPtr& connectionString) -> StringPtr
+        {
+            return port.has_value() ? detail::WithConnectionPort(connectionString, port.value()) : connectionString;
         };
 
         // Prioritize discovery addresses if available for this protocol
@@ -584,7 +595,7 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
             if (!connectionString.assigned())
                 continue;
 
-            establishedStreaming = connect(connectionString);
+            establishedStreaming = connect(connectionString, capabilityConfig);
             if (!establishedStreaming.assigned())
                 continue;
 
@@ -615,7 +626,7 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
         {
             const StringPtr connectionString = fmt::format("{}://{}{}", requiredStreamingPrefix, host, port);
             LOG_I("Device {} does not advertise {} streaming, trying {}", device.getGlobalId(), requiredStreamingPrefix, connectionString);
-            if (const auto streaming = connect(connectionString); streaming.assigned())
+            if (const auto streaming = connect(connectionString, streamingConfig); streaming.assigned())
                 return streaming;
         }
 

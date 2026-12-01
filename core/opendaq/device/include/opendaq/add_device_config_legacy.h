@@ -19,6 +19,7 @@
 #include <opendaq/streaming_type_ptr.h>
 #include <opendaq/logger_component_ptr.h>
 #include <opendaq/add_streaming_config_ptr.h>
+#include <opendaq/server_capability_ptr.h>
 #include <coreobjects/property_object_ptr.h>
 #include <coretypes/dict_ptr.h>
 
@@ -47,6 +48,7 @@ PUBLIC_EXPORT PropertyObjectPtr createLegacyAddDeviceConfig(const DictPtr<IStrin
  * @param legacyConfig The legacy config
  * @param deviceType The Device type the config is created for
  * @param streamingTypes The loaded Streaming types
+ * @param capabilities The server capabilities of the device. May be null.
  * @param scanOnAdd The scan on add setting used when `General` has none
  * @param loggerComponent The logger component that warnings are written to
  * @returns The Add device config
@@ -58,8 +60,9 @@ PUBLIC_EXPORT PropertyObjectPtr createLegacyAddDeviceConfig(const DictPtr<IStrin
  * The legacy config has `Device`, `Streaming` and `General` sections, holds the type config and `General` keys itself, or is null.
  * A null legacy config is read as an empty one.
  * Values are copied only for properties that both the legacy section and the type config have.
- * A `Port` in `Device.<id>` or `Streaming.<id>` other than the default becomes the port set on the config (see IAddDeviceConfig::setPort).
- * A type without transport options keeps its own `Port` in the type config only.
+ * The config lists and selects the transport options as AddDeviceConfig does with the same capabilities.
+ * A `TransportOption` or `Port` of `Device.<id>` or `Streaming.<id>` replaces that selection only when it is not the default.
+ * A `Port` left at the default is the port of the selected option.
  * A missing `General` or `Device.<id>` section is read from the legacy config itself.
  * A missing `Streaming` section lists every loaded Streaming type the Device type can take.
  * A present `Streaming` section lists only those that have an entry in it.
@@ -83,6 +86,7 @@ PUBLIC_EXPORT PropertyObjectPtr createLegacyAddDeviceConfig(const DictPtr<IStrin
 PUBLIC_EXPORT AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectPtr& legacyConfig,
                                                            const DeviceTypePtr& deviceType,
                                                            const DictPtr<IString, IStreamingType>& streamingTypes,
+                                                           const ListPtr<IServerCapability>& capabilities,
                                                            Bool scanOnAdd,
                                                            const LoggerComponentPtr& loggerComponent);
 

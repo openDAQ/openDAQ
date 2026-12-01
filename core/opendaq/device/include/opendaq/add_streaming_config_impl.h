@@ -57,8 +57,6 @@ public:
 
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
 
-    ErrCode INTERFACE_FUNC updateInternal(ISerializedObject* obj, IBaseObject* context) override;
-
     ErrCode INTERFACE_FUNC getSerializeId(ConstCharPtr* id) const override;
 
     // Resets the deprecated `Username` and `Password` of a type config whose authentication config has the

@@ -12,6 +12,7 @@ static const char* Id = "Id";
 static const char* Port = "Port";
 static const char* SecurityMode = "SecurityMode";
 static const char* CertificateRequired = "CertificateRequired";
+static const char* Description = "Description";
 }
 
 TransportOptionImpl::TransportOptionImpl()
@@ -27,6 +28,7 @@ TransportOptionImpl::TransportOptionImpl()
                            .setReadOnly(true)
                            .build());
     Super::addProperty(BoolPropertyBuilder(transport_option::CertificateRequired, False).setReadOnly(true).build());
+    Super::addProperty(StringPropertyBuilder(transport_option::Description, "").setReadOnly(true).build());
 }
 
 TransportOptionImpl::TransportOptionImpl(ITransportOptionBuilder* builder)
@@ -46,6 +48,7 @@ TransportOptionImpl::TransportOptionImpl(ITransportOptionBuilder* builder)
     protectedObj.setProtectedPropertyValue(transport_option::Port, Integer(builderPtr.getPort()));
     protectedObj.setProtectedPropertyValue(transport_option::SecurityMode, Integer(static_cast<Int>(securityMode)));
     protectedObj.setProtectedPropertyValue(transport_option::CertificateRequired, Boolean(builderPtr.getCertificateRequired()));
+    protectedObj.setProtectedPropertyValue(transport_option::Description, builderPtr.getDescription());
 }
 
 ErrCode TransportOptionImpl::getId(IString** id)
@@ -79,6 +82,13 @@ ErrCode TransportOptionImpl::getCertificateRequired(Bool* required)
     OPENDAQ_PARAM_NOT_NULL(required);
 
     return daqTry([&] { *required = objPtr.getPropertyValue(transport_option::CertificateRequired); });
+}
+
+ErrCode TransportOptionImpl::getDescription(IString** description)
+{
+    OPENDAQ_PARAM_NOT_NULL(description);
+
+    return daqTry([&] { *description = objPtr.getPropertyValue(transport_option::Description).asPtr<IString>().detach(); });
 }
 
 ErrCode TransportOptionImpl::getInterfaceIds(SizeT* idCount, IntfID** ids)

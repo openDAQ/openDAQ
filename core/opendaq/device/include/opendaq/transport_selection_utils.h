@@ -15,75 +15,121 @@
  */
 
 #pragma once
-#include <opendaq/component_type_ptr.h>
+#include <coreobjects/property_factory.h>
+#include <coreobjects/property_object_ptr.h>
+#include <coretypes/dictobject_factory.h>
+#include <coretypes/exceptions.h>
+#include <opendaq/connection_string_utils.h>
 #include <opendaq/container_utils.h>
 #include <opendaq/server_capability_ptr.h>
-#include <opendaq/transport_option_factory.h>
+#include <opendaq/transport_selection_properties.h>
 #include <opendaq/transport_option_ptr.h>
+#include <algorithm>
 #include <optional>
+#include <string>
 
 BEGIN_NAMESPACE_OPENDAQ
 
-/*!
- * @brief Gets the port set on an add device or add streaming config.
- * @returns The port given to setPort, or -1 if none is set.
- */
-template <typename ConfigPtr>
-Int GetPortSet(const ConfigPtr& config)
+// Not part of the API
+namespace detail
 {
-    const Int port = config.template asPtr<IPropertyObject>().getPropertyValue(PortConfigProperty);
-    return port;
+
+// Whether a type config has the String property TransportOptionConfigProperty
+inline bool HasTransportOptionProperty(const PropertyObjectPtr& typeConfig)
+{
+    return typeConfig.assigned() && typeConfig.hasProperty(TransportOptionConfigProperty) &&
+           typeConfig.getProperty(TransportOptionConfigProperty).getValueType() == ctString;
 }
 
-/*!
- * @brief Checks whether a server capability announces the transport option an add device or add streaming config selects.
- * @returns True as well when the config selects no option, and when the capability announces no options.
- */
-template <typename ConfigPtr>
-bool AnnouncesSelectedTransportOption(const ConfigPtr& config, const ServerCapabilityPtr& capability)
+// Whether a type config has the Int property PortConfigProperty
+inline bool HasPortProperty(const PropertyObjectPtr& typeConfig)
 {
-    const TransportOptionPtr selected = config.getTransportOption();
-    if (!selected.assigned())
-        return true;
-
-    const auto announced = capability.getAvailableTransportOptions();
-    return !announced.assigned() || announced.getCount() == 0 || announced.hasKey(selected.getId());
+    return typeConfig.assigned() && typeConfig.hasProperty(PortConfigProperty) &&
+           typeConfig.getProperty(PortConfigProperty).getValueType() == ctInt;
 }
 
-/*!
- * @brief Gets the port to connect at to the server of a capability, with an add device or add streaming config.
- * @param config The config.
- * @param type The Device or Streaming type of the config.
- * @param capability The server capability. It has to announce the selected option, unless a port is set.
- * @returns
- * - the port set on the config;
- * - otherwise the port the capability announces for the selected option;
- * - for a capability that announces no options: none for the first option of the type, so the port of the capability's
- *   connection string stays, and the port of the selected option for any other option;
- * - none when the config selects no option.
- */
-template <typename ConfigPtr>
-std::optional<Int> GetCapabilityConnectionPort(const ConfigPtr& config, const ComponentTypePtr& type, const ServerCapabilityPtr& capability)
+// Whether a server capability announces a transport option.
+// True as well when it announces no options, as a server of an older version does.
+inline bool AnnouncesTransportOption(const ServerCapabilityPtr& capability, const StringPtr& id)
 {
-    if (const Int portSet = GetPortSet(config); portSet != -1)
-        return portSet;
-
-    const TransportOptionPtr selected = config.getTransportOption();
-    if (!selected.assigned())
-        return std::nullopt;
-
     const auto announced = capability.getAvailableTransportOptions();
-    if (announced.assigned() && announced.getCount() > 0)
+    return !announced.assigned() || announced.getCount() == 0 || announced.hasKey(id);
+}
+
+inline void AddTransportOptionObject(const PropertyObjectPtr& container, const TransportOptionPtr& option)
+{
+    std::string name = option.getId();
+    name.erase(std::remove_if(name.begin(), name.end(), [](char c) { return c == '/' || c == '.' || c == '[' || c == ']'; }),
+               name.end());
+    if (name.empty() || container.hasProperty(name))
+        DAQ_THROW_EXCEPTION(InvalidValueException, R"(Transport option "{}" cannot be told apart from another one)", option.getId());
+
+    container.addProperty(ObjectProperty(name, option));
+}
+
+inline DictPtr<IString, ITransportOption> TransportOptionsOf(const PropertyObjectPtr& container)
+{
+    auto options = Dict<IString, ITransportOption>();
+    for (const auto& prop : container.getAllProperties())
     {
-        const TransportOptionPtr option = announced.get(selected.getId());
-        return option.getPort();
+        const auto option = container.getPropertyValue(prop.getName()).asPtrOrNull<ITransportOption, TransportOptionPtr>();
+        if (option.assigned())
+            options.set(option.getId(), option);
     }
 
-    const TransportOptionPtr firstOption = FirstValue(type.getAvailableTransportOptions());
-    if (selected.getId() == firstOption.getId())
-        return std::nullopt;
+    return options;
+}
+
+// The port to connect at over the selected option:
+// - the Port of the type config, if it differs from the port of the selected option (the user changed it);
+// - otherwise the port of the connection string, if the default (first) option is selected and the string names another port;
+// - otherwise the port that the capability, if any, announces for the selected option;
+// - otherwise the port of the selected option.
+inline Int GetConnectionPort(const PropertyObjectPtr& typeConfig,
+                             const DictPtr<IString, ITransportOption>& options,
+                             const TransportOptionPtr& selected,
+                             const StringPtr& connectionString,
+                             const ServerCapabilityPtr& capability = nullptr)
+{
+    const Int port = HasPortProperty(typeConfig) ? static_cast<Int>(typeConfig.getPropertyValue(PortConfigProperty)) : selected.getPort();
+    if (port != selected.getPort())
+        return port;
+
+    const TransportOptionPtr defaultOption = FirstValue(options);
+    const auto stringPort = GetConnectionStringPort(connectionString);
+    if (selected.getId() == defaultOption.getId() && stringPort.has_value() && stringPort.value() != defaultOption.getPort())
+        return stringPort.value();
+
+    if (capability.assigned())
+    {
+        const auto announced = capability.getAvailableTransportOptions();
+        if (announced.assigned() && announced.hasKey(selected.getId()))
+        {
+            const TransportOptionPtr announcedOption = announced.get(selected.getId());
+            return announcedOption.getPort();
+        }
+    }
 
     return selected.getPort();
+}
+
+// The connection string with the port of the connection. A string that names no port stays as it is.
+inline StringPtr WithConnectionPort(const StringPtr& connectionString, Int port)
+{
+    return GetConnectionStringPort(connectionString).has_value() ? ReplaceConnectionStringPort(connectionString, port) : connectionString;
+}
+
+// The port to connect at with an add device or add streaming config; none when the config selects no option
+template <typename ConfigPtr>
+std::optional<Int> GetConnectionPort(const ConfigPtr& config, const StringPtr& connectionString, const ServerCapabilityPtr& capability = nullptr)
+{
+    const TransportOptionPtr selected = config.getTransportOption();
+    if (!selected.assigned())
+        return std::nullopt;
+
+    return GetConnectionPort(config.getTypeConfig(), config.getAvailableTransportOptions(), selected, connectionString, capability);
+}
+
 }
 
 END_NAMESPACE_OPENDAQ

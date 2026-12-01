@@ -26,7 +26,6 @@ static const char* AuthenticationConfig = "AuthenticationConfig";
 static const char* DeviceTypeKey = "deviceType";
 static const char* DeviceTypeIdKey = "deviceTypeId";
 static const char* PropValuesKey = "propValues";
-static const char* SelectedTransportOptionKey = "selectedTransportOption";
 
 // The options of `options` that the type lists as well.
 // They keep the order and ports of `options`. The security mode and certificate requirement come from the type's option.
@@ -114,7 +113,7 @@ void AddDeviceConfigImpl::addConfigProperties(const DictPtr<IString, ITransportO
         add_device_config::PrimaryAddressType, add_device_config::addressTypeNames(), static_cast<Int>(AddressType::IPv4)));
     Super::addProperty(BoolProperty(add_device_config::ScanOnAdd, scanOnAdd));
 
-    add_config::AddTransportSelectionProperties(objPtr, transportOptions);
+    add_config::AddTransportSelection(objPtr, transportOptions);
 
     // DISCARD PORT: before the early return, as on AEC_mix, so that a type without streamings keeps its login
     if (const auto authenticationConfig = deviceType.createAuthenticationConfig(); authenticationConfig.assigned())
@@ -394,16 +393,6 @@ ErrCode AddDeviceConfigImpl::serializeCustomValues(ISerializer* serializer, bool
 
         serializerPtr.key(add_device_config::DeviceTypeIdKey);
         serializerPtr.writeString(deviceType.getId());
-
-        // The base class does not save a value equal to the default, and the default is the first option of this config.
-        // A load creates the config from the type, whose first option may be another one.
-        // So the selection is always saved, under its own key.
-        if (add_config::HasTransportOptions(objPtr))
-        {
-            const StringPtr selected = objPtr.getPropertyValue(TransportOptionConfigProperty);
-            serializerPtr.key(add_device_config::SelectedTransportOptionKey);
-            serializerPtr.writeString(selected);
-        }
     });
 }
 
@@ -412,30 +401,11 @@ ErrCode AddDeviceConfigImpl::serializePropertyValue(const StringPtr& name,
                                                     ISerializer* serializer,
                                                     bool forUpdate)
 {
-    // The saved form leaves out two properties:
-    // - AvailableTransportOptions: a load takes the options from the type, a bind from the source config;
-    // - TransportOption: the selection is saved under its own key (see serializeCustomValues).
-    if (forUpdate && (name == add_config::AvailableTransportOptionsProperty || name == TransportOptionConfigProperty))
+    // A load takes the options from the type, a bind from the source config
+    if (forUpdate && name == add_config::AvailableTransportOptionsProperty)
         return OPENDAQ_SUCCESS;
 
     return Super::serializePropertyValue(name, value, serializer, forUpdate);
-}
-
-ErrCode AddDeviceConfigImpl::updateInternal(ISerializedObject* obj, IBaseObject* context)
-{
-    const ErrCode errCode = Super::updateInternal(obj, context);
-    OPENDAQ_RETURN_IF_FAILED(errCode);
-    if (errCode == OPENDAQ_IGNORED)
-        return errCode;
-
-    return daqTry([&]
-    {
-        const auto saved = SerializedObjectPtr::Borrow(obj);
-        // A selection that the loaded config does not list fails the load, also for a type without options.
-        // The device must not change its transport silently.
-        if (saved.hasKey(add_device_config::SelectedTransportOptionKey))
-            checkErrorInfo(setTransportOption(saved.readString(add_device_config::SelectedTransportOptionKey)));
-    });
 }
 
 ErrCode AddDeviceConfigImpl::getAvailableTransportOptions(IDict** transportOptions)

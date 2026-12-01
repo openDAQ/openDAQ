@@ -49,6 +49,8 @@ extern "C"
     daqErrCode EXPORTED daqTransportOptionBuilder_getSecurityMode(daqTransportOptionBuilder* self, daqSecurityMode* securityMode);
     daqErrCode EXPORTED daqTransportOptionBuilder_setCertificateRequired(daqTransportOptionBuilder* self, daqBool required);
     daqErrCode EXPORTED daqTransportOptionBuilder_getCertificateRequired(daqTransportOptionBuilder* self, daqBool* required);
+    daqErrCode EXPORTED daqTransportOptionBuilder_setDescription(daqTransportOptionBuilder* self, daqString* description);
+    daqErrCode EXPORTED daqTransportOptionBuilder_getDescription(daqTransportOptionBuilder* self, daqString** description);
     daqErrCode EXPORTED daqTransportOptionBuilder_createTransportOptionBuilder(daqTransportOptionBuilder** obj, daqString* id);
     daqErrCode EXPORTED daqTransportOptionBuilder_createTransportOptionBuilderFromExisting(daqTransportOptionBuilder** obj, daqTransportOption* transportOptionToCopy);
 

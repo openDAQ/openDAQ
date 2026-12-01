@@ -126,7 +126,7 @@ protected:
 
     AddDeviceConfigPtr fromLegacy(const PropertyObjectPtr& legacy, DeviceKind kind = DeviceKind::Mirrored) const
     {
-        return fromLegacyAddDeviceConfig(legacy, createDeviceType(kind), streamingTypes, True, loggerComponent);
+        return fromLegacyAddDeviceConfig(legacy, createDeviceType(kind), streamingTypes, nullptr, True, loggerComponent);
     }
 
     static ListPtr<IString> toList(const std::vector<std::string>& ids)
@@ -356,7 +356,7 @@ TEST_F(AddDeviceConfigLegacyTest, MissingGeneralSection)
     const auto legacy = createLegacyConfig();
     legacy.removeProperty("General");
 
-    const auto config = fromLegacyAddDeviceConfig(legacy, createDeviceType(), streamingTypes, False, loggerComponent);
+    const auto config = fromLegacyAddDeviceConfig(legacy, createDeviceType(), streamingTypes, nullptr, False, loggerComponent);
 
     ASSERT_FALSE(config.getScanOnAdd());
     ASSERT_EQ(config.getPrimaryAddressType(), AddressType::IPv4);
@@ -417,7 +417,7 @@ TEST_F(AddDeviceConfigLegacyTest, ReservedStreamingTypeIdIsNotListedAndWarns)
     section(legacy, "General").setPropertyValue("PrioritizedStreamingProtocols", List<IString>(LtId));
     const auto loadedTypes = Dict<IString, IStreamingType>({{LtId, createStreamingType(LtId)}, {"a.b", createStreamingType("a.b")}});
 
-    const auto config = fromLegacyAddDeviceConfig(legacy, createDeviceType(), loadedTypes, True, loggerComponent);
+    const auto config = fromLegacyAddDeviceConfig(legacy, createDeviceType(), loadedTypes, nullptr, True, loggerComponent);
 
     ASSERT_EQ(config.getStreamingOptions().getAvailableStreamingConfigs().getKeyList(), List<IString>(LtId));
     ASSERT_TRUE(logged(R"(Streaming type ID "a.b" is reserved)"));

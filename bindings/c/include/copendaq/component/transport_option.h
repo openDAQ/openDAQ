@@ -44,6 +44,7 @@ extern "C"
     daqErrCode EXPORTED daqTransportOption_getPort(daqTransportOption* self, daqInt* port);
     daqErrCode EXPORTED daqTransportOption_getSecurityMode(daqTransportOption* self, daqSecurityMode* securityMode);
     daqErrCode EXPORTED daqTransportOption_getCertificateRequired(daqTransportOption* self, daqBool* required);
+    daqErrCode EXPORTED daqTransportOption_getDescription(daqTransportOption* self, daqString** description);
 
 #ifdef __cplusplus
 }

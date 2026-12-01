@@ -146,6 +146,7 @@ function(create_component_source_groups_${BASE_NAME})
         ${SDK_HEADERS_DIR}/transport_option_builder.h
         ${SDK_HEADERS_DIR}/transport_option_builder_impl.h
         ${SDK_SRC_DIR}/transport_option_builder_impl.cpp
+        ${SDK_HEADERS_DIR}/transport_selection_properties.h
     )
 endfunction()
 
@@ -177,6 +178,7 @@ set(SRC_PublicHeaders_Component
     update_parameters_factory.h
     component_type_impl.h
     transport_option_factory.h
+    transport_selection_properties.h
     PARENT_SCOPE
 )
 

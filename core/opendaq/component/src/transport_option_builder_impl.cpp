@@ -9,6 +9,7 @@ TransportOptionBuilderImpl::TransportOptionBuilderImpl(IString* id)
     , port(0)
     , securityMode(SecurityMode::None)
     , certificateRequired(False)
+    , description("")
 {
 }
 
@@ -19,6 +20,7 @@ TransportOptionBuilderImpl::TransportOptionBuilderImpl(ITransportOption* transpo
     port = option.getPort();
     securityMode = option.getSecurityMode();
     certificateRequired = option.getCertificateRequired();
+    description = option.getDescription();
 }
 
 ErrCode TransportOptionBuilderImpl::build(ITransportOption** transportOption)
@@ -81,6 +83,20 @@ ErrCode TransportOptionBuilderImpl::getCertificateRequired(Bool* required)
     OPENDAQ_PARAM_NOT_NULL(required);
 
     *required = this->certificateRequired;
+    return OPENDAQ_SUCCESS;
+}
+
+ErrCode TransportOptionBuilderImpl::setDescription(IString* description)
+{
+    this->description = description != nullptr ? StringPtr(description) : StringPtr("");
+    return OPENDAQ_SUCCESS;
+}
+
+ErrCode TransportOptionBuilderImpl::getDescription(IString** description)
+{
+    OPENDAQ_PARAM_NOT_NULL(description);
+
+    *description = this->description.addRefAndReturn();
     return OPENDAQ_SUCCESS;
 }
 

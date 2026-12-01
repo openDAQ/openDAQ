@@ -45,12 +45,13 @@ BEGIN_NAMESPACE_OPENDAQ
  * It exists only for Mirrored and Unspecified Device types with at least one listed Streaming type.
  *
  * A Device type can list several transport options, each using another transport layer for the connection. The
- * config selects one of them, and its port is the port of the selected option unless a port is set.
+ * config selects one of them. The selection and the port are the `TransportOption` and `Port` properties that the
+ * module declares in the type config. The port follows the selected option unless it is changed.
  *
  * The device is connected at the first of these ports:
- * 1. the port set on the config;
- * 2. the port named by the connection string the device is added with (e.g. "daq.nd://127.0.0.1:7420"), even when
- *    that string is taken from a device info;
+ * 1. the port of the type config, if it differs from the port of the selected option;
+ * 2. the port named by the connection string the device is added with (e.g. "daq.nd://127.0.0.1:7420"), if the default
+ *    (first) option is selected;
  * 3. the port of the selected option.
  */
 DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfig, IBaseObject)
@@ -120,39 +121,32 @@ DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfig, IBaseObject)
     /*!
      * @brief Selects the transport option the device is added over.
      * @param id The id of one of the options of getAvailableTransportOptions.
-     * @retval OPENDAQ_ERR_NOTFOUND if none of the options has that id, as for a Device type without options.
+     * @retval OPENDAQ_ERR_INVALIDSTATE if the type config has no `TransportOption` property.
+     * @retval OPENDAQ_ERR_NOTFOUND if none of the options has that id.
      *
-     * The selection is the `TransportOption` property, whose selection values are the ids of the options. A port set
-     * by setPort is kept and overrides the port of the newly selected option.
+     * The port changes to the port of the selected option, unless it was changed before.
      */
     virtual ErrCode INTERFACE_FUNC setTransportOption(IString* id) = 0;
 
     /*!
      * @brief Gets the selected transport option.
-     * @param[out] transportOption The selected option, as getAvailableTransportOptions lists it; null for a Device type
-     * without options.
+     * @param[out] transportOption The selected option, as getAvailableTransportOptions lists it; null if there are no
+     * options or the type config has no `TransportOption` property.
+     * @retval OPENDAQ_ERR_NOTFOUND if the type config holds the id of an option that getAvailableTransportOptions does
+     * not list.
      */
     virtual ErrCode INTERFACE_FUNC getTransportOption(ITransportOption** transportOption) = 0;
 
     /*!
      * @brief Sets the port the device is added on.
-     * @param port The port, used instead of the one the selected option lists whichever option is selected, even when
-     * it is the same; -1 to use the port of the selected option again.
-     * @retval OPENDAQ_ERR_INVALIDPARAMETER for a negative port other than -1.
-     *
-     * The port set is the `Port` property, -1 while none is set. A Device type without options takes a port as well.
+     * @param port The port; -1 to use the port of the selected option again.
+     * @retval OPENDAQ_ERR_INVALIDSTATE if the type config has no `Port` property.
      */
     virtual ErrCode INTERFACE_FUNC setPort(Int port) = 0;
 
     /*!
      * @brief Gets the port the device is added on.
-     * @param[out] port The port set by setPort. Otherwise the port of the selected transport option: the one the
-     * device info's server capability announces for it, or the Device type's default port when the device info has
-     * no such capability. -1 for a Device type without options when no port is set.
-     *
-     * createAddDeviceConfig does not take the port the connection string of the device info names. Unless a port is
-     * set, the port named by the connection string the device is added with takes precedence (see the class
-     * description).
+     * @param[out] port The `Port` of the type config; -1 if it has no such property.
      */
     virtual ErrCode INTERFACE_FUNC getPort(Int* port) = 0;
 };

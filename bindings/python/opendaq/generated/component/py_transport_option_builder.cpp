@@ -104,4 +104,18 @@ void defineITransportOptionBuilder(pybind11::module_ m, PyDaqIntf<daq::ITranspor
             objectPtr.setCertificateRequired(required);
         },
         "Tells whether the connection over this option needs a client certificate. / Sets whether the connection over this option needs a client certificate.");
+    cls.def_property("description",
+        [](daq::ITransportOptionBuilder *object)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::TransportOptionBuilderPtr::Borrow(object);
+            return objectPtr.getDescription().toStdString();
+        },
+        [](daq::ITransportOptionBuilder *object, std::variant<daq::IString*, py::str, daq::IEvalValue*>& description)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::TransportOptionBuilderPtr::Borrow(object);
+            objectPtr.setDescription(getVariantValue<daq::IString*>(description));
+        },
+        "Gets the description of the option. / Sets the description of the option, a short text for the user (e.g. \"TLS with a client certificate\").");
 }

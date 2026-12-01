@@ -14,7 +14,7 @@
 #include <opendaq/component_private_ptr.h>
 #include <opendaq/component_type_builder_factory.h>
 #include <opendaq/add_streaming_options_ptr.h>
-#include <opendaq/transport_option_factory.h>
+#include <opendaq/transport_selection_properties.h>
 #include <testutils/testutils.h>
 #include <testutils/transport_options.h>
 
@@ -436,6 +436,15 @@ public:
     }
 };
 
+// The default config of a module that declares the selection: the default option and its port
+static PropertyObjectPtr SelectionConfig(const StringPtr& option, Int port)
+{
+    auto config = PropertyObject();
+    config.addProperty(StringProperty(TransportOptionConfigProperty, option));
+    config.addProperty(IntProperty(PortConfigProperty, port));
+    return config;
+}
+
 // Lists a Streaming type with transport options. Records the streaming it is asked to create and fails it.
 class StreamingTransportModule final : public Module
 {
@@ -447,6 +456,7 @@ public:
                          .setName("transport_dev")
                          .setConnectionStringPrefix("daqtransport")
                          .setDeviceKind(DeviceKind::Mirrored)
+                         .setDefaultConfig(SelectionConfig("ws", 7420))
                          .setAvailableTransportOptions(TransportOptionsById(
                              {TestTransportOption("ws", 7420), TestTransportOption("wss", 7422, SecurityMode::Encrypted)}))
                          .build())
@@ -464,6 +474,7 @@ public:
                                        .setId("transport_streaming")
                                        .setName("transport_streaming")
                                        .setConnectionStringPrefix("daqstr")
+                                       .setDefaultConfig(SelectionConfig("ws", 7500))
                                        .setAvailableTransportOptions(TransportOptionsById(
                                            {TestTransportOption("ws", 7500), TestTransportOption("wss", 7502, SecurityMode::Encrypted)}))
                                        .build();
@@ -551,7 +562,6 @@ protected:
     StreamingTransportModule* module;
 };
 
-// The default config of the module declares neither property: the module base class has to keep them
 TEST_F(StreamingTransportTest, ModuleGetsSelectedOptionAndPort)
 {
     const auto config = createConfig();

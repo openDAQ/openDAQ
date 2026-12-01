@@ -5,8 +5,7 @@
 #include <opendaq/client_type.h>
 #include <opendaq/authentication_method_factory.h>
 #include <opendaq/custom_log.h>
-#include <opendaq/transport_option_factory.h>
-#include <opendaq/transport_selection_utils.h>
+#include <opendaq/transport_selection_properties.h>
 #include <coreobjects/property_object_factory.h>
 #include <coreobjects/property_factory.h>
 #include <coreobjects/property_object_internal_ptr.h>
@@ -15,24 +14,6 @@
 #include <algorithm>
 
 BEGIN_NAMESPACE_OPENDAQ
-
-namespace
-{
-    // DISCARD PORT: a legacy type config names its transport option in TransportOptionConfigProperty; the add config
-    // selects it, so the connection does not fall back to the default option
-    template <typename ConfigPtr>
-    void selectLegacyTransportOption(const ConfigPtr& config)
-    {
-        const PropertyObjectPtr typeConfig = config.getTypeConfig();
-        if (!typeConfig.assigned() || !typeConfig.hasProperty(TransportOptionConfigProperty))
-            return;
-
-        const StringPtr selected = typeConfig.getPropertyValue(TransportOptionConfigProperty);
-        const auto options = config.getAvailableTransportOptions();
-        if (selected.assigned() && options.assigned() && options.hasKey(selected))
-            config.setTransportOption(selected);
-    }
-}
 
 namespace LegacyAddDeviceConfig
 {
@@ -90,6 +71,12 @@ static void copyValues(const PropertyObjectPtr& target, const PropertyObjectPtr&
     }
 }
 
+static bool leftAtDefault(const PropertyObjectPtr& target, const StringPtr& name, const PropertyObjectPtr& defaults)
+{
+    return target.hasProperty(name) && defaults.hasProperty(name) &&
+           target.getPropertyValue(name) == defaults.getProperty(name).getDefaultValue();
+}
+
 static PropertyObjectPtr sectionOf(const PropertyObjectPtr& obj,
                                    const StringPtr& name,
                                    const PropertyObjectPtr& fallback = PropertyObject())
@@ -124,44 +111,21 @@ static void translateTypeConfig(const PropertyObjectPtr& target, const PropertyO
                             LegacyAddDeviceConfig::Password,
                             LegacyAddDeviceConfig::ClientType,
                             LegacyAddDeviceConfig::ExclusiveControlDropOthers})
-        if (target.hasProperty(name) && target.getPropertyValue(name) == general.getProperty(name).getDefaultValue())
+        if (leftAtDefault(target, name, general))
             target.setPropertyValue(name, general.getPropertyValue(name));
 }
 
-// Returns the port that a legacy entry sets on the add config, or -1.
-// The entry's Port is a set port if the module has no Port of its own.
-// If the module has its own Port:
-// - for a type without transport options, the value stays in the module's Port;
-// - for a type with transport options, any value except the default is a set port.
-static Int portSetIn(const PropertyObjectPtr& entry, const PropertyObjectPtr& typeConfig, bool typeHasOptions)
+template <typename ConfigPtr>
+static void translateConfig(const ConfigPtr& config, const PropertyObjectPtr& entry, const PropertyObjectPtr& general)
 {
-    if (!entry.hasProperty(PortConfigProperty) || entry.getProperty(PortConfigProperty).getValueType() != ctInt)
-        return -1;
+    const PropertyObjectPtr typeConfig = config.getTypeConfig();
+    const TransportOptionPtr selected = config.getTransportOption();
+    translateTypeConfig(typeConfig, entry, general);
 
-    const Int port = entry.getPropertyValue(PortConfigProperty);
-    if (port < 0)
-        return -1;
-
-    if (!typeConfig.hasProperty(PortConfigProperty) || typeConfig.getProperty(PortConfigProperty).getValueType() != ctInt)
-        return port;
-
-    if (!typeHasOptions)
-        return -1;
-
-    const Int defaultPort = typeConfig.getProperty(PortConfigProperty).getDefaultValue();
-    return port == defaultPort ? -1 : port;
-}
-
-// Writes the set port to the Port of the entry. Adds the property if the entry has none.
-static void writePortSet(const PropertyObjectPtr& entry, Int port)
-{
-    if (port == -1)
-        return;
-
-    if (entry.hasProperty(PortConfigProperty))
-        entry.setPropertyValue(PortConfigProperty, port);
-    else
-        entry.addProperty(IntProperty(PortConfigProperty, port));
+    if (selected.assigned() && leftAtDefault(typeConfig, TransportOptionConfigProperty, typeConfig))
+        typeConfig.setPropertyValue(TransportOptionConfigProperty, selected.getId());
+    if (leftAtDefault(typeConfig, PortConfigProperty, typeConfig))
+        config.setPort(-1);
 }
 
 static void applyLegacyCredentials(const AuthenticationConfigPtr& authenticationConfig, const PropertyObjectPtr& typeConfig)
@@ -259,6 +223,7 @@ PropertyObjectPtr createLegacyAddDeviceConfig(const DictPtr<IString, IDeviceType
 AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectPtr& input,
                                              const DeviceTypePtr& deviceType,
                                              const DictPtr<IString, IStreamingType>& streamingTypes,
+                                             const ListPtr<IServerCapability>& capabilities,
                                              Bool scanOnAdd,
                                              const LoggerComponentPtr& loggerComponent)
 {
@@ -273,29 +238,21 @@ AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectPtr& input,
         if (!hasStreamingSection || streamingSection.hasProperty(typeId))
             candidates.set(typeId, streamingType);
 
-    auto config = AddDeviceConfig(deviceType, getListableStreamingTypes(candidates, loggerComponent), nullptr, scanOnAdd);
+    auto config = AddDeviceConfig(deviceType, getListableStreamingTypes(candidates, loggerComponent), capabilities, scanOnAdd);
     config.setScanOnAdd(general.getPropertyValue(LegacyAddDeviceConfig::ScanOnAdd));
     const auto options = config.getStreamingOptions();
     const auto streamingConfigs = options.assigned() ? options.getAvailableStreamingConfigs() : Dict<IString, IAddStreamingConfig>();
 
     const auto deviceSection = detail::sectionOf(legacyConfig, LegacyAddDeviceConfig::DeviceSection);
     const auto deviceEntry = detail::sectionOf(deviceSection, deviceType.getId(), legacyConfig);
-    detail::translateTypeConfig(config.getTypeConfig(), deviceEntry, general);
+    detail::translateConfig(config, deviceEntry, general);
     detail::applyLegacyCredentials(config.getAuthenticationConfig(), config.getTypeConfig());
-    selectLegacyTransportOption(config);
-    if (const Int port = detail::portSetIn(deviceEntry, config.getTypeConfig(), config.getAvailableTransportOptions().getCount() > 0);
-        port != -1)
-        config.setPort(port);
 
     for (const auto& [typeId, streamingConfig] : streamingConfigs)
     {
         const auto streamingEntry = detail::sectionOf(streamingSection, typeId);
-        detail::translateTypeConfig(streamingConfig.getTypeConfig(), streamingEntry, general);
+        detail::translateConfig(streamingConfig, streamingEntry, general);
         detail::applyLegacyCredentials(streamingConfig.getAuthenticationConfig(), streamingConfig.getTypeConfig());
-        selectLegacyTransportOption(streamingConfig);
-        const bool streamingHasOptions = streamingConfig.getAvailableTransportOptions().getCount() > 0;
-        if (const Int port = detail::portSetIn(streamingEntry, streamingConfig.getTypeConfig(), streamingHasOptions); port != -1)
-            streamingConfig.setPort(port);
     }
 
     const StringPtr addressType = general.getPropertyValue(LegacyAddDeviceConfig::PrimaryAddressType);
@@ -363,7 +320,6 @@ PropertyObjectPtr toLegacyAddDeviceConfig(const AddDeviceConfigPtr& config)
 {
     auto deviceSection = PropertyObject();
     const auto deviceEntry = detail::toLegacyTypeConfig(config.getTypeConfig(), config.getAuthenticationConfig());
-    detail::writePortSet(deviceEntry, GetPortSet(config));
     deviceSection.addProperty(ObjectProperty(config.getDeviceType().getId(), deviceEntry));
 
     auto streamingSection = PropertyObject();
@@ -381,7 +337,6 @@ PropertyObjectPtr toLegacyAddDeviceConfig(const AddDeviceConfigPtr& config)
                 continue;
 
             const auto streamingEntry = detail::toLegacyTypeConfig(streamingConfig.getTypeConfig(), streamingConfig.getAuthenticationConfig());
-            detail::writePortSet(streamingEntry, GetPortSet(streamingConfig));
             streamingSection.addProperty(ObjectProperty(typeId, streamingEntry));
         }
 

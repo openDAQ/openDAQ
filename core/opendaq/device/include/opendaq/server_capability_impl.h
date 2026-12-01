@@ -27,6 +27,7 @@
 #include <opendaq/address_info_ptr.h>
 #include <opendaq/transport_option_factory.h>
 #include <opendaq/container_utils.h>
+#include <opendaq/transport_selection_utils.h>
 #include <coreobjects/property_object_factory.h>
 #include <coreobjects/property_object_protected_ptr.h>
 #include <fmt/format.h>
@@ -115,7 +116,6 @@ private:
     bool hasTransportOptions();
     bool hasPortWithoutTransportOptions();
 
-    static void AddTransportOptionObject(const PropertyObjectPtr& container, const TransportOptionPtr& option);
 
     static StringPtr ProtocolTypeToString(ProtocolType type);
     static ProtocolType StringToProtocolType(const StringPtr& type);
@@ -540,33 +540,13 @@ inline bool ServerCapabilityConfigImpl::hasPortWithoutTransportOptions()
     return port.assigned() && port != -1 && !hasTransportOptions();
 }
 
-inline void ServerCapabilityConfigImpl::AddTransportOptionObject(const PropertyObjectPtr& container, const TransportOptionPtr& option)
-{
-    std::string name = option.getId();
-    name.erase(std::remove_if(name.begin(), name.end(), [](char c) { return c == '/' || c == '.' || c == '[' || c == ']'; }),
-               name.end());
-    if (name.empty() || container.hasProperty(name))
-        DAQ_THROW_EXCEPTION(InvalidValueException, R"(Transport option "{}" cannot be told apart from another one)", option.getId());
-
-    container.addProperty(ObjectProperty(name, option));
-}
-
 inline ErrCode ServerCapabilityConfigImpl::getAvailableTransportOptions(IDict** transportOptions)
 {
     OPENDAQ_PARAM_NOT_NULL(transportOptions);
 
     return daqTry([&]
     {
-        const PropertyObjectPtr container = objPtr.getPropertyValue(AvailableTransportOptions);
-        auto options = Dict<IString, ITransportOption>();
-        for (const auto& prop : container.getAllProperties())
-        {
-            const auto option = container.getPropertyValue(prop.getName()).asPtrOrNull<ITransportOption, TransportOptionPtr>();
-            if (option.assigned())
-                options.set(option.getId(), option);
-        }
-
-        *transportOptions = options.detach();
+        *transportOptions = detail::TransportOptionsOf(objPtr.getPropertyValue(AvailableTransportOptions)).detach();
         return OPENDAQ_SUCCESS;
     });
 }
@@ -585,7 +565,7 @@ inline ErrCode ServerCapabilityConfigImpl::setAvailableTransportOptions(IDict* t
         // Filled before it replaces the old one, so that an option that fails leaves the capability as it was
         auto container = PropertyObject();
         for (const auto& [id, option] : options)
-            AddTransportOptionObject(container, option);
+            detail::AddTransportOptionObject(container, option);
 
         objPtr.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue(String(AvailableTransportOptions), container);
 
@@ -612,7 +592,7 @@ inline ErrCode ServerCapabilityConfigImpl::addAvailableTransportOption(ITranspor
         if (options.hasKey(option.getId()))
             return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_ALREADYEXISTS, fmt::format(R"(Transport option "{}" is already set)", option.getId()));
 
-        AddTransportOptionObject(objPtr.getPropertyValue(AvailableTransportOptions), option);
+        detail::AddTransportOptionObject(objPtr.getPropertyValue(AvailableTransportOptions), option);
 
         // the first option is the default one, whose port older clients read
         if (options.getCount() == 0)

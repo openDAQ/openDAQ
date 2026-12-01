@@ -33,9 +33,9 @@
 
 PyDaqIntf<daq::IAddStreamingOptions, daq::IBaseObject> declareIAddStreamingOptions(pybind11::module_ m)
 {
-    py::enum_<daq::StreamingMode>(m, "StreamingMode")
-        .value("MinHops", daq::StreamingMode::MinHops)
-        .value("MinConnections", daq::StreamingMode::MinConnections);
+    py::enum_<daq::StreamingTopology>(m, "StreamingTopology")
+        .value("MinHops", daq::StreamingTopology::MinHops)
+        .value("MinConnections", daq::StreamingTopology::MinConnections);
 
     return wrapInterface<daq::IAddStreamingOptions, daq::IBaseObject>(m, "IAddStreamingOptions");
 }
@@ -80,18 +80,18 @@ void defineIAddStreamingOptions(pybind11::module_ m, PyDaqIntf<daq::IAddStreamin
         },
         py::return_value_policy::take_ownership,
         "Gets the selected streaming config.");
-    cls.def_property("streaming_mode",
+    cls.def_property("streaming_topology",
         [](daq::IAddStreamingOptions *object)
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AddStreamingOptionsPtr::Borrow(object);
-            return objectPtr.getStreamingMode();
+            return objectPtr.getStreamingTopology();
         },
-        [](daq::IAddStreamingOptions *object, daq::StreamingMode mode)
+        [](daq::IAddStreamingOptions *object, daq::StreamingTopology topology)
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AddStreamingOptionsPtr::Borrow(object);
-            objectPtr.setStreamingMode(mode);
+            objectPtr.setStreamingTopology(topology);
         },
-        "Gets the streaming mode. / Sets the streaming mode.");
+        "Gets the streaming topology. / Sets the streaming topology.");
 }

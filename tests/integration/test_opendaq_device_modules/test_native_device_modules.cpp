@@ -5854,7 +5854,7 @@ TEST_F(NativeDeviceModulesTest, NestedDeviceUpdateRestoresStreaming)
 
     const StringPtr connectionString = "daq.nd://127.0.0.1:7421/";
     const auto config = client.createAddDeviceConfig(DeviceInfo(connectionString));
-    config.getStreamingOptions().setStreamingMode(StreamingMode::MinHops);
+    config.getStreamingOptions().setStreamingTopology(StreamingTopology::MinHops);
     const auto dev = client.addDevice(connectionString, config);
     dev.addDevice("daq.nd://127.0.0.1");
 

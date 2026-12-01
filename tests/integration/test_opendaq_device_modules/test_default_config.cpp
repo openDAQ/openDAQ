@@ -71,7 +71,7 @@ TEST_F(ModulesDefaultConfigTest, AddDeviceWithoutConfigStoresCreatedConfig)
     const AddDeviceConfigPtr stored = device.asPtr<IComponentPrivate>(true).getComponentConfig();
     ASSERT_TRUE(stored.assigned());
     const auto expected = instance.createAddDeviceConfig(DeviceInfo(connectionString));
-    expected.getStreamingOptions().setStreamingMode(StreamingMode::MinConnections);
+    expected.getStreamingOptions().setStreamingTopology(StreamingTopology::MinConnections);
     test_helpers::testPropObjsEquality(bound(instance, expected), stored);
 }
 

@@ -243,7 +243,8 @@ AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectPtr& input,
         return config;
 
     const StringPtr heuristic = general.getPropertySelectionValue(LegacyAddDeviceConfig::StreamingConnectionHeuristic);
-    options.setStreamingMode((heuristic == LegacyAddDeviceConfig::MinHops) ? StreamingMode::MinHops : StreamingMode::MinConnections);
+    options.setStreamingTopology((heuristic == LegacyAddDeviceConfig::MinHops) ? StreamingTopology::MinHops
+                                                                               : StreamingTopology::MinConnections);
     if (heuristic == LegacyAddDeviceConfig::NotConnected ||
         !static_cast<Bool>(general.getPropertyValue(LegacyAddDeviceConfig::AutomaticallyConnectStreaming)))
         return config;
@@ -318,8 +319,8 @@ PropertyObjectPtr toLegacyAddDeviceConfig(const AddDeviceConfigPtr& config)
         else
             general.setPropertyValue(LegacyAddDeviceConfig::AutomaticallyConnectStreaming, False);
 
-        const auto heuristic =
-            (options.getStreamingMode() == StreamingMode::MinHops) ? LegacyAddDeviceConfig::MinHops : LegacyAddDeviceConfig::MinConnections;
+        const auto heuristic = (options.getStreamingTopology() == StreamingTopology::MinHops) ? LegacyAddDeviceConfig::MinHops
+                                                                                              : LegacyAddDeviceConfig::MinConnections;
         general.setPropertySelectionValue(LegacyAddDeviceConfig::StreamingConnectionHeuristic, heuristic);
     }
     else if (const auto kind = config.getDeviceType().getDeviceKind(); kind != DeviceKind::Adapter && kind != DeviceKind::Root)

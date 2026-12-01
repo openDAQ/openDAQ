@@ -34,6 +34,7 @@
 #include <opendaq/event_packet_params.h>
 #include <opendaq/custom_log.h>
 #include <opendaq/client_type.h>
+#include <opendaq/streaming_type_utils.h>
 
 #ifdef _WIN32
     #include <windows.h>
@@ -547,8 +548,21 @@ namespace test_helpers
 
         // A device type that takes no streamings (e.g. the native streaming pseudo-device) has no streaming options
         const auto options = addDeviceConfig.getStreamingOptions();
-        if (options.assigned())
-            supplyUserNamePassword(options.getStreamingConfig().getAuthenticationConfig(), username, password);
+        if (!options.assigned())
+            return;
+
+        // Credentials can only be supplied to a selected Streaming type, so `Auto` is replaced by the type it would prefer
+        if (const StringPtr selection = options.getStreamingType(); selection.assigned() && selection == streaming_selection::Auto)
+        {
+            auto listedTypes = Dict<IString, IStreamingType>();
+            for (const auto& [typeId, streamingConfig] : options.getAvailableStreamingConfigs())
+                listedTypes.set(typeId, streamingConfig.getStreamingType());
+            const auto preferred = selectStreamingType(listedTypes, addDeviceConfig.getDeviceType());
+            options.setStreamingType(preferred.assigned() ? preferred.getId() : nullptr);
+        }
+
+        if (const auto streamingConfig = options.getStreamingConfig(); streamingConfig.assigned())
+            supplyUserNamePassword(streamingConfig.getAuthenticationConfig(), username, password);
     }
 
     // Whether every visible signal under the device is mirrored with the given number of streaming sources and an active one.

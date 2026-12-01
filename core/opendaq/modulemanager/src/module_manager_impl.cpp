@@ -877,8 +877,6 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     else if (const auto info = findDiscoveredDeviceInfo(connectionStringPtr); info.assigned())
         capabilities = info.getServerCapabilities();
 
-    const bool selectStreamingOnConnect = !inputConfig.assigned();
-
     // Turn the input into an add device config. No code below reads the input config.
     const auto selectDeviceType = [&]() -> DeviceTypePtr
     {
@@ -972,7 +970,11 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     const auto resolveStreamingType = [&]() -> AddDeviceConfigPtr
     {
         const auto options = addDeviceConfig.getStreamingOptions();
-        if (!selectStreamingOnConnect || !options.assigned())
+        if (!options.assigned())
+            return addDeviceConfig;
+
+        const StringPtr typeId = options.getStreamingType();
+        if (!typeId.assigned() || typeId != streaming_selection::Auto)
             return addDeviceConfig;
 
         const auto advertisedTypes = getAdvertisedStreamingTypes(device.getInfo().getServerCapabilities(), streamingTypes);
@@ -1542,18 +1544,7 @@ AddDeviceConfigPtr ModuleManagerImpl::createAddDeviceConfigForType(const DeviceT
 {
     const auto candidates = (capabilities.getCount() > 0) ? getAdvertisedStreamingTypes(capabilities, streamingTypes) : streamingTypes;
     const auto listedTypes = getListableStreamingTypes(candidates, loggerComponent);
-
-    auto addDeviceConfig = AddDeviceConfig(deviceType, listedTypes, scanOnAdd);
-
-    const auto options = addDeviceConfig.getStreamingOptions();
-    if (!options.assigned())
-        return addDeviceConfig;
-
-    const auto defaultType = selectStreamingType(listedTypes, deviceType);
-    if (defaultType.assigned())
-        options.setStreamingType(defaultType.getId());
-
-    return addDeviceConfig;
+    return AddDeviceConfig(deviceType, listedTypes, scanOnAdd);
 }
 
 ErrCode ModuleManagerImpl::createBoundAddDeviceConfig(IAddDeviceConfig** config,

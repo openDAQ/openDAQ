@@ -26,18 +26,43 @@
 BEGIN_NAMESPACE_OPENDAQ
 
 /*!
+ * @brief The values of the `StreamingType` selection that are not Streaming type IDs.
+ */
+namespace streaming_selection
+{
+/*!
+ * @brief Selects no streaming.
+ */
+inline constexpr const char* None = "None";
+
+/*!
+ * @brief Selects the Streaming type automatically.
+ */
+inline constexpr const char* Auto = "Auto";
+
+/*!
+ * @brief Checks whether an ID is one of the selection values that are not Streaming type IDs.
+ * @param id The ID
+ */
+inline bool isPseudoTypeId(const StringPtr& id)
+{
+    return id == None || id == Auto;
+}
+}
+
+/*!
  * @brief Checks whether a Streaming type ID is reserved.
  * @param id The Streaming type ID
  *
  * Add streaming options can't list a Streaming type with a reserved ID.
  * An empty ID is reserved.
  * An ID that contains `.` or `'` is reserved.
- * `StreamingType`, `StreamingMode` and `None` are reserved.
+ * `StreamingType`, `StreamingMode`, `None` and `Auto` are reserved.
  */
 inline bool isStreamingTypeIdReserved(const StringPtr& id)
 {
     const std::string value = id;
-    return value.empty() || value == "StreamingType" || value == "StreamingMode" || value == "None" ||
+    return value.empty() || value == "StreamingType" || value == "StreamingMode" || streaming_selection::isPseudoTypeId(id) ||
            value.find_first_of(".'") != std::string::npos;
 }
 

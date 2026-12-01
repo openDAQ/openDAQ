@@ -653,7 +653,7 @@ TEST_F(AddDeviceConfigLegacyTest, DeviceConfigWithoutUsernameSuppliesNoCredentia
     assertNoCredential(config.getStreamingOptions().getAvailableStreamingConfigs().get(OtherId).getAuthenticationConfig());
 }
 
-TEST_F(AddDeviceConfigLegacyTest, NoStreamingOptionsDoesNotConnectStreaming)
+TEST_F(AddDeviceConfigLegacyTest, NoListedStreamingTypesDoesNotConnectStreaming)
 {
     const auto connects = [](DeviceKind kind)
     {

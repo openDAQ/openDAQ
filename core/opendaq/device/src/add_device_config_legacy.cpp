@@ -245,6 +245,7 @@ AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectPtr& input,
 
     const StringPtr heuristic = general.getPropertySelectionValue(LegacyAddDeviceConfig::StreamingConnectionHeuristic);
     options.setStreamingMode((heuristic == LegacyAddDeviceConfig::MinHops) ? StreamingMode::MinHops : StreamingMode::MinConnections);
+    options.setStreamingType(nullptr);
     if (heuristic == LegacyAddDeviceConfig::NotConnected ||
         !static_cast<Bool>(general.getPropertyValue(LegacyAddDeviceConfig::AutomaticallyConnectStreaming)))
         return config;

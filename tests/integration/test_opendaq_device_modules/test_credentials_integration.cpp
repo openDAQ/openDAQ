@@ -60,6 +60,7 @@ class CredentialDemoModuleIntegrationTest : public testing::Test
 public:
     static constexpr const char* DeviceConnectionString = "daq.credential_demo://credential_demo_device";
     static constexpr const char* StreamingConnectionString = "daq.credential_demo_streaming://credential_demo_device";
+    static constexpr const char* StreamingTypeId = "CredentialDemoStreaming";
 
     InstancePtr createClientInstance(const CredentialProviderPtr& credentialProvider = nullptr)
     {
@@ -201,6 +202,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, AddDeviceConnectsStreamingWithSepara
     auto instance = createClientInstance(); // No credential provider registered - must not be needed.
 
     const auto config = instance.createAddDeviceConfig(DeviceInfo(DeviceConnectionString));
+    config.getStreamingOptions().setStreamingType(StreamingTypeId);
     auto streamingAuthConfig = config.getStreamingOptions().getStreamingConfig().getAuthenticationConfig();
     streamingAuthConfig.asPtr<IPropertyObject>().setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
     streamingAuthConfig.setSuppliedCredential(Dict<IString, IString>({{"UserName", "user"}, {"Password", "pass"}}));
@@ -370,6 +372,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, DeviceKeepsSuppliedStreamingCredenti
     auto instance = createClientInstance();
 
     const auto config = instance.createAddDeviceConfig(DeviceInfo(DeviceConnectionString));
+    config.getStreamingOptions().setStreamingType(StreamingTypeId);
     const auto streamingAuthConfig = config.getStreamingOptions().getStreamingConfig().getAuthenticationConfig();
     streamingAuthConfig.setAuthenticationMethod("UserNamePassword");
     streamingAuthConfig.setSuppliedCredential(userCredentials());

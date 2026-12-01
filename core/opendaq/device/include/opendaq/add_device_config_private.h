@@ -48,9 +48,9 @@ DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfigPrivate, IBaseObject)
      * The bound config is created from the default configs of the given types, with the values of this config applied.
      * Unset values take the current defaults of the given types.
      * A Mirrored Device type lists only the selected Streaming type.
-     * A given `streamingTypeId` is selected and listed instead, or none when it is not among the given types.
+     * It selects `None` when the selected Streaming type is not among the given types.
+     * A given `streamingTypeId` is selected and listed instead, or `None` when it is not among the given types.
      * Its config takes the defaults of its Streaming type unless it is already the selected type.
-     * The bound config has no streaming options when no Streaming type is selected or the selected one is not among the given types.
      * The supplied credentials of the authentication configs are not kept.
      * The deprecated `Username` and `Password` of a type config are reset to their defaults when its authentication config
      * has the `UserNamePassword` method, as the credential of such a type is supplied through the authentication config.

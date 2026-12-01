@@ -230,7 +230,7 @@ DECLARE_OPENDAQ_INTERFACE(IModuleManagerUtils, IBaseObject)
      * The native configuration capability is preferred, then the first one with a Mirrored Device type, then the first one.
      * An info without server capabilities uses the prefix of its connection string.
      * The listed Streaming types are the loaded or given ones the info advertises, or all of them for an info without server capabilities.
-     * The selected Streaming type is chosen from the listed ones by `selectStreamingType`.
+     * `Auto` is selected as the Streaming type.
      */
     // [templateType(streamingTypes, IString, IStreamingType)]
     virtual ErrCode INTERFACE_FUNC createAddDeviceConfig(IAddDeviceConfig** config,

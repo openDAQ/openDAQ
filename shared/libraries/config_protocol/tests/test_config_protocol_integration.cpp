@@ -1277,7 +1277,7 @@ TEST_F(ConfigProtocolIntegrationTest, CreateAddDeviceConfigOnOldServer)
     ASSERT_EQ(config.getDeviceType().getId(), "mock_mirrored");
     const auto options = config.getStreamingOptions();
     ASSERT_EQ(options.getAvailableStreamingConfigs().getKeyList(), List<IString>("mock_streaming_c"));
-    ASSERT_EQ(options.getStreamingType(), "mock_streaming_c");
+    ASSERT_EQ(options.getStreamingType(), "Auto");
 }
 
 TEST_F(ConfigProtocolIntegrationTest, CreateAddDeviceConfigFailsBelowProtocol19)

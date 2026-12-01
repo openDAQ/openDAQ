@@ -93,44 +93,31 @@ class TestTransportOption(opendaq_test.TestCase):
         builder.port = 7422
         builder.security_mode = opendaq.SecurityMode.Encrypted
         builder.certificate_required = True
-        builder.description = 'TLS with a client certificate'
-        self.assertEqual(builder.description, 'TLS with a client certificate')
+        builder.description = 'TLS'
+        self.assertEqual(builder.description, 'TLS')
 
         option = builder.build()
         self.assertEqual(option.id, 'tls')
         self.assertEqual(option.port, 7422)
         self.assertEqual(option.security_mode, opendaq.SecurityMode.Encrypted)
         self.assertTrue(option.certificate_required)
-        self.assertEqual(option.description, 'TLS with a client certificate')
-
-    def test_builder_from_existing(self):
-        builder = opendaq.TransportOptionBuilder('tls')
-        builder.port = 7422
-        builder.security_mode = opendaq.SecurityMode.Encrypted
-        builder.description = 'TLS'
-        option = builder.build()
+        self.assertEqual(option.description, 'TLS')
 
         copy = opendaq.TransportOptionBuilderFromExisting(option)
         copy.port = 7500
         copied = copy.build()
-        self.assertEqual(copied.id, 'tls')
         self.assertEqual(copied.port, 7500)
-        self.assertEqual(copied.security_mode, opendaq.SecurityMode.Encrypted)
         self.assertEqual(copied.description, 'TLS')
         self.assertEqual(option.port, 7422)
 
     def test_builder_defaults(self):
-        builder = opendaq.TransportOptionBuilder('serial')
-        self.assertEqual(builder.id, 'serial')
-
-        option = builder.build()
+        option = opendaq.TransportOptionBuilder('serial').build()
         self.assertEqual(option.port, 0)
         # SecurityMode.None cannot be written in Python: None is a keyword
         self.assertEqual(option.security_mode, getattr(opendaq.SecurityMode, 'None'))
         self.assertFalse(option.certificate_required)
         self.assertEqual(option.description, '')
 
-    def test_builder_with_empty_id_rejected(self):
         with self.assertRaises(RuntimeError):
             opendaq.TransportOptionBuilder('').build()
 

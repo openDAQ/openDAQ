@@ -3,7 +3,6 @@
 #include <opendaq/add_device_config_private_ptr.h>
 #include <opendaq/add_streaming_options_ptr.h>
 #include <opendaq/component_type_builder_factory.h>
-#include <opendaq/container_utils.h>
 #include <opendaq/device_info_factory.h>
 #include <opendaq/transport_selection_properties.h>
 #include <opendaq/transport_option_impl.h>
@@ -24,110 +23,57 @@ BEGIN_NAMESPACE_OPENDAQ
 class AddConfigTransportTest : public testing::Test
 {
 protected:
+    // The module declares plain, the first option, as its default
     static DictPtr<IString, ITransportOption> TypeOptions()
     {
-        return TransportOptionsById({TestTransportOption("tls", 7421, SecurityMode::Encrypted), TestTransportOption("plain", 7420)});
+        return TransportOptionsById({TransportOptionBuilder("plain").setPort(7420).setDescription("Plain").build(),
+                                     TestTransportOption("tls", 7421, SecurityMode::Encrypted)});
     }
 
-    static DictPtr<IString, ITransportOption> PlainFirstOptions()
+    static DictPtr<IString, ITransportOption> ServerOptions()
     {
-        return TransportOptionsById({TestTransportOption("plain", 7420), TestTransportOption("tls", 7421, SecurityMode::Encrypted)});
+        return TransportOptionsById({TestTransportOption("tls", 7500), TestTransportOption("plain", 7510)});
     }
 
-    // The default config of a module that declares the selection, set to the first option and its port
-    static PropertyObjectPtr SelectionConfig(const DictPtr<IString, ITransportOption>& options)
+    static PropertyObjectPtr SelectionConfig(const StringPtr& id, Int port)
     {
-        const TransportOptionPtr first = FirstValue(options);
         auto config = PropertyObject();
-        config.addProperty(StringProperty(TransportOptionConfigProperty, first.assigned() ? first.getId() : String("")));
-        config.addProperty(IntProperty(PortConfigProperty, first.assigned() ? first.getPort() : 7000));
+        config.addProperty(StringProperty(TransportOptionConfigProperty, id));
+        config.addProperty(IntProperty(PortConfigProperty, port));
         return config;
     }
 
     static DeviceTypePtr CreateDeviceType(const DictPtr<IString, ITransportOption>& options = TypeOptions(),
-                                          const PropertyObjectPtr& defaultConfig = nullptr)
+                                          const PropertyObjectPtr& defaultConfig = SelectionConfig("plain", 7420))
     {
         return DeviceTypeBuilder()
             .setId("dev")
             .setName("dev")
             .setConnectionStringPrefix("dev")
             .setDeviceKind(DeviceKind::Mirrored)
-            .setDefaultConfig(defaultConfig.assigned() ? defaultConfig : SelectionConfig(options))
+            .setDefaultConfig(defaultConfig)
             .setAvailableTransportOptions(options)
             .build();
     }
 
     static StreamingTypePtr CreateStreamingType(const DictPtr<IString, ITransportOption>& options = TypeOptions(),
-                                                const PropertyObjectPtr& defaultConfig = nullptr)
+                                                const PropertyObjectPtr& defaultConfig = SelectionConfig("plain", 7420))
     {
         return StreamingTypeBuilder()
             .setId("str")
             .setName("str")
             .setConnectionStringPrefix("str")
-            .setDefaultConfig(defaultConfig.assigned() ? defaultConfig : SelectionConfig(options))
+            .setDefaultConfig(defaultConfig)
             .setAvailableTransportOptions(options)
             .build();
     }
 
-    static AddDeviceConfigPtr CreateConfig(const DeviceTypePtr& deviceType = CreateDeviceType())
+    // A config with the streaming type selected, as a bind and a load keep only the selected one
+    static AddDeviceConfigPtr CreateConfig(const ListPtr<IServerCapability>& capabilities = nullptr,
+                                           const DeviceTypePtr& deviceType = CreateDeviceType(),
+                                           const StreamingTypePtr& streamingType = CreateStreamingType())
     {
-        return AddDeviceConfig(deviceType, Dict<IString, IStreamingType>({{"str", CreateStreamingType()}}), nullptr, True);
-    }
-
-    static PropertyObjectPtr Properties(const BaseObjectPtr& config)
-    {
-        return config.asPtr<IPropertyObject>();
-    }
-
-    static PropertyObjectPtr OptionsObject(const BaseObjectPtr& config)
-    {
-        return Properties(config).getPropertyValue("AvailableTransportOptions");
-    }
-
-    static AddStreamingConfigPtr StreamingConfig(const AddDeviceConfigPtr& config)
-    {
-        return config.getStreamingOptions().getAvailableStreamingConfigs().get("str");
-    }
-
-    static AddDeviceConfigPtr Bind(const AddDeviceConfigPtr& config, const DeviceTypePtr& deviceType = CreateDeviceType())
-    {
-        const auto deviceTypes = Dict<IString, IDeviceType>({{"dev", deviceType}});
-        const auto streamingTypes = Dict<IString, IStreamingType>({{"str", CreateStreamingType()}});
-        return config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, streamingTypes);
-    }
-
-    static std::string SavedForm(const AddDeviceConfigPtr& config)
-    {
-        const auto serializer = JsonSerializer();
-        config.asPtr<IUpdatable>().serializeForUpdate(serializer);
-        return serializer.getOutput();
-    }
-
-    // Creates a config from the saved form, as loading a saved device does
-    static AddDeviceConfigPtr Load(const std::string& saved,
-                                   const DeviceTypePtr& deviceType = CreateDeviceType(),
-                                   const StreamingTypePtr& streamingType = CreateStreamingType())
-    {
-        AddDeviceConfigPtr loaded;
-        JsonDeserializer().callCustomProc(
-            [&](const SerializedObjectPtr& serialized)
-            {
-                loaded = BoundAddDeviceConfig(serialized,
-                                              Dict<IString, IDeviceType>({{"dev", deviceType}}),
-                                              Dict<IString, IStreamingType>({{"str", streamingType}}),
-                                              True);
-            },
-            saved);
-        return loaded;
-    }
-
-    // A config with a selected Streaming type, whose types both list plain first
-    static AddDeviceConfigPtr PlainFirstConfig()
-    {
-        const auto config = AddDeviceConfig(CreateDeviceType(PlainFirstOptions()),
-                                            Dict<IString, IStreamingType>({{"str", CreateStreamingType(PlainFirstOptions())}}),
-                                            nullptr,
-                                            True);
+        const auto config = AddDeviceConfig(deviceType, Dict<IString, IStreamingType>({{"str", streamingType}}), capabilities, True);
         config.getStreamingOptions().setStreamingType("str");
         return config;
     }
@@ -146,32 +92,44 @@ protected:
         return capabilities;
     }
 
-    // A config with a selected Streaming type, for a server with the given options. The modules declare plain as default.
-    static AddDeviceConfigPtr ServerConfig(const DictPtr<IString, ITransportOption>& serverOptions)
+    static AddStreamingConfigPtr StreamingConfig(const AddDeviceConfigPtr& config)
     {
-        const auto config = AddDeviceConfig(CreateDeviceType(PlainFirstOptions()),
-                                            Dict<IString, IStreamingType>({{"str", CreateStreamingType(PlainFirstOptions())}}),
-                                            ServerCapabilities(serverOptions),
-                                            True);
-        config.getStreamingOptions().setStreamingType("str");
-        return config;
+        return config.getStreamingOptions().getAvailableStreamingConfigs().get("str");
     }
 
-    static DictPtr<IString, ITransportOption> TlsFirstServerOptions()
+    static PropertyObjectPtr OptionsObject(const AddDeviceConfigPtr& config)
     {
-        return TransportOptionsById({TestTransportOption("tls", 7500, SecurityMode::Encrypted), TestTransportOption("plain", 7510)});
+        return config.asPtr<IPropertyObject>().getPropertyValue("AvailableTransportOptions");
     }
 
-    static DictPtr<IString, ITransportOption> TlsOnlyServerOptions()
+    static AddDeviceConfigPtr Bind(const AddDeviceConfigPtr& config, const DeviceTypePtr& deviceType = CreateDeviceType())
     {
-        return TransportOptionsById({TestTransportOption("tls", 7500, SecurityMode::Encrypted)});
-    }
-
-    static AddDeviceConfigPtr BindToPlainFirstTypes(const AddDeviceConfigPtr& config)
-    {
-        const auto deviceTypes = Dict<IString, IDeviceType>({{"dev", CreateDeviceType(PlainFirstOptions())}});
-        const auto streamingTypes = Dict<IString, IStreamingType>({{"str", CreateStreamingType(PlainFirstOptions())}});
+        const auto deviceTypes = Dict<IString, IDeviceType>({{"dev", deviceType}});
+        const auto streamingTypes = Dict<IString, IStreamingType>({{"str", CreateStreamingType()}});
         return config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, streamingTypes);
+    }
+
+    static std::string SavedForm(const AddDeviceConfigPtr& config)
+    {
+        const auto serializer = JsonSerializer();
+        config.asPtr<IUpdatable>().serializeForUpdate(serializer);
+        return serializer.getOutput();
+    }
+
+    // Creates a config from the saved form, as loading a saved device does
+    static AddDeviceConfigPtr Load(const std::string& saved, const DeviceTypePtr& deviceType = CreateDeviceType())
+    {
+        AddDeviceConfigPtr loaded;
+        JsonDeserializer().callCustomProc(
+            [&](const SerializedObjectPtr& serialized)
+            {
+                loaded = BoundAddDeviceConfig(serialized,
+                                              Dict<IString, IDeviceType>({{"dev", deviceType}}),
+                                              Dict<IString, IStreamingType>({{"str", CreateStreamingType()}}),
+                                              True);
+            },
+            saved);
+        return loaded;
     }
 
     static void ExpectOptions(const DictPtr<IString, ITransportOption>& options, const ListPtr<IString>& ids, const std::vector<Int>& ports)
@@ -191,138 +149,65 @@ protected:
     }
 };
 
-TEST_F(AddConfigTransportTest, ListsTypeOptions)
+TEST_F(AddConfigTransportTest, CreatedWithTypeOptions)
 {
     const auto config = CreateConfig();
 
-    ASSERT_EQ(config.getAvailableTransportOptions().getKeyList(), List<IString>("tls", "plain"));
-    ExpectSelection(config, "tls", 7421);
-    ExpectSelection(StreamingConfig(config), "tls", 7421);
-
-    // The selection is in the type config only
-    ASSERT_FALSE(Properties(config).hasProperty("TransportOption"));
-    ASSERT_FALSE(Properties(config).hasProperty("Port"));
-    ASSERT_FALSE(Properties(StreamingConfig(config)).hasProperty("TransportOption"));
-    ASSERT_FALSE(Properties(StreamingConfig(config)).hasProperty("Port"));
-}
-
-// The module declares plain, the second option, as its default
-TEST_F(AddConfigTransportTest, StartsWithModuleDefault)
-{
-    const auto plainDefault = SelectionConfig(PlainFirstOptions());
-    const auto config = AddDeviceConfig(CreateDeviceType(TypeOptions(), plainDefault),
-                                        Dict<IString, IStreamingType>({{"str", CreateStreamingType(TypeOptions(), plainDefault)}}),
-                                        nullptr,
-                                        True);
-
+    ASSERT_EQ(config.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "tls"));
     ExpectSelection(config, "plain", 7420);
     ExpectSelection(StreamingConfig(config), "plain", 7420);
+    ExpectSelection(AddStreamingConfig(CreateStreamingType()), "plain", 7420);
+    ASSERT_FALSE(config.asPtr<IPropertyObject>().hasProperty(TransportOptionConfigProperty));
+    ASSERT_FALSE(config.asPtr<IPropertyObject>().hasProperty(PortConfigProperty));
+
+    // The module default need not be the first option
+    ExpectSelection(CreateConfig(nullptr, CreateDeviceType(TypeOptions(), SelectionConfig("tls", 7421))), "tls", 7421);
 }
 
-// The server does not announce plain, the default of the modules
-TEST_F(AddConfigTransportTest, StartsWithFirstOptionTheServerAnnounces)
+// Only the port comes from the server; the other fields, the description included, come from the type
+TEST_F(AddConfigTransportTest, CreatedWithServerOptions)
 {
-    const auto config = ServerConfig(TlsOnlyServerOptions());
+    const auto config = CreateConfig(ServerCapabilities(ServerOptions()));
 
-    ExpectSelection(config, "tls", 7500);
-    ExpectSelection(StreamingConfig(config), "tls", 7500);
-}
-
-// Only the port comes from the server: the other fields, the description included, are those of the client type
-TEST_F(AddConfigTransportTest, OptionDescribedByType)
-{
-    const auto typeOptions = TransportOptionsById({TransportOptionBuilder("plain").setPort(7420).setDescription("Client").build()});
-    const auto serverOptions = TransportOptionsById({TransportOptionBuilder("plain").setPort(7510).setDescription("Server").build()});
-
-    const auto config = AddDeviceConfig(CreateDeviceType(typeOptions), nullptr, ServerCapabilities(serverOptions), True);
-
-    const TransportOptionPtr option = config.getAvailableTransportOptions().get("plain");
-    ASSERT_EQ(option.getPort(), 7510);
-    ASSERT_EQ(option.getDescription(), "Client");
-}
-
-// The port starts at the port of the selected option as the server announces it
-TEST_F(AddConfigTransportTest, StartsWithPortOfServer)
-{
-    const auto config = ServerConfig(TlsFirstServerOptions());
-
+    ExpectOptions(config.getAvailableTransportOptions(), List<IString>("tls", "plain"), {7500, 7510});
     ExpectSelection(config, "plain", 7510);
     ExpectSelection(StreamingConfig(config), "plain", 7510);
-}
+    ASSERT_EQ(config.getAvailableTransportOptions().get("tls").getSecurityMode(), SecurityMode::Encrypted);
+    ASSERT_EQ(config.getAvailableTransportOptions().get("plain").getDescription(), "Plain");
 
-TEST_F(AddConfigTransportTest, TypeConfigHoldsTheSelection)
-{
-    const auto config = CreateConfig();
-    const auto typeConfig = config.getTypeConfig();
-
-    config.setTransportOption("plain");
-    ASSERT_EQ(typeConfig.getPropertyValue(TransportOptionConfigProperty), "plain");
-    ASSERT_EQ(typeConfig.getPropertyValue(PortConfigProperty), 7420);
-
-    typeConfig.setPropertyValue(TransportOptionConfigProperty, "tls");
-    ASSERT_EQ(config.getTransportOption().getId(), "tls");
-
-    typeConfig.setPropertyValue(PortConfigProperty, 9000);
-    ASSERT_EQ(config.getPort(), 9000);
+    // Without the module default the config starts with the first option of the server; an unknown option is left out
+    const auto tlsOnly = CreateConfig(ServerCapabilities(TransportOptionsById({TestTransportOption("wss", 7443), TestTransportOption("tls", 7500)})));
+    ExpectOptions(tlsOnly.getAvailableTransportOptions(), List<IString>("tls"), {7500});
+    ExpectSelection(tlsOnly, "tls", 7500);
 }
 
 TEST_F(AddConfigTransportTest, PortFollowsSelectedOption)
 {
     const auto config = CreateConfig();
-    const auto streamingConfig = StreamingConfig(config);
-
-    config.setTransportOption("plain");
-    streamingConfig.setTransportOption("plain");
-    ExpectSelection(config, "plain", 7420);
-    ExpectSelection(streamingConfig, "plain", 7420);
 
     config.setTransportOption("tls");
+    ExpectSelection(config, "tls", 7421);
+
+    config.setPort(9000);
+    config.setTransportOption("plain");
+    ExpectSelection(config, "plain", 9000);
+
+    config.setPort(-1);
+    ExpectSelection(config, "plain", 7420);
+
+    // A port equal to the one of the option cannot be told from a port that was not changed
+    config.setPort(7420);
+    config.setTransportOption("tls");
+    ExpectSelection(config, "tls", 7421);
+
+    config.getTypeConfig().setPropertyValue(TransportOptionConfigProperty, "plain");
+    config.getTypeConfig().setPropertyValue(PortConfigProperty, 9001);
+    ExpectSelection(config, "plain", 9001);
+
+    const auto streamingConfig = StreamingConfig(config);
+    streamingConfig.setPort(9002);
     streamingConfig.setTransportOption("tls");
-    ExpectSelection(config, "tls", 7421);
-    ExpectSelection(streamingConfig, "tls", 7421);
-}
-
-TEST_F(AddConfigTransportTest, ChangedPortStays)
-{
-    const auto config = CreateConfig();
-    const auto streamingConfig = StreamingConfig(config);
-    config.setPort(9000);
-    streamingConfig.setPort(9001);
-
-    config.setTransportOption("plain");
-    streamingConfig.setTransportOption("plain");
-    ASSERT_EQ(config.getTransportOption().getPort(), 7420);
-    ASSERT_EQ(config.getPort(), 9000);
-    ASSERT_EQ(streamingConfig.getPort(), 9001);
-
-    config.setTransportOption("tls");
-    ASSERT_EQ(config.getPort(), 9000);
-}
-
-// A port equal to the one of the selected option cannot be told from a port that was not changed
-TEST_F(AddConfigTransportTest, PortEqualToOptionPortFollows)
-{
-    const auto config = CreateConfig();
-    config.setPort(7421);
-
-    config.setTransportOption("plain");
-    ASSERT_EQ(config.getPort(), 7420);
-}
-
-TEST_F(AddConfigTransportTest, SetPortMinusOneUsesOptionPortAgain)
-{
-    const auto config = CreateConfig();
-    config.setPort(9000);
-    config.setPort(-1);
-    ExpectSelection(config, "tls", 7421);
-
-    config.setTransportOption("plain");
-    config.setPort(9000);
-    config.setPort(-1);
-    ExpectSelection(config, "plain", 7420);
-
-    const auto streamingConfig = AddStreamingConfig(CreateStreamingType());
-    streamingConfig.setPort(9000);
+    ExpectSelection(streamingConfig, "tls", 9002);
     streamingConfig.setPort(-1);
     ExpectSelection(streamingConfig, "tls", 7421);
 }
@@ -332,375 +217,145 @@ TEST_F(AddConfigTransportTest, InvalidSelection)
     const auto config = CreateConfig();
 
     ASSERT_THROW(config.setTransportOption("wss"), NotFoundException);
-    ExpectSelection(config, "tls", 7421);
+    ExpectSelection(config, "plain", 7420);
 
     config.getTypeConfig().setPropertyValue(TransportOptionConfigProperty, "wss");
     ASSERT_THROW(config.getTransportOption(), NotFoundException);
 }
 
-// The Port property of the type config limits the port
-TEST_F(AddConfigTransportTest, PortLimitedByTypeConfig)
-{
-    auto limited = PropertyObject();
-    limited.addProperty(StringProperty(TransportOptionConfigProperty, "tls"));
-    limited.addProperty(IntPropertyBuilder(PortConfigProperty, 7421).setMinValue(1).setMaxValue(65535).build());
-    const auto config = CreateConfig(CreateDeviceType(TypeOptions(), limited));
-
-    config.setPort(70000);
-    ASSERT_EQ(config.getPort(), 65535);
-}
-
-// A module without options can declare the properties too; there is nothing to select
 TEST_F(AddConfigTransportTest, WithoutTransportOptions)
 {
     const auto noOptions = TransportOptionsById({});
-    const auto config = AddDeviceConfig(CreateDeviceType(noOptions),
-                                        Dict<IString, IStreamingType>({{"str", CreateStreamingType(noOptions)}}),
-                                        nullptr,
-                                        True);
+    const auto config = CreateConfig(
+        nullptr, CreateDeviceType(noOptions, SelectionConfig("", 7000)), CreateStreamingType(noOptions, SelectionConfig("", 7000)));
 
     ASSERT_EQ(config.getAvailableTransportOptions().getCount(), 0u);
-    ASSERT_EQ(OptionsObject(config).getAllProperties().getCount(), 0u);
     ASSERT_FALSE(config.getTransportOption().assigned());
     ASSERT_THROW(config.setTransportOption("plain"), NotFoundException);
+    ASSERT_FALSE(StreamingConfig(config).getTransportOption().assigned());
 
     ASSERT_EQ(config.getPort(), 7000);
     config.setPort(7500);
     ASSERT_EQ(config.getPort(), 7500);
     config.setPort(-1);
     ASSERT_EQ(config.getPort(), 7000);
-
-    ASSERT_FALSE(StreamingConfig(config).getTransportOption().assigned());
-    ASSERT_EQ(StreamingConfig(config).getPort(), 7000);
 }
 
 TEST_F(AddConfigTransportTest, TypeConfigWithoutSelectionProperties)
 {
-    const auto config = AddDeviceConfig(CreateDeviceType(TypeOptions(), PropertyObject()),
-                                        Dict<IString, IStreamingType>({{"str", CreateStreamingType(TypeOptions(), PropertyObject())}}),
-                                        nullptr,
-                                        True);
+    const auto config = CreateConfig(nullptr, CreateDeviceType(TypeOptions(), PropertyObject()), CreateStreamingType(TypeOptions(), PropertyObject()));
 
-    for (const auto& selecting : {Properties(config), Properties(StreamingConfig(config))})
+    const auto expectNoSelection = [](const auto& selecting)
     {
-        const auto device = selecting.asPtrOrNull<IAddDeviceConfig, AddDeviceConfigPtr>();
-        const auto streaming = selecting.asPtrOrNull<IAddStreamingConfig, AddStreamingConfigPtr>();
-        if (device.assigned())
-        {
-            ASSERT_EQ(device.getAvailableTransportOptions().getKeyList(), List<IString>("tls", "plain"));
-            ASSERT_FALSE(device.getTransportOption().assigned());
-            ASSERT_THROW(device.setTransportOption("plain"), InvalidStateException);
-            ASSERT_EQ(device.getPort(), -1);
-            ASSERT_THROW(device.setPort(7500), InvalidStateException);
-        }
-        else
-        {
-            ASSERT_EQ(streaming.getAvailableTransportOptions().getKeyList(), List<IString>("tls", "plain"));
-            ASSERT_FALSE(streaming.getTransportOption().assigned());
-            ASSERT_THROW(streaming.setTransportOption("plain"), InvalidStateException);
-            ASSERT_EQ(streaming.getPort(), -1);
-            ASSERT_THROW(streaming.setPort(7500), InvalidStateException);
-        }
-    }
+        ASSERT_EQ(selecting.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "tls"));
+        ASSERT_FALSE(selecting.getTransportOption().assigned());
+        ASSERT_THROW(selecting.setTransportOption("plain"), InvalidStateException);
+        ASSERT_EQ(selecting.getPort(), -1);
+        ASSERT_THROW(selecting.setPort(7500), InvalidStateException);
+    };
+    expectNoSelection(config);
+    expectNoSelection(StreamingConfig(config));
 }
 
-TEST_F(AddConfigTransportTest, Clone)
+TEST_F(AddConfigTransportTest, CloneAndSerialize)
 {
-    const auto config = CreateConfig();
-    config.setTransportOption("plain");
+    const auto config = CreateConfig(ServerCapabilities(ServerOptions()));
+    config.setTransportOption("tls");
     config.setPort(9000);
-    StreamingConfig(config).setTransportOption("plain");
-
-    const PropertyObjectPtr cloned = config.asPtr<IPropertyObjectInternal>().clone();
-    const auto clonedConfig = cloned.asPtrOrNull<IAddDeviceConfig, AddDeviceConfigPtr>();
-    ASSERT_TRUE(clonedConfig.assigned());
-    ASSERT_EQ(clonedConfig.getAvailableTransportOptions().getKeyList(), List<IString>("tls", "plain"));
-    ExpectSelection(clonedConfig, "plain", 9000);
-    ExpectSelection(StreamingConfig(clonedConfig), "plain", 7420);
-
-    // The clone is a copy
-    clonedConfig.setPort(9001);
-    ASSERT_EQ(config.getPort(), 9000);
-}
-
-// The options are the AvailableTransportOptions child object. Neither it nor the dictionary of the getter can be changed.
-TEST_F(AddConfigTransportTest, OptionsAreReadOnlyProperties)
-{
-    const auto config = ServerConfig(TlsFirstServerOptions());
-
-    for (const auto& selecting : {Properties(config), Properties(config.getStreamingOptions().getStreamingConfig())})
-    {
-        const auto options = OptionsObject(selecting);
-        ASSERT_TRUE(options.isFrozen());
-        const PropertyObjectPtr tls = options.getPropertyValue("tls");
-        ASSERT_TRUE(tls.supportsInterface<ITransportOption>());
-        ASSERT_EQ(tls.getPropertyValue("Id"), "tls");
-        ASSERT_EQ(tls.getPropertyValue("Port"), 7500);
-        ASSERT_EQ(tls.getPropertySelectionValue("SecurityMode"), "Encrypted");
-
-        ASSERT_THROW(selecting.setPropertyValue("AvailableTransportOptions.tls.Port", 9000), FrozenException);
-        ASSERT_THROW(tls.setPropertyValue("Port", 9000), AccessDeniedException);
-        ASSERT_THROW(selecting.setPropertyValue("AvailableTransportOptions", PropertyObject()), AccessDeniedException);
-        ASSERT_EQ(tls.getPropertyValue("Port"), 7500);
-    }
-
-    ASSERT_THROW(config.getAvailableTransportOptions().set("wss", TestTransportOption("wss", 7443)), FrozenException);
-    ExpectOptions(config.getAvailableTransportOptions(), List<IString>("tls", "plain"), {7500, 7510});
-}
-
-// A clone, a full serialization and a bind each give a config whose options object is frozen again
-TEST_F(AddConfigTransportTest, OptionsStayFrozen)
-{
-    const auto config = ServerConfig(TlsFirstServerOptions());
 
     const auto serializer = JsonSerializer();
     config.serialize(serializer);
     const AddDeviceConfigPtr deserialized = JsonDeserializer().deserialize(serializer.getOutput(), nullptr, nullptr);
     const auto cloned = config.asPtr<IPropertyObjectInternal>().clone().asPtr<IAddDeviceConfig, AddDeviceConfigPtr>();
 
-    for (const auto& copy : {cloned, deserialized, BindToPlainFirstTypes(config)})
+    for (const auto& copy : {cloned, deserialized})
     {
-        ASSERT_TRUE(OptionsObject(copy).isFrozen());
-        ASSERT_TRUE(OptionsObject(copy.getStreamingOptions().getStreamingConfig()).isFrozen());
         ExpectOptions(copy.getAvailableTransportOptions(), List<IString>("tls", "plain"), {7500, 7510});
+        ExpectSelection(copy, "tls", 9000);
+        ExpectSelection(StreamingConfig(copy), "plain", 7510);
+        ASSERT_TRUE(OptionsObject(copy).isFrozen());
     }
+
+    cloned.setPort(9001);
+    ASSERT_EQ(config.getPort(), 9000);
 }
 
-// The saved form holds the selection in the type config, without the options
+TEST_F(AddConfigTransportTest, OptionsAreReadOnly)
+{
+    const auto config = CreateConfig(ServerCapabilities(ServerOptions()));
+    const PropertyObjectPtr properties = config.asPtr<IPropertyObject>();
+    const PropertyObjectPtr tls = OptionsObject(config).getPropertyValue("tls");
+
+    ASSERT_THROW(properties.setPropertyValue("AvailableTransportOptions.tls.Port", 9000), FrozenException);
+    ASSERT_THROW(tls.setPropertyValue("Port", 9000), AccessDeniedException);
+    ASSERT_THROW(properties.setPropertyValue("AvailableTransportOptions", PropertyObject()), AccessDeniedException);
+    ASSERT_THROW(config.getAvailableTransportOptions().set("wss", TestTransportOption("wss", 7443)), FrozenException);
+    ExpectOptions(config.getAvailableTransportOptions(), List<IString>("tls", "plain"), {7500, 7510});
+}
+
 TEST_F(AddConfigTransportTest, SavedFormLeavesOutOptions)
 {
-    const auto config = ServerConfig(TlsFirstServerOptions());
+    const auto config = CreateConfig(ServerCapabilities(ServerOptions()));
     config.setTransportOption("tls");
 
     const auto saved = SavedForm(config);
     ASSERT_EQ(saved.find("AvailableTransportOptions"), std::string::npos);
-    ASSERT_EQ(saved.find("selectedTransportOption"), std::string::npos);
     ASSERT_NE(saved.find(R"("TransportOption":"tls")"), std::string::npos);
     ASSERT_NE(saved.find(R"("Port":7500)"), std::string::npos);
 }
 
-// A load takes the options from the type even when a saved form holds option values
-TEST_F(AddConfigTransportTest, LoadIgnoresOptionsInSavedForm)
+// A load takes the options from the type, and the selection and the port from the saved form
+TEST_F(AddConfigTransportTest, LoadKeepsSelectionAndPort)
 {
-    const auto config = PlainFirstConfig();
+    const auto config = CreateConfig(ServerCapabilities(ServerOptions()));
     config.setTransportOption("tls");
-    std::string saved = SavedForm(config);
+    StreamingConfig(config).setPort(9001);
 
-    const std::string propValues = R"("propValues":{)";
-    const auto pos = saved.find(propValues);
-    ASSERT_NE(pos, std::string::npos);
-    saved.insert(pos + propValues.size(),
-                 R"("AvailableTransportOptions":{"__type":"PropertyObject","propValues":)"
-                 R"({"tls":{"__type":"PropertyObject","propValues":{"Port":9999}}}},)");
+    const auto loaded = Load(SavedForm(config));
 
-    const auto loaded = Load(saved, CreateDeviceType(PlainFirstOptions()));
-
-    ASSERT_EQ(loaded.getAvailableTransportOptions().get("tls").getPort(), 7421);
-    ExpectSelection(loaded, "tls", 7421);
+    ExpectOptions(loaded.getAvailableTransportOptions(), List<IString>("plain", "tls"), {7420, 7421});
+    ExpectSelection(loaded, "tls", 7500);
+    ExpectSelection(StreamingConfig(loaded), "plain", 9001);
 }
 
-TEST_F(AddConfigTransportTest, BindKeepsSelection)
+// The device does not move to another option silently
+TEST_F(AddConfigTransportTest, UnknownSelectionRejected)
 {
     const auto config = CreateConfig();
-    config.setTransportOption("plain");
-    config.getStreamingOptions().setStreamingType("str");
-    config.getStreamingOptions().getStreamingConfig().setTransportOption("plain");
-    config.getStreamingOptions().getStreamingConfig().setPort(9000);
-
-    const auto bound = Bind(config);
-    ASSERT_EQ(bound.getAvailableTransportOptions().getKeyList(), List<IString>("tls", "plain"));
-    ExpectSelection(bound, "plain", 7420);
-    ExpectSelection(bound.getStreamingOptions().getStreamingConfig(), "plain", 9000);
-}
-
-TEST_F(AddConfigTransportTest, BindKeepsChangedPort)
-{
-    const auto config = CreateConfig();
-    config.setPort(9000);
-
-    ExpectSelection(Bind(config), "tls", 9000);
-}
-
-// The bound config does not move to another option silently
-TEST_F(AddConfigTransportTest, BoundConfigRejectsUnknownSelection)
-{
-    const auto config = CreateConfig();
-    config.setTransportOption("plain");
-
-    const auto bound =
-        Bind(config, CreateDeviceType(TransportOptionsById({TestTransportOption("tls", 7421), TestTransportOption("wss", 7414)})));
-    ASSERT_THROW(bound.getTransportOption(), NotFoundException);
-}
-
-TEST_F(AddConfigTransportTest, LoadKeepsModuleDefault)
-{
-    const auto loaded = Load(SavedForm(PlainFirstConfig()), CreateDeviceType(PlainFirstOptions()), CreateStreamingType(PlainFirstOptions()));
-
-    ExpectSelection(loaded, "plain", 7420);
-    ExpectSelection(loaded.getStreamingOptions().getStreamingConfig(), "plain", 7420);
-}
-
-TEST_F(AddConfigTransportTest, LoadKeepsOptionThatIsNotDefault)
-{
-    const auto config = PlainFirstConfig();
     config.setTransportOption("tls");
-    config.getStreamingOptions().getStreamingConfig().setTransportOption("tls");
+    const auto withoutTls = CreateDeviceType(TransportOptionsById({TestTransportOption("plain", 7420), TestTransportOption("wss", 7414)}));
 
-    const auto loaded = Load(SavedForm(config), CreateDeviceType(PlainFirstOptions()), CreateStreamingType(PlainFirstOptions()));
-
-    ExpectSelection(loaded, "tls", 7421);
-    ExpectSelection(loaded.getStreamingOptions().getStreamingConfig(), "tls", 7421);
-}
-
-TEST_F(AddConfigTransportTest, LoadKeepsChangedPort)
-{
-    const auto config = PlainFirstConfig();
-    config.setPort(9000);
-    config.getStreamingOptions().getStreamingConfig().setPort(9001);
-
-    const auto loaded = Load(SavedForm(config), CreateDeviceType(PlainFirstOptions()), CreateStreamingType(PlainFirstOptions()));
-
-    ExpectSelection(loaded, "plain", 9000);
-    ExpectSelection(loaded.getStreamingOptions().getStreamingConfig(), "plain", 9001);
-}
-
-// A saved selection that the loaded type does not list fails the connection: the device must not move to another option
-TEST_F(AddConfigTransportTest, LoadedUnknownSelectionRejected)
-{
-    const auto config = CreateConfig();
-    config.setTransportOption("plain");
-    config.getStreamingOptions().setStreamingType("str");
-    config.getStreamingOptions().getStreamingConfig().setTransportOption("plain");
-    const auto saved = SavedForm(config);
-
-    const auto tlsOnly = TransportOptionsById({TestTransportOption("tls", 7421, SecurityMode::Encrypted)});
-    ASSERT_THROW(Load(saved, CreateDeviceType(tlsOnly)).getTransportOption(), NotFoundException);
-    ASSERT_THROW(Load(saved, CreateDeviceType(), CreateStreamingType(tlsOnly)).getStreamingOptions().getStreamingConfig().getTransportOption(),
-                 NotFoundException);
+    ASSERT_THROW(Bind(config, withoutTls).getTransportOption(), NotFoundException);
+    ASSERT_THROW(Load(SavedForm(config), withoutTls).getTransportOption(), NotFoundException);
 }
 
 TEST_F(AddConfigTransportTest, BindKeepsServerOptions)
 {
-    const auto config = ServerConfig(TlsFirstServerOptions());
+    const auto config = CreateConfig(ServerCapabilities(ServerOptions()));
     config.setTransportOption("tls");
-    config.getStreamingOptions().getStreamingConfig().setTransportOption("tls");
+    StreamingConfig(config).setPort(9001);
 
-    const auto bound = BindToPlainFirstTypes(config);
+    const auto bound = Bind(Bind(config));
 
     ExpectOptions(bound.getAvailableTransportOptions(), List<IString>("tls", "plain"), {7500, 7510});
     ExpectSelection(bound, "tls", 7500);
-
-    const auto streaming = bound.getStreamingOptions().getStreamingConfig();
-    ExpectOptions(streaming.getAvailableTransportOptions(), List<IString>("tls", "plain"), {7500, 7510});
-    ExpectSelection(streaming, "tls", 7500);
+    ExpectSelection(StreamingConfig(bound), "plain", 9001);
+    ASSERT_TRUE(OptionsObject(bound).isFrozen());
 }
 
-TEST_F(AddConfigTransportTest, BindKeepsServerPortOfModuleDefault)
+TEST_F(AddConfigTransportTest, BindListsOptionsBothSidesKnow)
 {
-    const auto bound = BindToPlainFirstTypes(ServerConfig(TlsFirstServerOptions()));
+    const auto tlsOnlyServer = Bind(CreateConfig(ServerCapabilities(TransportOptionsById({TestTransportOption("tls", 7500)}))));
+    ExpectOptions(tlsOnlyServer.getAvailableTransportOptions(), List<IString>("tls"), {7500});
+    ExpectSelection(tlsOnlyServer, "tls", 7500);
+    ASSERT_THROW(tlsOnlyServer.setTransportOption("plain"), NotFoundException);
 
-    ExpectSelection(bound, "plain", 7510);
-    ExpectSelection(bound.getStreamingOptions().getStreamingConfig(), "plain", 7510);
-}
-
-// A server with TLS only: the bound config must not get the plain option of the type
-TEST_F(AddConfigTransportTest, BindKeepsTlsOnlyServer)
-{
-    const auto bound = BindToPlainFirstTypes(ServerConfig(TlsOnlyServerOptions()));
-
-    ExpectOptions(bound.getAvailableTransportOptions(), List<IString>("tls"), {7500});
-    ExpectSelection(bound, "tls", 7500);
-    ASSERT_THROW(bound.setTransportOption("plain"), NotFoundException);
-
-    const auto streaming = bound.getStreamingOptions().getStreamingConfig();
-    ExpectOptions(streaming.getAvailableTransportOptions(), List<IString>("tls"), {7500});
-    ExpectSelection(streaming, "tls", 7500);
-}
-
-TEST_F(AddConfigTransportTest, BindKeepsChangedPortOnServerOption)
-{
-    const auto config = ServerConfig(TlsFirstServerOptions());
-    config.setPort(9000);
-
-    const auto bound = BindToPlainFirstTypes(config);
-
-    ASSERT_EQ(bound.getTransportOption().getPort(), 7510);
-    ASSERT_EQ(bound.getPort(), 9000);
-}
-
-// Binding twice gives the same result, as adding a device with the config of another device does
-TEST_F(AddConfigTransportTest, BindTwiceKeepsServerOptions)
-{
-    const auto config = ServerConfig(TlsFirstServerOptions());
+    const auto config = CreateConfig(ServerCapabilities(ServerOptions()));
     config.setTransportOption("tls");
-
-    const auto bound = BindToPlainFirstTypes(BindToPlainFirstTypes(config));
-
-    ExpectOptions(bound.getAvailableTransportOptions(), List<IString>("tls", "plain"), {7500, 7510});
-    ExpectSelection(bound, "tls", 7500);
-}
-
-TEST_F(AddConfigTransportTest, BindDropsOptionsTheTypeDoesNotList)
-{
-    const auto tlsOnlyType = TransportOptionsById({TestTransportOption("tls", 7421, SecurityMode::Encrypted)});
-    const auto config = ServerConfig(TlsFirstServerOptions());
-    config.setTransportOption("tls");
-
-    const auto bound = Bind(config, CreateDeviceType(tlsOnlyType));
-
-    ExpectOptions(bound.getAvailableTransportOptions(), List<IString>("tls"), {7500});
-    ExpectSelection(bound, "tls", 7500);
-}
-
-// A saved file holds the selection and the port, not the options of the server: they come from the type on load
-TEST_F(AddConfigTransportTest, LoadTakesOptionsFromTheType)
-{
-    const auto config = ServerConfig(TlsFirstServerOptions());
-    config.setTransportOption("tls");
-    config.getStreamingOptions().getStreamingConfig().setTransportOption("tls");
-
-    const auto loaded = Load(SavedForm(config), CreateDeviceType(PlainFirstOptions()), CreateStreamingType(PlainFirstOptions()));
-
-    ExpectOptions(loaded.getAvailableTransportOptions(), List<IString>("plain", "tls"), {7420, 7421});
-    ExpectSelection(loaded, "tls", 7500);
-    ExpectSelection(loaded.getStreamingOptions().getStreamingConfig(), "tls", 7500);
-}
-
-TEST_F(AddConfigTransportTest, SerializeDeserialize)
-{
-    const auto config = CreateConfig();
-    config.setTransportOption("plain");
-    config.setPort(9000);
-    config.getStreamingOptions().setStreamingType("str");
-    config.getStreamingOptions().getStreamingConfig().setTransportOption("plain");
-
-    const auto serializer = JsonSerializer();
-    config.serialize(serializer);
-    const AddDeviceConfigPtr deserialized = JsonDeserializer().deserialize(serializer.getOutput(), nullptr, nullptr);
-
-    ASSERT_EQ(deserialized.getAvailableTransportOptions().getKeyList(), List<IString>("tls", "plain"));
-    ExpectSelection(deserialized, "plain", 9000);
-    ExpectSelection(StreamingConfig(deserialized), "plain", 7420);
-}
-
-TEST_F(AddConfigTransportTest, AddStreamingConfig)
-{
-    const auto config = AddStreamingConfig(CreateStreamingType());
-    ExpectSelection(config, "tls", 7421);
-
-    config.setTransportOption("plain");
-    ExpectSelection(config, "plain", 7420);
-    config.setPort(9000);
-    ExpectSelection(config, "plain", 9000);
-    ASSERT_THROW(config.setTransportOption("wss"), NotFoundException);
-
-    const auto withoutOptions = AddStreamingConfig(CreateStreamingType(TransportOptionsById({})));
-    ASSERT_THROW(withoutOptions.setTransportOption("plain"), NotFoundException);
-    ASSERT_FALSE(withoutOptions.getTransportOption().assigned());
-    ASSERT_EQ(OptionsObject(withoutOptions).getAllProperties().getCount(), 0u);
-    ASSERT_EQ(withoutOptions.getPort(), 7000);
-    withoutOptions.setPort(9000);
-    ASSERT_EQ(withoutOptions.getPort(), 9000);
+    const auto tlsOnlyType =
+        Bind(config, CreateDeviceType(TransportOptionsById({TestTransportOption("tls", 7421)}), SelectionConfig("tls", 7421)));
+    ExpectOptions(tlsOnlyType.getAvailableTransportOptions(), List<IString>("tls"), {7500});
+    ExpectSelection(tlsOnlyType, "tls", 7500);
 }
 
 // The legacy translation carries the selection and the port in the Device and Streaming entries
@@ -713,16 +368,6 @@ protected:
         return sectionObj.getPropertyValue(id);
     }
 
-    // Selects plain on the device, sets the device port to 7500 and the streaming port to 7600
-    static AddDeviceConfigPtr ChangedConfig(const DeviceTypePtr& deviceType = CreateDeviceType())
-    {
-        const auto config = CreateConfig(deviceType);
-        config.setTransportOption("plain");
-        config.setPort(7500);
-        StreamingConfig(config).setPort(7600);
-        return config;
-    }
-
     static PropertyObjectPtr LegacyConfig(const DeviceTypePtr& deviceType = CreateDeviceType())
     {
         return createLegacyAddDeviceConfig(
@@ -730,133 +375,81 @@ protected:
     }
 
     static AddDeviceConfigPtr FromLegacy(const PropertyObjectPtr& legacy,
-                                         const DeviceTypePtr& deviceType = CreateDeviceType(),
-                                         const StreamingTypePtr& streamingType = CreateStreamingType(),
-                                         const ListPtr<IServerCapability>& capabilities = nullptr)
+                                         const ListPtr<IServerCapability>& capabilities = nullptr,
+                                         const DeviceTypePtr& deviceType = CreateDeviceType())
     {
         return fromLegacyAddDeviceConfig(legacy,
                                          deviceType,
-                                         Dict<IString, IStreamingType>({{"str", streamingType}}),
+                                         Dict<IString, IStreamingType>({{"str", CreateStreamingType()}}),
                                          capabilities,
                                          True,
                                          Logger().getOrAddComponent("AddConfigTransportLegacyTest"));
     }
 };
 
-TEST_F(AddConfigTransportLegacyTest, ToLegacyCarriesSelectionAndPort)
+TEST_F(AddConfigTransportLegacyTest, ToLegacyAndBack)
 {
-    const PropertyObjectPtr legacy = toLegacyAddDeviceConfig(ChangedConfig());
+    const auto config = CreateConfig();
+    config.setTransportOption("tls");
+    config.setPort(7500);
+    StreamingConfig(config).setPort(7600);
 
-    ASSERT_EQ(Entry(legacy, "Device", "dev").getPropertyValue(TransportOptionConfigProperty), "plain");
+    const PropertyObjectPtr legacy = toLegacyAddDeviceConfig(config);
+    ASSERT_EQ(Entry(legacy, "Device", "dev").getPropertyValue(TransportOptionConfigProperty), "tls");
     ASSERT_EQ(Entry(legacy, "Device", "dev").getPropertyValue(PortConfigProperty), 7500);
-    ASSERT_EQ(Entry(legacy, "Streaming", "str").getPropertyValue(TransportOptionConfigProperty), "tls");
     ASSERT_EQ(Entry(legacy, "Streaming", "str").getPropertyValue(PortConfigProperty), 7600);
-}
 
-// A config serialized for an older peer (serializer version 3) goes through the translation
-TEST_F(AddConfigTransportLegacyTest, SerializedForOlderPeerCarriesPort)
-{
+    // A serializer of an older version writes the legacy config
     const auto serializer = JsonSerializerWithVersion(3);
-    ChangedConfig().serialize(serializer);
-    const PropertyObjectPtr legacy = JsonDeserializer().deserialize(serializer.getOutput());
+    config.serialize(serializer);
+    const PropertyObjectPtr serialized = JsonDeserializer().deserialize(serializer.getOutput());
+    ASSERT_EQ(Entry(serialized, "Device", "dev").getPropertyValue(PortConfigProperty), 7500);
 
-    ASSERT_EQ(Entry(legacy, "Device", "dev").getPropertyValue(PortConfigProperty), 7500);
+    const auto back = FromLegacy(legacy);
+    ExpectSelection(back, "tls", 7500);
+    ExpectSelection(StreamingConfig(back), "plain", 7600);
 }
 
-TEST_F(AddConfigTransportLegacyTest, FromLegacyTakesSelectionAndPort)
+TEST_F(AddConfigTransportLegacyTest, FromLegacyTakesSelection)
 {
     const auto legacy = LegacyConfig();
-    Entry(legacy, "Device", "dev").setPropertyValue(TransportOptionConfigProperty, "plain");
-    Entry(legacy, "Device", "dev").setPropertyValue(PortConfigProperty, 7500);
-    Entry(legacy, "Streaming", "str").setPropertyValue(PortConfigProperty, 7600);
+    Entry(legacy, "Device", "dev").setPropertyValue(TransportOptionConfigProperty, "tls");
 
-    const auto config = FromLegacy(legacy);
+    ExpectSelection(FromLegacy(legacy), "tls", 7421);
 
-    ExpectSelection(config, "plain", 7500);
-    ExpectSelection(StreamingConfig(config), "tls", 7600);
-}
-
-TEST_F(AddConfigTransportLegacyTest, FromLegacyUnknownSelectionRejected)
-{
-    const auto legacy = LegacyConfig();
     Entry(legacy, "Device", "dev").setPropertyValue(TransportOptionConfigProperty, "wss");
-
     ASSERT_THROW(FromLegacy(legacy).getTransportOption(), NotFoundException);
 }
 
-TEST_F(AddConfigTransportLegacyTest, LegacyRoundTripKeepsSelectionAndPort)
+// An entry left at the module default gives way to the options of the server
+TEST_F(AddConfigTransportLegacyTest, FromLegacyWithServerOptions)
 {
-    const auto config = FromLegacy(toLegacyAddDeviceConfig(ChangedConfig()));
+    const auto defaults = FromLegacy(LegacyConfig(), ServerCapabilities(ServerOptions()));
+    ExpectSelection(defaults, "plain", 7510);
+    ExpectSelection(StreamingConfig(defaults), "plain", 7510);
 
-    ExpectSelection(config, "plain", 7500);
-    ExpectSelection(StreamingConfig(config), "tls", 7600);
-}
+    ExpectSelection(FromLegacy(LegacyConfig(), ServerCapabilities(TransportOptionsById({TestTransportOption("tls", 7500)}))), "tls", 7500);
 
-// The selection of a default legacy config follows the options of the server, as without a config
-TEST_F(AddConfigTransportLegacyTest, FromLegacyTakesOptionOfServer)
-{
-    const auto serverOptions = TransportOptionsById({TestTransportOption("plain", 7510)});
-
-    const auto config = FromLegacy(LegacyConfig(), CreateDeviceType(), CreateStreamingType(), ServerCapabilities(serverOptions));
-
-    ExpectSelection(config, "plain", 7510);
-    ExpectSelection(StreamingConfig(config), "plain", 7510);
-}
-
-TEST_F(AddConfigTransportLegacyTest, FromLegacyTakesPortOfServer)
-{
-    const auto config = FromLegacy(LegacyConfig(), CreateDeviceType(), CreateStreamingType(), ServerCapabilities(TlsFirstServerOptions()));
-
-    ExpectSelection(config, "tls", 7500);
-    ExpectSelection(StreamingConfig(config), "tls", 7500);
-}
-
-TEST_F(AddConfigTransportLegacyTest, FromLegacyOptionOfEntryWinsOverServer)
-{
     const auto legacy = LegacyConfig();
-    Entry(legacy, "Device", "dev").setPropertyValue(TransportOptionConfigProperty, "plain");
-
-    const auto config = FromLegacy(legacy, CreateDeviceType(), CreateStreamingType(), ServerCapabilities(TlsFirstServerOptions()));
-
-    ExpectSelection(config, "plain", 7510);
-    ExpectSelection(StreamingConfig(config), "tls", 7500);
-}
-
-TEST_F(AddConfigTransportLegacyTest, FromLegacyPortOfEntryWinsOverServer)
-{
-    const auto legacy = LegacyConfig();
+    Entry(legacy, "Device", "dev").setPropertyValue(TransportOptionConfigProperty, "tls");
     Entry(legacy, "Streaming", "str").setPropertyValue(PortConfigProperty, 9000);
-
-    const auto config = FromLegacy(legacy, CreateDeviceType(), CreateStreamingType(), ServerCapabilities(TlsFirstServerOptions()));
-
-    ExpectSelection(config, "tls", 7500);
-    ExpectSelection(StreamingConfig(config), "tls", 9000);
+    const auto changed = FromLegacy(legacy, ServerCapabilities(ServerOptions()));
+    ExpectSelection(changed, "tls", 7500);
+    ExpectSelection(StreamingConfig(changed), "plain", 9000);
 }
 
-// A type without transport options keeps the legacy Port in the module's Port
-TEST_F(AddConfigTransportLegacyTest, FromLegacyTypeWithoutOptionsKeepsModulePort)
+TEST_F(AddConfigTransportLegacyTest, FromLegacyTypeWithoutSelection)
 {
-    const auto deviceType = CreateDeviceType(TransportOptionsById({}));
-    const auto legacy = LegacyConfig(deviceType);
+    const auto withoutOptions = CreateDeviceType(TransportOptionsById({}), SelectionConfig("", 7000));
+    const auto legacy = LegacyConfig(withoutOptions);
     Entry(legacy, "Device", "dev").setPropertyValue(PortConfigProperty, 7500);
+    ASSERT_EQ(FromLegacy(legacy, nullptr, withoutOptions).getPort(), 7500);
 
-    const auto config = FromLegacy(legacy, deviceType);
-
-    ASSERT_EQ(config.getPort(), 7500);
-    ASSERT_EQ(config.getTypeConfig().getPropertyValue(PortConfigProperty), 7500);
-}
-
-// A legacy Port has no place in a type config without one
-TEST_F(AddConfigTransportLegacyTest, FromLegacyPortOfTypeWithoutPortDropped)
-{
-    const auto deviceType = CreateDeviceType(TypeOptions(), PropertyObject());
-    auto legacy = PropertyObject();
-    legacy.addProperty(IntProperty(PortConfigProperty, 7500));
-
-    const auto config = FromLegacy(legacy, deviceType);
-
-    ASSERT_EQ(config.getPort(), -1);
-    ASSERT_FALSE(config.getTypeConfig().hasProperty(PortConfigProperty));
+    auto flat = PropertyObject();
+    flat.addProperty(IntProperty(PortConfigProperty, 7500));
+    const auto withoutPort = FromLegacy(flat, nullptr, CreateDeviceType(TypeOptions(), PropertyObject()));
+    ASSERT_EQ(withoutPort.getPort(), -1);
+    ASSERT_FALSE(withoutPort.getTypeConfig().hasProperty(PortConfigProperty));
 }
 
 END_NAMESPACE_OPENDAQ

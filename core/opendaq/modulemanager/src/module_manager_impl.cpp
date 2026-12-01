@@ -912,7 +912,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
         auto config = createAddDeviceConfigForType(deviceType, capabilities, streamingTypes);
         // The legacy default config selects MinConnections, so an add without a config keeps it for backwards compatibility
         if (const auto options = config.getStreamingOptions(); options.assigned())
-            options.setStreamingMode(StreamingMode::MinConnections);
+            options.setStreamingTopology(StreamingTopology::MinConnections);
         return config;
     };
 

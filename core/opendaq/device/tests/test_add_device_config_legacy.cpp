@@ -172,7 +172,7 @@ struct IdentityCase
     std::string name;
     DeviceKind kind;
     std::string selected;
-    StreamingMode mode;
+    StreamingTopology mode;
     AddressType addressType;
     Bool scanOnAdd;
     Int port;
@@ -197,7 +197,7 @@ TEST_P(AddDeviceConfigLegacyIdentityTest, NewToOldToNew)
     if (const auto options = config.getStreamingOptions(); options.assigned())
     {
         options.setStreamingType(param.selected.empty() ? nullptr : String(param.selected));
-        options.setStreamingMode(param.mode);
+        options.setStreamingTopology(param.mode);
         options.getAvailableStreamingConfigs().get(LtId).getTypeConfig().setPropertyValue("Port", param.port);
     }
 
@@ -208,14 +208,14 @@ INSTANTIATE_TEST_SUITE_P(
     AddDeviceConfigLegacy,
     AddDeviceConfigLegacyIdentityTest,
     testing::Values(
-        IdentityCase{"NoSelection", DeviceKind::Mirrored, "", StreamingMode::MinHops, AddressType::IPv4, True, 7420},
-        IdentityCase{"Selected", DeviceKind::Mirrored, "OpenDAQLTStreaming", StreamingMode::MinHops, AddressType::IPv4, True, 7420},
-        IdentityCase{"MinConnections", DeviceKind::Mirrored, "", StreamingMode::MinConnections, AddressType::IPv4, True, 7420},
-        IdentityCase{"IPv6", DeviceKind::Mirrored, "", StreamingMode::MinHops, AddressType::IPv6, True, 7420},
-        IdentityCase{"ScanOnAddOff", DeviceKind::Mirrored, "", StreamingMode::MinHops, AddressType::IPv4, False, 7420},
-        IdentityCase{"ChangedTypeConfigs", DeviceKind::Mirrored, "", StreamingMode::MinHops, AddressType::IPv4, True, 1},
-        IdentityCase{"Unspecified", DeviceKind::Unspecified, "OpenDAQLTStreaming", StreamingMode::MinHops, AddressType::IPv4, True, 1},
-        IdentityCase{"Adapter", DeviceKind::Adapter, "", StreamingMode::MinHops, AddressType::IPv4, True, 1}),
+        IdentityCase{"NoSelection", DeviceKind::Mirrored, "", StreamingTopology::MinHops, AddressType::IPv4, True, 7420},
+        IdentityCase{"Selected", DeviceKind::Mirrored, "OpenDAQLTStreaming", StreamingTopology::MinHops, AddressType::IPv4, True, 7420},
+        IdentityCase{"MinConnections", DeviceKind::Mirrored, "", StreamingTopology::MinConnections, AddressType::IPv4, True, 7420},
+        IdentityCase{"IPv6", DeviceKind::Mirrored, "", StreamingTopology::MinHops, AddressType::IPv6, True, 7420},
+        IdentityCase{"ScanOnAddOff", DeviceKind::Mirrored, "", StreamingTopology::MinHops, AddressType::IPv4, False, 7420},
+        IdentityCase{"ChangedTypeConfigs", DeviceKind::Mirrored, "", StreamingTopology::MinHops, AddressType::IPv4, True, 1},
+        IdentityCase{"Unspecified", DeviceKind::Unspecified, "OpenDAQLTStreaming", StreamingTopology::MinHops, AddressType::IPv4, True, 1},
+        IdentityCase{"Adapter", DeviceKind::Adapter, "", StreamingTopology::MinHops, AddressType::IPv4, True, 1}),
     [](const testing::TestParamInfo<IdentityCase>& info) { return info.param.name; });
 
 TEST_F(AddDeviceConfigLegacyTest, OldToNewToOldIsStableAfterOnePass)
@@ -240,7 +240,7 @@ struct StreamingCase
     Int heuristic;
     bool connect;
     std::string selected;
-    StreamingMode mode;
+    StreamingTopology mode;
 };
 
 void PrintTo(const StreamingCase& streamingCase, std::ostream* os)
@@ -265,40 +265,40 @@ TEST_P(AddDeviceConfigLegacyStreamingTest, OldToNew)
     const auto config = fromLegacy(legacy);
 
     ASSERT_EQ(selectedStreamingType(config), param.selected);
-    ASSERT_EQ(config.getStreamingOptions().getStreamingMode(), param.mode);
+    ASSERT_EQ(config.getStreamingOptions().getStreamingTopology(), param.mode);
 }
 
 INSTANTIATE_TEST_SUITE_P(
     AddDeviceConfigLegacy,
     AddDeviceConfigLegacyStreamingTest,
     testing::Values(
-        StreamingCase{"DefaultList", {"OpenDAQNativeStreaming"}, {}, 0, true, "OpenDAQNativeStreaming", StreamingMode::MinConnections},
+        StreamingCase{"DefaultList", {"OpenDAQNativeStreaming"}, {}, 0, true, "OpenDAQNativeStreaming", StreamingTopology::MinConnections},
         StreamingCase{"DefaultListWithAllowedList",
                       {"OpenDAQNativeStreaming"},
                       {"OpenDAQLTStreaming"},
                       0,
                       true,
                       "OpenDAQLTStreaming",
-                      StreamingMode::MinConnections},
-        StreamingCase{"ExplicitList", {"other", "OpenDAQLTStreaming"}, {}, 0, true, "other", StreamingMode::MinConnections},
-        StreamingCase{"EmptyList", {}, {}, 0, true, "OpenDAQNativeStreaming", StreamingMode::MinConnections},
+                      StreamingTopology::MinConnections},
+        StreamingCase{"ExplicitList", {"other", "OpenDAQLTStreaming"}, {}, 0, true, "other", StreamingTopology::MinConnections},
+        StreamingCase{"EmptyList", {}, {}, 0, true, "OpenDAQNativeStreaming", StreamingTopology::MinConnections},
         StreamingCase{"UnlistedProtocolIsSkipped",
                       {"unloaded", "OpenDAQLTStreaming"},
                       {},
                       0,
                       true,
                       "OpenDAQLTStreaming",
-                      StreamingMode::MinConnections},
-        StreamingCase{"NothingAllowedIsLoaded", {"OpenDAQNativeStreaming"}, {"unloaded"}, 0, true, "None", StreamingMode::MinConnections},
+                      StreamingTopology::MinConnections},
+        StreamingCase{"NothingAllowedIsLoaded", {"OpenDAQNativeStreaming"}, {"unloaded"}, 0, true, "None", StreamingTopology::MinConnections},
         StreamingCase{"MinHops",
                       {"OpenDAQNativeStreaming", "OpenDAQLTStreaming"},
                       {},
                       1,
                       true,
                       "OpenDAQNativeStreaming",
-                      StreamingMode::MinHops},
-        StreamingCase{"NotConnected", {"OpenDAQLTStreaming"}, {}, 2, true, "None", StreamingMode::MinConnections},
-        StreamingCase{"AutoConnectOff", {"OpenDAQLTStreaming"}, {}, 0, false, "None", StreamingMode::MinConnections}),
+                      StreamingTopology::MinHops},
+        StreamingCase{"NotConnected", {"OpenDAQLTStreaming"}, {}, 2, true, "None", StreamingTopology::MinConnections},
+        StreamingCase{"AutoConnectOff", {"OpenDAQLTStreaming"}, {}, 0, false, "None", StreamingTopology::MinConnections}),
     [](const testing::TestParamInfo<StreamingCase>& info) { return info.param.name; });
 
 TEST_F(AddDeviceConfigLegacyTest, UnknownPrimaryAddressTypeIsIPv4AndWarns)
@@ -363,7 +363,7 @@ TEST_F(AddDeviceConfigLegacyTest, MissingGeneralSection)
     ASSERT_FALSE(config.getScanOnAdd());
     ASSERT_EQ(config.getPrimaryAddressType(), AddressType::IPv4);
     ASSERT_EQ(selectedStreamingType(config), NativeId);
-    ASSERT_EQ(config.getStreamingOptions().getStreamingMode(), StreamingMode::MinConnections);
+    ASSERT_EQ(config.getStreamingOptions().getStreamingTopology(), StreamingTopology::MinConnections);
 }
 
 TEST_F(AddDeviceConfigLegacyTest, FlatConfig)

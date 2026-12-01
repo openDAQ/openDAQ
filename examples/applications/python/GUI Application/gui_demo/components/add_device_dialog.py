@@ -316,7 +316,7 @@ class AddDeviceDialog(Dialog):
             # so a narrow panel cuts the address's end instead of the transports
             under = ttk.Frame(caps, style='AddDevicePanel.TFrame')
             under.grid(row=index * 2 + 1, column=0, columnspan=2, sticky=tk.EW, pady=(0, 4))
-            ttk.Label(under, text=transports_text(dict(capability.available_transports.items()), ports=True),
+            ttk.Label(under, text=transports_text(helpers.option_ports(helpers.transport_options(capability)), ports=True),
                       style='AddDeviceMuted.TLabel',
                       font=('TkDefaultFont', 8)).pack(side=tk.RIGHT, padx=(8, 0))
             ttk.Label(under, text=capability.connection_string, style='AddDeviceMuted.TLabel',

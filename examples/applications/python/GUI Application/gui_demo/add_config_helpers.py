@@ -10,12 +10,8 @@ import opendaq as daq
 ADDRESS_TYPES = ['IPv4', 'IPv6']
 STREAMING_MODES = ['MinHops', 'MinConnections']
 NATIVE_TYPE = 'OpenDAQNativeConfiguration'
-# where a device or streaming type keeps its transport selection in its type config
-DEVICE_TRANSPORT = 'AddDeviceConfig'
-STREAMING_TRANSPORT = 'AddStreamingConfig'
-AUTHENTICATION_CONFIG_KEY = '__AuthenticationConfig'
-# the type config entries the Connection and Login cards show
-HIDDEN_SETTINGS = [DEVICE_TRANSPORT, STREAMING_TRANSPORT, 'Username', 'Password']
+# the type config entries the Connection, Streaming and Login cards show
+HIDDEN_SETTINGS = ['TransportOption', 'Port', 'Username', 'Password']
 
 
 def info_value(info, name, default=''):
@@ -100,10 +96,7 @@ class ConnectRow:
     def transports(self):
         """name -> port: the ones the capability announces, else the type's defaults."""
         source = self.capability if self.capability is not None else self.device_type
-        try:
-            return dict(source.available_transports.items())
-        except Exception:
-            return {}
+        return option_ports(transport_options(source))
 
 
 def device_types_of(parent):
@@ -142,22 +135,32 @@ def connect_rows(parent, info, typed=None):
 
 
 # MARK: - Transport selection
-def transport_config(type_config, name=DEVICE_TRANSPORT):
-    """The IAddComponentConfig a type config carries its transport selection in, or None."""
-    if type_config is None or not type_config.has_property(name):
-        return None
+def transport_options(source):
+    """The transport options of an add device or add streaming config, a type or a server capability;
+    [] for one without any."""
     try:
-        return daq.IAddComponentConfig.cast_from(type_config.get_property_value(name))
+        return list(source.available_transport_options.values()) if source is not None else []
     except Exception:
-        return None
+        return []
 
 
-def transport_names(selection):
-    return list(selection.available_transports) if selection is not None else []
+def option_ports(options):
+    """id -> port of transport options."""
+    return {o.id: int(o.port) for o in options}
+
+
+def selected_option(config):
+    """The transport option an add config connects over, or None for a type without options."""
+    return config.transport_option if transport_options(config) else None
+
+
+def port_of(config):
+    """The port an add config connects to: its option's, or the one set over it. None for a type without options."""
+    return int(config.port) if transport_options(config) else None
 
 
 def port_override(type_config):
-    """The Port of a type config, or None when it has none."""
+    """The Port of a type config, or None when it has none. Types without transport options keep it there."""
     if type_config is None or not type_config.has_property('Port'):
         return None
     return type_config.get_property_value('Port')
@@ -254,11 +257,12 @@ def select_row(p, row):
     info = p.info if p.info is not None else daq.DeviceInfoConfig(p.typed, p.typed)
     p.row = row
     p.cfg = p.parent.create_add_device_config(info, row.prefix)
-    p.auth = authentication_config(row.device_type)
+    # The add config's own authentication config is the one addDevice reads; a type without methods has none
+    p.auth = getattr(p.cfg, 'authentication_config', None) or authentication_config(row.device_type)
     p.credentials = {}
     methods = offered_methods(p.auth, row.capability)
     if p.auth is not None and methods and all(m.id != p.auth.selected_authentication_method.id for m in methods):
-        p.auth.authentication_method_id = methods[0].id
+        p.auth.authentication_method = methods[0].id
 
 
 def login_method(p):
@@ -280,18 +284,18 @@ def connection_string(p):
 
 def connects_to(p):
     """Where the device connection goes: the capability's address at the preferred type, at the port of the
-    selected transport or the Port typed into the settings."""
+    selected transport option or the one set over it."""
     if p.cfg is None:
         return ''
     if p.row is None or p.row.capability is None:
         return connection_string(p)
     address = address_of(p.row.capability, p.cfg.primary_address_type.name)
-    selection = transport_config(p.cfg.type_config)
-    port = p.row.transports.get(selection.transport) if selection is not None else None
-    # a Port other than the type's default wins over the announced one
-    typed_port, default_port = port_override(p.cfg.type_config), port_override(p.row.default_config)
-    if typed_port is not None and typed_port != default_port:
-        port = typed_port
+    port = port_of(p.cfg)
+    if port is None:
+        # a type without transport options: the Port of its settings, when it differs from the type's default
+        typed_port, default_port = port_override(p.cfg.type_config), port_override(p.row.default_config)
+        if typed_port is not None and typed_port != default_port:
+            port = typed_port
     return with_port(address, port) if port else address
 
 
@@ -320,34 +324,61 @@ def legacy_config(p):
     legacy = p.parent.create_default_add_device_config()
     general = legacy.get_property_value('General')
     set_selection(general, 'PrimaryAddressType', cfg.primary_address_type.name)
-    general.set_property_value('ScanOnAdd', bool(cfg.scan_on_add))
+    # The legacy config comes from the parent, which may run an older openDAQ without every General setting
+    set_if_present(general, 'ScanOnAdd', bool(cfg.scan_on_add))
 
     device_config = section(legacy, 'Device', cfg.device_type.id)
     copy_values(cfg.type_config, device_config)
-    copy_transport(transport_config(cfg.type_config), transport_config(device_config))
+    put_transport(cfg, device_config)
 
     streaming = selected_streaming(cfg)
-    general.set_property_value('AutomaticallyConnectStreaming', streaming is not None)
+    set_if_present(general, 'AutomaticallyConnectStreaming', streaming is not None)
     if streaming is not None:
         set_selection(general, 'StreamingConnectionHeuristic', cfg.streaming_options.streaming_topology.name)
         for name in ('AllowedStreamingProtocols', 'PrioritizedStreamingProtocols'):
             protocols = daq.List()
             protocols.append(streaming.streaming_type.id)
-            general.set_property_value(name, protocols)
+            set_if_present(general, name, protocols)
         streaming_config = section(legacy, 'Streaming', streaming.streaming_type.id)
         copy_values(streaming.type_config, streaming_config)
-        copy_transport(transport_config(streaming.type_config, STREAMING_TRANSPORT),
-                       transport_config(streaming_config, STREAMING_TRANSPORT))
+        put_transport(streaming, streaming_config)
 
-    if p.auth is not None:
-        filled = {k: v for k, v in p.credentials.items() if v}
-        if filled:
-            credential = daq.Dict()
-            for key, value in filled.items():
-                credential[key] = value
-            p.auth.supplied_credential = credential
-        legacy.add_property(daq.ObjectProperty(AUTHENTICATION_CONFIG_KEY, p.auth))
+    # The legacy config carries a login only as Username/Password, which core turns into the UserNamePassword
+    # method with that credential (add_device_config_legacy.cpp, applyLegacyCredentials)
+    method = login_method(p)
+    if method is not None and method.id == 'UserNamePassword' and p.credentials.get('UserName'):
+        set_if_present(general, 'Username', p.credentials['UserName'])
+        set_if_present(general, 'Password', p.credentials.get('Password', ''))
     return legacy
+
+
+def set_if_present(config, name, value):
+    if config is not None and config.has_property(name):
+        config.set_property_value(name, value)
+
+
+def supply_credential(p):
+    """Puts the login typed in the Login card on the add config's own authentication config."""
+    filled = {k: v for k, v in p.credentials.items() if v}
+    if p.auth is None or not filled:
+        return
+    credential = daq.Dict()
+    for key, value in filled.items():
+        credential[key] = value
+    p.auth.supplied_credential = credential
+
+
+def put_transport(config, type_config):
+    """Puts the transport option and port of an add config on the type config addDevice reads them from. The port
+    goes only when it was set over the option's, so a discovered device still connects at the announced one."""
+    option = selected_option(config)
+    if option is None or type_config is None:
+        return
+    if type_config.has_property('TransportOption'):
+        type_config.set_property_value('TransportOption', option.id)
+    port = port_of(config)
+    if type_config.has_property('Port') and port != int(option.port):
+        type_config.set_property_value('Port', port)
 
 
 def section(legacy, name, type_id):
@@ -380,7 +411,7 @@ def copy_choices(source, target):
     mine.primary_address_type = theirs.primary_address_type
     mine.scan_on_add = theirs.scan_on_add
     copy_values(theirs.type_config, mine.type_config)
-    copy_transport(transport_config(theirs.type_config), transport_config(mine.type_config))
+    copy_transport(theirs, mine)
 
     if mine.streaming_options is not None and theirs.streaming_options is not None:
         mine.streaming_options.streaming_topology = theirs.streaming_options.streaming_topology
@@ -388,9 +419,10 @@ def copy_choices(source, target):
         if chosen is not None and chosen.streaming_type.id in streaming_configs(mine):
             mine.streaming_options.streaming_type = chosen.streaming_type.id
             copy_values(chosen.type_config, selected_streaming(mine).type_config)
+            copy_transport(chosen, selected_streaming(mine))
     if source.auth is not None and target.auth is not None:
         try:
-            target.auth.authentication_method_id = source.auth.selected_authentication_method.id
+            target.auth.authentication_method = source.auth.selected_authentication_method.id
             target.credentials = dict(source.credentials)
         except Exception:
             pass
@@ -398,17 +430,25 @@ def copy_choices(source, target):
 
 
 def copy_transport(source, target):
-    if source is not None and target is not None and source.transport in transport_names(target):
-        target.transport = source.transport
+    """Selects the source add config's transport option on the target, with the port set over it, when the target
+    offers that option."""
+    option = selected_option(source)
+    if option is None or option.id not in option_ports(transport_options(target)):
+        return
+    target.transport_option = option.id
+    port = port_of(source)
+    if port != int(option.port):
+        target.port = port
 
 
 def copy_values(source, target):
-    """Copies the settings of one property object onto another of the same type, leaving out the transports."""
+    """Copies the settings of one property object onto another of the same type. The type config's TransportOption
+    is left out: the add config's own selection is the one that counts (copy_transport, put_transport)."""
     if source is None or target is None:
         return
     for prop in source.all_properties:
         name = prop.name
-        if name in (DEVICE_TRANSPORT, STREAMING_TRANSPORT) or not target.has_property(name):
+        if name == 'TransportOption' or not target.has_property(name):
             continue
         value = source.get_property_value(name)
         try:
@@ -426,7 +466,13 @@ def add_all(parent, pendings):
     added, errors = {}, {}
     for p in pendings:
         try:
-            added[p.name] = parent.add_device(connection_string(p), legacy_config(p))
+            if daq.IInstance.can_cast_from(parent):
+                # The documented usage: the add config itself, with its own authentication config
+                supply_credential(p)
+                added[p.name] = parent.add_device(connection_string(p), daq.IPropertyObject.cast_from(p.cfg))
+            else:
+                # A remote parent receives its add config over the config protocol in the legacy form
+                added[p.name] = parent.add_device(connection_string(p), legacy_config(p))
         except Exception as e:
             errors[p.name] = str(e)
     return added, errors

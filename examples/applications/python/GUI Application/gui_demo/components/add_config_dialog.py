@@ -345,8 +345,8 @@ class AddConfigDialog(Dialog):
 
     def connection_card_draw(self):
         cfg = self.cfg
-        selection = helpers.transport_config(cfg.type_config)
-        summary = ', '.join(v for v in (cfg.primary_address_type.name, selection.transport if selection else '') if v)
+        option = helpers.selected_option(cfg)
+        summary = ', '.join(v for v in (cfg.primary_address_type.name, option.id if option else '') if v)
         card = Card(self.left, self, 'Connection', summary)
         card.pack(fill=tk.X, pady=(0, 10))
         if card.body is None:
@@ -355,22 +355,27 @@ class AddConfigDialog(Dialog):
         has_addresses = self.p.row.capability is not None and len(self.p.row.capability.address_info) > 0
         card.combo('Address', ADDRESS_TYPES, cfg.primary_address_type.name, self.address_changed,
                    'readonly' if has_addresses else 'disabled')
-        self.transport_draw(card, 'device', cfg.type_config, helpers.DEVICE_TRANSPORT)
+        self.transport_draw(card, 'device', cfg)
         card.check('Scan the network before connecting', cfg.scan_on_add, self.scan_changed)
 
-    def transport_draw(self, card, key, type_config, name):
-        """Transport and Port of a device or streaming type config."""
-        selection = helpers.transport_config(type_config, name)
-        if selection is None:
+    def transport_draw(self, card, key, config):
+        """Transport and Port of an add device or add streaming config. A type without transport options keeps
+        its Port in its type config."""
+        option = helpers.selected_option(config)
+        if option is None:
             card.combo('Transport', [], '', lambda v: None, 'disabled')
+            type_config = config.type_config
+            port = helpers.port_override(type_config)
+            set_port = lambda value: type_config.set_property_value('Port', value)
         else:
-            card.combo('Transport', helpers.transport_names(selection), selection.transport,
-                       lambda v: self.transport_changed(selection, v))
+            card.combo('Transport', [o.id for o in helpers.transport_options(config)], option.id,
+                       lambda v: self.transport_changed(key, config, v))
+            port = helpers.port_of(config)
+            set_port = lambda value: setattr(config, 'port', value)
 
-        override = helpers.port_override(type_config)
-        if override is not None:
-            text = self.port_errors.get(key, str(override))
-            card.entry('Port', text, lambda v: self.port_changed(key, type_config, v), width=8)
+        if port is not None:
+            text = self.port_errors.get(key, str(port))
+            card.entry('Port', text, lambda v: self.port_changed(key, set_port, v), width=8)
             if key in self.port_errors:
                 card.note('Not a port: a number from 1 to 65535', RED)
 
@@ -444,7 +449,7 @@ class AddConfigDialog(Dialog):
         card.combo('Streaming', labels, streaming_id, self.streaming_changed)
         if streaming is None:
             return
-        self.transport_draw(card, 'streaming', streaming.type_config, helpers.STREAMING_TRANSPORT)
+        self.transport_draw(card, 'streaming', streaming)
 
         # the streaming's own settings belong to the streaming choice, so they fill the rest of its card
         config = streaming.type_config
@@ -457,7 +462,7 @@ class AddConfigDialog(Dialog):
         if config is None or len(config.visible_properties) == 0:
             ttk.Label(frame, text='No settings', style='AddConfigMuted.TLabel').pack(anchor=tk.W)
         else:
-            PropertiesTreeview(frame, config, self.context, hidden=HIDDEN_SETTINGS + ['Port'],
+            PropertiesTreeview(frame, config, self.context, hidden=HIDDEN_SETTINGS,
                                style='AddConfigSettings.Treeview').pack(fill=tk.BOTH, expand=True)
 
     def settings_draw(self):
@@ -476,7 +481,7 @@ class AddConfigDialog(Dialog):
             if config is None or len(config.visible_properties) == 0:
                 ttk.Label(frame, text='No settings', style='AddConfigMuted.TLabel').pack(anchor=tk.W, pady=6)
                 continue
-            tree = PropertiesTreeview(frame, config, self.context, hidden=HIDDEN_SETTINGS + ['Port'],
+            tree = PropertiesTreeview(frame, config, self.context, hidden=HIDDEN_SETTINGS,
                                       style='AddConfigSettings.Treeview')
             tree.pack(fill=tk.BOTH, expand=True)
 
@@ -497,9 +502,9 @@ class AddConfigDialog(Dialog):
             return
         self.add_button.state(['!disabled'])
         text = f'Connects to {helpers.connects_to(self.p)}'
-        selection = helpers.transport_config(self.cfg.type_config)
-        if selection is not None:
-            text += f' over {selection.transport}'
+        option = helpers.selected_option(self.cfg)
+        if option is not None:
+            text += f' over {option.id}'
         self.status_label.configure(text='[OK] ' + text, foreground=GREEN)
 
     # MARK: - Changes
@@ -525,13 +530,15 @@ class AddConfigDialog(Dialog):
         self.cfg.primary_address_type = daq.AddressType.__members__[value]
         self.refresh()
 
-    def transport_changed(self, selection, name):
-        selection.transport = name
+    def transport_changed(self, key, config, name):
+        # a new option brings its own port, which replaces a port typed over the old one
+        config.transport_option = name
+        self.port_errors.pop(key, None)
         self.refresh()
 
-    def port_changed(self, key, type_config, text):
+    def port_changed(self, key, set_port, text):
         try:
-            type_config.set_property_value('Port', parse_port(text))
+            set_port(parse_port(text))
             self.port_errors.pop(key, None)
         except (ValueError, RuntimeError):
             self.port_errors[key] = text
@@ -549,7 +556,7 @@ class AddConfigDialog(Dialog):
         self.cfg.scan_on_add = value
 
     def login_changed(self, method_id):
-        self.p.auth.authentication_method_id = method_id
+        self.p.auth.authentication_method = method_id
         self.p.credentials = {}
         self.refresh()
 

@@ -134,8 +134,8 @@ class TestAddDeviceConfig(opendaq_test.TestCase):
         self.assertEqual(options.streaming_type, 'OpenDAQNativeStreaming')
         self.assertEqual(options.streaming_config.streaming_type.id, 'OpenDAQNativeStreaming')
         self.assertIsNotNone(options.streaming_config.type_config)
-        options.streaming_mode = opendaq.StreamingMode.MinConnections
-        self.assertEqual(options.streaming_mode, opendaq.StreamingMode.MinConnections)
+        options.streaming_topology = opendaq.StreamingTopology.MinConnections
+        self.assertEqual(options.streaming_topology, opendaq.StreamingTopology.MinConnections)
 
     def test_port_without_transport_options(self):
         instance = opendaq.Instance()

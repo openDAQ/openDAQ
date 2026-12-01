@@ -78,7 +78,7 @@ PUBLIC_EXPORT PropertyObjectPtr createLegacyAddDeviceConfig(const DictPtr<IStrin
  *
  * Adapter and Root Device types get no streaming options, and the streaming keys of `General` are ignored.
  * Without listed Streaming types the config has no streaming options either.
- * The streaming mode is MinHops for the `MinHops` heuristic, and MinConnections otherwise.
+ * The streaming topology is MinHops for the `MinHops` heuristic, and MinConnections otherwise.
  * The selected Streaming type is the first prioritized protocol among the listed types that `AllowedStreamingProtocols` allows.
  * Without one, it is chosen from those types by `selectStreamingType`.
  * An empty allowed list allows every type.
@@ -151,7 +151,7 @@ PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyO
  * `AllowedStreamingProtocols` is empty.
  * A selected Streaming type gives a `PrioritizedStreamingProtocols` list with only its ID.
  * No selection turns `AutomaticallyConnectStreaming` off.
- * The streaming mode gives the `StreamingConnectionHeuristic` of the same name.
+ * The streaming topology gives the `StreamingConnectionHeuristic` of the same name.
  * A Mirrored or Unspecified Device type without streaming options turns `AutomaticallyConnectStreaming` off.
  */
 PUBLIC_EXPORT PropertyObjectPtr toLegacyAddDeviceConfig(const AddDeviceConfigPtr& config);

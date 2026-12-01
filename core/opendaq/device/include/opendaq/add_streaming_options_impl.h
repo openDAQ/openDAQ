@@ -40,8 +40,8 @@ public:
     ErrCode INTERFACE_FUNC getStreamingType(IString** typeId) override;
     ErrCode INTERFACE_FUNC setStreamingType(IString* typeId) override;
     ErrCode INTERFACE_FUNC getStreamingConfig(IAddStreamingConfig** config) override;
-    ErrCode INTERFACE_FUNC getStreamingMode(StreamingMode* mode) override;
-    ErrCode INTERFACE_FUNC setStreamingMode(StreamingMode mode) override;
+    ErrCode INTERFACE_FUNC getStreamingTopology(StreamingTopology* topology) override;
+    ErrCode INTERFACE_FUNC setStreamingTopology(StreamingTopology topology) override;
 
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
 

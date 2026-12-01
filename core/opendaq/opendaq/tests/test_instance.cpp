@@ -652,7 +652,7 @@ TEST_F(StreamingTransportTest, NestedDeviceUsesPortOfItsCapability)
     module->nestedCapabilities = List<IServerCapability>(Capability("daqstr", "nested", 7530, ServerOptions(7530, 7532)));
     const auto config = createConfig();
     config.getStreamingOptions().getStreamingConfig().setTransportOption("wss");
-    config.getStreamingOptions().setStreamingMode(StreamingMode::MinHops);
+    config.getStreamingOptions().setStreamingTopology(StreamingTopology::MinHops);
 
     add(config);
 
@@ -668,7 +668,7 @@ TEST_F(StreamingTransportTest, NestedDeviceWithoutSelectedOptionIsSkipped)
         List<IServerCapability>(Capability("daqstr", "nested", 7530, TransportOptionsById({TestTransportOption("ws", 7530)})));
     const auto config = createConfig();
     config.getStreamingOptions().getStreamingConfig().setTransportOption("wss");
-    config.getStreamingOptions().setStreamingMode(StreamingMode::MinHops);
+    config.getStreamingOptions().setStreamingTopology(StreamingTopology::MinHops);
 
     add(config);
 

@@ -329,7 +329,7 @@ def legacy_config(p):
     streaming = selected_streaming(cfg)
     general.set_property_value('AutomaticallyConnectStreaming', streaming is not None)
     if streaming is not None:
-        set_selection(general, 'StreamingConnectionHeuristic', cfg.streaming_options.streaming_mode.name)
+        set_selection(general, 'StreamingConnectionHeuristic', cfg.streaming_options.streaming_topology.name)
         for name in ('AllowedStreamingProtocols', 'PrioritizedStreamingProtocols'):
             protocols = daq.List()
             protocols.append(streaming.streaming_type.id)
@@ -383,7 +383,7 @@ def copy_choices(source, target):
     copy_transport(transport_config(theirs.type_config), transport_config(mine.type_config))
 
     if mine.streaming_options is not None and theirs.streaming_options is not None:
-        mine.streaming_options.streaming_mode = theirs.streaming_options.streaming_mode
+        mine.streaming_options.streaming_topology = theirs.streaming_options.streaming_topology
         chosen = selected_streaming(source.cfg)
         if chosen is not None and chosen.streaming_type.id in streaming_configs(mine):
             mine.streaming_options.streaming_type = chosen.streaming_type.id

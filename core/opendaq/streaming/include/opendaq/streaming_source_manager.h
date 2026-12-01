@@ -85,7 +85,7 @@ private:
     AddStreamingConfigPtr streamingConfig;
     LoggerComponentPtr loggerComponent;
 
-    StreamingMode streamingMode;
+    StreamingTopology streamingTopology;
     StringPtr requiredStreamingPrefix;
     AddressType primaryAddressType;
     std::atomic<bool> stopped{false};
@@ -114,7 +114,7 @@ inline StreamingSourceManager::StreamingSourceManager(const ContextPtr& context,
     , ownerDeviceRef(ownerDevice)
     , streamingConfig(StreamingConfigWithCredentials(deviceConfig, ownerDevice))
     , loggerComponent(context.getLogger().getOrAddComponent(fmt::format("StreamingSourceManager({})", ownerDevice.getGlobalId())))
-    , streamingMode(deviceConfig.getStreamingOptions().getStreamingMode())
+    , streamingTopology(deviceConfig.getStreamingOptions().getStreamingTopology())
     , requiredStreamingPrefix(streamingConfig.getStreamingType().getConnectionStringPrefix())
     , primaryAddressType(deviceConfig.getPrimaryAddressType())
 {
@@ -167,10 +167,10 @@ inline void StreamingSourceManager::componentAdded(const ComponentPtr& sender, c
 
     if (auto topAddedDevice = addedComponent.asPtrOrNull<IMirroredDeviceConfig>(); topAddedDevice.assigned())
     {
-        if (addedComponentGlobalId == ownerDeviceGlobalId || streamingMode == StreamingMode::MinHops)
+        if (addedComponentGlobalId == ownerDeviceGlobalId || streamingTopology == StreamingTopology::MinHops)
             completeStreamingConnections(topAddedDevice);
 
-        if (streamingMode == StreamingMode::MinHops)
+        if (streamingTopology == StreamingTopology::MinHops)
         {
             // enable streaming separately for top added and each of the nested devices - from bottom to top
             const auto allDevicesInTree = getAllDevicesRecursively(topAddedDevice);
@@ -214,7 +214,7 @@ inline void StreamingSourceManager::componentUpdated(const ComponentPtr& sender,
         else
         {
             if (auto updatedDevice = updatedComponent.asPtrOrNull<IMirroredDeviceConfig>();
-                updatedDevice.assigned() && streamingMode == StreamingMode::MinHops)
+                updatedDevice.assigned() && streamingTopology == StreamingTopology::MinHops)
                 completeStreamingConnections(updatedDevice);
             enableStreamingForUpdatedComponent(updatedComponent);
         }
@@ -235,7 +235,7 @@ inline void StreamingSourceManager::enableStreamingForAddedComponent(const Compo
         }
     );
     auto ancestorDevices = List<IDevice>();
-    if (streamingMode == StreamingMode::MinHops) // skip nested devices' streamings if MinHops disabled
+    if (streamingTopology == StreamingTopology::MinHops)  // skip nested devices' streamings if MinHops disabled
         ancestorDevices = ownerDevice.getDevices(search::Recursive(search::Custom(isAncestorOrAddedComponent)));
     ancestorDevices.pushFront(ownerDevice);
 
@@ -479,7 +479,7 @@ inline AddressInfoPtr StreamingSourceManager::getDeviceConnectionAddress(const D
 
 inline void StreamingSourceManager::completeStreamingConnections(const MirroredDeviceConfigPtr& topDevice)
 {
-    if (streamingMode == StreamingMode::MinHops)
+    if (streamingTopology == StreamingTopology::MinHops)
     {
         // The order of handling nested devices is important since we need to establish streaming connections
         // for the leaf devices first. The custom function is used to get the list of sub-devices
@@ -533,7 +533,6 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
     // Keeps the only streaming connection to be established here
     StreamingPtr establishedStreaming;
     bool advertised = false;
-
 
     // connect via all allowed streaming capabilities which are not connected yet
     for (const auto& cap : device.getInfo().getServerCapabilities())
@@ -601,11 +600,12 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
             break;
     }
 
-    const auto tryUnadvertisedStreaming = [this, &device, &deviceConnectionAddress, &connect]() -> StreamingPtr
+    const auto ownerDevice = ownerDeviceRef.assigned() ? ownerDeviceRef.getRef() : nullptr;
+    const bool isOwner = ownerDevice.assigned() && device.getGlobalId() == ownerDevice.getGlobalId();
+
+    const auto tryUnadvertisedStreaming = [this, &device, &deviceConnectionAddress, &connect, isOwner]() -> StreamingPtr
     {
-        const auto ownerDevice = ownerDeviceRef.assigned() ? ownerDeviceRef.getRef() : nullptr;
         const auto configurationConnectionInfo = device.getInfo().getConfigurationConnectionInfo();
-        const bool isOwner = ownerDevice.assigned() && device.getGlobalId() == ownerDevice.getGlobalId();
         if (!isOwner || !configurationConnectionInfo.assigned())
             return nullptr;
 
@@ -639,9 +639,15 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
         device.addStreamingSource(establishedStreaming);
         LOG_I("Device {} has automatically added streaming connection {}", device.getGlobalId(), establishedStreaming.getConnectionString());
     }
-    else
+    else if (isOwner)
     {
         LOG_W("Device {} failed to automatically add streaming connection for {} protocol", device.getGlobalId(), requiredStreamingPrefix);
+    }
+    else
+    {
+        LOG_I("Device {} has no streaming connection of its own for {} protocol, it streams through its parent",
+              device.getGlobalId(),
+              requiredStreamingPrefix);
     }
 }
 

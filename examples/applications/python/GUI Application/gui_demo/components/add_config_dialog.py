@@ -434,12 +434,12 @@ class AddConfigDialog(Dialog):
             return
         streaming = helpers.selected_streaming(cfg)
         streaming_id = streaming.streaming_type.id if streaming is not None else NONE_SELECTED
-        card = Card(self.middle, self, 'Streaming', f'{streaming_id}, {options.streaming_mode.name}')
+        card = Card(self.middle, self, 'Streaming', f'{streaming_id}, {options.streaming_topology.name}')
         card.pack_in_column()
         if card.body is None:
             return
 
-        card.combo('Streaming mode', STREAMING_MODES, options.streaming_mode.name, self.streaming_mode_changed)
+        card.combo('Streaming mode', STREAMING_MODES, options.streaming_topology.name, self.streaming_mode_changed)
         labels = list(helpers.streaming_configs(cfg)) + [NONE_SELECTED]
         card.combo('Streaming', labels, streaming_id, self.streaming_changed)
         if streaming is None:
@@ -542,7 +542,7 @@ class AddConfigDialog(Dialog):
         self.refresh()
 
     def streaming_mode_changed(self, value):
-        self.cfg.streaming_options.streaming_mode = daq.StreamingMode.__members__[value]
+        self.cfg.streaming_options.streaming_topology = daq.StreamingTopology.__members__[value]
         self.refresh()
 
     def scan_changed(self, value):

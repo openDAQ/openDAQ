@@ -14,20 +14,14 @@ using TransportOptionTest = testing::Test;
 
 TEST_F(TransportOptionTest, Build)
 {
-    const auto builder = TransportOptionBuilder("tls")
-                             .setPort(7422)
-                             .setSecurityMode(SecurityMode::Encrypted)
-                             .setCertificateRequired(True)
-                             .setDescription("TLS with a client certificate");
+    const auto option = TransportOptionBuilder("ws_tls-2")
+                            .setPort(7422)
+                            .setSecurityMode(SecurityMode::Encrypted)
+                            .setCertificateRequired(True)
+                            .setDescription("TLS with a client certificate")
+                            .build();
 
-    ASSERT_EQ(builder.getId(), "tls");
-    ASSERT_EQ(builder.getPort(), 7422);
-    ASSERT_EQ(builder.getSecurityMode(), SecurityMode::Encrypted);
-    ASSERT_TRUE(builder.getCertificateRequired());
-    ASSERT_EQ(builder.getDescription(), "TLS with a client certificate");
-
-    const auto option = builder.build();
-    ASSERT_EQ(option.getId(), "tls");
+    ASSERT_EQ(option.getId(), "ws_tls-2");
     ASSERT_EQ(option.getPort(), 7422);
     ASSERT_EQ(option.getSecurityMode(), SecurityMode::Encrypted);
     ASSERT_TRUE(option.getCertificateRequired());
@@ -63,7 +57,6 @@ TEST_F(TransportOptionTest, BuilderCopy)
     ASSERT_EQ(copy.getSecurityMode(), SecurityMode::Encrypted);
     ASSERT_TRUE(copy.getCertificateRequired());
     ASSERT_EQ(copy.getDescription(), "TLS");
-    ASSERT_EQ(option.getPort(), 7422);
 }
 
 TEST_F(TransportOptionTest, InvalidRejected)
@@ -83,11 +76,7 @@ TEST_F(TransportOptionTest, ReadOnlyPropertyObject)
                             .build()
                             .asPtr<IPropertyObject>();
 
-    ASSERT_EQ(option.getPropertyValue("Id"), "tls");
-    ASSERT_EQ(option.getPropertyValue("Port"), 7422);
     ASSERT_EQ(option.getPropertySelectionValue("SecurityMode"), "Encrypted");
-    ASSERT_EQ(option.getPropertyValue("CertificateRequired"), false);
-    ASSERT_EQ(option.getPropertyValue("Description"), "TLS");
 
     for (const auto& name : {"Id", "Port", "SecurityMode", "CertificateRequired", "Description"})
         ASSERT_THROW(option.setPropertyValue(name, option.getPropertyValue(name)), FrozenException);

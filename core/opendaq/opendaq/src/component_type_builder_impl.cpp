@@ -20,6 +20,7 @@ ComponentTypeBuilderImpl::ComponentTypeBuilderImpl(ComponentTypeSort sort)
           (sort == ComponentTypeSort::Device || sort == ComponentTypeSort::Streaming) ? Dict<IString, IAuthenticationMethod>() : nullptr)
     , transportOptions(Dict<IString, ITransportOption>())
 {
+    transportOptions.freeze();
 }
 
 ErrCode ComponentTypeBuilderImpl::build(IComponentType** componentType)

@@ -191,8 +191,8 @@ TEST_F(COpendaqDeviceTest, AddDeviceConfig)
 {
     static_assert(daqAddressTypeIPv4 == static_cast<int>(daq::AddressType::IPv4));
     static_assert(daqAddressTypeIPv6 == static_cast<int>(daq::AddressType::IPv6));
-    static_assert(daqStreamingModeMinHops == static_cast<int>(daq::StreamingMode::MinHops));
-    static_assert(daqStreamingModeMinConnections == static_cast<int>(daq::StreamingMode::MinConnections));
+    static_assert(daqStreamingTopologyMinHops == static_cast<int>(daq::StreamingTopology::MinHops));
+    static_assert(daqStreamingTopologyMinConnections == static_cast<int>(daq::StreamingTopology::MinConnections));
 
     const auto instance = daq::Instance();
     const auto info = daq::DeviceInfo("daq.nd://127.0.0.1");
@@ -253,10 +253,10 @@ TEST_F(COpendaqDeviceTest, AddDeviceConfig)
     daqAddStreamingConfig_getTypeConfig(selected, &streamingTypeConfig);
     ASSERT_EQ(daq::PropertyObjectPtr::Adopt((daq::IPropertyObject*) streamingTypeConfig), selectedPtr.getTypeConfig());
 
-    daqAddStreamingOptions_setStreamingMode(options, daqStreamingModeMinConnections);
-    daqStreamingMode mode = daqStreamingModeMinHops;
-    daqAddStreamingOptions_getStreamingMode(options, &mode);
-    ASSERT_EQ(mode, daqStreamingModeMinConnections);
+    daqAddStreamingOptions_setStreamingTopology(options, daqStreamingTopologyMinConnections);
+    daqStreamingTopology mode = daqStreamingTopologyMinHops;
+    daqAddStreamingOptions_getStreamingTopology(options, &mode);
+    ASSERT_EQ(mode, daqStreamingTopologyMinConnections);
 }
 
 TEST_F(COpendaqDeviceTest, CreateAddDeviceConfig)

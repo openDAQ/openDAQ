@@ -3165,6 +3165,62 @@ TEST_F(NativeDeviceModulesTest, TestAddressInfoGatewayDevice)
     ASSERT_EQ(ltAddressInfo.getReachabilityStatus(), AddressReachabilityStatus::Reachable);
 }
 
+struct StreamingEndpoint
+{
+    std::string type;
+    std::string address;
+    uint16_t port;
+};
+
+// Replaces the streaming capability of the device behind the gateway with the given endpoints when it is added.
+// The handler is registered on the core event of the client, so it runs before the one of the streaming manager.
+static void replaceNestedStreamingCapability(const InstancePtr& client, const std::vector<StreamingEndpoint>& endpoints)
+{
+    client.getContext().getOnCoreEvent() += [endpoints](const ComponentPtr& comp, const CoreEventArgsPtr& args)
+    {
+        auto params = args.getParameters();
+        if (static_cast<CoreEventId>(args.getEventId()) != CoreEventId::ComponentAdded)
+            return;
+
+        ComponentPtr component = params.get("Component");
+        const auto addedDevice = component.asPtrOrNull<IDevice>();
+        if (!addedDevice.assigned() || addedDevice.getGlobalId() != "/openDAQDevice/Dev/gateway/Dev/RefDev0")
+            return;
+
+        const auto deviceInfo = addedDevice.getInfo();
+        const auto deviceInfoInternal = deviceInfo.asPtr<IDeviceInfoInternal>();
+
+        ServerCapabilityPtr streamingCapability;
+        for (const auto& cap : deviceInfo.getServerCapabilities())
+        {
+            if (cap.getProtocolType() == ProtocolType::Streaming)
+                streamingCapability = cap;
+        }
+        ASSERT_TRUE(streamingCapability.assigned());
+        deviceInfoInternal.removeServerCapability(streamingCapability.getProtocolId());
+
+        auto capReplacement =
+            ServerCapability(streamingCapability.getProtocolId(), streamingCapability.getProtocolName(), streamingCapability.getProtocolType());
+
+        for (const auto& endpoint : endpoints)
+        {
+            const auto connectionString = String(fmt::format("daq.ns://{}:{}", endpoint.address, endpoint.port));
+            capReplacement.addConnectionString(connectionString);
+            capReplacement.addAddress(endpoint.address);
+
+            const auto addressInfo = AddressInfoBuilder()
+                                         .setAddress(endpoint.address)
+                                         .setReachabilityStatus(AddressReachabilityStatus::Unknown)
+                                         .setType(endpoint.type)
+                                         .setConnectionString(connectionString)
+                                         .build();
+            capReplacement.addAddressInfo(addressInfo);
+        }
+
+        deviceInfoInternal.addServerCapability(capReplacement);
+    };
+}
+
 TEST_F(NativeDeviceModulesTest, TestLeafDeviceUnreachableIPv4Streaming)
 {
     SKIP_TEST_MAC_CI;
@@ -3195,67 +3251,8 @@ TEST_F(NativeDeviceModulesTest, TestLeafDeviceUnreachableIPv4Streaming)
     auto client = test_helpers::createInstance("[[none]]");
     addNativeClientModule(client);
 
-    // register handler before adding the device so it should be called before the one in streaming manager
-    client.getContext().getOnCoreEvent() += [](const ComponentPtr& comp, const CoreEventArgsPtr& args) {
-        auto params = args.getParameters();
-        if (static_cast<CoreEventId>(args.getEventId()) == CoreEventId::ComponentAdded)
-        {
-            ComponentPtr component = params.get("Component");
-            if (auto addedDevice = component.asPtrOrNull<IDevice>(); addedDevice.assigned())
-            {
-                if (addedDevice.getGlobalId() == "/openDAQDevice/Dev/gateway/Dev/RefDev0")
-                {
-                    const auto addedDeviceInfo = addedDevice.getInfo();
-                    const auto addedDeviceInfoInternal = addedDeviceInfo.asPtr<IDeviceInfoInternal>();
-
-                    ServerCapabilityPtr streamingCapability;
-                    for (const auto& cap : addedDeviceInfo.getServerCapabilities())
-                    {
-                        if (cap.getProtocolType() == ProtocolType::Streaming)
-                            streamingCapability = cap;
-                    }
-                    ASSERT_TRUE(streamingCapability.assigned());
-                    addedDeviceInfoInternal.removeServerCapability(streamingCapability.getProtocolId());
-
-                    auto capReplacement =
-                            ServerCapability(streamingCapability.getProtocolId(), streamingCapability.getProtocolName(), streamingCapability.getProtocolType());
-
-                    {
-                        // Set fake port so streaming connection will fail
-                        auto ipv4Address = "127.0.0.1";
-                        auto connectionStringIpv4 =
-                                String(fmt::format("{}://{}:{}", "daq.ns", ipv4Address, 7425));
-                        capReplacement.addConnectionString(connectionStringIpv4);
-                        capReplacement.addAddress(ipv4Address);
-
-                        const auto addressInfo = AddressInfoBuilder().setAddress(ipv4Address)
-                                                                     .setReachabilityStatus(AddressReachabilityStatus::Unknown)
-                                                                     .setType("IPv4")
-                                                                     .setConnectionString(connectionStringIpv4)
-                                                                     .build();
-                        capReplacement.addAddressInfo(addressInfo);
-                    }
-                    {
-
-                        auto ipv6Address = "[::1]";
-                        auto connectionStringIpv6 =
-                                String(fmt::format("{}://{}:{}", "daq.ns", ipv6Address, 7420));
-                        capReplacement.addConnectionString(connectionStringIpv6);
-                        capReplacement.addAddress(ipv6Address);
-
-                        const auto addressInfo = AddressInfoBuilder().setAddress(ipv6Address)
-                                                                     .setReachabilityStatus(AddressReachabilityStatus::Unknown)
-                                                                     .setType("IPv6")
-                                                                     .setConnectionString(connectionStringIpv6)
-                                                                     .build();
-                        capReplacement.addAddressInfo(addressInfo);
-                    }
-
-                    addedDeviceInfoInternal.addServerCapability(capReplacement);
-                }
-            }
-        }
-    };
+    // the streaming port is fake so the connection fails
+    replaceNestedStreamingCapability(client, {{"IPv4", "127.0.0.1", 7425}, {"IPv6", "[::1]", 7420}});
 
     auto config = client.createDefaultAddDeviceConfig();
     PropertyObjectPtr general = config.getPropertyValue("General");
@@ -3304,67 +3301,8 @@ TEST_F(NativeDeviceModulesTest, TestLeafDeviceUnreachableIPv6Streaming)
     auto client = test_helpers::createInstance("[[none]]");
     addNativeClientModule(client);
 
-    // register handler before adding the device so it will be called before the one in streaming manager
-    client.getContext().getOnCoreEvent() += [](const ComponentPtr& comp, const CoreEventArgsPtr& args) {
-        auto params = args.getParameters();
-        if (static_cast<CoreEventId>(args.getEventId()) == CoreEventId::ComponentAdded)
-        {
-            ComponentPtr component = params.get("Component");
-            if (auto addedDevice = component.asPtrOrNull<IDevice>(); addedDevice.assigned())
-            {
-                if (addedDevice.getGlobalId() == "/openDAQDevice/Dev/gateway/Dev/RefDev0")
-                {
-                    const auto addedDeviceInfo = addedDevice.getInfo();
-                    const auto addedDeviceInfoInternal = addedDeviceInfo.asPtr<IDeviceInfoInternal>();
-
-                    ServerCapabilityPtr streamingCapability;
-                    for (const auto& cap : addedDeviceInfo.getServerCapabilities())
-                    {
-                        if (cap.getProtocolType() == ProtocolType::Streaming)
-                            streamingCapability = cap;
-                    }
-                    ASSERT_TRUE(streamingCapability.assigned());
-                    addedDeviceInfoInternal.removeServerCapability(streamingCapability.getProtocolId());
-
-                    auto capReplacement =
-                            ServerCapability(streamingCapability.getProtocolId(), streamingCapability.getProtocolName(), streamingCapability.getProtocolType());
-
-                    {
-                        // Set fake port so streaming connection will fail
-                        auto ipv6Address = "[::1]";
-                        auto connectionStringIpv6 =
-                                String(fmt::format("{}://{}:{}", "daq.ns", ipv6Address, 7425));
-                        capReplacement.addConnectionString(connectionStringIpv6);
-                        capReplacement.addAddress(ipv6Address);
-
-                        const auto addressInfo = AddressInfoBuilder().setAddress(ipv6Address)
-                                                                     .setReachabilityStatus(AddressReachabilityStatus::Unknown)
-                                                                     .setType("IPv6")
-                                                                     .setConnectionString(connectionStringIpv6)
-                                                                     .build();
-                        capReplacement.addAddressInfo(addressInfo);
-                    }
-                    {
-                        auto ipv4Address = "127.0.0.1";
-                        auto connectionStringIpv4 =
-                                String(fmt::format("{}://{}:{}", "daq.ns", ipv4Address, 7420));
-                        capReplacement.addConnectionString(connectionStringIpv4);
-                        capReplacement.addAddress(ipv4Address);
-
-                        const auto addressInfo = AddressInfoBuilder().setAddress(ipv4Address)
-                                                                     .setReachabilityStatus(AddressReachabilityStatus::Unknown)
-                                                                     .setType("IPv4")
-                                                                     .setConnectionString(connectionStringIpv4)
-                                                                     .build();
-                        capReplacement.addAddressInfo(addressInfo);
-                    }
-
-
-                    addedDeviceInfoInternal.addServerCapability(capReplacement);
-                }
-            }
-        }
-    };
+    // the streaming port is fake so the connection fails
+    replaceNestedStreamingCapability(client, {{"IPv6", "[::1]", 7425}, {"IPv4", "127.0.0.1", 7420}});
 
     auto config = client.createDefaultAddDeviceConfig();
     PropertyObjectPtr general = config.getPropertyValue("General");
@@ -3527,6 +3465,63 @@ TEST_F(NativeDeviceModulesTest, SameStreamingAddress)
     const auto sources = dev.getStreamingSources();
     ASSERT_EQ(sources.getCount(), 1u);
     ASSERT_EQ(sources[0].getConnectionString(), "daq.ns://127.0.0.1:7420/");
+}
+
+TEST_F(NativeDeviceModulesTest, StreamingNotAdvertised)
+{
+    SKIP_TEST_MAC_CI;
+
+    const auto server = test_helpers::createInstance("[[none]]");
+    addRefDeviceModule(server);
+    addNativeServerModule(server);
+
+    server.setRootDevice("daqref.root://device0");
+    const auto serverConfig = server.getAvailableServerTypes().get("OpenDAQNativeStreaming").createDefaultConfig();
+    serverConfig.setPropertyValue("NativeStreamingPort", 7415);
+    server.addServer("OpenDAQNativeStreaming", serverConfig);
+    server.getInfo().asPtr<IDeviceInfoInternal>(true).removeServerCapability("OpenDAQNativeStreaming");
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+
+    const StringPtr connectionString = "daq.nd://127.0.0.1:7415";
+    const auto config = client.createAddDeviceConfig(DeviceInfo(connectionString));
+    config.getStreamingOptions().getStreamingConfig().getTypeConfig().setPropertyValue("Port", 7415);
+
+    const MirroredDeviceConfigPtr dev = client.addDevice(connectionString, config);
+    ASSERT_FALSE(dev.getInfo().hasServerCapability("OpenDAQNativeStreaming"));
+    ASSERT_EQ(dev.getStreamingSources().getCount(), 0u);
+}
+
+TEST_F(NativeDeviceModulesTest, PrimaryAddressTypeBeforeConnectionAddress)
+{
+    SKIP_TEST_MAC_CI;
+    if (test_helpers::Ipv6IsDisabled())
+    {
+        GTEST_SKIP();
+    }
+
+    const auto server = test_helpers::createInstance("[[none]]");
+    addRefDeviceModule(server);
+    addNativeServerModule(server);
+
+    server.setRootDevice("daqref.root://device0");
+    server.addServer("OpenDAQNativeStreaming", nullptr);
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+    const auto mockModule = createWithImplementation<IModule, MockNativeModule>(client.getContext());
+    client.getModuleManager().addModule(mockModule);
+
+    client.getAvailableDevices();
+    const StringPtr connectionString = "daq.nd://127.0.0.1:7420/";
+    const auto config = client.createAddDeviceConfig(DeviceInfo(connectionString));
+    config.setPrimaryAddressType(AddressType::IPv6);
+
+    const MirroredDeviceConfigPtr dev = client.addDevice(connectionString, config);
+    const auto sources = dev.getStreamingSources();
+    ASSERT_EQ(sources.getCount(), 1u);
+    ASSERT_EQ(sources[0].getConnectionString(), "daq.ns://[::1]:7420/");
 }
 
 TEST_F(NativeDeviceModulesTest, LimitConfigConnections)
@@ -5848,6 +5843,105 @@ TEST_F(NativeDeviceModulesTest, RemoveDeviceWhileItsCoreEventHandlerWaitsForTheD
         ASSERT_EQ(updated.wait_for(std::chrono::seconds(10)), std::future_status::ready);
         removed.get();
     }
+}
+
+// Serves a reference device behind a native gateway on port 7421.
+// The client adds the gateway under MinHops, then the reference device through it.
+struct NestedDeviceSetup
+{
+    InstancePtr server;
+    InstancePtr gateway;
+    MirroredDeviceConfigPtr dev;
+
+    explicit NestedDeviceSetup(const InstancePtr& client)
+        : server(test_helpers::createInstance("[[none]]"))
+        , gateway(test_helpers::createInstance("[[none]]", "gateway"))
+    {
+        addRefDeviceModule(server);
+        addNativeServerModule(server);
+        server.setRootDevice("daqref.root://device0");
+        server.addServer("OpenDAQNativeStreaming", nullptr);
+
+        addNativeClientModule(gateway);
+        addNativeServerModule(gateway);
+        const auto gatewayServerConfig = gateway.getAvailableServerTypes().get("OpenDAQNativeStreaming").createDefaultConfig();
+        gatewayServerConfig.setPropertyValue("NativeStreamingPort", 7421);
+        gateway.addServer("OpenDAQNativeStreaming", gatewayServerConfig);
+
+        const StringPtr connectionString = "daq.nd://127.0.0.1:7421/";
+        const auto config = client.createAddDeviceConfig(DeviceInfo(connectionString));
+        config.getStreamingOptions().setStreamingTopology(StreamingTopology::MinHops);
+        dev = client.addDevice(connectionString, config);
+        dev.addDevice("daq.nd://127.0.0.1");
+    }
+};
+
+TEST_F(NativeDeviceModulesTest, NestedDeviceUpdateRestoresStreaming)
+{
+    SKIP_TEST_MAC_CI;
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+    const NestedDeviceSetup setup(client);
+    const auto& dev = setup.dev;
+
+    const MirroredDeviceConfigPtr leaf = dev.getDevices()[0];
+    ASSERT_EQ(leaf.getStreamingSources().getCount(), 1u);
+    const auto leafStreaming = leaf.getStreamingSources()[0].getConnectionString();
+    leaf.removeStreamingSource(leafStreaming);
+
+    triggerUpdateEnd(client, leaf).get();
+
+    const auto sources = leaf.getStreamingSources();
+    ASSERT_EQ(sources.getCount(), 1u);
+    ASSERT_EQ(sources[0].getConnectionString(), leafStreaming);
+}
+
+TEST_F(NativeDeviceModulesTest, NestedDeviceFallsBackToParentStreaming)
+{
+    SKIP_TEST_MAC_CI;
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+
+    // nothing listens on the port, so the connection is refused at once
+    replaceNestedStreamingCapability(client, {{"IPv4", "127.0.0.1", 7425}});
+
+    const NestedDeviceSetup setup(client);
+    const auto& dev = setup.dev;
+
+    const MirroredDeviceConfigPtr nested = dev.getDevices()[0];
+    ASSERT_EQ(nested.getStreamingSources().getCount(), 0u);
+
+    ASSERT_EQ(dev.getStreamingSources().getCount(), 1u);
+    const auto gatewayStreaming = dev.getStreamingSources()[0].getConnectionString();
+
+    const MirroredSignalConfigPtr signal = dev.getSignalsRecursive()[0];
+    ASSERT_EQ(signal.getActiveStreamingSource(), gatewayStreaming);
+}
+
+TEST_F(NativeDeviceModulesTest, UpdateKeepsExistingStreaming)
+{
+    SKIP_TEST_MAC_CI;
+    if (test_helpers::Ipv6IsDisabled())
+    {
+        GTEST_SKIP();
+    }
+
+    auto server = CreateServerInstance();
+    const auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+
+    const MirroredDeviceConfigPtr dev = client.addDevice("daq.nd://127.0.0.1");
+    ASSERT_EQ(dev.getStreamingSources().getCount(), 1u);
+    dev.removeStreamingSource(dev.getStreamingSources()[0].getConnectionString());
+    dev.addStreaming("daq.ns://[::1]:7420");
+
+    triggerUpdateEnd(client, dev).get();
+
+    const auto sources = dev.getStreamingSources();
+    ASSERT_EQ(sources.getCount(), 1u);
+    ASSERT_EQ(sources[0].getConnectionString(), "daq.ns://[::1]:7420");
 }
 
 INSTANTIATE_TEST_SUITE_P(ConfigModes, NativeDeviceModulesCredentialsTest, testing::Bool(), test_helpers::configModeName);

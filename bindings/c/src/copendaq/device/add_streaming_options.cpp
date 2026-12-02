@@ -42,12 +42,12 @@ daqErrCode daqAddStreamingOptions_getStreamingConfig(daqAddStreamingOptions* sel
     return reinterpret_cast<daq::IAddStreamingOptions*>(self)->getStreamingConfig(reinterpret_cast<daq::IAddStreamingConfig**>(config));
 }
 
-daqErrCode daqAddStreamingOptions_getStreamingMode(daqAddStreamingOptions* self, daqStreamingMode* mode)
+daqErrCode daqAddStreamingOptions_getStreamingTopology(daqAddStreamingOptions* self, daqStreamingTopology* topology)
 {
-    return reinterpret_cast<daq::IAddStreamingOptions*>(self)->getStreamingMode(reinterpret_cast<daq::StreamingMode*>(mode));
+    return reinterpret_cast<daq::IAddStreamingOptions*>(self)->getStreamingTopology(reinterpret_cast<daq::StreamingTopology*>(topology));
 }
 
-daqErrCode daqAddStreamingOptions_setStreamingMode(daqAddStreamingOptions* self, daqStreamingMode mode)
+daqErrCode daqAddStreamingOptions_setStreamingTopology(daqAddStreamingOptions* self, daqStreamingTopology topology)
 {
-    return reinterpret_cast<daq::IAddStreamingOptions*>(self)->setStreamingMode(static_cast<daq::StreamingMode>(mode));
+    return reinterpret_cast<daq::IAddStreamingOptions*>(self)->setStreamingTopology(static_cast<daq::StreamingTopology>(topology));
 }

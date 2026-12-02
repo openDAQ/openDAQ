@@ -1000,7 +1000,12 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
         const auto deviceType = selectDeviceType();
         if (inputConfig.assigned())
             return fromLegacyAddDeviceConfig(inputConfig, deviceType, streamingTypes, capabilities, scanOnAdd, loggerComponent);
-        return createAddDeviceConfigForType(deviceType, capabilities, streamingTypes);
+
+        auto config = createAddDeviceConfigForType(deviceType, capabilities, streamingTypes);
+        // The legacy default config selects MinConnections, so an add without a config keeps it for backwards compatibility
+        if (const auto options = config.getStreamingOptions(); options.assigned())
+            options.setStreamingTopology(StreamingTopology::MinConnections);
+        return config;
     };
 
     const AddDeviceConfigPtr unboundAddDeviceConfig = toAddDeviceConfig();

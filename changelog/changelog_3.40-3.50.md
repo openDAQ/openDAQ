@@ -90,11 +90,6 @@ Before, `daq://` connected to the first address the device lists, which could be
 When no prioritized protocol is loaded and allowed, `addDevice` picks a protocol with the new streaming protocol selection logic. This can lead to an existing `addDevice` call producing a device with attached streaming, where it had none before.
 Set `General.AutomaticallyConnectStreaming` to false to add a device without streaming.
 
-### [#1398](https://github.com/openDAQ/openDAQ/pull/1398) An add without a config uses the `MinHops` streaming mode
-
-`addDevice` without a config now streams in `MinHops` mode instead of `MinConnections`, so nested devices connect their own streaming where they can.
-Pass a config with `MinConnections` to keep the old behaviour.
-
 ### [#1327](https://github.com/openDAQ/openDAQ/pull/1327) Event handler removal waits for running handlers
 
 `IEvent::removeHandler` and `IEvent::clear` now return only once the removed handlers are no longer running on another thread. Don't call them while holding a lock that such a handler needs, or the call waits forever.

@@ -1,4 +1,5 @@
 #include <testutils/testutils.h>
+#include <testutils/transport_options.h>
 #include <native_streaming_client_module/module_dll.h>
 #include <native_streaming_client_module/version.h>
 #include <native_streaming_client_module/native_device_utils.h>
@@ -18,6 +19,11 @@
 #include <opendaq/instance_factory.h>
 #include <opendaq/module_manager_utils_ptr.h>
 #include <opendaq/streaming_type_ptr.h>
+#include <opendaq/address_info_factory.h>
+#include <native_streaming_protocol/native_streaming_constants.h>
+
+#include <tuple>
+#include <vector>
 
 using NativeStreamingClientModuleTest = testing::Test;
 using namespace daq;
@@ -231,13 +237,11 @@ TEST_F(NativeStreamingClientModuleTest, DefaultDeviceConfig)
     ASSERT_NO_THROW(deviceTypes = module.getAvailableDeviceTypes());
     ASSERT_EQ(deviceTypes.getCount(), 2u);
 
-    ASSERT_TRUE(deviceTypes.hasKey("OpenDAQNativeConfiguration"));
-    auto deviceConfig = deviceTypes.get("OpenDAQNativeConfiguration").createDefaultConfig();
-    ASSERT_TRUE(deviceConfig.assigned());
-
-    ASSERT_TRUE(deviceTypes.hasKey("OpenDAQNativeStreaming"));
-    auto pseudoDeviceConfig = deviceTypes.get("OpenDAQNativeStreaming").createDefaultConfig();
-    ASSERT_TRUE(pseudoDeviceConfig.assigned());
+    for (const auto& [id, deviceType] : deviceTypes)
+    {
+        auto config = deviceType.createDefaultConfig();
+        ASSERT_TRUE(config.assigned()) << "no default config for device type " << id;
+    }
 }
 
 TEST_F(NativeStreamingClientModuleTest, ModuleLoadsFromPathWithLinkedTypes)
@@ -247,6 +251,253 @@ TEST_F(NativeStreamingClientModuleTest, ModuleLoadsFromPathWithLinkedTypes)
     ASSERT_NO_THROW(module = instance.getModuleManager().loadModule(NATIVE_STREAM_CL_MODULE_PATH));
     ASSERT_EQ(module.getModuleInfo().getId(), "OpenDAQNativeStreamingClientModule");
     ASSERT_EQ(instance.getModuleManager().asPtr<IModuleManagerUtils>().getAvailableStreamingTypes().getCount(), 1u);
+}
+
+TEST_F(NativeStreamingClientModuleTest, StreamingTypes)
+{
+    const auto module = CreateModule();
+
+    DictPtr<IString, IStreamingType> streamingTypes;
+    ASSERT_NO_THROW(streamingTypes = module.getAvailableStreamingTypes());
+    ASSERT_EQ(streamingTypes.getCount(), 1u);
+    ASSERT_TRUE(streamingTypes.hasKey("OpenDAQNativeStreaming"));
+}
+
+TEST_F(NativeStreamingClientModuleTest, ConnectionStringPrefixes)
+{
+    const auto module = CreateModule();
+    const auto deviceTypes = module.getAvailableDeviceTypes();
+
+    ASSERT_EQ(deviceTypes.get("OpenDAQNativeStreaming").getConnectionStringPrefix(), "daq.ns");
+    ASSERT_EQ(deviceTypes.get("OpenDAQNativeConfiguration").getConnectionStringPrefix(), "daq.nd");
+}
+
+// The plain types list "ws" first, then the TLS options this build supports
+TEST_F(NativeStreamingClientModuleTest, TypesListTransportOptions)
+{
+    const auto module = CreateModule();
+    const auto deviceTypes = module.getAvailableDeviceTypes();
+    const auto streamingTypes = module.getAvailableStreamingTypes();
+
+    auto expectedIds = List<IString>("ws");
+#if NATIVE_STREAMING_ENABLE_TLS
+    expectedIds.pushBack("wss");
+#ifndef NATIVE_STREAMING_TLS_WITHOUT_SIGN
+    expectedIds.pushBack("wss-mtls");
+#endif
+#endif
+
+    const std::vector<ComponentTypePtr> types{deviceTypes.get("OpenDAQNativeConfiguration").asPtr<IComponentType>(),
+                                              deviceTypes.get("OpenDAQNativeStreaming").asPtr<IComponentType>(),
+                                              streamingTypes.get("OpenDAQNativeStreaming").asPtr<IComponentType>()};
+    for (const auto& type : types)
+    {
+        const DictPtr<IString, ITransportOption> options = type.getAvailableTransportOptions();
+        ASSERT_EQ(options.getKeyList(), expectedIds) << type.getId();
+
+        const TransportOptionPtr ws = options.get("ws");
+        ASSERT_EQ(ws.getPort(), 7420) << type.getId();
+        ASSERT_EQ(ws.getSecurityMode(), SecurityMode::None) << type.getId();
+        ASSERT_FALSE(ws.getCertificateRequired()) << type.getId();
+        ASSERT_EQ(ws.getDescription(), "WebSocket") << type.getId();
+
+#if NATIVE_STREAMING_ENABLE_TLS
+        const TransportOptionPtr wss = options.get("wss");
+        ASSERT_EQ(wss.getPort(), 7422) << type.getId();
+        ASSERT_EQ(wss.getSecurityMode(), SecurityMode::Encrypted) << type.getId();
+        ASSERT_FALSE(wss.getCertificateRequired()) << type.getId();
+        ASSERT_EQ(wss.getDescription(), "WebSocket over TLS") << type.getId();
+#ifndef NATIVE_STREAMING_TLS_WITHOUT_SIGN
+        const TransportOptionPtr mtls = options.get("wss-mtls");
+        ASSERT_EQ(mtls.getPort(), 7422) << type.getId();
+        ASSERT_EQ(mtls.getSecurityMode(), SecurityMode::Encrypted) << type.getId();
+        ASSERT_TRUE(mtls.getCertificateRequired()) << type.getId();
+        ASSERT_EQ(mtls.getDescription(), "WebSocket over TLS with a client certificate") << type.getId();
+#endif
+#endif
+    }
+
+    // The default config selects the first option, at its port
+    for (const auto& type : types)
+    {
+        const auto config = type.createDefaultConfig();
+        ASSERT_EQ(config.getPropertyValue("TransportOption"), "ws") << type.getId();
+        ASSERT_EQ(config.getPropertyValue("Port"), 7420) << type.getId();
+
+        const auto port = config.getProperty("Port");
+        ASSERT_EQ(port.getMinValue(), 1) << type.getId();
+        ASSERT_EQ(port.getMaxValue(), 65535) << type.getId();
+    }
+}
+
+// The module refuses an option it does not list before it tries to connect
+TEST_F(NativeStreamingClientModuleTest, UnknownTransportOptionRefused)
+{
+    const auto module = CreateModule();
+    const auto deviceTypes = module.getAvailableDeviceTypes();
+
+    std::vector<std::string> unknownIds{"tls"};
+#if !NATIVE_STREAMING_ENABLE_TLS
+    unknownIds.emplace_back("wss");
+    unknownIds.emplace_back("wss-mtls");
+#elif defined(NATIVE_STREAMING_TLS_WITHOUT_SIGN)
+    unknownIds.emplace_back("wss-mtls");
+#endif
+
+    for (const auto& [id, prefix] : {std::pair{"OpenDAQNativeConfiguration", "daq.nd"}, std::pair{"OpenDAQNativeStreaming", "daq.ns"}})
+    {
+        for (const auto& option : unknownIds)
+        {
+            auto config = deviceTypes.get(id).createDefaultConfig();
+            config.setPropertyValue("TransportOption", option);
+
+            try
+            {
+                module.createAuthenticatedDevice(std::string(prefix) + "://127.0.0.1/", nullptr, config, anonymousLogin());
+                FAIL() << id << " " << option << ": the device was created";
+            }
+            catch (const NotFoundException& e)
+            {
+                ASSERT_NE(std::string(e.what()).find("transport option"), std::string::npos) << id << " " << option << ": " << e.what();
+            }
+        }
+    }
+}
+
+// TLS is selected with the transport option, there are no secure prefixes
+TEST_F(NativeStreamingClientModuleTest, SecurePrefixesRefused)
+{
+    const auto module = CreateModule();
+    ASSERT_THROW(module.createAuthenticatedDevice("daq.nds://127.0.0.1:7422/", nullptr, nullptr, anonymousLogin()), InvalidParameterException);
+    ASSERT_THROW(module.createAuthenticatedDevice("daq.nss://127.0.0.1:7422/", nullptr, nullptr, anonymousLogin()), InvalidParameterException);
+}
+
+#if NATIVE_STREAMING_ENABLE_TLS
+
+// The client TLS settings sit next to the plain ones, and are used only when a TLS option is selected
+TEST_F(NativeStreamingClientModuleTest, DefaultConfigTlsSettings)
+{
+    const auto module = CreateModule();
+    const auto deviceTypes = module.getAvailableDeviceTypes();
+
+    for (const auto& id : {"OpenDAQNativeConfiguration", "OpenDAQNativeStreaming"})
+    {
+        auto config = deviceTypes.get(id).createDefaultConfig();
+
+#ifdef NATIVE_STREAMING_TLS_WITHOUT_SIGN
+        ASSERT_FALSE(config.hasProperty("VerifyServerCertificate")) << id;
+        ASSERT_FALSE(config.hasProperty("CaCertificateFilePath")) << id;
+        ASSERT_FALSE(config.hasProperty("EnableMutualTls")) << id;
+        ASSERT_FALSE(config.hasProperty("CertificateFilePath")) << id;
+        ASSERT_FALSE(config.hasProperty("KeyFilePath")) << id;
+#else
+        ASSERT_TRUE(config.hasProperty("VerifyServerCertificate")) << id;
+        ASSERT_EQ(config.getPropertyValue("VerifyServerCertificate"), True) << id;
+        ASSERT_TRUE(config.hasProperty("CaCertificateFilePath")) << id;
+        ASSERT_TRUE(config.hasProperty("CertificateFilePath")) << id;
+        ASSERT_TRUE(config.hasProperty("KeyFilePath")) << id;
+
+        ASSERT_TRUE(config.hasProperty("EnableMutualTls")) << id;
+        ASSERT_EQ(config.getPropertyValue("EnableMutualTls"), False) << id;
+#endif
+
+        const PropertyObjectPtr transportLayerConfig = config.getPropertyValue("TransportLayerConfig");
+        ASSERT_FALSE(transportLayerConfig.hasProperty("CaCertificateFilePath")) << id;
+        ASSERT_FALSE(transportLayerConfig.hasProperty("VerifyServerCertificate")) << id;
+    }
+}
+
+#endif
+
+// A capability which arrives without a port is completed with the default port
+TEST_F(NativeStreamingClientModuleTest, CompleteCapabilityPortDefaults)
+{
+    const auto module = CreateModule();
+
+    const auto sourceAddressInfo = AddressInfoBuilder()
+                                       .setAddress("127.0.0.1")
+                                       .setType("IPv4")
+                                       .setReachabilityStatus(AddressReachabilityStatus::Unknown)
+                                       .setConnectionString("daq.opcua://127.0.0.1")
+                                       .build();
+
+    const auto source = ServerCapability("OpenDAQOPCUAConfiguration", "OpenDAQOPCUAConfiguration", ProtocolType::Configuration)
+                            .setConnectionType("TCP/IP")
+                            .setPrefix("daq.opcua")
+                            .addAddress("127.0.0.1")
+                            .addAddressInfo(sourceAddressInfo);
+
+    const std::vector<std::tuple<std::string, std::string, Int>> expected{
+        {"OpenDAQNativeStreaming", "daq.ns", 7420},
+        {"OpenDAQNativeConfiguration", "daq.nd", 7420},
+    };
+
+    for (const auto& [protocolId, prefix, port] : expected)
+    {
+        auto target = ServerCapability(protocolId, protocolId, ProtocolType::Streaming).setPrefix(prefix);
+        ASSERT_EQ(target.getPort(), -1) << protocolId;
+
+        ASSERT_TRUE(module.completeServerCapability(source, target)) << protocolId;
+
+        ASSERT_EQ(target.getPort(), port) << protocolId;
+        ASSERT_EQ(target.getConnectionString(), prefix + "://127.0.0.1:" + std::to_string(port)) << protocolId;
+    }
+}
+
+// a port the capability already carries is left alone
+TEST_F(NativeStreamingClientModuleTest, CompleteCapabilityKeepsGivenPort)
+{
+    const auto module = CreateModule();
+
+    const auto sourceAddressInfo = AddressInfoBuilder()
+                                       .setAddress("127.0.0.1")
+                                       .setType("IPv4")
+                                       .setReachabilityStatus(AddressReachabilityStatus::Unknown)
+                                       .setConnectionString("daq.opcua://127.0.0.1")
+                                       .build();
+
+    const auto source = ServerCapability("OpenDAQOPCUAConfiguration", "OpenDAQOPCUAConfiguration", ProtocolType::Configuration)
+                            .setConnectionType("TCP/IP")
+                            .setPrefix("daq.opcua")
+                            .addAddress("127.0.0.1")
+                            .addAddressInfo(sourceAddressInfo);
+
+    const std::string protocolId = "OpenDAQNativeConfiguration";
+    const std::string prefix = "daq.nd";
+
+    auto target = ServerCapability(protocolId, protocolId, ProtocolType::ConfigurationAndStreaming).setPrefix(prefix).setPort(1234);
+
+    ASSERT_TRUE(module.completeServerCapability(source, target));
+    ASSERT_EQ(target.getPort(), 1234);
+    ASSERT_EQ(target.getConnectionString(), prefix + "://127.0.0.1:1234");
+}
+
+// The connection string takes the port of the first option the capability announces, here of a TLS-only server
+TEST_F(NativeStreamingClientModuleTest, CompleteCapabilityTakesPortOfFirstOption)
+{
+    const auto module = CreateModule();
+
+    const auto sourceAddressInfo = AddressInfoBuilder()
+                                       .setAddress("127.0.0.1")
+                                       .setType("IPv4")
+                                       .setReachabilityStatus(AddressReachabilityStatus::Unknown)
+                                       .setConnectionString("daq.opcua://127.0.0.1")
+                                       .build();
+
+    const auto source = ServerCapability("OpenDAQOPCUAConfiguration", "OpenDAQOPCUAConfiguration", ProtocolType::Configuration)
+                            .setConnectionType("TCP/IP")
+                            .setPrefix("daq.opcua")
+                            .addAddress("127.0.0.1")
+                            .addAddressInfo(sourceAddressInfo);
+
+    const std::string protocolId = "OpenDAQNativeConfiguration";
+    const std::string prefix = "daq.nd";
+
+    auto target = ServerCapability(protocolId, protocolId, ProtocolType::ConfigurationAndStreaming).setPrefix(prefix);
+    target.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("wss", 7502, SecurityMode::Encrypted)}));
+
+    ASSERT_TRUE(module.completeServerCapability(source, target));
+    ASSERT_EQ(target.getConnectionString(), prefix + "://127.0.0.1:7502");
 }
 
 TEST_F(NativeStreamingClientModuleTest, CollectAlternativeAddresses)
@@ -303,6 +554,10 @@ INSTANTIATE_TEST_SUITE_P(
         "daq.opcua://devicett3axxr1"
         "daq.ns://",
         "daq.ns:///",
-        "daq.opcua://[::1]"
+        "daq.opcua://[::1]",
+        "daq.nss://",
+        "daq.nss:///",
+        "daq.nds://",
+        "daq.nds:///"
     )
 );

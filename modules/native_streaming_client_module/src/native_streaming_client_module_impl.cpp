@@ -1,4 +1,5 @@
 #include <native_streaming_client_module/native_streaming_client_module_impl.h>
+#include <native_streaming_protocol/native_streaming_constants.h>
 #include <native_streaming_client_module/version.h>
 #include <coretypes/version_info_factory.h>
 #include <opendaq/device_type_factory.h>
@@ -16,12 +17,40 @@
 #include <opendaq/address_info_factory.h>
 #include <opendaq/client_type.h>
 #include <opendaq/thread_name.h>
+#include <native_streaming_protocol/native_streaming_transport_options.h>
 #include <native_streaming_protocol/async_exception_guard.h>
 
 BEGIN_NAMESPACE_OPENDAQ_NATIVE_STREAMING_CLIENT_MODULE
 using namespace discovery;
 using namespace opendaq_native_streaming_protocol;
 using namespace config_protocol;
+
+namespace
+{
+
+TransportOptionPtr SelectedTransportOption(const PropertyObjectPtr& config)
+{
+    const auto options = DefaultNativeTransportOptions();
+    const StringPtr id = config.getPropertyValue(TransportOptionConfigProperty);
+    if (!options.hasKey(id))
+        DAQ_THROW_EXCEPTION(NotFoundException, "The native client has no transport option \"{}\"", id);
+
+    return options.get(id);
+}
+
+// True for the options that connect over TLS
+bool IsTlsTransport(const StringPtr& id)
+{
+    return id == CONST_NATIVE_TRANSPORT_WSS || id == CONST_NATIVE_TRANSPORT_WSS_MTLS;
+}
+
+// The option at the port the connection is made to, for the connection info
+TransportOptionPtr ConnectedTransportOption(const TransportOptionPtr& option, Int port)
+{
+    return TransportOptionBuilderCopy(option).setPort(port).build();
+}
+
+}
 
 NativeStreamingClientModule::NativeStreamingClientModule(ContextPtr context)
     : Module("OpenDAQNativeStreamingClientModule",
@@ -33,7 +62,7 @@ NativeStreamingClientModule::NativeStreamingClientModule(ContextPtr context)
     , pseudoDeviceIndex(0)
     , transportClientIndex(0)
     , discoveryClient(
-        {"OPENDAQ_NS"}
+        {CONST_NATIVE_SERVICE_CAPABILITY}
     )
 {
     loggerComponent = this->context.getLogger().getOrAddComponent("NativeClient");
@@ -42,7 +71,7 @@ NativeStreamingClientModule::NativeStreamingClientModule(ContextPtr context)
     const auto uuidBoost = gen();
     transportClientUuidBase = boost::uuids::to_string(uuidBoost);
 
-    discoveryClient.initMdnsClient(List<IString>("_opendaq-streaming-native._tcp.local."));
+    discoveryClient.initMdnsClient(List<IString>(CONST_NATIVE_SERVICE_NAME));
 }
 
 NativeStreamingClientModule::~NativeStreamingClientModule()
@@ -153,12 +182,14 @@ DevicePtr NativeStreamingClientModule::createNativeDevice(const ContextPtr& cont
                                                           const StringPtr& connectionString,
                                                           const PropertyObjectPtr& deviceConfig,
                                                           const StringPtr& host,
-                                                          const StringPtr& port,
+                                                          Int port,
                                                           const StringPtr& path,
                                                           uint16_t& protocolVersion,
-                                                          const LoginParametersPtr& loginParameters)
+                                                          const LoginParametersPtr& loginParameters,
+                                                          const TransportOptionPtr& transportOption)
 {
-    auto transportClient = createAndConnectTransportClient(host, port, path, deviceConfig, loginParameters);
+    auto transportClient =
+        createAndConnectTransportClient(host, port, path, deviceConfig, loginParameters, IsTlsTransport(transportOption.getId()));
 
     auto processingIOContextPtr = std::make_shared<boost::asio::io_context>();
     auto processingThread = std::thread(
@@ -196,7 +227,8 @@ DevicePtr NativeStreamingClientModule::createNativeDevice(const ContextPtr& cont
                                                                  processingIOContextPtr,
                                                                  reconnectionProcessingIOContextPtr,
                                                                  reconnectionProcessingThread.get_id(),
-                                                                 reconnectionPeriod);
+                                                                 reconnectionPeriod,
+                                                                 ConnectedTransportOption(transportOption, port));
         deviceHelper->setupProtocolClients(context);
         auto device = deviceHelper->connectAndGetDevice(parent, protocolVersion);
         device.asPtr<INativeDevicePrivate>(true)->completeInitialization(std::move(deviceHelper), connectionString);
@@ -246,6 +278,67 @@ void NativeStreamingClientModule::populateDeviceConfigFromContext(PropertyObject
             deviceConfig.setPropertyValue("RestoreClientConfigOnReconnect", value);
     }
 }
+
+#if NATIVE_STREAMING_ENABLE_TLS
+
+daq::native_streaming::ClientTlsConfig NativeStreamingClientModule::parseTlsConfig(const PropertyObjectPtr& config)
+{
+    daq::native_streaming::ClientTlsConfig tlsConfig;
+
+#ifdef NATIVE_STREAMING_TLS_WITHOUT_SIGN
+    tlsConfig.verifyServer = false;
+#else
+    const auto readPath = [&config](const char* name) -> std::string
+    {
+        if (!config.hasProperty(name))
+            return {};
+        return StringPtr(config.getPropertyValue(name)).toStdString();
+    };
+
+    tlsConfig.verifyServer = config.hasProperty(PROPERTY_VERIFY_SERVER_CERT_CLIENT)
+                                 ? static_cast<bool>(config.getPropertyValue(PROPERTY_VERIFY_SERVER_CERT_CLIENT))
+                                 : DEFAULT_VERIFY_SERVER_CERT;
+
+    const bool mutualTls = config.hasProperty(PROPERTY_ENABLE_MTLS_CLIENT)
+                               ? static_cast<bool>(config.getPropertyValue(PROPERTY_ENABLE_MTLS_CLIENT))
+                               : DEFAULT_ENABLE_MTLS_CLIENT;
+
+    if (tlsConfig.verifyServer)
+    {
+        tlsConfig.caFile = readPath(PROPERTY_CA_CERT_FILE_PATH_CLIENT);
+        if (tlsConfig.caFile.empty())
+            DAQ_THROW_EXCEPTION(InvalidParameterException,
+                                "\"{}\" is required to verify the server. Set it, or turn \"{}\" off to accept "
+                                "whatever certificate the server presents.",
+                                PROPERTY_CA_CERT_FILE_PATH_CLIENT,
+                                PROPERTY_VERIFY_SERVER_CERT_CLIENT);
+    }
+
+    if (mutualTls)
+    {
+        tlsConfig.certFile = readPath(PROPERTY_CERT_FILE_PATH_CLIENT);
+        tlsConfig.keyFile = readPath(PROPERTY_KEY_FILE_PATH_CLIENT);
+
+        if (tlsConfig.certFile.empty() || tlsConfig.keyFile.empty())
+            DAQ_THROW_EXCEPTION(InvalidParameterException,
+                                "\"{}\" and \"{}\" are both required when \"{}\" is on.",
+                                PROPERTY_CERT_FILE_PATH_CLIENT,
+                                PROPERTY_KEY_FILE_PATH_CLIENT,
+                                PROPERTY_ENABLE_MTLS_CLIENT);
+
+        // an unverified server is not trusted to be the intended one, so there is no one to present
+        // a certificate to; the library drops it rather than hand it to an unknown peer
+        if (!tlsConfig.verifyServer)
+            LOG_W("\"{}\" is off, so the client certificate is not sent: presenting it to a server which "
+                  "has not been authenticated would disclose it to whoever answered.",
+                  PROPERTY_VERIFY_SERVER_CERT_CLIENT);
+    }
+#endif
+
+    return tlsConfig;
+}
+
+#endif
 
 void NativeStreamingClientModule::populateTransportLayerConfigFromContext(PropertyObjectPtr transportLayerConfig)
 {
@@ -338,31 +431,25 @@ DevicePtr NativeStreamingClientModule::onCreateAuthenticatedDevice(const StringP
                                                                    const LoginParametersPtr& loginParameters)
 {
     if (!connectionString.assigned())
-        DAQ_THROW_EXCEPTION(ArgumentNullException);
+        DAQ_THROW_EXCEPTION(ArgumentNullException, "Connection string is null");
 
-    NativeType nativeType;
-    if (ConnectionStringHasPrefix(connectionString, NativeStreamingDevicePrefix))
-        nativeType = NativeType::streaming;
-    else if (ConnectionStringHasPrefix(connectionString, NativeConfigurationDevicePrefix))
-        nativeType = NativeType::config;
-    else
+    const auto nativeType = ParseNativeType(connectionString);
+    if (!nativeType.has_value())
         DAQ_THROW_EXCEPTION(InvalidParameterException, "Invalid connection string prefix");
 
-    PropertyObjectPtr deviceConfig;
-    if (!config.assigned())
-        deviceConfig = createConnectionDefaultConfig(nativeType);
-    else
-        deviceConfig = populateDefaultConfig(config, nativeType);
+    const PropertyObjectPtr deviceConfig =
+        config.assigned() ? populateDefaultConfig(config, nativeType.value()) : createConnectionDefaultConfig(nativeType.value());
 
-    if (!acceptsConnectionParameters(connectionString, deviceConfig))
-        DAQ_THROW_EXCEPTION(InvalidParameterException);
+    validateConnectionParameters(connectionString, deviceConfig);
 
     if (!context.assigned())
         DAQ_THROW_EXCEPTION(InvalidParameterException, "Context is not available.");
 
-    auto host = ConnectionStringUtils::GetHost(connectionString);
-    auto port = ConnectionStringUtils::GetPort(connectionString, deviceConfig);
-    auto path = ConnectionStringUtils::GetPath(connectionString);
+    const TransportOptionPtr transportOption = SelectedTransportOption(deviceConfig);
+    const Int port = deviceConfig.getPropertyValue(PortConfigProperty);
+
+    const auto host = ConnectionStringUtils::GetHost(connectionString);
+    const auto path = ConnectionStringUtils::GetPath(connectionString);
 
     DevicePtr device;
     if (nativeType == NativeType::streaming)
@@ -373,12 +460,13 @@ DevicePtr NativeStreamingClientModule::onCreateAuthenticatedDevice(const StringP
             localId = fmt::format("streaming_pseudo_device{}", pseudoDeviceIndex++);
         }
 
-        auto transportClient = createAndConnectTransportClient(host, port, path, deviceConfig, loginParameters);
+        const auto transportClient =
+            createAndConnectTransportClient(host, port, path, deviceConfig, loginParameters, IsTlsTransport(transportOption.getId()));
 
-        PropertyObjectPtr transportLayerConfig = deviceConfig.getPropertyValue("TransportLayerConfig");
-        Int initTimeout = transportLayerConfig.getPropertyValue("StreamingInitTimeout");
-        
-        auto deviceType = createDeviceType();
+        const PropertyObjectPtr transportLayerConfig = deviceConfig.getPropertyValue("TransportLayerConfig");
+        const Int initTimeout = transportLayerConfig.getPropertyValue("StreamingInitTimeout");
+
+        auto deviceType = createPseudoDeviceType();
         checkErrorInfo(deviceType.asPtr<IComponentTypePrivate>()->setModuleInfo(moduleInfo));
         device = createWithImplementation<IDevice, NativeStreamingDeviceImpl>(
             context,
@@ -400,22 +488,27 @@ DevicePtr NativeStreamingClientModule::onCreateAuthenticatedDevice(const StringP
                                      .setConnectionString(connectionString)
                                      .build();
 
-        connectionInfo.setProtocolId(NativeStreamingDeviceTypeId)
-            .setProtocolName("OpenDAQNativeStreaming")
+        connectionInfo.setProtocolId(CONST_NATIVE_STREAMING_ID)
+            .setProtocolName(CONST_NATIVE_STREAMING_ID)
             .setProtocolType(ProtocolType::Streaming)
             .setConnectionType("TCP/IP")
             .addAddress(host)
-            .setPort(std::stoi(port.toStdString()))
-            .setPrefix("daq.ns")
+            .setPrefix(CONST_NATIVE_STREAMING_PREFIX)
             .setConnectionString(connectionString)
-            .addAddressInfo(addressInfo)
-            .freeze();
+            .addAddressInfo(addressInfo);
+
+        // The connection info lists only the option the connection uses, at the port it is connected to
+        const auto connectedOption = ConnectedTransportOption(transportOption, port);
+        auto connectedOptions = Dict<IString, ITransportOption>();
+        connectedOptions.set(connectedOption.getId(), connectedOption);
+        connectionInfo.setAvailableTransportOptions(connectedOptions).freeze();
     }
     else if (nativeType == NativeType::config)
     {
         uint16_t protocolVersion = deviceConfig.getPropertyValue("ProtocolVersion");
-        device = createNativeDevice(context, parent, connectionString, deviceConfig, host, port, path, protocolVersion, loginParameters);
-            
+        device = createNativeDevice(
+            context, parent, connectionString, deviceConfig, host, port, path, protocolVersion, loginParameters, transportOption);
+
         auto deviceType = createDeviceType();
         checkErrorInfo(deviceType.asPtr<IComponentTypePrivate>()->setModuleInfo(moduleInfo));
         device.asPtr<IMirroredDeviceConfig>().setMirroredDeviceType(deviceType);
@@ -450,7 +543,8 @@ PropertyObjectPtr NativeStreamingClientModule::createConnectionDefaultConfig(Nat
     auto defaultConfig = PropertyObject();
 
     defaultConfig.addProperty(ObjectProperty("TransportLayerConfig", createTransportLayerDefaultConfig()));
-    defaultConfig.addProperty(IntProperty("Port", 7420));
+    defaultConfig.addProperty(StringProperty(TransportOptionConfigProperty, CONST_NATIVE_TRANSPORT_WS));
+    defaultConfig.addProperty(IntPropertyBuilder(PortConfigProperty, DEFAULT_PORT).setMinValue(1).setMaxValue(65535).build());
     defaultConfig.addProperty(StringPropertyBuilder("Username", "")
                                   .setDescription("Deprecated: supply the credential through the authentication config instead")
                                   .build());
@@ -459,6 +553,45 @@ PropertyObjectPtr NativeStreamingClientModule::createConnectionDefaultConfig(Nat
                                   .build());
 
     daq::ClientTypeTools::DefineConfigProperties(defaultConfig);
+
+#if NATIVE_STREAMING_ENABLE_TLS && !defined(NATIVE_STREAMING_TLS_WITHOUT_SIGN)
+    // Used only when the selected option is a TLS one
+    {
+        const std::string verifyingServer = std::string("$") + PROPERTY_VERIFY_SERVER_CERT_CLIENT + " == 1";
+        const std::string mutualTls = std::string("$") + PROPERTY_ENABLE_MTLS_CLIENT + " == 1";
+
+        const auto verifyProp =
+            BoolPropertyBuilder(PROPERTY_VERIFY_SERVER_CERT_CLIENT, DEFAULT_VERIFY_SERVER_CERT)
+                .setDescription("Verifies the server certificate against the configured certificate authority. "
+                                "Turning it off leaves the connection encrypted but unauthenticated, which is no "
+                                "protection against an active man-in-the-middle.")
+                .build();
+        defaultConfig.addProperty(verifyProp);
+
+        const auto caProp = StringPropertyBuilder(PROPERTY_CA_CERT_FILE_PATH_CLIENT, DEFAULT_CA_CERT_FILE_PATH)
+                                .setDescription("Path to the trusted CA certificates in PEM format, used to verify the server.")
+                                .setVisible(EvalValue(verifyingServer))
+                                .build();
+        defaultConfig.addProperty(caProp);
+
+        const auto mutualTlsProp = BoolPropertyBuilder(PROPERTY_ENABLE_MTLS_CLIENT, DEFAULT_ENABLE_MTLS_CLIENT)
+                                       .setDescription("Presents a client certificate to servers which ask for one.")
+                                       .build();
+        defaultConfig.addProperty(mutualTlsProp);
+
+        const auto certProp = StringPropertyBuilder(PROPERTY_CERT_FILE_PATH_CLIENT, DEFAULT_CERT_FILE_PATH)
+                                  .setDescription("Path to the client certificate chain in PEM format.")
+                                  .setVisible(EvalValue(mutualTls))
+                                  .build();
+        defaultConfig.addProperty(certProp);
+
+        const auto keyProp = StringPropertyBuilder(PROPERTY_KEY_FILE_PATH_CLIENT, DEFAULT_KEY_FILE_PATH)
+                                 .setDescription("Path to the client private key in PEM format.")
+                                 .setVisible(EvalValue(mutualTls))
+                                 .build();
+        defaultConfig.addProperty(keyProp);
+    }
+#endif
 
     if (nativeConfigType == NativeType::config)
     {
@@ -472,37 +605,52 @@ PropertyObjectPtr NativeStreamingClientModule::createConnectionDefaultConfig(Nat
     return defaultConfig;
 }
 
-bool NativeStreamingClientModule::acceptsConnectionParameters(const StringPtr& connectionString,
-                                                              const PropertyObjectPtr& config)
+void NativeStreamingClientModule::validateConnectionParameters(const StringPtr& connectionString,
+                                                               const PropertyObjectPtr& config)
 {
-    auto pseudoDevicePrefixFound = ConnectionStringHasPrefix(connectionString, NativeStreamingDevicePrefix);
-    auto devicePrefixFound = ConnectionStringHasPrefix(connectionString, NativeConfigurationDevicePrefix);
-
-    if ((!devicePrefixFound && !pseudoDevicePrefixFound) || !ValidateConnectionString(connectionString))
+    if (!connectionString.assigned())
     {
-        return false;
+        DAQ_THROW_EXCEPTION(ArgumentNullException, "Connection string is null");
     }
+
+    const auto nativeType = ParseNativeType(connectionString);
+    if (!nativeType.has_value())
+    {
+        DAQ_THROW_EXCEPTION(InvalidParameterException, "Invalid connection string prefix");
+    }
+
+    if (!ValidateConnectionString(connectionString))
+    {
+        DAQ_THROW_EXCEPTION(InvalidParameterException, "Connection string \"{}\" is invalid", connectionString);
+    }
+
+    const bool pseudoDevicePrefixFound = nativeType == NativeType::streaming;
+    const bool devicePrefixFound = nativeType == NativeType::config;
 
     if (config.assigned() &&
         ((pseudoDevicePrefixFound && !validateConnectionConfig(config)) || (devicePrefixFound && !validateDeviceConfig(config))))
     {
-        LOG_W("Connection string \"{}\" is accepted but config is incomplete", connectionString);
-        return false;
-    }
-    else
-    {
-        return true;
+        DAQ_THROW_EXCEPTION(InvalidParameterException, "Connection string \"{}\" is accepted but config is incomplete", connectionString);
     }
 }
 
-bool NativeStreamingClientModule::acceptsStreamingConnectionParameters(const StringPtr& connectionString,
-                                                                       const PropertyObjectPtr& /*config*/)
+void NativeStreamingClientModule::validateStreamingConnectionParameters(const StringPtr& connectionString,
+                                                                        const PropertyObjectPtr& /*config*/)
 {
-    if (connectionString.assigned() && connectionString != "")
+    if (!connectionString.assigned())
     {
-        return ConnectionStringHasPrefix(connectionString, NativeStreamingPrefix) && ValidateConnectionString(connectionString);
+        DAQ_THROW_EXCEPTION(ArgumentNullException, "Connection string is null");
     }
-    return false;
+
+    if (ParseNativeType(connectionString) != NativeType::streaming)
+    {
+        DAQ_THROW_EXCEPTION(InvalidParameterException, "Invalid connection string prefix");
+    }
+
+    if (!ValidateConnectionString(connectionString))
+    {
+        DAQ_THROW_EXCEPTION(InvalidParameterException, "Connection string \"{}\" is invalid", connectionString);
+    }
 }
 
 std::shared_ptr<boost::asio::io_context> NativeStreamingClientModule::addStreamingProcessingContext(const StringPtr& connectionString)
@@ -527,10 +675,11 @@ std::shared_ptr<boost::asio::io_context> NativeStreamingClientModule::addStreami
 
 NativeStreamingClientHandlerPtr NativeStreamingClientModule::createAndConnectTransportClient(
     const StringPtr& host,
-    const StringPtr& port,
+    Int port,
     const StringPtr& path,
     const PropertyObjectPtr& config,
-    const LoginParametersPtr& loginParameters)
+    const LoginParametersPtr& loginParameters,
+    bool secure)
 {
     PropertyObjectPtr transportLayerConfig = config.getPropertyValue("TransportLayerConfig");
     const auto credentials = GetLoginCredentials(loginParameters);
@@ -549,9 +698,15 @@ NativeStreamingClientHandlerPtr NativeStreamingClientModule::createAndConnectTra
         transportLayerConfig.addProperty(StringProperty("ClientId", fmt::format("{}/{}", transportClientUuidBase, transportClientIndex++)));
     }
 
+#if NATIVE_STREAMING_ENABLE_TLS
+    auto transportClientHandler =
+        secure ? std::make_shared<NativeStreamingClientHandler>(context, transportLayerConfig, credentials, parseTlsConfig(config))
+               : std::make_shared<NativeStreamingClientHandler>(context, transportLayerConfig, credentials);
+#else
     auto transportClientHandler = std::make_shared<NativeStreamingClientHandler>(context, transportLayerConfig, credentials);
+#endif
     // throws AuthenticationFailedException when the server rejects the credentials, NotFoundException on other failures
-    transportClientHandler->connect(modifiedHost.toStdString(), port.toStdString(), path.toStdString());
+    transportClientHandler->connect(modifiedHost.toStdString(), std::to_string(port), path.toStdString());
 
     return transportClientHandler;
 }
@@ -606,7 +761,8 @@ StreamingPtr NativeStreamingClientModule::createNativeStreaming(const StringPtr&
             streamingInitTimeout,
             nullptr,
             nullptr,
-            nullptr
+            nullptr,
+            false
         );
     nativeStreaming.asPtr<INativeStreamingPrivate>()->upgradeToSafeProcessingCallbacks();
     return nativeStreaming;
@@ -621,26 +777,28 @@ StreamingPtr NativeStreamingClientModule::onCreateAuthenticatedStreaming(const S
                                                                          const PropertyObjectPtr& config,
                                                                          const LoginParametersPtr& loginParameters)
 {
-    if (!acceptsStreamingConnectionParameters(connectionString, config))
-        DAQ_THROW_EXCEPTION(InvalidParameterException);
+    validateStreamingConnectionParameters(connectionString, config);
 
     PropertyObjectPtr parsedConfig = config.assigned() ? populateDefaultConfig(config, NativeType::streaming) : createConnectionDefaultConfig(NativeType::streaming);
 
+    const TransportOptionPtr transportOption = SelectedTransportOption(parsedConfig);
+    const Int port = parsedConfig.getPropertyValue(PortConfigProperty);
+
     StringPtr host = ConnectionStringUtils::GetHost(connectionString);
-    StringPtr port = ConnectionStringUtils::GetPort(connectionString, parsedConfig);
     StringPtr path = ConnectionStringUtils::GetPath(connectionString);
 
     PropertyObjectPtr transportLayerConfig = parsedConfig.getPropertyValue("TransportLayerConfig");
     Int initTimeout = transportLayerConfig.getPropertyValue("StreamingInitTimeout");
 
-    auto transportClient = createAndConnectTransportClient(host, port, path, parsedConfig, loginParameters);
+    auto transportClient =
+        createAndConnectTransportClient(host, port, path, parsedConfig, loginParameters, IsTlsTransport(transportOption.getId()));
     return createNativeStreaming(connectionString, transportClient, initTimeout);
 }
 
 Bool NativeStreamingClientModule::onCompleteServerCapability(const ServerCapabilityPtr& source, const ServerCapabilityConfigPtr& target)
 {
-    if (target.getProtocolId() != "OpenDAQNativeStreaming" &&
-        target.getProtocolId() != "OpenDAQNativeConfiguration")
+    const auto targetProtocolId = target.getProtocolId();
+    if (targetProtocolId != CONST_NATIVE_STREAMING_ID && targetProtocolId != CONST_NATIVE_CONFIG_ID)
         return false;
 
     if (source.getConnectionType() != "TCP/IP")
@@ -659,12 +817,12 @@ Bool NativeStreamingClientModule::onCompleteServerCapability(const ServerCapabil
         return false;
     }
 
-    auto port = target.getPort();
+    Int port = target.getPort();
     if (port == -1)
     {
-        port = 7420;
+        port = DEFAULT_PORT;
         target.setPort(port);
-        LOG_W("Native server capability is missing port. Defaulting to 7420.")
+        LOG_W("Native server capability is missing port. Defaulting to {}.", port)
     }
     
     const auto path = target.hasProperty("Path") ? target.getPropertyValue("Path") : "";
@@ -675,10 +833,13 @@ Bool NativeStreamingClientModule::onCompleteServerCapability(const ServerCapabil
         if (auto it = std::find(targetAddress.begin(), targetAddress.end(), address); it != targetAddress.end())
             continue;
 
+        // The connection string of the capability names the port of its default option. The string of the
+        // connection is taken over only if it names that port too: the connection may use another option.
         const auto prefix = target.getPrefix();
+        const auto sourceConnectionString = addrInfo.getConnectionString();
         StringPtr connectionString;
-        if (source.getPrefix() == prefix)
-            connectionString = addrInfo.getConnectionString();
+        if (source.getPrefix() == prefix && ConnectionStringUtils::GetPort(sourceConnectionString) == std::to_string(port))
+            connectionString = sourceConnectionString;
         else
             connectionString = CreateUrlConnectionString(prefix, address, port, path);
 
@@ -716,40 +877,53 @@ StringPtr NativeStreamingClientModule::CreateUrlConnectionString(std::string pre
 DeviceTypePtr NativeStreamingClientModule::createPseudoDeviceType()
 {
     return DeviceTypeBuilder()
-        .setId(NativeStreamingDeviceTypeId)
+        .setId(CONST_NATIVE_STREAMING_ID)
         .setName("PseudoDevice")
         .setDescription("Pseudo device, provides only signals of the remote device as flat list")
-        .setConnectionStringPrefix("daq.ns")
+        .setConnectionStringPrefix(CONST_NATIVE_STREAMING_PREFIX)
         .setDefaultConfig(NativeStreamingClientModule::createConnectionDefaultConfig(NativeType::streaming))
         .setDeviceKind(DeviceKind::Adapter)
         .addAuthenticationMethod(StandardAnonymousAuthenticationMethod())
         .addAuthenticationMethod(StandardUserNamePasswordAuthenticationMethod())
+        .setAvailableTransportOptions(DefaultNativeTransportOptions())
         .build();
 }
 
 DeviceTypePtr NativeStreamingClientModule::createDeviceType()
 {
     return DeviceTypeBuilder()
-        .setId(NativeConfigurationDeviceTypeId)
+        .setId(CONST_NATIVE_CONFIG_ID)
         .setName("Device")
         .setDescription("Network device connected over Native configuration protocol")
-        .setConnectionStringPrefix("daq.nd")
+        .setConnectionStringPrefix(CONST_NATIVE_CONFIG_PREFIX)
         .setDefaultConfig(NativeStreamingClientModule::createConnectionDefaultConfig(NativeType::config))
         .setDeviceKind(DeviceKind::Mirrored)
         .addAuthenticationMethod(StandardAnonymousAuthenticationMethod())
         .addAuthenticationMethod(StandardUserNamePasswordAuthenticationMethod())
+        .setAvailableTransportOptions(DefaultNativeTransportOptions())
         .build();
 }
 
 StreamingTypePtr NativeStreamingClientModule::createStreamingType()
 {
     return StreamingTypeBuilder()
-        .setId(NativeStreamingTypeId)
+        .setId(CONST_NATIVE_STREAMING_ID)
         .setName("NativeStreaming")
         .setDescription("openDAQ native streaming protocol client")
-        .setConnectionStringPrefix("daq.ns")
+        .setConnectionStringPrefix(CONST_NATIVE_STREAMING_PREFIX)
         .setLinkedDeviceType(createDeviceType())
+        .setAvailableTransportOptions(DefaultNativeTransportOptions())
         .build();
+}
+
+std::optional<NativeType> NativeStreamingClientModule::ParseNativeType(const StringPtr& connectionString)
+{
+    if (ConnectionStringHasPrefix(connectionString, CONST_NATIVE_STREAMING_PREFIX))
+        return NativeType::streaming;
+    if (ConnectionStringHasPrefix(connectionString, CONST_NATIVE_CONFIG_PREFIX))
+        return NativeType::config;
+
+    return std::nullopt;
 }
 
 bool NativeStreamingClientModule::validateTransportLayerConfig(const PropertyObjectPtr& config)
@@ -801,28 +975,32 @@ bool NativeStreamingClientModule::ValidateConnectionString(const StringPtr& conn
 
 DeviceInfoPtr NativeStreamingClientModule::populateDiscoveredConfigurationDevice(const MdnsDiscoveredDevice& discoveredDevice)
 {
-    auto cap = ServerCapability(NativeConfigurationDeviceTypeId, "OpenDAQNativeConfiguration", ProtocolType::ConfigurationAndStreaming);
+    auto cap = ServerCapability(CONST_NATIVE_CONFIG_ID, CONST_NATIVE_CONFIG_ID, ProtocolType::ConfigurationAndStreaming);
 
-    SetupProtocolAddresses(discoveredDevice, cap, "daq.nd");
+    SetupProtocolAddresses(discoveredDevice, cap, CONST_NATIVE_CONFIG_PREFIX);
+    if (discoveredDevice.servicePort > 0)
+        cap.setPort(discoveredDevice.servicePort);
     cap.setCoreEventsEnabled(true);
     cap.setProtocolVersion(discoveredDevice.getPropertyOrDefault("protocolVersion", ""));
     for (const auto& id : discovery_common::DiscoveryUtils::populateAuthenticationMethods(discoveredDevice.getPropertyOrDefault("authMethods", "")))
         cap.addAuthenticationMethod(id);
 
-    return populateDiscoveredDeviceInfo(DiscoveryClient::populateDiscoveredInfoProperties, discoveredDevice, cap, createDeviceType());
+    return populateDiscoveredDeviceInfo(
+        DiscoveryClient::populateDiscoveredInfoProperties, discoveredDevice, cap, createDeviceType());
 }
 
 DeviceInfoPtr NativeStreamingClientModule::populateDiscoveredStreamingDevice(const MdnsDiscoveredDevice& discoveredDevice)
 {
-    auto cap = ServerCapability(NativeStreamingDeviceTypeId, "OpenDAQNativeStreaming", ProtocolType::Streaming);
+    auto cap = ServerCapability(CONST_NATIVE_STREAMING_ID, CONST_NATIVE_STREAMING_ID, ProtocolType::Streaming);
 
-    SetupProtocolAddresses(discoveredDevice, cap, "daq.ns");
+    SetupProtocolAddresses(discoveredDevice, cap, CONST_NATIVE_STREAMING_PREFIX);
     if (discoveredDevice.servicePort > 0)
         cap.setPort(discoveredDevice.servicePort);
     for (const auto& id : discovery_common::DiscoveryUtils::populateAuthenticationMethods(discoveredDevice.getPropertyOrDefault("authMethods", "")))
         cap.addAuthenticationMethod(id);
 
-    return populateDiscoveredDeviceInfo(DiscoveryClient::populateDiscoveredInfoProperties, discoveredDevice, cap, createPseudoDeviceType());
+    return populateDiscoveredDeviceInfo(
+        DiscoveryClient::populateDiscoveredInfoProperties, discoveredDevice, cap, createPseudoDeviceType());
 }
 
 END_NAMESPACE_OPENDAQ_NATIVE_STREAMING_CLIENT_MODULE

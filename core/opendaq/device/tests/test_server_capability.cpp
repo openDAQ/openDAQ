@@ -173,6 +173,10 @@ TEST_F(ServerCapabilityTest, TransportOptionsReadOnly)
     frozen.freeze();
     ASSERT_THROW(frozen.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("plain", 7420)})), FrozenException);
     ASSERT_THROW(frozen.addAvailableTransportOption(TestTransportOption("plain", 7420)), FrozenException);
+
+    capability.freeze();
+    ASSERT_THROW(capability.addAvailableTransportOption(TestTransportOption("plain", 7420)), FrozenException);
+    ASSERT_EQ(capability.getAvailableTransportOptions().getKeyList(), List<IString>("tls"));
 }
 
 TEST_F(ServerCapabilityTest, SerializeAndCloneTransportOptions)

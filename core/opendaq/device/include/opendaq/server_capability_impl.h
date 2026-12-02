@@ -613,22 +613,14 @@ inline ErrCode ServerCapabilityConfigImpl::addAvailableTransportOption(ITranspor
 
     return daqTry([&]
     {
-        if (hasPortWithoutTransportOptions())
-            return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDSTATE, "The capability has a port set, so it takes no transport options");
-
         const auto option = TransportOptionPtr::Borrow(transportOption);
         DictPtr<IString, ITransportOption> options;
         OPENDAQ_RETURN_IF_FAILED(getAvailableTransportOptions(&options));
         if (options.hasKey(option.getId()))
             return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_ALREADYEXISTS, fmt::format(R"(Transport option "{}" is already set)", option.getId()));
 
-        AddTransportOptionObject(objPtr.getPropertyValue(AvailableTransportOptions), option);
-
-        // the first option is the default one, whose port older clients read
-        if (options.getCount() == 0)
-            OPENDAQ_RETURN_IF_FAILED(Super::setPropertyValue(String(Port), Integer(option.getPort())));
-
-        return OPENDAQ_SUCCESS;
+        options.set(option.getId(), option);
+        return setAvailableTransportOptions(options);
     });
 }
 

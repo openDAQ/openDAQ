@@ -17,6 +17,7 @@ TEST_F(AddressInfoUtilsTest, GetPort)
     EXPECT_FALSE(getConnectionStringPort("daq.nd://127.0.0.1:/").has_value());
     EXPECT_FALSE(getConnectionStringPort("daq.nd://127.0.0.1:port/").has_value());
     EXPECT_FALSE(getConnectionStringPort("daq.nd://127.0.0.1:123456/").has_value());
+    EXPECT_FALSE(getConnectionStringPort("daq.nd://127.0.0.1:65536/").has_value());
     EXPECT_FALSE(getConnectionStringPort("no-prefix").has_value());
     EXPECT_FALSE(getConnectionStringPort(nullptr).has_value());
 }

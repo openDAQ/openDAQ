@@ -189,7 +189,11 @@ inline std::optional<Int> getConnectionStringPort(const StringPtr& connectionStr
     if (port.empty() || port.size() > 5 || !std::all_of(port.begin(), port.end(), [](char c) { return c >= '0' && c <= '9'; }))
         return std::nullopt;
 
-    return std::stoll(port);
+    const auto value = std::stoll(port);
+    if (value > 65535)
+        return std::nullopt;
+
+    return value;
 }
 
 END_NAMESPACE_OPENDAQ

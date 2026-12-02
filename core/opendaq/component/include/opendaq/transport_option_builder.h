@@ -35,8 +35,8 @@ DECLARE_OPENDAQ_INTERFACE(ITransportOptionBuilder, IBaseObject)
     /*!
      * @brief Builds a transport option from the values set on the builder.
      * @param[out] transportOption The built option.
-     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the id is null, empty or holds characters other than ASCII letters, digits, `_` and `-`.
-     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the security mode is not valid.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the id is not a non-empty string of ASCII letters, digits, `_` and `-`,
+     * or the security mode is not valid.
      */
     virtual ErrCode INTERFACE_FUNC build(ITransportOption** transportOption) = 0;
 

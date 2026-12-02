@@ -93,6 +93,9 @@ public:
     static ErrCode Deserialize(ISerializedObject* serialized, IBaseObject* context, IFunction* factoryCallback, IBaseObject** obj);
     ErrCode INTERFACE_FUNC getSerializeId(ConstCharPtr* id) const override;
 
+protected:
+    Int getMinSerializerVersion(const StringPtr& propertyName) override;
+
 private:
     const char* PrimaryConnectionString = "PrimaryConnectionString";
     const char* ConnectionStrings = "ConnectionStrings";
@@ -359,6 +362,13 @@ inline ErrCode ServerCapabilityConfigImpl::getSerializeId(ConstCharPtr* id) cons
     *id = SerializeId();
 
     return OPENDAQ_SUCCESS;
+}
+
+inline Int ServerCapabilityConfigImpl::getMinSerializerVersion(const StringPtr& propertyName)
+{
+    if (propertyName == AvailableTransportOptions)
+        return 4;
+    return Super::getMinSerializerVersion(propertyName);
 }
 
 inline ErrCode ServerCapabilityConfigImpl::getAddresses(IList** addresses)

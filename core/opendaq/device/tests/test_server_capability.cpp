@@ -207,6 +207,21 @@ TEST_F(ServerCapabilityTest, SerializeAndCloneTransportOptions)
     ASSERT_EQ(serializedCapability, serializer.getOutput());
 }
 
+TEST_F(ServerCapabilityTest, SerializerBelowVersion4LeavesOutTransportOptions)
+{
+    ServerCapabilityConfigPtr capability = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming)
+                                               .setAvailableTransportOptions(TransportOptionsById({TestTransportOption("tls", 7421)}));
+
+    const auto serializer = JsonSerializerWithVersion(3);
+    capability.serialize(serializer);
+    const std::string serialized = serializer.getOutput().toStdString();
+    ASSERT_EQ(serialized.find("TransportOption"), std::string::npos);
+
+    const ServerCapabilityPtr deserialized = JsonDeserializer().deserialize(serialized, nullptr, nullptr);
+    ASSERT_EQ(deserialized.getAvailableTransportOptions().getCount(), 0u);
+    ASSERT_EQ(deserialized.getPort(), 7421);
+}
+
 // A capability serialized by an older SDK has no transport options property
 TEST_F(ServerCapabilityTest, DeserializeWithoutTransportOptions)
 {

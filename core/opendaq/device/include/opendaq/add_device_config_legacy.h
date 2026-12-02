@@ -48,6 +48,7 @@ PUBLIC_EXPORT PropertyObjectPtr createLegacyAddDeviceConfig(const DictPtr<IStrin
  * @param legacyConfig The legacy config
  * @param deviceType The Device type the config is created for
  * @param streamingTypes The loaded Streaming types
+ * @param capabilities The server capabilities of the device. May be null.
  * @param scanOnAdd The scan on add setting used when `General` has none
  * @param loggerComponent The logger component that warnings are written to
  * @returns The Add device config
@@ -59,6 +60,9 @@ PUBLIC_EXPORT PropertyObjectPtr createLegacyAddDeviceConfig(const DictPtr<IStrin
  * The legacy config has `Device`, `Streaming` and `General` sections, holds the type config and `General` keys itself, or is null.
  * A null legacy config is read as an empty one.
  * Values are copied only for properties that both the legacy section and the type config have.
+ * The config lists and selects the transport options as AddDeviceConfig does with the same capabilities.
+ * A `TransportOption` or `Port` of `Device.<id>` or `Streaming.<id>` replaces that selection only when it is not the default.
+ * A `Port` left at the default is the port of the selected option.
  * A missing `General` or `Device.<id>` section is read from the legacy config itself.
  * A missing `Streaming` section lists every loaded Streaming type the Device type can take.
  * A present `Streaming` section lists only those that have an entry in it.
@@ -81,6 +85,7 @@ PUBLIC_EXPORT PropertyObjectPtr createLegacyAddDeviceConfig(const DictPtr<IStrin
 PUBLIC_EXPORT AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectPtr& legacyConfig,
                                                            const DeviceTypePtr& deviceType,
                                                            const DictPtr<IString, IStreamingType>& streamingTypes,
+                                                           const ListPtr<IServerCapability>& capabilities,
                                                            Bool scanOnAdd,
                                                            const LoggerComponentPtr& loggerComponent);
 
@@ -122,7 +127,10 @@ PUBLIC_EXPORT DictPtr<IString, IStreamingType> getLegacyStreamingTypes(const Pro
  * It takes the values of the type's entry in the `Streaming` section, copied as `fromLegacyAddDeviceConfig` copies them.
  * The `General` keys `Username`, `Password`, `ClientType` and `ExclusiveControlDropOthers` go into it as in `fromLegacyAddDeviceConfig`.
  * Without an entry for the type, the type config takes only the `General` keys.
+ * The config lists and selects the transport options of the Streaming type as `fromLegacyAddDeviceConfig` does without capabilities.
  * Any other config is taken as the type config, copied, and null gives the default config of the Streaming type.
+ * In such a type config, a `TransportOption` or `Port` left at the default of the Streaming type follows the selection
+ * as in a translated entry.
  * The `Username` and `Password` of the type config go into the authentication config as in `fromLegacyAddDeviceConfig`.
  */
 PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyObjectPtr& config, const StreamingTypePtr& streamingType);

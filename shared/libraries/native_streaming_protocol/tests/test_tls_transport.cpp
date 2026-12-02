@@ -23,6 +23,7 @@
 #include <native_streaming_protocol/native_streaming_server_handler.h>
 
 #include <config_protocol/config_protocol.h>
+#include <opendaq/security_exceptions.h>
 
 using namespace daq;
 using namespace daq::opendaq_native_streaming_protocol;
@@ -185,7 +186,7 @@ TEST_F(TlsTransportTest, RejectedByWrongCertificateAuthority)
     startServer();
     createClient(OtherCaCert);
 
-    ASSERT_THROW(clientHandler->connect(SERVER_ADDRESS, TLS_LISTENING_PORT), NotFoundException);
+    ASSERT_THROW(clientHandler->connect(SERVER_ADDRESS, TLS_LISTENING_PORT), SecureConnectionFailedException);
 }
 
 #endif
@@ -195,7 +196,7 @@ TEST_F(TlsTransportTest, RejectedByMutualTlsWithoutClientCertificate)
     startServer(/*mutualTls*/ true);
     createClient(CaCert, /*mutualTls*/ false);
 
-    ASSERT_THROW(clientHandler->connect(SERVER_ADDRESS, TLS_LISTENING_PORT), NotFoundException);
+    ASSERT_THROW(clientHandler->connect(SERVER_ADDRESS, TLS_LISTENING_PORT), SecureConnectionFailedException);
 }
 
 TEST_F(TlsTransportTest, ConfigProtocolOverTls)

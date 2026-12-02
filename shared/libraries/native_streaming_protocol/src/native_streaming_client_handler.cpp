@@ -391,7 +391,16 @@ void NativeStreamingClientImpl::connect(std::string host,
                             port,
                             path);
     }
-    DAQ_THROW_EXCEPTION(NotFoundException, "Failed to connect to native streaming server - host {} port {} path {}", host, port, path);
+    if (result == ConnectionResult::SecurityRejected)
+    {
+        DAQ_THROW_EXCEPTION(SecureConnectionFailedException,
+                            "Secure connection to native streaming server failed - host {} port {} path {}: {}",
+                            host,
+                            port,
+                            path,
+                            connectionFailureMessage);
+    }
+    DAQ_THROW_EXCEPTION(NotFoundException,"Failed to connect to native streaming server - host {} port {} path {}", host, port, path);
 }
 
 void NativeStreamingClientImpl::subscribeSignal(const StringPtr& signalStringId)
@@ -651,6 +660,7 @@ Authentication NativeStreamingClientImpl::initClientAuthentication(const DictPtr
 void NativeStreamingClientImpl::onConnectionFailed(const std::string& errorMessage, const ConnectionResult result)
 {
     LOG_E("{}", errorMessage);
+    connectionFailureMessage = errorMessage;
     connectedPromise.set_value(result);
 }
 

@@ -182,6 +182,8 @@ protected:
 
     std::promise<ConnectionResult> connectedPromise;
     std::future<ConnectionResult> connectedFuture;
+    // written before connectedPromise is set, so it is safe to read once connectedFuture is ready
+    std::string connectionFailureMessage;
 
     std::unordered_map<SignalNumericIdType, StringPtr> signalIds;
     std::mutex registeredSignalsSync;

@@ -138,7 +138,7 @@ TEST_F(ServerCapabilityTest, SetTransportOptionsInvalid)
                  InvalidTypeException);
     // The key must be the id of its option
     ASSERT_THROW(capability.setAvailableTransportOptions(Dict<IString, ITransportOption>({{"tls", TestTransportOption("plain", 7420)}})),
-                 InvalidValueException);
+                 InvalidParameterException);
     // Ids that differ only in "/", ".", "[" or "]" cannot be kept together
     ASSERT_THROW(capability.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("ws.tls", 7421), TestTransportOption("wstls", 7422)})),
                  InvalidValueException);

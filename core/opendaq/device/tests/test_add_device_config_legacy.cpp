@@ -128,12 +128,12 @@ protected:
 
     AddDeviceConfigPtr createConfig(DeviceKind kind = DeviceKind::Mirrored) const
     {
-        return AddDeviceConfig(createDeviceType(kind), streamingTypes, nullptr, True);
+        return AddDeviceConfig(createDeviceType(kind), streamingTypes, True);
     }
 
     AddDeviceConfigPtr fromLegacy(const PropertyObjectPtr& legacy, DeviceKind kind = DeviceKind::Mirrored) const
     {
-        return fromLegacyAddDeviceConfig(legacy, createDeviceType(kind), streamingTypes, nullptr, True, loggerComponent);
+        return fromLegacyAddDeviceConfig(legacy, createDeviceType(kind), streamingTypes, True, loggerComponent);
     }
 
     static ListPtr<IString> toList(const std::vector<std::string>& ids)
@@ -228,7 +228,7 @@ TEST_F(AddDeviceConfigLegacyTest, AutoPrioritizesListedTypes)
     const auto streamingTypes = Dict<IString, IStreamingType>({{OtherId, createStreamingType(OtherId)},
                                                                {NativeId, createStreamingType(NativeId)},
                                                                {"linked", createLinkedStreamingType("linked")}});
-    const auto config = AddDeviceConfig(createDeviceType(), streamingTypes, nullptr, True);
+    const auto config = AddDeviceConfig(createDeviceType(), streamingTypes, True);
 
     const auto general = section(toLegacyAddDeviceConfig(config), "General");
     ASSERT_EQ(general.getPropertyValue("PrioritizedStreamingProtocols"), toList({"linked", NativeId, OtherId, LtId}));
@@ -241,11 +241,11 @@ TEST_F(AddDeviceConfigLegacyTest, AutoComesBackAsTheFirstPrioritizedType)
     const auto streamingTypes = Dict<IString, IStreamingType>({{OtherId, createStreamingType(OtherId)},
                                                                {NativeId, createStreamingType(NativeId)},
                                                                {"linked", createLinkedStreamingType("linked")}});
-    const auto config = AddDeviceConfig(createDeviceType(), streamingTypes, nullptr, True);
+    const auto config = AddDeviceConfig(createDeviceType(), streamingTypes, True);
     ASSERT_EQ(config.getStreamingOptions().getStreamingType(), "Auto");
 
     const auto roundTrip =
-        fromLegacyAddDeviceConfig(toLegacyAddDeviceConfig(config), createDeviceType(), streamingTypes, nullptr, True, loggerComponent);
+        fromLegacyAddDeviceConfig(toLegacyAddDeviceConfig(config), createDeviceType(), streamingTypes, True, loggerComponent);
     ASSERT_EQ(roundTrip.getStreamingOptions().getStreamingType(), "linked");
 }
 
@@ -253,7 +253,7 @@ TEST_F(AddDeviceConfigLegacyTest, SelectedTypeIsTheOnlyPrioritizedType)
 {
     const auto streamingTypes =
         Dict<IString, IStreamingType>({{OtherId, createStreamingType(OtherId)}, {NativeId, createStreamingType(NativeId)}});
-    const auto config = AddDeviceConfig(createDeviceType(), streamingTypes, nullptr, True);
+    const auto config = AddDeviceConfig(createDeviceType(), streamingTypes, True);
     config.getStreamingOptions().setStreamingType(OtherId);
 
     const auto general = section(toLegacyAddDeviceConfig(config), "General");
@@ -400,7 +400,7 @@ TEST_F(AddDeviceConfigLegacyTest, MissingGeneralSection)
     const auto legacy = createLegacyConfig();
     legacy.removeProperty("General");
 
-    const auto config = fromLegacyAddDeviceConfig(legacy, createDeviceType(), streamingTypes, nullptr, False, loggerComponent);
+    const auto config = fromLegacyAddDeviceConfig(legacy, createDeviceType(), streamingTypes, False, loggerComponent);
 
     ASSERT_FALSE(config.getScanOnAdd());
     ASSERT_EQ(config.getPrimaryAddressType(), AddressType::IPv4);
@@ -461,7 +461,7 @@ TEST_F(AddDeviceConfigLegacyTest, ReservedStreamingTypeIdIsNotListedAndWarns)
     section(legacy, "General").setPropertyValue("PrioritizedStreamingProtocols", List<IString>(LtId));
     const auto loadedTypes = Dict<IString, IStreamingType>({{LtId, createStreamingType(LtId)}, {"a.b", createStreamingType("a.b")}});
 
-    const auto config = fromLegacyAddDeviceConfig(legacy, createDeviceType(), loadedTypes, nullptr, True, loggerComponent);
+    const auto config = fromLegacyAddDeviceConfig(legacy, createDeviceType(), loadedTypes, True, loggerComponent);
 
     ASSERT_EQ(config.getStreamingOptions().getAvailableStreamingConfigs().getKeyList(), List<IString>(LtId));
     ASSERT_TRUE(logged(R"(Streaming type ID "a.b" is reserved)"));
@@ -671,7 +671,7 @@ TEST_F(AddDeviceConfigLegacyTest, DeviceConfigSuppliesLegacyCredentials)
 
     const auto authenticatedTypes = Dict<IString, IStreamingType>(
         {{NativeId, createAuthenticatedStreamingType(NativeId)}, {OtherId, createAuthenticatedStreamingType(OtherId)}});
-    const auto config = fromLegacyAddDeviceConfig(legacy, createAuthenticatedDeviceType(), authenticatedTypes, nullptr, True, loggerComponent);
+    const auto config = fromLegacyAddDeviceConfig(legacy, createAuthenticatedDeviceType(), authenticatedTypes, True, loggerComponent);
     const auto streamingConfigs = config.getStreamingOptions().getAvailableStreamingConfigs();
 
     assertCredential(config.getAuthenticationConfig(), credential("devuser", "devpw"));
@@ -689,7 +689,7 @@ TEST_F(AddDeviceConfigLegacyTest, DeviceConfigWithoutUsernameSuppliesNoCredentia
     typeSection(legacy, "Streaming", OtherId).setPropertyValue("Password", "streamingpw");
 
     const auto authenticatedTypes = Dict<IString, IStreamingType>({{OtherId, createAuthenticatedStreamingType(OtherId)}});
-    const auto config = fromLegacyAddDeviceConfig(legacy, createAuthenticatedDeviceType(), authenticatedTypes, nullptr, True, loggerComponent);
+    const auto config = fromLegacyAddDeviceConfig(legacy, createAuthenticatedDeviceType(), authenticatedTypes, True, loggerComponent);
 
     assertNoCredential(config.getAuthenticationConfig());
     assertNoCredential(config.getStreamingOptions().getAvailableStreamingConfigs().get(OtherId).getAuthenticationConfig());
@@ -699,7 +699,7 @@ TEST_F(AddDeviceConfigLegacyTest, NoListedStreamingTypesConnectsWellKnownProtoco
 {
     const auto general = [](DeviceKind kind)
     {
-        const auto legacy = toLegacyAddDeviceConfig(AddDeviceConfig(createDeviceType(kind), nullptr, nullptr, True));
+        const auto legacy = toLegacyAddDeviceConfig(AddDeviceConfig(createDeviceType(kind), nullptr, True));
         return section(legacy, "General");
     };
 
@@ -734,7 +734,7 @@ TEST_F(AddDeviceConfigLegacyTest, StreamingTypesTakeEntriesAndCapabilityPrefixes
 TEST_F(AddDeviceConfigLegacyTest, ToLegacySetsCredentialProperties)
 {
     const auto authenticatedTypes = Dict<IString, IStreamingType>({{OtherId, createAuthenticatedStreamingType(OtherId)}});
-    const auto config = AddDeviceConfig(createAuthenticatedDeviceType(), authenticatedTypes, nullptr, True);
+    const auto config = AddDeviceConfig(createAuthenticatedDeviceType(), authenticatedTypes, True);
     config.getAuthenticationConfig().setAuthenticationMethod(StandardUserNamePasswordId);
     config.getAuthenticationConfig().setSuppliedCredential(credential("user", "pw"));
     const auto streamingAuthentication = config.getStreamingOptions().getAvailableStreamingConfigs().get(OtherId).getAuthenticationConfig();
@@ -764,7 +764,7 @@ TEST_F(AddDeviceConfigLegacyTest, ToLegacyThrowsForCredentialWithoutLegacyForm)
                                    .setDefaultConfig(createTypeConfig())
                                    .addAuthenticationMethod(StandardPinAuthenticationMethod())
                                    .build();
-    const auto pinConfig = AddDeviceConfig(pinDeviceType, nullptr, nullptr, True);
+    const auto pinConfig = AddDeviceConfig(pinDeviceType, nullptr, True);
     pinConfig.getAuthenticationConfig().setSuppliedCredential(Dict<IString, IString>({{"Pin", "1234"}}));
     ASSERT_THROW(toLegacyAddDeviceConfig(pinConfig), NotSupportedException);
 
@@ -774,7 +774,7 @@ TEST_F(AddDeviceConfigLegacyTest, ToLegacyThrowsForCredentialWithoutLegacyForm)
                                           .setConnectionStringPrefix("dev")
                                           .addAuthenticationMethod(StandardUserNamePasswordAuthenticationMethod())
                                           .build();
-    const auto noUsernameConfig = AddDeviceConfig(noUsernameDeviceType, nullptr, nullptr, True);
+    const auto noUsernameConfig = AddDeviceConfig(noUsernameDeviceType, nullptr, True);
     noUsernameConfig.getAuthenticationConfig().setSuppliedCredential(credential("user", "pw"));
     ASSERT_THROW(toLegacyAddDeviceConfig(noUsernameConfig), NotSupportedException);
 }
@@ -786,7 +786,7 @@ TEST_F(AddDeviceConfigLegacyTest, BindClearsCredsAndPropsOfAuthenticatedTypes)
 {
     const auto deviceType = createAuthenticatedDeviceType();
     const auto authenticatedTypes = Dict<IString, IStreamingType>({{OtherId, createAuthenticatedStreamingType(OtherId)}});
-    const auto config = AddDeviceConfig(deviceType, authenticatedTypes, nullptr, True);
+    const auto config = AddDeviceConfig(deviceType, authenticatedTypes, True);
     config.getTypeConfig().setPropertyValue("Username", "user");
     config.getTypeConfig().setPropertyValue("Password", "pw");
     config.getAuthenticationConfig().setAuthenticationMethod(StandardUserNamePasswordId);
@@ -816,7 +816,7 @@ TEST_F(AddDeviceConfigLegacyTest, BindClearsCredsAndPropsOfAuthenticatedTypes)
 TEST_F(AddDeviceConfigLegacyTest, BindKeepsCredPropsOfTypesWithoutModernAuth)
 {
     const auto deviceType = createDeviceType();
-    const auto config = AddDeviceConfig(deviceType, streamingTypes, nullptr, True);
+    const auto config = AddDeviceConfig(deviceType, streamingTypes, True);
     config.getTypeConfig().setPropertyValue("Username", "user");
     config.getTypeConfig().setPropertyValue("Password", "pw");
     const auto options = config.getStreamingOptions();

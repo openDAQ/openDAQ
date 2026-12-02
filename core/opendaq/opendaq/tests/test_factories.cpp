@@ -10,7 +10,6 @@
 #include <coreobjects/property_factory.h>
 #include <opendaq/streaming_type_factory.h>
 #include <opendaq/transport_option_impl.h>
-#include <opendaq/transport_selection_properties.h>
 #include <coreobjects/property_object_internal_ptr.h>
 #include <coretypes/json_serializer_factory.h>
 #include <coretypes/json_deserializer_factory.h>
@@ -334,7 +333,6 @@ TEST_F(OpenDaqFactoriesTest, StreamingTypeTransportOptions)
                                       .setAvailableTransportOptions(TransportOptionsById(
                                           {TestTransportOption("tls", 7421, SecurityMode::Encrypted), TestTransportOption("plain", 7420)}))
                                       .build();
-    ASSERT_FALSE(type.createDefaultConfig().hasProperty(TransportOptionConfigProperty));
 
     const auto serializer = JsonSerializer();
     type.serialize(serializer);
@@ -352,7 +350,6 @@ TEST_F(OpenDaqFactoriesTest, ServerTypeTransportOptions)
                                    .setAvailableTransportOptions(TransportOptionsById(
                                        {TestTransportOption("https", 443, SecurityMode::Encrypted), TestTransportOption("plain", 7420)}))
                                    .build();
-    ASSERT_FALSE(type.createDefaultConfig().hasProperty(TransportOptionConfigProperty));
 
     const auto serializer = JsonSerializer();
     type.serialize(serializer);

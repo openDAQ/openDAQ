@@ -16,7 +16,6 @@
 #pragma once
 #include <coreobjects/property_object.h>
 #include <opendaq/streaming_type.h>
-#include <opendaq/transport_option.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -25,7 +24,6 @@ BEGIN_NAMESPACE_OPENDAQ
  * [interfaceSmartPtr(IAddStreamingConfig, GenericAddStreamingConfigPtr)]
  * [interfaceLibrary(IPropertyObject, "coreobjects")]
  * [interfaceSmartPtr(IStreamingType, StreamingTypePtr, "<opendaq/streaming_type_ptr.h>")]
- * [interfaceSmartPtr(ITransportOption, TransportOptionPtr, "<opendaq/transport_option_ptr.h>")]
  */
 
 /*!
@@ -39,16 +37,6 @@ BEGIN_NAMESPACE_OPENDAQ
  *
  * The Streaming type is fixed when the config is created.
  * The type's settings are the `TypeConfig` child object, created from the type's default config.
- *
- * A Streaming type can list several transport options, each using another transport layer for the connection. The
- * config selects one of them. The selection and the port are the `TransportOption` and `Port` properties that the
- * module declares in the type config. The port follows the selected option unless it is changed.
- *
- * The streaming connects at the first of these ports:
- * 1. the port of the type config, if it differs from the port of the selected option;
- * 2. the port named by the connection string the streaming is added with (e.g. "daq.ns://127.0.0.1:7420"), if the
- *    default (first) option is selected;
- * 3. the port of the selected option.
  */
 DECLARE_OPENDAQ_INTERFACE(IAddStreamingConfig, IBaseObject)
 {
@@ -69,49 +57,6 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingConfig, IBaseObject)
      * @param[out] config The authentication config, or null when the Streaming type supports no authentication method
      */
     virtual ErrCode INTERFACE_FUNC getAuthenticationConfig(IAuthenticationConfig** config) = 0;
-
-    // [templateType(transportOptions, IString, ITransportOption)]
-    /*!
-     * @brief Gets the transport options the streaming can connect over.
-     * @param[out] transportOptions The options of the device info's server capability for the Streaming type that the
-     * Streaming type lists as well, keyed by their own ids in the server's order, with the ports the server announces
-     * and the security mode and certificate requirement of the Streaming type. The options of the Streaming type when
-     * the device info has no such capability. Empty for a Streaming type without options, and when the server announces
-     * none of the options of the Streaming type.
-     */
-    virtual ErrCode INTERFACE_FUNC getAvailableTransportOptions(IDict** transportOptions) = 0;
-
-    /*!
-     * @brief Selects the transport option the streaming connects over.
-     * @param id The id of one of the options of getAvailableTransportOptions.
-     * @retval OPENDAQ_ERR_INVALIDSTATE if the type config has no `TransportOption` property.
-     * @retval OPENDAQ_ERR_NOTFOUND if none of the options has that id.
-     *
-     * The port changes to the port of the selected option, unless it was changed before.
-     */
-    virtual ErrCode INTERFACE_FUNC setTransportOption(IString* id) = 0;
-
-    /*!
-     * @brief Gets the selected transport option.
-     * @param[out] transportOption The selected option, as getAvailableTransportOptions lists it; null if there are no
-     * options or the type config has no `TransportOption` property.
-     * @retval OPENDAQ_ERR_NOTFOUND if the type config holds the id of an option that getAvailableTransportOptions does
-     * not list.
-     */
-    virtual ErrCode INTERFACE_FUNC getTransportOption(ITransportOption** transportOption) = 0;
-
-    /*!
-     * @brief Sets the port the streaming connects to.
-     * @param port The port; -1 to use the port of the selected option again.
-     * @retval OPENDAQ_ERR_INVALIDSTATE if the type config has no `Port` property.
-     */
-    virtual ErrCode INTERFACE_FUNC setPort(Int port) = 0;
-
-    /*!
-     * @brief Gets the port the streaming connects to.
-     * @param[out] port The `Port` of the type config; -1 if it has no such property.
-     */
-    virtual ErrCode INTERFACE_FUNC getPort(Int* port) = 0;
 };
 
 /*!@}*/

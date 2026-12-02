@@ -189,7 +189,7 @@ public:
 
     static AddDeviceConfigPtr createAddDeviceConfigForPrefix(const StringPtr& prefix)
     {
-        return AddDeviceConfig(DeviceTypeBuilder().setId(prefix).setName(prefix).setConnectionStringPrefix(prefix).build(), nullptr, nullptr, False);
+        return AddDeviceConfig(DeviceTypeBuilder().setId(prefix).setName(prefix).setConnectionStringPrefix(prefix).build(), nullptr, False);
     }
 
     static StringPtr serializeComponent(const ComponentPtr& component)
@@ -1433,7 +1433,7 @@ TEST_F(ConfigProtocolIntegrationTest, ClientDeviceHasAddDeviceConfigOfServerDevi
     const auto s1 = StreamingTypeBuilder().setId("s1").setName("s1").setConnectionStringPrefix("s1").build();
     const auto s2 = StreamingTypeBuilder().setId("s2").setName("s2").setConnectionStringPrefix("s2").build();
     const auto streamingTypes = Dict<IString, IStreamingType>({{"s1", s1}, {"s2", s2}});
-    const auto addConfig = AddDeviceConfig(deviceType, streamingTypes, nullptr, False);
+    const auto addConfig = AddDeviceConfig(deviceType, streamingTypes, False);
     addConfig.getStreamingOptions().setStreamingType("s1");
 
     const auto serverSubDevice = serverDevice.getDevices()[0];
@@ -1509,7 +1509,7 @@ static AddDeviceConfigPtr createUserNamePasswordConfig()
                                    .setDefaultConfig(createLegacyCredentialsTypeConfig())
                                    .addAuthenticationMethod(StandardUserNamePasswordAuthenticationMethod())
                                    .build();
-    const auto config = AddDeviceConfig(deviceType, Dict<IString, IStreamingType>({{"mock_auth_streaming", streamingType}}), nullptr, False);
+    const auto config = AddDeviceConfig(deviceType, Dict<IString, IStreamingType>({{"mock_auth_streaming", streamingType}}), False);
     config.getStreamingOptions().setStreamingType("mock_auth_streaming");
     return config;
 }
@@ -1565,7 +1565,7 @@ TEST_F(ConfigProtocolIntegrationTest, AddDeviceWithFilePathCredentialThrows)
                                 .setConnectionStringPrefix("daqmockkey")
                                 .addAuthenticationMethod(StandardPrivateKeyFileAuthenticationMethod())
                                 .build();
-    const auto config = AddDeviceConfig(deviceType, nullptr, nullptr, False);
+    const auto config = AddDeviceConfig(deviceType, nullptr, False);
     config.getAuthenticationConfig().setSuppliedCredential(Dict<IString, IString>({{"PrivateKeyFilePath", "client.pem"}}));
 
     ASSERT_THROW(clientDevice.addDevice("mock://test", config), NotSupportedException);

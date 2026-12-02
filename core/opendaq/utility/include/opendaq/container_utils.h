@@ -67,7 +67,7 @@ ValuePtr FirstValue(const DictObjectPtr<T, KeyT, ValueT, KeyPtr, ValuePtr>& dict
  * @tparam TInterface The interface of the values, which has getId (e.g. ITransportOption).
  * @param dict The dictionary to check.
  * @throws InvalidTypeException if a key is not a string or a value does not implement the interface.
- * @throws InvalidValueException if a key is not the id of its value.
+ * @throws InvalidParameterException if a key is not the id of its value.
  */
 template <typename TInterface, typename TPtr = typename InterfaceToSmartPtr<TInterface>::SmartPtr>
 void CheckKeyedByIds(IDict* dict)
@@ -81,7 +81,7 @@ void CheckKeyedByIds(IDict* dict)
                                 "The dictionary holds an entry that is not an object of the expected type keyed by a string");
 
         if (id != value.getId())
-            DAQ_THROW_EXCEPTION(InvalidValueException, R"(The object "{}" is keyed by "{}")", value.getId(), id);
+            DAQ_THROW_EXCEPTION(InvalidParameterException, R"(The object "{}" is keyed by "{}")", value.getId(), id);
     }
 }
 

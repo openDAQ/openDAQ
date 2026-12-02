@@ -89,6 +89,9 @@ private:
                             const DictPtr<IString, IString>& userCredentials,
                             Bool remote);
 
+    static void PopulateDeviceTypeConfigFromConnStrOptions(PropertyObjectPtr& deviceTypeConfig,
+                                                           const tsl::ordered_map<std::string, ObjectPtr<IBaseObject>>& options);
+
     std::string getPrefixFromConnectionString(std::string connectionString) const;
     static std::pair<std::string, tsl::ordered_map<std::string, BaseObjectPtr>> SplitConnectionStringAndOptions(const std::string& connectionString);
 

@@ -18,9 +18,7 @@
 #include <opendaq/add_streaming_config_ptr.h>
 #include <opendaq/streaming_type_ptr.h>
 #include <opendaq/streaming_type_utils.h>
-#include <opendaq/transport_option_ptr.h>
 #include <coreobjects/property_object_impl.h>
-#include <functional>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -39,9 +37,7 @@ public:
 
     static constexpr StreamingTopology DefaultStreamingTopology = StreamingTopology::MinConnections;
 
-    using TransportOptions = std::function<DictPtr<IString, ITransportOption>(const StreamingTypePtr&)>;
-
-    AddStreamingOptionsImpl(const DictPtr<IString, IStreamingType>& streamingTypes, const TransportOptions& transportOptions);
+    explicit AddStreamingOptionsImpl(const DictPtr<IString, IStreamingType>& streamingTypes);
     explicit AddStreamingOptionsImpl(Partial);
 
     ErrCode INTERFACE_FUNC getAvailableStreamingConfigs(IDict** configs) override;

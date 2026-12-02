@@ -5,7 +5,6 @@
 #include <coretypes/json_serializer_factory.h>
 #include <coretypes/json_deserializer_factory.h>
 #include <opendaq/transport_option_impl.h>
-#include <opendaq/transport_selection_properties.h>
 #include <coreobjects/property_object_factory.h>
 #include <coreobjects/property_factory.h>
 #include <coreobjects/property_object_internal_ptr.h>
@@ -33,10 +32,6 @@ TEST_F(DeviceTypeTest, TransportOptions)
     ASSERT_EQ(type.getAvailableTransportOptions().getKeyList(), List<IString>("tls", "plain"));
     ASSERT_EQ(type.getAvailableTransportOptions().get("tls").getSecurityMode(), SecurityMode::Encrypted);
     ASSERT_THROW(type.getAvailableTransportOptions().set("wss", TestTransportOption("wss", 7443)), FrozenException);
-
-    // The type does not add the selection properties to the default config: the module declares them
-    ASSERT_FALSE(type.createDefaultConfig().hasProperty(TransportOptionConfigProperty));
-    ASSERT_FALSE(type.createDefaultConfig().hasProperty(PortConfigProperty));
 }
 
 TEST_F(DeviceTypeTest, BuilderSetTransportOptionsInvalid)
@@ -49,7 +44,7 @@ TEST_F(DeviceTypeTest, BuilderSetTransportOptionsInvalid)
                  InvalidTypeException);
     // The key must be the id of its option
     ASSERT_THROW(builder.setAvailableTransportOptions(Dict<IString, ITransportOption>({{"tls", TestTransportOption("plain", 7420)}})),
-                 InvalidValueException);
+                 InvalidParameterException);
     ASSERT_EQ(builder.getAvailableTransportOptions().getCount(), 0u);
 }
 

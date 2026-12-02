@@ -1,4 +1,5 @@
 #include <opendaq/instance_factory.h>
+#include <testutils/transport_options.h>
 #include <opendaq/component_type_builder_factory.h>
 #include <opendaq/device_type_factory.h>
 #include <opendaq/streaming_type_factory.h>
@@ -7,6 +8,12 @@
 #include <gtest/gtest.h>
 #include <coreobjects/property_object_factory.h>
 #include <coreobjects/property_factory.h>
+#include <opendaq/streaming_type_factory.h>
+#include <opendaq/transport_option_impl.h>
+#include <opendaq/transport_selection_properties.h>
+#include <coreobjects/property_object_internal_ptr.h>
+#include <coretypes/json_serializer_factory.h>
+#include <coretypes/json_deserializer_factory.h>
 
 using OpenDaqFactoriesTest = testing::Test;
 
@@ -315,6 +322,53 @@ TEST_F(OpenDaqFactoriesTest, DeviceTypeWithNoMethodsAddedDoesNotSupportAuthentic
     const auto deviceType = DeviceTypeBuilder().setId("Id").setName("Name").setDescription("Desc").setConnectionStringPrefix("daq.prefix").build();
 
     ASSERT_FALSE(deviceType.createAuthenticationConfig().assigned());
+}
+
+TEST_F(OpenDaqFactoriesTest, StreamingTypeTransportOptions)
+{
+    ASSERT_EQ(StreamingType("Id", "Name", "Desc", "Prefix").getAvailableTransportOptions().getCount(), 0u);
+
+    const StreamingTypePtr type = StreamingTypeBuilder()
+                                      .setId("Id")
+                                      .setConnectionStringPrefix("Prefix")
+                                      .setAvailableTransportOptions(TransportOptionsById(
+                                          {TestTransportOption("tls", 7421, SecurityMode::Encrypted), TestTransportOption("plain", 7420)}))
+                                      .build();
+    ASSERT_FALSE(type.createDefaultConfig().hasProperty(TransportOptionConfigProperty));
+
+    const auto serializer = JsonSerializer();
+    type.serialize(serializer);
+    const StreamingTypePtr newType = JsonDeserializer().deserialize(serializer.getOutput(), nullptr, nullptr);
+    ASSERT_EQ(newType.getAvailableTransportOptions().getKeyList(), List<IString>("tls", "plain"));
+    ASSERT_EQ(newType.getAvailableTransportOptions().get("tls").getSecurityMode(), SecurityMode::Encrypted);
+}
+
+TEST_F(OpenDaqFactoriesTest, ServerTypeTransportOptions)
+{
+    ASSERT_EQ(ServerTypeBuilder().setId("Id").build().getAvailableTransportOptions().getCount(), 0u);
+
+    const ServerTypePtr type = ServerTypeBuilder()
+                                   .setId("Id")
+                                   .setAvailableTransportOptions(TransportOptionsById(
+                                       {TestTransportOption("https", 443, SecurityMode::Encrypted), TestTransportOption("plain", 7420)}))
+                                   .build();
+    ASSERT_FALSE(type.createDefaultConfig().hasProperty(TransportOptionConfigProperty));
+
+    const auto serializer = JsonSerializer();
+    type.serialize(serializer);
+    const ServerTypePtr newType = JsonDeserializer().deserialize(serializer.getOutput(), nullptr, nullptr);
+    ASSERT_EQ(newType.getAvailableTransportOptions().getKeyList(), List<IString>("https", "plain"));
+    ASSERT_EQ(newType.getAvailableTransportOptions().get("plain").getPort(), 7420);
+}
+
+TEST_F(OpenDaqFactoriesTest, FBTypeHasNoTransportOptions)
+{
+    const auto options = TransportOptionsById({TestTransportOption("plain", 7420)});
+
+    ASSERT_THROW(FunctionBlockTypeBuilder().setAvailableTransportOptions(options), NotSupportedException);
+    ASSERT_THROW(DeviceTypeBuilder().setTypeSort(ComponentTypeSort::Undefined).setAvailableTransportOptions(options),
+                 NotSupportedException);
+    ASSERT_EQ(FunctionBlockTypeBuilder().setId("Id").build().getAvailableTransportOptions().getCount(), 0u);
 }
 
 END_NAMESPACE_OPENDAQ

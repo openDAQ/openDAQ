@@ -2,6 +2,7 @@
 #include <opendaq/authentication_method_factory.h>
 #include <coreobjects/property_factory.h>
 #include <coreobjects/property_object_factory.h>
+#include <coreobjects/property_object_internal_ptr.h>
 #include <coretypes/dictobject_factory.h>
 #include <coretypes/serialized_object_ptr.h>
 #include <coretypes/function_ptr.h>
@@ -40,7 +41,7 @@ AuthenticationMethodImpl::AuthenticationMethodImpl(const StringPtr& id, const Di
         {
             DAQ_THROW_EXCEPTION(InvalidParameterException, "Credential field id \"{}\" must not contain '.'", fieldId);
         }
-        fieldsObject.addProperty(ObjectPropertyBuilder(fieldId, field.asPtr<IPropertyObject>()).setReadOnly(true).build());
+        fieldsObject.addProperty(ObjectPropertyBuilder(fieldId, field.asPtr<IPropertyObjectInternal>().clone()).setReadOnly(true).build());
     }
 
     initProperties();

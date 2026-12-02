@@ -37,7 +37,20 @@ TEST_F(AuthenticationMethodTest, FactoryWithFields)
 
     ASSERT_EQ(method.getId(), "UserNamePasswordTest");
     ASSERT_EQ(method.getDescription(), "Username and password");
-    ASSERT_EQ(method.getFields(), fields);
+    const auto methodFields = method.getFields();
+    ASSERT_EQ(methodFields.getKeyList(), List<IString>("UserName", "Password"));
+    ASSERT_EQ(methodFields.get("UserName").getKind(), CredentialFieldKind::Text);
+    ASSERT_EQ(methodFields.get("Password").getKind(), CredentialFieldKind::Secret);
+}
+
+// The method holds copies of the given fields - a property object value is owned by its parent, so they are not shared.
+TEST_F(AuthenticationMethodTest, HoldsCopiesOfGivenFields)
+{
+    const auto fields = Dict<IString, ICredentialField>(
+        {{"TestFieldA", CredentialField("TestFieldA", CredentialFieldKind::Text, "Test field A name")}});
+    const AuthenticationMethodPtr method = AuthenticationMethod("TestMethodId", fields, "Test method description");
+
+    ASSERT_NE(method.getFields().get("TestFieldA").getObject(), fields.get("TestFieldA").getObject());
 }
 
 TEST_F(AuthenticationMethodTest, SerializeDeserialize)

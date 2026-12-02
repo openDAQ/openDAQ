@@ -62,7 +62,7 @@ DeviceInfoPtr CredentialDemoDeviceImpl::CreateDeviceInfo(const DictPtr<IString, 
     auto capability = ServerCapability("CredentialDemo", "Credential Demo", ProtocolType::Configuration)
                            .setPrefix(Prefix)
                            .setConnectionString(connectionString);
-    for (const auto& [id, method] : deviceType.createAuthenticationConfig().getAuthenticationMethods())
+    for (const auto& [id, method] : deviceType.createAuthenticationConfig().getAvailableAuthenticationMethods())
         capability.addAuthenticationMethod(id);
     devInfo.asPtr<IDeviceInfoInternal>(true).addServerCapability(capability);
 
@@ -73,7 +73,7 @@ DeviceInfoPtr CredentialDemoDeviceImpl::CreateDeviceInfo(const DictPtr<IString, 
     auto streamingCapability = ServerCapability("CredentialDemoStreaming", "Credential Demo Streaming", ProtocolType::Streaming)
                                     .setPrefix(CredentialDemoStreamingImpl::Prefix)
                                     .setConnectionString(streamingConnectionString);
-    for (const auto& [id, method] : streamingType.createAuthenticationConfig().getAuthenticationMethods())
+    for (const auto& [id, method] : streamingType.createAuthenticationConfig().getAvailableAuthenticationMethods())
         streamingCapability.addAuthenticationMethod(id);
     devInfo.asPtr<IDeviceInfoInternal>(true).addServerCapability(streamingCapability);
 

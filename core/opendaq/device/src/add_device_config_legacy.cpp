@@ -114,7 +114,7 @@ static void applyLegacyCredentials(const AuthenticationConfigPtr& authentication
         return;
 
     const StringPtr username = typeConfig.getPropertyValue(LegacyAddDeviceConfig::Username);
-    if (username.getLength() == 0 || !authenticationConfig.getAuthenticationMethods().hasKey(StandardUserNamePasswordId))
+    if (username.getLength() == 0 || !authenticationConfig.getAvailableAuthenticationMethods().hasKey(StandardUserNamePasswordId))
         return;
 
     const StringPtr password =
@@ -126,7 +126,7 @@ static void applyLegacyCredentials(const AuthenticationConfigPtr& authentication
 static PropertyObjectPtr toLegacyTypeConfig(const PropertyObjectPtr& typeConfig, const AuthenticationConfigPtr& authenticationConfig)
 {
     const PropertyObjectPtr legacyTypeConfig = typeConfig.asPtr<IPropertyObjectInternal>().clone();
-    if (!authenticationConfig.assigned() || authenticationConfig.getSelectedAuthenticationMethod().getId() != StandardUserNamePasswordId)
+    if (!authenticationConfig.assigned() || authenticationConfig.getAuthenticationMethod().getId() != StandardUserNamePasswordId)
         return legacyTypeConfig;
 
     const auto credential = authenticationConfig.getSuppliedCredential();

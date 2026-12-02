@@ -25,7 +25,7 @@ TEST_F(AuthenticationConfigTest, DefaultsToFirstEntryToBeSelected)
     const auto methods = AnonymousAndUserNamePasswordMethods();
     const AuthenticationConfigPtr config = MakeAuthenticationConfig(methods);
 
-    ASSERT_EQ(config.getSelectedAuthenticationMethod().getId(), StandardAnonymousId);
+    ASSERT_EQ(config.getAuthenticationMethod().getId(), StandardAnonymousId);
 }
 
 TEST_F(AuthenticationConfigTest, ThrowsOnEmptyOrUnassignedMethods)
@@ -40,7 +40,7 @@ TEST_F(AuthenticationConfigTest, SetAuthenticationMethodSwitchesSelection)
 
     config.setAuthenticationMethod(StandardUserNamePasswordId);
 
-    ASSERT_EQ(config.getSelectedAuthenticationMethod().getId(), StandardUserNamePasswordId);
+    ASSERT_EQ(config.getAuthenticationMethod().getId(), StandardUserNamePasswordId);
 }
 
 TEST_F(AuthenticationConfigTest, SetAuthenticationMethodThrowsOnUnknownId)
@@ -65,12 +65,15 @@ TEST_F(AuthenticationConfigTest, SettingAuthenticationMethodResetsSuppliedCreden
     ASSERT_EQ(config.getSuppliedCredential(), emptyCredentials);
 }
 
-TEST_F(AuthenticationConfigTest, GetAuthenticationMethodsReturnsSupportedSet)
+TEST_F(AuthenticationConfigTest, GetAvailableAuthenticationMethodsReturnsGivenSet)
 {
     const auto methods = AnonymousAndUserNamePasswordMethods();
     const AuthenticationConfigPtr config = MakeAuthenticationConfig(methods);
 
-    ASSERT_EQ(config.getAuthenticationMethods(), methods);
+    const auto availableMethods = config.getAvailableAuthenticationMethods();
+    ASSERT_EQ(availableMethods.getKeyList(), List<IString>(StandardAnonymousId, StandardUserNamePasswordId));
+    for (const auto& [id, method] : availableMethods)
+        ASSERT_EQ(method.getId(), id);
 }
 
 TEST_F(AuthenticationConfigTest, SuppliedCredentialDefaultsEmpty)
@@ -128,17 +131,23 @@ TEST_F(AuthenticationConfigTest, GenericPropertyObjectAccess)
 {
     const AuthenticationConfigPtr config = MakeAuthenticationConfig(AnonymousAndUserNamePasswordMethods());
 
-    const StringPtr selectedValue = config.asPtr<IPropertyObject>().getPropertySelectionValue("AuthenticationMethod");
-    ASSERT_EQ(selectedValue, StandardAnonymousId);
+    const PropertyObjectPtr configObject = config.asPtr<IPropertyObject>();
 
-    config.asPtr<IPropertyObject>().setPropertySelectionValue("AuthenticationMethod", StandardUserNamePasswordId);
-    ASSERT_EQ(config.getSelectedAuthenticationMethod().getId(), StandardUserNamePasswordId);
+    ASSERT_EQ(configObject.getPropertyValue("AuthenticationMethod"), StandardAnonymousId);
+    ASSERT_ANY_THROW(configObject.setPropertyValue("AuthenticationMethod", "TestUnknownMethodId"));
+
+    configObject.setPropertyValue("AuthenticationMethod", StandardUserNamePasswordId);
+    ASSERT_EQ(config.getAuthenticationMethod().getId(), StandardUserNamePasswordId);
 
     auto credentials = Dict<IString, IString>({{"UserName", "john"}, {"Password", "secret"}});
-    config.asPtr<IPropertyObject>().setPropertyValue("SuppliedCredential", credentials);
+    configObject.setPropertyValue("SuppliedCredential", credentials);
     ASSERT_EQ(config.getSuppliedCredential(), credentials);
 
-    ASSERT_THROW(config.asPtr<IPropertyObject>().setPropertyValue("SuppliedCredential", Dict<IString, IString>({{"UserName", "john"}})), InvalidParameterException);
+    ASSERT_THROW(configObject.setPropertyValue("SuppliedCredential", Dict<IString, IString>({{"UserName", "john"}})), InvalidParameterException);
+
+    // A write of "AuthenticationMethod" resets the supplied credential, as the typed setter does
+    configObject.setPropertyValue("AuthenticationMethod", StandardAnonymousId);
+    ASSERT_EQ(config.getSuppliedCredential().getCount(), 0u);
 }
 
 TEST_F(AuthenticationConfigTest, Clone)
@@ -151,8 +160,8 @@ TEST_F(AuthenticationConfigTest, Clone)
 
     const AuthenticationConfigPtr cloned = config.asPtr<IPropertyObjectInternal>().clone().asPtr<IAuthenticationConfig>();
     ASSERT_NE(cloned.getObject(), config.getObject());
-    ASSERT_EQ(cloned.getAuthenticationMethods(), methods);
-    ASSERT_EQ(cloned.getSelectedAuthenticationMethod().getId(), StandardUserNamePasswordId);
+    ASSERT_EQ(cloned.getAvailableAuthenticationMethods().getKeyList(), methods.getKeyList());
+    ASSERT_EQ(cloned.getAuthenticationMethod().getId(), StandardUserNamePasswordId);
     ASSERT_EQ(cloned.getSuppliedCredential(), credentials);
 
     // The clone validates and resets the supplied credential as the original does
@@ -161,7 +170,7 @@ TEST_F(AuthenticationConfigTest, Clone)
     ASSERT_EQ(cloned.getSuppliedCredential().getCount(), 0u);
 
     // Changing the clone leaves the original as it was
-    ASSERT_EQ(config.getSelectedAuthenticationMethod().getId(), StandardUserNamePasswordId);
+    ASSERT_EQ(config.getAuthenticationMethod().getId(), StandardUserNamePasswordId);
     ASSERT_EQ(config.getSuppliedCredential(), credentials);
 }
 
@@ -176,7 +185,7 @@ TEST_F(AuthenticationConfigTest, CloneAsChildPropertyObject)
     const PropertyObjectPtr clonedParent = parent.asPtr<IPropertyObjectInternal>().clone();
     const AuthenticationConfigPtr clonedChild = clonedParent.getPropertyValue("AuthenticationConfig").asPtr<IAuthenticationConfig>();
     ASSERT_NE(clonedChild.getObject(), child.getObject());
-    ASSERT_EQ(clonedChild.getSelectedAuthenticationMethod().getId(), StandardUserNamePasswordId);
+    ASSERT_EQ(clonedChild.getAuthenticationMethod().getId(), StandardUserNamePasswordId);
 }
 
 TEST_F(AuthenticationConfigTest, SerializeDeserialize)
@@ -193,13 +202,13 @@ TEST_F(AuthenticationConfigTest, SerializeDeserialize)
     const auto deserializer = JsonDeserializer();
     const AuthenticationConfigPtr newConfig = deserializer.deserialize(serialized, nullptr, nullptr);
 
-    ASSERT_EQ(newConfig.getSelectedAuthenticationMethod().getId(), StandardUserNamePasswordId);
+    ASSERT_EQ(newConfig.getAuthenticationMethod().getId(), StandardUserNamePasswordId);
     const auto emptyCredentials = Dict<IString, IString>();
     ASSERT_EQ(newConfig.getSuppliedCredential(), emptyCredentials);
 
     // Deserialization rebuilds fresh `IAuthenticationMethod` instances rather than reusing the originals, and
     // `AuthenticationMethodImpl` has no value-based equality - compare each entry's own content instead.
-    const auto deserializedMethods = newConfig.getAuthenticationMethods();
+    const auto deserializedMethods = newConfig.getAvailableAuthenticationMethods();
     const auto emptyFields = Dict<IString, ICredentialField>();
     ASSERT_EQ(deserializedMethods.getKeyList(), methods.getKeyList());
     ASSERT_EQ(deserializedMethods.get(StandardAnonymousId).getFields(), emptyFields);
@@ -218,12 +227,57 @@ TEST_F(AuthenticationConfigTest, SerializeNeverWritesSuppliedCredential)
 
     const auto serializer = JsonSerializer();
     config.serialize(serializer);
+    const std::string serialized = serializer.getOutput();
+    ASSERT_EQ(serialized.find("secret"), std::string::npos);
 
     const auto deserializer = JsonDeserializer();
-    const AuthenticationConfigPtr newConfig = deserializer.deserialize(serializer.getOutput(), nullptr, nullptr);
+    const AuthenticationConfigPtr newConfig = deserializer.deserialize(String(serialized), nullptr, nullptr);
 
     const auto emptyCredentials = Dict<IString, IString>();
     ASSERT_EQ(newConfig.getSuppliedCredential(), emptyCredentials);
+}
+
+// The update form is the full form - a saved device's authentication config is deserialized from it on its own.
+// It never holds the supplied credential either.
+TEST_F(AuthenticationConfigTest, UpdateFormIsDeserializable)
+{
+    const AuthenticationConfigPtr config = MakeAuthenticationConfig(AnonymousAndUserNamePasswordMethods());
+    config.setAuthenticationMethod(StandardUserNamePasswordId);
+    config.setSuppliedCredential(Dict<IString, IString>({{"UserName", "john"}, {"Password", "secret"}}));
+
+    const auto serializer = JsonSerializer();
+    config.asPtr<IUpdatable>().serializeForUpdate(serializer);
+    const std::string saved = serializer.getOutput();
+    ASSERT_EQ(saved.find("secret"), std::string::npos) << saved;
+
+    const AuthenticationConfigPtr deserialized = JsonDeserializer().deserialize(String(saved), nullptr, nullptr);
+    ASSERT_EQ(deserialized.getAvailableAuthenticationMethods().getKeyList(), List<IString>(StandardAnonymousId, StandardUserNamePasswordId));
+    ASSERT_EQ(deserialized.getAuthenticationMethod().getId(), StandardUserNamePasswordId);
+    ASSERT_EQ(deserialized.getSuppliedCredential().getCount(), 0u);
+}
+
+TEST_F(AuthenticationConfigTest, MethodsAreReadOnlyPropertiesVisibleWhenSelected)
+{
+    const AuthenticationConfigPtr config = MakeAuthenticationConfig(AnonymousAndUserNamePasswordMethods());
+    const PropertyObjectPtr configObject = config.asPtr<IPropertyObject>();
+
+    ASSERT_TRUE(configObject.getProperty(StandardAnonymousId).getReadOnly());
+    ASSERT_TRUE(configObject.getProperty(StandardUserNamePasswordId).getReadOnly());
+    ASSERT_TRUE(configObject.getProperty(StandardAnonymousId).getVisible());
+    ASSERT_FALSE(configObject.getProperty(StandardUserNamePasswordId).getVisible());
+
+    config.setAuthenticationMethod(StandardUserNamePasswordId);
+    ASSERT_FALSE(configObject.getProperty(StandardAnonymousId).getVisible());
+    ASSERT_TRUE(configObject.getProperty(StandardUserNamePasswordId).getVisible());
+}
+
+TEST_F(AuthenticationConfigTest, ReservedMethodIdThrows)
+{
+    for (const auto& id : {"", "AuthenticationMethod", "SuppliedCredential", "Test.Method", "Test'Method"})
+    {
+        const auto methods = Dict<IString, IAuthenticationMethod>({{id, StandardAnonymousAuthenticationMethod()}});
+        ASSERT_THROW(MakeAuthenticationConfig(methods), InvalidParameterException) << id;
+    }
 }
 
 END_NAMESPACE_OPENDAQ

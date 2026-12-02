@@ -189,10 +189,10 @@ TEST_F(OpenDaqFactoriesTest, AddAuthenticationMethodAppendsInOrderAndDefaultsFir
                                     .build();
 
     const auto authConfig = componentType.createAuthenticationConfig();
-    ASSERT_EQ(authConfig.getAuthenticationMethods().getKeyList(), List<IString>(StandardAnonymousId, StandardUserNamePasswordId));
+    ASSERT_EQ(authConfig.getAvailableAuthenticationMethods().getKeyList(), List<IString>(StandardAnonymousId, StandardUserNamePasswordId));
 
     // The first one added is the one a built `IAuthenticationConfig` starts out selected on.
-    ASSERT_EQ(authConfig.getSelectedAuthenticationMethod().getId(), StandardAnonymousId);
+    ASSERT_EQ(authConfig.getAuthenticationMethod().getId(), StandardAnonymousId);
 }
 
 TEST_F(OpenDaqFactoriesTest, AddAuthenticationMethodThrowsOnDuplicateId)
@@ -289,9 +289,9 @@ TEST_F(OpenDaqFactoriesTest, StreamingWithLinkedDeviceTypeRedirects)
                                     .build();
 
     const auto streamingAuthConfig = streamingType.createAuthenticationConfig();
-    ASSERT_EQ(streamingAuthConfig.getAuthenticationMethods().getKeyList(),
-              deviceType.createAuthenticationConfig().getAuthenticationMethods().getKeyList());
-    ASSERT_EQ(streamingAuthConfig.getSelectedAuthenticationMethod().getId(), StandardAnonymousId);
+    ASSERT_EQ(streamingAuthConfig.getAvailableAuthenticationMethods().getKeyList(),
+              deviceType.createAuthenticationConfig().getAvailableAuthenticationMethods().getKeyList());
+    ASSERT_EQ(streamingAuthConfig.getAuthenticationMethod().getId(), StandardAnonymousId);
 
     ASSERT_EQ(streamingType.createDefaultConfig().getPropertyValue("foo"), "bar");
 }

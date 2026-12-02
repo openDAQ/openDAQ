@@ -1,7 +1,5 @@
 #include <opendaq/transport_option_factory.h>
-#include <opendaq/transport_option_impl.h>
 #include <coreobjects/property_object_ptr.h>
-#include <coreobjects/property_object_factory.h>
 #include <coreobjects/property_object_internal_ptr.h>
 #include <coreobjects/property_factory.h>
 #include <coretypes/json_serializer_factory.h>

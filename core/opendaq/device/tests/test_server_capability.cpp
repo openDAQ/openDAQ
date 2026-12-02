@@ -8,7 +8,6 @@
 #include <opendaq/device_info_factory.h>
 #include <opendaq/device_type_factory.h>
 #include <opendaq/transport_option_factory.h>
-#include <opendaq/transport_option_impl.h>
 #include <testutils/testutils.h>
 #include <testutils/transport_options.h>
 

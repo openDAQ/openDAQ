@@ -2,10 +2,6 @@
 #include <opendaq/component_type_builder_factory.h>
 #include <testutils/testutils.h>
 #include <testutils/transport_options.h>
-#include <opendaq/transport_option_impl.h>
-#include <coreobjects/property_object_factory.h>
-#include <coreobjects/property_factory.h>
-#include <coreobjects/property_object_internal_ptr.h>
 
 using DeviceTypeTest = testing::Test;
 

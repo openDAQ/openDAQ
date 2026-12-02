@@ -546,7 +546,7 @@ inline ErrCode ServerCapabilityConfigImpl::getAvailableTransportOptions(IDict** 
 
     return daqTry([&]
     {
-        *transportOptions = detail::TransportOptionsOf(objPtr.getPropertyValue(AvailableTransportOptions)).detach();
+        *transportOptions = transport_selection::TransportOptionsOf(objPtr.getPropertyValue(AvailableTransportOptions)).detach();
         return OPENDAQ_SUCCESS;
     });
 }
@@ -565,7 +565,7 @@ inline ErrCode ServerCapabilityConfigImpl::setAvailableTransportOptions(IDict* t
         // Filled before it replaces the old one, so that an option that fails leaves the capability as it was
         auto container = PropertyObject();
         for (const auto& [id, option] : options)
-            detail::AddTransportOptionObject(container, option);
+            transport_selection::AddTransportOptionObject(container, option);
 
         objPtr.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue(String(AvailableTransportOptions), container);
 
@@ -592,7 +592,7 @@ inline ErrCode ServerCapabilityConfigImpl::addAvailableTransportOption(ITranspor
         if (options.hasKey(option.getId()))
             return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_ALREADYEXISTS, fmt::format(R"(Transport option "{}" is already set)", option.getId()));
 
-        detail::AddTransportOptionObject(objPtr.getPropertyValue(AvailableTransportOptions), option);
+        transport_selection::AddTransportOptionObject(objPtr.getPropertyValue(AvailableTransportOptions), option);
 
         // the first option is the default one, whose port older clients read
         if (options.getCount() == 0)

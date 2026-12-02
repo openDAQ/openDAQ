@@ -16,7 +16,8 @@
 
 // The TLS channel of the native streaming modules: the client selects it with the wss transport option.
 // The tests call the client module directly, with the config of its types. How the module manager selects
-// the option and the port is covered by the tests of the core.
+// the option and the port is covered by the tests of the core; one test here checks that its selection
+// reaches the module.
 #if NATIVE_STREAMING_ENABLE_TLS
 
 #include "test_helpers/device_modules.h"
@@ -397,6 +398,22 @@ TEST_F(NativeTlsTest, StreamingOverTls)
     const auto streaming = module.createAuthenticatedStreaming(streamingConnectionString, selectTls(streamingConfig()), anonymousLogin());
 
     ASSERT_EQ(streaming.getConnectionString(), streamingConnectionString);
+}
+
+// Through the module manager: the add device config selects wss
+TEST_F(NativeTlsTest, ConnectThroughInstance)
+{
+    auto server = createServerInstance();
+    client.getModuleManager().addModule(module);
+
+    const std::string deviceConnectionString = "daq.nd://127.0.0.1/";
+    auto config = client.createAddDeviceConfig(DeviceInfo(deviceConnectionString));
+    config.setTransportOption(WssOption);
+#ifndef NATIVE_STREAMING_TLS_WITHOUT_SIGN
+    config.getTypeConfig().setPropertyValue("CaCertificateFilePath", CaCert);
+#endif
+    auto device = client.addDevice(deviceConnectionString, config);
+    expectConnectedOver(device, WssOption, TlsPort);
 }
 
 // A server with only the TLS listener: the device can get back only over TLS

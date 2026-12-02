@@ -128,13 +128,7 @@ private:
 
 inline void ServerCapabilityConfigImpl::AddTransportOptionObject(const PropertyObjectPtr& container, const TransportOptionPtr& option)
 {
-    std::string name = option.getId();
-    name.erase(std::remove_if(name.begin(), name.end(), [](char c) { return c == '/' || c == '.' || c == '[' || c == ']'; }),
-               name.end());
-    if (name.empty() || container.hasProperty(name))
-        DAQ_THROW_EXCEPTION(InvalidValueException, R"(Transport option "{}" cannot be told apart from another one)", option.getId());
-
-    container.addProperty(ObjectProperty(name, option.asPtr<IPropertyObject>()));
+    container.addProperty(ObjectProperty(option.getId(), option.asPtr<IPropertyObject>()));
 }
 
 inline DictPtr<IString, ITransportOption> ServerCapabilityConfigImpl::TransportOptionsOf(const PropertyObjectPtr& container)

@@ -35,7 +35,8 @@ DECLARE_OPENDAQ_INTERFACE(ITransportOptionBuilder, IBaseObject)
     /*!
      * @brief Builds a transport option from the values set on the builder.
      * @param[out] transportOption The built option.
-     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the id is null or empty, or the security mode is not valid.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the id is null, empty or holds characters other than ASCII letters, digits, `_` and `-`.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the security mode is not valid.
      */
     virtual ErrCode INTERFACE_FUNC build(ITransportOption** transportOption) = 0;
 
@@ -108,7 +109,7 @@ DECLARE_OPENDAQ_INTERFACE(ITransportOptionBuilder, IBaseObject)
 
 /*!
  * @brief Creates a transport option builder with the default values of the fields other than the id.
- * @param id The id of the option, unique within a component type (e.g. "plain", "tls"). Must not be empty.
+ * @param id The id of the option, unique within a component type (e.g. "plain", "tls")
  */
 OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(
     LIBRARY_FACTORY, TransportOptionBuilder, ITransportOptionBuilder,

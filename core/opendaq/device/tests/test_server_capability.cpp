@@ -139,9 +139,6 @@ TEST_F(ServerCapabilityTest, SetTransportOptionsInvalid)
     // The key must be the id of its option
     ASSERT_THROW(capability.setAvailableTransportOptions(Dict<IString, ITransportOption>({{"tls", TestTransportOption("plain", 7420)}})),
                  InvalidParameterException);
-    // Ids that differ only in "/", ".", "[" or "]" cannot be kept together
-    ASSERT_THROW(capability.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("ws.tls", 7421), TestTransportOption("wstls", 7422)})),
-                 InvalidValueException);
     ASSERT_EQ(capability.getAvailableTransportOptions().getKeyList(), List<IString>("plain"));
 }
 
@@ -155,7 +152,6 @@ TEST_F(ServerCapabilityTest, AddTransportOption)
     ASSERT_EQ(capability.getPort(), 7420);
 
     ASSERT_THROW(capability.addAvailableTransportOption(TestTransportOption("tls", 9000)), AlreadyExistsException);
-    ASSERT_THROW(capability.addAvailableTransportOption(TestTransportOption("t.ls", 9000)), InvalidValueException);
     ASSERT_THROW(capability.addAvailableTransportOption(nullptr), ArgumentNullException);
     ASSERT_EQ(capability.getAvailableTransportOptions().get("tls").getPort(), 7422);
 }
@@ -169,7 +165,7 @@ TEST_F(ServerCapabilityTest, TransportOptionsReadOnly)
 
     options.set("plain", TestTransportOption("plain", 7420));
     capability.getAvailableTransportOptions().set("wss", TestTransportOption("wss", 7443));
-    ASSERT_THROW(capability.setPropertyValue("AvailableTransportOptions.tls.Port", 9000), AccessDeniedException);
+    ASSERT_ANY_THROW(capability.setPropertyValue("AvailableTransportOptions.tls.Port", 9000));
     ASSERT_EQ(capability.getAvailableTransportOptions().getKeyList(), List<IString>("tls"));
     ASSERT_EQ(capability.getAvailableTransportOptions().get("tls").getPort(), 7421);
 

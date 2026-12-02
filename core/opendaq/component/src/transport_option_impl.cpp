@@ -13,6 +13,7 @@ static const char* Port = "Port";
 static const char* SecurityMode = "SecurityMode";
 static const char* CertificateRequired = "CertificateRequired";
 static const char* Description = "Description";
+static const char* IdCharacters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-";
 }
 
 TransportOptionImpl::TransportOptionImpl()
@@ -40,6 +41,8 @@ TransportOptionImpl::TransportOptionImpl(ITransportOptionBuilder* builder)
 
     if (!id.assigned() || id.getLength() == 0)
         DAQ_THROW_EXCEPTION(InvalidParameterException, "The transport option id must not be empty");
+    if (id.toStdString().find_first_not_of(transport_option::IdCharacters) != std::string::npos)
+        DAQ_THROW_EXCEPTION(InvalidParameterException, R"(Transport option id "{}" may only hold letters, digits, "_" and "-")", id);
     if (securityMode != SecurityMode::None && securityMode != SecurityMode::Signed && securityMode != SecurityMode::Encrypted)
         DAQ_THROW_EXCEPTION(InvalidParameterException, "The security mode of transport option \"{}\" is not valid", id);
 
@@ -49,6 +52,7 @@ TransportOptionImpl::TransportOptionImpl(ITransportOptionBuilder* builder)
     protectedObj.setProtectedPropertyValue(transport_option::SecurityMode, Integer(static_cast<Int>(securityMode)));
     protectedObj.setProtectedPropertyValue(transport_option::CertificateRequired, Boolean(builderPtr.getCertificateRequired()));
     protectedObj.setProtectedPropertyValue(transport_option::Description, builderPtr.getDescription());
+    Super::freeze();
 }
 
 ErrCode TransportOptionImpl::getId(IString** id)
@@ -115,13 +119,14 @@ ErrCode TransportOptionImpl::Deserialize(ISerializedObject* serialized,
     return daqTry(
         [&]
         {
-            *obj = Super::DeserializePropertyObject(
-                       serialized,
-                       context,
-                       factoryCallback,
-                       [](const SerializedObjectPtr& /*serialized*/, const BaseObjectPtr& /*context*/, const StringPtr& /*className*/)
-                       { return createWithImplementation<IPropertyObject, TransportOptionImpl>(); })
-                       .detach();
+            auto option = Super::DeserializePropertyObject(
+                serialized,
+                context,
+                factoryCallback,
+                [](const SerializedObjectPtr& /*serialized*/, const BaseObjectPtr& /*context*/, const StringPtr& /*className*/)
+                { return createWithImplementation<IPropertyObject, TransportOptionImpl>(); });
+            option.freeze();
+            *obj = option.detach();
         });
 }
 
@@ -134,6 +139,7 @@ ErrCode TransportOptionImpl::clone(IPropertyObject** cloned)
         {
             auto obj = createWithImplementation<IPropertyObject, TransportOptionImpl>();
             dynamic_cast<TransportOptionImpl*>(obj.getObject())->configureClonedMembers(getCloneParameters());
+            obj.freeze();
             *cloned = obj.detach();
         });
 }

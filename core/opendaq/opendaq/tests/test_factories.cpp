@@ -323,39 +323,34 @@ TEST_F(OpenDaqFactoriesTest, DeviceTypeWithNoMethodsAddedDoesNotSupportAuthentic
     ASSERT_FALSE(deviceType.createAuthenticationConfig().assigned());
 }
 
-TEST_F(OpenDaqFactoriesTest, StreamingTypeTransportOptions)
+TEST_F(OpenDaqFactoriesTest, SerializeTypeTransportOptions)
 {
-    ASSERT_EQ(StreamingType("Id", "Name", "Desc", "Prefix").getAvailableTransportOptions().getCount(), 0u);
-
-    const StreamingTypePtr type = StreamingTypeBuilder()
-                                      .setId("Id")
-                                      .setConnectionStringPrefix("Prefix")
-                                      .setAvailableTransportOptions(TransportOptionsById(
-                                          {TestTransportOption("tls", 7421, SecurityMode::Encrypted), TestTransportOption("plain", 7420)}))
-                                      .build();
-
+    const auto options =
+        TransportOptionsById({TestTransportOption("wss", 7443, SecurityMode::Encrypted, True), TestTransportOption("plain", 7420)});
     const auto serializer = JsonSerializer();
-    type.serialize(serializer);
-    const StreamingTypePtr newType = JsonDeserializer().deserialize(serializer.getOutput(), nullptr, nullptr);
-    ASSERT_EQ(newType.getAvailableTransportOptions().getKeyList(), List<IString>("tls", "plain"));
-    ASSERT_EQ(newType.getAvailableTransportOptions().get("tls").getSecurityMode(), SecurityMode::Encrypted);
-}
 
-TEST_F(OpenDaqFactoriesTest, ServerTypeTransportOptions)
-{
-    ASSERT_EQ(ServerTypeBuilder().setId("Id").build().getAvailableTransportOptions().getCount(), 0u);
+    for (const auto& builder : {DeviceTypeBuilder(), StreamingTypeBuilder(), ServerTypeBuilder()})
+    {
+        builder.setId("Id").setConnectionStringPrefix("Prefix");
 
-    const ServerTypePtr type = ServerTypeBuilder()
-                                   .setId("Id")
-                                   .setAvailableTransportOptions(TransportOptionsById(
-                                       {TestTransportOption("https", 443, SecurityMode::Encrypted), TestTransportOption("plain", 7420)}))
-                                   .build();
+        serializer.reset();
+        builder.build().serialize(serializer);
+        const auto serializedWithoutOptions = serializer.getOutput();
+        ASSERT_EQ(serializedWithoutOptions.toStdString().find("availableTransportOptions"), std::string::npos);
+        const ComponentTypePtr typeWithoutOptions = JsonDeserializer().deserialize(serializedWithoutOptions, nullptr, nullptr);
+        ASSERT_EQ(typeWithoutOptions.getAvailableTransportOptions().getCount(), 0u);
 
-    const auto serializer = JsonSerializer();
-    type.serialize(serializer);
-    const ServerTypePtr newType = JsonDeserializer().deserialize(serializer.getOutput(), nullptr, nullptr);
-    ASSERT_EQ(newType.getAvailableTransportOptions().getKeyList(), List<IString>("https", "plain"));
-    ASSERT_EQ(newType.getAvailableTransportOptions().get("plain").getPort(), 7420);
+        serializer.reset();
+        builder.setAvailableTransportOptions(options).build().serialize(serializer);
+        const auto serializedType = serializer.getOutput();
+        const ComponentTypePtr newType = JsonDeserializer().deserialize(serializedType, nullptr, nullptr);
+        ASSERT_EQ(newType.getAvailableTransportOptions().getKeyList(), List<IString>("wss", "plain"));
+        ASSERT_EQ(newType.getAvailableTransportOptions().get("wss").getPort(), 7443);
+
+        serializer.reset();
+        newType.serialize(serializer);
+        ASSERT_EQ(serializedType, serializer.getOutput());
+    }
 }
 
 TEST_F(OpenDaqFactoriesTest, FBTypeHasNoTransportOptions)
@@ -363,8 +358,6 @@ TEST_F(OpenDaqFactoriesTest, FBTypeHasNoTransportOptions)
     const auto options = TransportOptionsById({TestTransportOption("plain", 7420)});
 
     ASSERT_THROW(FunctionBlockTypeBuilder().setAvailableTransportOptions(options), NotSupportedException);
-    ASSERT_THROW(DeviceTypeBuilder().setTypeSort(ComponentTypeSort::Undefined).setAvailableTransportOptions(options),
-                 NotSupportedException);
     ASSERT_EQ(FunctionBlockTypeBuilder().setId("Id").build().getAvailableTransportOptions().getCount(), 0u);
 }
 

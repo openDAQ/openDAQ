@@ -17,6 +17,7 @@
 #include <opendaq/client_type.h>
 #include <opendaq/thread_name.h>
 #include <native_streaming_protocol/async_exception_guard.h>
+#include <native_streaming_protocol/native_streaming_constants.h>
 #include <opendaq/transport_option_factory.h>
 #include <algorithm>
 #include <map>
@@ -27,22 +28,15 @@ using namespace opendaq_native_streaming_protocol;
 using namespace config_protocol;
 
 namespace {
-constexpr const char* NS_LEGACY_SERVICE_NAME = "_opendaq-streaming-native._tcp.local.";
-constexpr const char* NS_SERVICE_NAME = "_opendaq-ns-ws._tcp.local.";
-constexpr const char* NS_SECURE_SERVICE_NAME = "_opendaq-ns-wss._tcp.local.";
-
-constexpr const char* WS_TRANSPORT_OPTION = "ws";
-constexpr const char* WSS_TRANSPORT_OPTION = "wss";
-
 using DiscoveredServices = std::vector<MdnsDiscoveredDevice>;
 
 bool isSupportedServiceName(const std::string& serviceName)
 {
-    if (serviceName == NS_SERVICE_NAME || serviceName == NS_SECURE_SERVICE_NAME)
+    if (serviceName == CONST_NATIVE_WS_SERVICE_NAME || serviceName == CONST_NATIVE_WSS_SERVICE_NAME)
         return true;
 
     // Backward compatibility - enable discovery of older devices
-    if (serviceName == NS_LEGACY_SERVICE_NAME)
+    if (serviceName == CONST_NATIVE_SERVICE_NAME)
         return true;
 
     return false;
@@ -50,19 +44,19 @@ bool isSupportedServiceName(const std::string& serviceName)
 
 int serviceRank(const std::string& serviceName)
 {
-    if (serviceName == NS_SERVICE_NAME)
+    if (serviceName == CONST_NATIVE_WS_SERVICE_NAME)
         return 0;
-    else if (serviceName == NS_SECURE_SERVICE_NAME)
+    else if (serviceName == CONST_NATIVE_WSS_SERVICE_NAME)
         return 1;
     return 2;
 }
 
 TransportOptionPtr transportOptionFromService(const MdnsDiscoveredDevice& service)
 {
-    if (service.serviceName == NS_SECURE_SERVICE_NAME)
-        return TransportOptionBuilder(WSS_TRANSPORT_OPTION).setPort(service.servicePort).setSecurityMode(SecurityMode::Encrypted).build();
+    if (service.serviceName == CONST_NATIVE_WSS_SERVICE_NAME)
+        return TransportOptionBuilder(CONST_NATIVE_TRANSPORT_WSS).setPort(service.servicePort).setSecurityMode(SecurityMode::Encrypted).build();
 
-    return TransportOptionBuilder(WS_TRANSPORT_OPTION).setPort(service.servicePort).build();
+    return TransportOptionBuilder(CONST_NATIVE_TRANSPORT_WS).setPort(service.servicePort).build();
 }
 
 std::vector<DiscoveredServices> groupByDevice(const std::vector<MdnsDiscoveredDevice>& entries)
@@ -92,7 +86,7 @@ std::vector<DiscoveredServices> groupByDevice(const std::vector<MdnsDiscoveredDe
         if (serviceRank(services.front().serviceName) < 2)
             services.erase(std::remove_if(services.begin(),
                                           services.end(),
-                                          [](const auto& s){ return s.serviceName == NS_LEGACY_SERVICE_NAME; }),
+                                          [](const auto& s){ return s.serviceName == CONST_NATIVE_SERVICE_NAME; }),
                             services.end());
         groups.push_back(std::move(services));
     }
@@ -111,7 +105,7 @@ NativeStreamingClientModule::NativeStreamingClientModule(ContextPtr context)
     , pseudoDeviceIndex(0)
     , transportClientIndex(0)
     , discoveryClient(
-        {"OPENDAQ_NS"}
+        {CONST_NATIVE_SERVICE_CAPABILITY}
     )
 {
     loggerComponent = this->context.getLogger().getOrAddComponent("NativeClient");
@@ -120,9 +114,9 @@ NativeStreamingClientModule::NativeStreamingClientModule(ContextPtr context)
     const auto uuidBoost = gen();
     transportClientUuidBase = boost::uuids::to_string(uuidBoost);
 
-    discoveryClient.initMdnsClient(List<IString>(NS_LEGACY_SERVICE_NAME,
-                                                 NS_SERVICE_NAME,
-                                                 NS_SECURE_SERVICE_NAME));
+    discoveryClient.initMdnsClient(List<IString>(CONST_NATIVE_SERVICE_NAME,
+                                                 CONST_NATIVE_WS_SERVICE_NAME,
+                                                 CONST_NATIVE_WSS_SERVICE_NAME));
 }
 
 NativeStreamingClientModule::~NativeStreamingClientModule()

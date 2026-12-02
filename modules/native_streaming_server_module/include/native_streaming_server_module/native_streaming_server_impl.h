@@ -45,7 +45,8 @@ protected:
     using ConfigServerPtr = std::shared_ptr<config_protocol::ConfigProtocolServer>;
     using PacketStreamingClientPtr = std::shared_ptr<packet_streaming::PacketStreamingClient>;
 
-    PropertyObjectPtr getDiscoveryConfig() override;
+    ListPtr<IPropertyObject> getDiscoveryConfigs() override;
+    PropertyObjectPtr createDiscoveryConfig(const StringPtr& serviceName, Int port);
     void onStopServer() override;
     StreamingPtr onGetStreaming() override;
     void prepareServerHandler();

@@ -12,6 +12,7 @@
 #include <opendaq/device_info_internal_ptr.h>
 #include <native_streaming_protocol/native_streaming_server_handler.h>
 #include <native_streaming_protocol/async_exception_guard.h>
+#include <native_streaming_protocol/native_streaming_constants.h>
 #include <config_protocol/config_protocol_server.h>
 
 #include <boost/asio/dispatch.hpp>
@@ -567,13 +568,22 @@ PropertyObjectPtr NativeStreamingServerImpl::populateDefaultConfig(const Propert
     return defConfig;
 }
 
-PropertyObjectPtr NativeStreamingServerImpl::getDiscoveryConfig()
+ListPtr<IPropertyObject> NativeStreamingServerImpl::getDiscoveryConfigs()
+{
+    const Int port = config.getPropertyValue("NativeStreamingPort");
+    return List<IPropertyObject>(createDiscoveryConfig(CONST_NATIVE_SERVICE_NAME, port),
+                                 createDiscoveryConfig(CONST_NATIVE_WS_SERVICE_NAME, port),
+                                 // MOCK: no TLS channel yet, so wss announces the ws port; use the TLS port once there is one
+                                 createDiscoveryConfig(CONST_NATIVE_WSS_SERVICE_NAME, port));
+}
+
+PropertyObjectPtr NativeStreamingServerImpl::createDiscoveryConfig(const StringPtr& serviceName, Int port)
 {
     auto discoveryConfig = PropertyObject();
-    discoveryConfig.addProperty(StringProperty("ServiceName", "_opendaq-streaming-native._tcp.local."));
-    discoveryConfig.addProperty(StringProperty("ServiceCap", "OPENDAQ_NS"));
+    discoveryConfig.addProperty(StringProperty("ServiceName", serviceName));
+    discoveryConfig.addProperty(StringProperty("ServiceCap", CONST_NATIVE_SERVICE_CAPABILITY));
     discoveryConfig.addProperty(StringProperty("Path", config.getPropertyValue("Path")));
-    discoveryConfig.addProperty(IntProperty("Port", config.getPropertyValue("NativeStreamingPort")));
+    discoveryConfig.addProperty(IntProperty("Port", port));
     discoveryConfig.addProperty(StringProperty("ProtocolVersion", std::to_string(GetLatestConfigProtocolVersion())));
 
     if (const DevicePtr rootDevice = rootDeviceRef.assigned() ? rootDeviceRef.getRef() : nullptr; rootDevice.assigned())

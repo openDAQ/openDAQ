@@ -330,7 +330,7 @@ TEST_F(NativeStreamingClientModuleTest, TypesListTransportOptions)
     }
 }
 
-// The module refuses an option it does not list before it tries to connect
+// The config of a type takes only the options the module lists
 TEST_F(NativeStreamingClientModuleTest, UnknownTransportOptionRefused)
 {
     const auto module = CreateModule();
@@ -344,22 +344,12 @@ TEST_F(NativeStreamingClientModuleTest, UnknownTransportOptionRefused)
     unknownIds.emplace_back("wss-mtls");
 #endif
 
-    for (const auto& [id, prefix] : {std::pair{"OpenDAQNativeConfiguration", "daq.nd"}, std::pair{"OpenDAQNativeStreaming", "daq.ns"}})
+    for (const auto& id : {"OpenDAQNativeConfiguration", "OpenDAQNativeStreaming"})
     {
         for (const auto& option : unknownIds)
         {
             auto config = deviceTypes.get(id).createDefaultConfig();
-            config.setPropertyValue("TransportOption", option);
-
-            try
-            {
-                module.createAuthenticatedDevice(std::string(prefix) + "://127.0.0.1/", nullptr, config, anonymousLogin());
-                FAIL() << id << " " << option << ": the device was created";
-            }
-            catch (const NotFoundException& e)
-            {
-                ASSERT_NE(std::string(e.what()).find("transport option"), std::string::npos) << id << " " << option << ": " << e.what();
-            }
+            ASSERT_THROW(config.setPropertyValue("TransportOption", option), NotFoundException) << id << " " << option;
         }
     }
 }

@@ -557,7 +557,9 @@ PropertyObjectPtr NativeStreamingClientModule::createConnectionDefaultConfig(Nat
     auto defaultConfig = PropertyObject();
 
     defaultConfig.addProperty(ObjectProperty("TransportLayerConfig", createTransportLayerDefaultConfig()));
-    defaultConfig.addProperty(StringProperty(TransportOptionConfigProperty, CONST_NATIVE_TRANSPORT_WS));
+    defaultConfig.addProperty(StringPropertyBuilder(TransportOptionConfigProperty, CONST_NATIVE_TRANSPORT_WS)
+                                  .setSelectionValues(DefaultNativeTransportOptions().getKeyList())
+                                  .build());
     defaultConfig.addProperty(IntPropertyBuilder(PortConfigProperty, DEFAULT_PORT).setMinValue(1).setMaxValue(65535).build());
     defaultConfig.addProperty(StringPropertyBuilder("Username", "")
                                   .setDescription("Deprecated: supply the credential through the authentication config instead")

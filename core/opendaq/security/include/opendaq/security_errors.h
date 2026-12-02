@@ -30,6 +30,9 @@
 // The credential provider's user cancelled the prompt - returned from the provider, propagated to the connect/addDevice result
 #define OPENDAQ_ERR_PROVIDER_CANCELLED OPENDAQ_ERROR_CODE(OPENDAQ_ERRTYPE_SECURITY, 0x0001u)
 
+// The secure connection to the server could not be established, e.g. a TLS handshake was rejected - returned from the module
+#define OPENDAQ_ERR_SECURE_CONNECTION_FAILED OPENDAQ_ERROR_CODE(OPENDAQ_ERRTYPE_SECURITY, 0x0002u)
+
 /*!
  * @}
  */

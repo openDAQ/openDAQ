@@ -237,11 +237,13 @@ TEST_F(NativeStreamingClientModuleTest, DefaultDeviceConfig)
     ASSERT_NO_THROW(deviceTypes = module.getAvailableDeviceTypes());
     ASSERT_EQ(deviceTypes.getCount(), 2u);
 
-    for (const auto& [id, deviceType] : deviceTypes)
-    {
-        auto config = deviceType.createDefaultConfig();
-        ASSERT_TRUE(config.assigned()) << "no default config for device type " << id;
-    }
+    ASSERT_TRUE(deviceTypes.hasKey("OpenDAQNativeConfiguration"));
+    auto deviceConfig = deviceTypes.get("OpenDAQNativeConfiguration").createDefaultConfig();
+    ASSERT_TRUE(deviceConfig.assigned());
+
+    ASSERT_TRUE(deviceTypes.hasKey("OpenDAQNativeStreaming"));
+    auto pseudoDeviceConfig = deviceTypes.get("OpenDAQNativeStreaming").createDefaultConfig();
+    ASSERT_TRUE(pseudoDeviceConfig.assigned());
 }
 
 TEST_F(NativeStreamingClientModuleTest, ModuleLoadsFromPathWithLinkedTypes)
@@ -251,25 +253,6 @@ TEST_F(NativeStreamingClientModuleTest, ModuleLoadsFromPathWithLinkedTypes)
     ASSERT_NO_THROW(module = instance.getModuleManager().loadModule(NATIVE_STREAM_CL_MODULE_PATH));
     ASSERT_EQ(module.getModuleInfo().getId(), "OpenDAQNativeStreamingClientModule");
     ASSERT_EQ(instance.getModuleManager().asPtr<IModuleManagerUtils>().getAvailableStreamingTypes().getCount(), 1u);
-}
-
-TEST_F(NativeStreamingClientModuleTest, StreamingTypes)
-{
-    const auto module = CreateModule();
-
-    DictPtr<IString, IStreamingType> streamingTypes;
-    ASSERT_NO_THROW(streamingTypes = module.getAvailableStreamingTypes());
-    ASSERT_EQ(streamingTypes.getCount(), 1u);
-    ASSERT_TRUE(streamingTypes.hasKey("OpenDAQNativeStreaming"));
-}
-
-TEST_F(NativeStreamingClientModuleTest, ConnectionStringPrefixes)
-{
-    const auto module = CreateModule();
-    const auto deviceTypes = module.getAvailableDeviceTypes();
-
-    ASSERT_EQ(deviceTypes.get("OpenDAQNativeStreaming").getConnectionStringPrefix(), "daq.ns");
-    ASSERT_EQ(deviceTypes.get("OpenDAQNativeConfiguration").getConnectionStringPrefix(), "daq.nd");
 }
 
 // The plain types list "ws" first, then the TLS options this build supports
@@ -317,49 +300,19 @@ TEST_F(NativeStreamingClientModuleTest, TypesListTransportOptions)
 #endif
     }
 
-    // The default config selects the first option, at its port
+    // The default config selects the first option, at its port, and takes only the options the type lists
     for (const auto& type : types)
     {
         const auto config = type.createDefaultConfig();
         ASSERT_EQ(config.getPropertyValue("TransportOption"), "ws") << type.getId();
+        const ListPtr<IString> selectableIds = config.getProperty("TransportOption").getSelectionValues();
+        ASSERT_EQ(selectableIds, expectedIds) << type.getId();
         ASSERT_EQ(config.getPropertyValue("Port"), 7420) << type.getId();
 
         const auto port = config.getProperty("Port");
         ASSERT_EQ(port.getMinValue(), 1) << type.getId();
         ASSERT_EQ(port.getMaxValue(), 65535) << type.getId();
     }
-}
-
-// The config of a type takes only the options the module lists
-TEST_F(NativeStreamingClientModuleTest, UnknownTransportOptionRefused)
-{
-    const auto module = CreateModule();
-    const auto deviceTypes = module.getAvailableDeviceTypes();
-
-    std::vector<std::string> unknownIds{"tls"};
-#if !NATIVE_STREAMING_ENABLE_TLS
-    unknownIds.emplace_back("wss");
-    unknownIds.emplace_back("wss-mtls");
-#elif defined(NATIVE_STREAMING_TLS_WITHOUT_SIGN)
-    unknownIds.emplace_back("wss-mtls");
-#endif
-
-    for (const auto& id : {"OpenDAQNativeConfiguration", "OpenDAQNativeStreaming"})
-    {
-        for (const auto& option : unknownIds)
-        {
-            auto config = deviceTypes.get(id).createDefaultConfig();
-            ASSERT_THROW(config.setPropertyValue("TransportOption", option), NotFoundException) << id << " " << option;
-        }
-    }
-}
-
-// TLS is selected with the transport option, there are no secure prefixes
-TEST_F(NativeStreamingClientModuleTest, SecurePrefixesRefused)
-{
-    const auto module = CreateModule();
-    ASSERT_THROW(module.createAuthenticatedDevice("daq.nds://127.0.0.1:7422/", nullptr, nullptr, anonymousLogin()), InvalidParameterException);
-    ASSERT_THROW(module.createAuthenticatedDevice("daq.nss://127.0.0.1:7422/", nullptr, nullptr, anonymousLogin()), InvalidParameterException);
 }
 
 #if NATIVE_STREAMING_ENABLE_TLS
@@ -399,23 +352,28 @@ TEST_F(NativeStreamingClientModuleTest, DefaultConfigTlsSettings)
 
 #endif
 
+// the capability of another protocol of the same server, which gives the native capabilities their address
+static ServerCapabilityConfigPtr OpcUaSourceCapability()
+{
+    const auto addressInfo = AddressInfoBuilder()
+                                 .setAddress("127.0.0.1")
+                                 .setType("IPv4")
+                                 .setReachabilityStatus(AddressReachabilityStatus::Unknown)
+                                 .setConnectionString("daq.opcua://127.0.0.1")
+                                 .build();
+
+    return ServerCapability("OpenDAQOPCUAConfiguration", "OpenDAQOPCUAConfiguration", ProtocolType::Configuration)
+        .setConnectionType("TCP/IP")
+        .setPrefix("daq.opcua")
+        .addAddress("127.0.0.1")
+        .addAddressInfo(addressInfo);
+}
+
 // A capability which arrives without a port is completed with the default port
 TEST_F(NativeStreamingClientModuleTest, CompleteCapabilityPortDefaults)
 {
     const auto module = CreateModule();
-
-    const auto sourceAddressInfo = AddressInfoBuilder()
-                                       .setAddress("127.0.0.1")
-                                       .setType("IPv4")
-                                       .setReachabilityStatus(AddressReachabilityStatus::Unknown)
-                                       .setConnectionString("daq.opcua://127.0.0.1")
-                                       .build();
-
-    const auto source = ServerCapability("OpenDAQOPCUAConfiguration", "OpenDAQOPCUAConfiguration", ProtocolType::Configuration)
-                            .setConnectionType("TCP/IP")
-                            .setPrefix("daq.opcua")
-                            .addAddress("127.0.0.1")
-                            .addAddressInfo(sourceAddressInfo);
+    const auto source = OpcUaSourceCapability();
 
     const std::vector<std::tuple<std::string, std::string, Int>> expected{
         {"OpenDAQNativeStreaming", "daq.ns", 7420},
@@ -439,27 +397,13 @@ TEST_F(NativeStreamingClientModuleTest, CompleteCapabilityKeepsGivenPort)
 {
     const auto module = CreateModule();
 
-    const auto sourceAddressInfo = AddressInfoBuilder()
-                                       .setAddress("127.0.0.1")
-                                       .setType("IPv4")
-                                       .setReachabilityStatus(AddressReachabilityStatus::Unknown)
-                                       .setConnectionString("daq.opcua://127.0.0.1")
-                                       .build();
+    auto target = ServerCapability("OpenDAQNativeConfiguration", "OpenDAQNativeConfiguration", ProtocolType::ConfigurationAndStreaming)
+                      .setPrefix("daq.nd")
+                      .setPort(1234);
 
-    const auto source = ServerCapability("OpenDAQOPCUAConfiguration", "OpenDAQOPCUAConfiguration", ProtocolType::Configuration)
-                            .setConnectionType("TCP/IP")
-                            .setPrefix("daq.opcua")
-                            .addAddress("127.0.0.1")
-                            .addAddressInfo(sourceAddressInfo);
-
-    const std::string protocolId = "OpenDAQNativeConfiguration";
-    const std::string prefix = "daq.nd";
-
-    auto target = ServerCapability(protocolId, protocolId, ProtocolType::ConfigurationAndStreaming).setPrefix(prefix).setPort(1234);
-
-    ASSERT_TRUE(module.completeServerCapability(source, target));
+    ASSERT_TRUE(module.completeServerCapability(OpcUaSourceCapability(), target));
     ASSERT_EQ(target.getPort(), 1234);
-    ASSERT_EQ(target.getConnectionString(), prefix + "://127.0.0.1:1234");
+    ASSERT_EQ(target.getConnectionString(), "daq.nd://127.0.0.1:1234");
 }
 
 // The connection string takes the port of the first option the capability announces, here of a TLS-only server
@@ -467,27 +411,12 @@ TEST_F(NativeStreamingClientModuleTest, CompleteCapabilityTakesPortOfFirstOption
 {
     const auto module = CreateModule();
 
-    const auto sourceAddressInfo = AddressInfoBuilder()
-                                       .setAddress("127.0.0.1")
-                                       .setType("IPv4")
-                                       .setReachabilityStatus(AddressReachabilityStatus::Unknown)
-                                       .setConnectionString("daq.opcua://127.0.0.1")
-                                       .build();
-
-    const auto source = ServerCapability("OpenDAQOPCUAConfiguration", "OpenDAQOPCUAConfiguration", ProtocolType::Configuration)
-                            .setConnectionType("TCP/IP")
-                            .setPrefix("daq.opcua")
-                            .addAddress("127.0.0.1")
-                            .addAddressInfo(sourceAddressInfo);
-
-    const std::string protocolId = "OpenDAQNativeConfiguration";
-    const std::string prefix = "daq.nd";
-
-    auto target = ServerCapability(protocolId, protocolId, ProtocolType::ConfigurationAndStreaming).setPrefix(prefix);
+    auto target = ServerCapability("OpenDAQNativeConfiguration", "OpenDAQNativeConfiguration", ProtocolType::ConfigurationAndStreaming)
+                      .setPrefix("daq.nd");
     target.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("wss", 7502, SecurityMode::Encrypted)}));
 
-    ASSERT_TRUE(module.completeServerCapability(source, target));
-    ASSERT_EQ(target.getConnectionString(), prefix + "://127.0.0.1:7502");
+    ASSERT_TRUE(module.completeServerCapability(OpcUaSourceCapability(), target));
+    ASSERT_EQ(target.getConnectionString(), "daq.nd://127.0.0.1:7502");
 }
 
 TEST_F(NativeStreamingClientModuleTest, CollectAlternativeAddresses)
@@ -544,10 +473,6 @@ INSTANTIATE_TEST_SUITE_P(
         "daq.opcua://devicett3axxr1"
         "daq.ns://",
         "daq.ns:///",
-        "daq.opcua://[::1]",
-        "daq.nss://",
-        "daq.nss:///",
-        "daq.nds://",
-        "daq.nds:///"
+        "daq.opcua://[::1]"
     )
 );

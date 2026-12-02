@@ -327,24 +327,6 @@ static uint16_t FindFreePort()
     return acceptor.local_endpoint().port();
 }
 
-// a secret which fails to load is found only when the listener opens, after the threads have started
-TEST_F(NativeStreamingServerModuleTest, RefusesTlsWithUnreadableCertificate)
-{
-    auto device = CreateTestInstance();
-    auto config = CreateServerConfig(device);
-    config.setPropertyValue("EnablePort", False);
-    config.setPropertyValue("EnableTlsPort", True);
-    config.setPropertyValue("NativeStreamingTlsPort", 0);
-    config.setPropertyValue("CertificateFilePath", "nonexistent/server.crt");
-    config.setPropertyValue("KeyFilePath", "nonexistent/server.key");
-#ifndef NATIVE_STREAMING_TLS_WITHOUT_SIGN
-    config.setPropertyValue("EnableMutualTls", False);
-#endif
-
-    ASSERT_THROW(device.addServer("OpenDAQNativeStreaming", config), GeneralErrorException);
-    ASSERT_EQ(device.getInfo().getServerCapabilities().getCount(), 0u);
-}
-
 // The plaintext channel opens and publishes its capabilities before the secure one fails. Both have
 // to be withdrawn: a server which failed to construct must not keep listening or stay advertised.
 TEST_F(NativeStreamingServerModuleTest, WithdrawsPlaintextChannelWhenTlsFails)

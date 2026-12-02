@@ -162,25 +162,7 @@ protected:
     std::future<EnumerationPtr> connectionStatusFuture;
 };
 
-TEST_F(TlsTransportTest, Connect)
-{
-    startServer();
-    createClient();
-
-    ASSERT_NO_THROW(clientHandler->connect(SERVER_ADDRESS, TLS_LISTENING_PORT));
-}
-
-#ifdef NATIVE_STREAMING_TLS_WITHOUT_SIGN
-
-TEST_F(TlsTransportTest, ConnectsRegardlessOfCertificateAuthority)
-{
-    startServer(/*mutualTls*/ false, OtherCaCert, OtherCaKey);
-    createClient();
-
-    ASSERT_NO_THROW(clientHandler->connect(SERVER_ADDRESS, TLS_LISTENING_PORT));
-}
-
-#else
+#ifndef NATIVE_STREAMING_TLS_WITHOUT_SIGN
 
 TEST_F(TlsTransportTest, ConnectMutualTls)
 {

@@ -1,4 +1,7 @@
 #include <opendaq/add_streaming_config_impl.h>
+#include <opendaq/transport_option_impl.h>
+#include <opendaq/container_utils.h>
+#include <opendaq/add_config_transport_selection.h>
 #include <coreobjects/property_factory.h>
 #include <opendaq/add_component_config_factory.h>
 #include <opendaq/authentication_method_factory.h>
@@ -16,11 +19,19 @@ static const char* StreamingTypeKey = "streamingType";
 }
 
 AddStreamingConfigImpl::AddStreamingConfigImpl(const StreamingTypePtr& streamingType)
+    : AddStreamingConfigImpl(streamingType, DictPtr<IString, ITransportOption>())
+{
+}
+
+AddStreamingConfigImpl::AddStreamingConfigImpl(const StreamingTypePtr& streamingType,
+                                               const DictPtr<IString, ITransportOption>& transportOptions)
     : AddStreamingConfigImpl(streamingType, Partial())
 {
     Super::addProperty(ObjectProperty(add_streaming_config::TypeConfig, streamingType.createDefaultConfig()));
     if (const auto authenticationConfig = streamingType.createAuthenticationConfig(); authenticationConfig.assigned())
         Super::addProperty(ObjectProperty(add_streaming_config::AuthenticationConfig, authenticationConfig));
+
+    add_config::AddTransportSelection(objPtr, transportOptions.assigned() ? transportOptions : streamingType.getAvailableTransportOptions());
 }
 
 AddStreamingConfigImpl::AddStreamingConfigImpl(const StreamingTypePtr& streamingType, Partial)
@@ -71,7 +82,12 @@ ErrCode AddStreamingConfigImpl::bind(IDict* streamingTypes, IAddStreamingConfig*
         const auto serializer = JsonSerializer();
         checkErrorInfo(serializeForUpdate(serializer));
 
-        auto config = AddStreamingConfig(types.get(typeId));
+        // The bound config keeps the options and ports of the server
+        const StreamingTypePtr type = types.get(typeId);
+        const auto options = add_config::KnownTransportOptions(
+            transport_selection::TransportOptionsOf(objPtr.getPropertyValue(add_config::AvailableTransportOptionsProperty)),
+            type.getAvailableTransportOptions());
+        AddStreamingConfigPtr config = createWithImplementation<IAddStreamingConfig, AddStreamingConfigImpl>(type, options);
         const auto update = [&config](const SerializedObjectPtr& saved)
         {
             checkErrorInfo(config.asPtr<IUpdatable>()->updateInternal(saved, nullptr));
@@ -104,6 +120,7 @@ ErrCode AddStreamingConfigImpl::clone(IPropertyObject** cloned)
         auto lock = getRecursiveConfigLock2();
         auto obj = createWithImplementation<IPropertyObject, AddStreamingConfigImpl>(streamingType, Partial());
         dynamic_cast<AddStreamingConfigImpl*>(obj.getObject())->configureClonedMembers(getCloneParameters());
+        add_config::FreezeAvailableTransportOptions(obj);
         *cloned = obj.detach();
     });
 }
@@ -114,6 +131,31 @@ ErrCode AddStreamingConfigImpl::getSerializeId(ConstCharPtr* id) const
 
     *id = SerializeId();
     return OPENDAQ_SUCCESS;
+}
+
+ErrCode AddStreamingConfigImpl::getAvailableTransportOptions(IDict** transportOptions)
+{
+    return add_config::GetAvailableTransportOptions(objPtr, transportOptions);
+}
+
+ErrCode AddStreamingConfigImpl::setTransportOption(IString* id)
+{
+    return add_config::SetTransportOption(objPtr, id);
+}
+
+ErrCode AddStreamingConfigImpl::getTransportOption(ITransportOption** transportOption)
+{
+    return add_config::GetTransportOption(objPtr, transportOption);
+}
+
+ErrCode AddStreamingConfigImpl::setPort(Int port)
+{
+    return add_config::SetPort(objPtr, port);
+}
+
+ErrCode AddStreamingConfigImpl::getPort(Int* port)
+{
+    return add_config::GetPort(objPtr, port);
 }
 
 ConstCharPtr AddStreamingConfigImpl::SerializeId()
@@ -145,15 +187,28 @@ ErrCode AddStreamingConfigImpl::Deserialize(ISerializedObject* serialized,
 ErrCode AddStreamingConfigImpl::serializeCustomValues(ISerializer* serializer, bool forUpdate)
 {
     OPENDAQ_RETURN_IF_FAILED(Super::serializeCustomValues(serializer, forUpdate));
-    if (forUpdate)
-        return OPENDAQ_SUCCESS;
 
     return daqTry([&]
     {
+        if (forUpdate)
+            return;
+
         const auto serializerPtr = SerializerPtr::Borrow(serializer);
         serializerPtr.key(add_streaming_config::StreamingTypeKey);
         streamingType.asPtr<ISerializable>().serialize(serializerPtr);
     });
+}
+
+ErrCode AddStreamingConfigImpl::serializePropertyValue(const StringPtr& name,
+                                                       const ObjectPtr<IBaseObject>& value,
+                                                       ISerializer* serializer,
+                                                       bool forUpdate)
+{
+    // A load takes the options from the type, a bind from the source config
+    if (forUpdate && name == add_config::AvailableTransportOptionsProperty)
+        return OPENDAQ_SUCCESS;
+
+    return Super::serializePropertyValue(name, value, serializer, forUpdate);
 }
 
 #if !defined(BUILDING_STATIC_LIBRARY)

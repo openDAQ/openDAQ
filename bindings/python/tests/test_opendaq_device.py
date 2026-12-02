@@ -67,6 +67,72 @@ class TestAddDeviceConfig(opendaq_test.TestCase):
         options.streaming_topology = opendaq.StreamingTopology.MinConnections
         self.assertEqual(options.streaming_topology, opendaq.StreamingTopology.MinConnections)
 
+    def test_port_without_transport_options(self):
+        instance = opendaq.Instance()
+        config = instance.create_add_device_config(opendaq.DeviceInfoConfig('dev', 'daq.nd://127.0.0.1'))
+
+        self.assertEqual(len(config.device_type.available_transport_options), 0)
+        self.assertEqual(len(config.available_transport_options), 0)
+        self.assertIsNone(config.transport_option)
+        self.assertEqual(config.port, 7420)
+        config.port = 7500
+        self.assertEqual(config.port, 7500)
+        self.assertEqual(config.type_config.get_property_value('Port'), 7500)
+
+        streaming_config = config.streaming_options.available_streaming_configs['OpenDAQNativeStreaming']
+        self.assertEqual(len(streaming_config.available_transport_options), 0)
+        self.assertIsNone(streaming_config.transport_option)
+        self.assertEqual(streaming_config.port, 7420)
+        streaming_config.port = 7600
+        self.assertEqual(streaming_config.port, 7600)
+
+class TestTransportOption(opendaq_test.TestCase):
+
+    def test_builder(self):
+        builder = opendaq.TransportOptionBuilder('tls')
+        builder.port = 7422
+        builder.security_mode = opendaq.SecurityMode.Encrypted
+        builder.certificate_required = True
+        builder.description = 'TLS'
+        self.assertEqual(builder.description, 'TLS')
+
+        option = builder.build()
+        self.assertEqual(option.id, 'tls')
+        self.assertEqual(option.port, 7422)
+        self.assertEqual(option.security_mode, opendaq.SecurityMode.Encrypted)
+        self.assertTrue(option.certificate_required)
+        self.assertEqual(option.description, 'TLS')
+
+        copy = opendaq.TransportOptionBuilderFromExisting(option)
+        copy.port = 7500
+        copied = copy.build()
+        self.assertEqual(copied.port, 7500)
+        self.assertEqual(copied.description, 'TLS')
+        self.assertEqual(option.port, 7422)
+
+    def test_builder_defaults(self):
+        option = opendaq.TransportOptionBuilder('serial').build()
+        self.assertEqual(option.port, 0)
+        # SecurityMode.None cannot be written in Python: None is a keyword
+        self.assertEqual(option.security_mode, getattr(opendaq.SecurityMode, 'None'))
+        self.assertFalse(option.certificate_required)
+        self.assertEqual(option.description, '')
+
+        with self.assertRaises(RuntimeError):
+            opendaq.TransportOptionBuilder('').build()
+
+    def test_is_property_object(self):
+        builder = opendaq.TransportOptionBuilder('tls')
+        builder.port = 7422
+        option = builder.build()
+        properties = opendaq.IPropertyObject.cast_from(option)
+
+        self.assertEqual(properties.get_property_value('Id'), 'tls')
+        self.assertEqual(properties.get_property_value('Port'), 7422)
+        with self.assertRaises(RuntimeError):
+            properties.set_property_value('Port', 9000)
+        self.assertEqual(option.port, 7422)
+
 class TestDeviceAddConfig(opendaq_test.TestCase):
 
     def test_create_add_device_config(self):

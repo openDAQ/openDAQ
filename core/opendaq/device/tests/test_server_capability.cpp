@@ -1,12 +1,16 @@
-#include <opendaq/device_info_factory.h>
-#include <opendaq/context_factory.h>
-#include <testutils/testutils.h>
-#include <coreobjects/property_object_factory.h>
 #include <coreobjects/property_factory.h>
+#include <coreobjects/property_object_factory.h>
 #include <coreobjects/property_object_internal_ptr.h>
-#include <coretypes/json_serializer_factory.h>
+#include <coreobjects/property_object_protected.h>
 #include <coretypes/json_deserializer_factory.h>
+#include <coretypes/json_serializer_factory.h>
+#include <opendaq/context_factory.h>
+#include <opendaq/device_info_factory.h>
 #include <opendaq/device_type_factory.h>
+#include <opendaq/transport_option_factory.h>
+#include <opendaq/transport_option_impl.h>
+#include <testutils/testutils.h>
+#include <testutils/transport_options.h>
 
 using ServerCapabilityTest = testing::Test;
 
@@ -20,44 +24,18 @@ TEST_F(ServerCapabilityTest, Factory)
     ASSERT_EQ(capability.getConnectionString(), "");
     ASSERT_EQ(capability.getConnectionType(), "Unknown");
     ASSERT_EQ(capability.getCoreEventsEnabled(), false);
-    ASSERT_EQ(capability.getProtocolGroupId(), "");
-    ASSERT_EQ(capability.getProtocolSecurityLevel(), -1);
 }
 
 TEST_F(ServerCapabilityTest, SetGet)
 {
     ServerCapabilityPtr capability = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming).addConnectionString("connection string")
                                                                                                   .setConnectionType("connection type")
-                                                                                                  .setCoreEventsEnabled(true)
-                                                                                                  .setProtocolGroupId("protocol_group_id")
-                                                                                                  .setProtocolSecurityLevel(2);
+                                                                                                  .setCoreEventsEnabled(true);
     ASSERT_EQ(capability.getProtocolName(), "Protocol name");
     ASSERT_EQ(capability.getProtocolType(), ProtocolType::Streaming);
     ASSERT_EQ(capability.getConnectionString(), "connection string");
     ASSERT_EQ(capability.getConnectionType(), "connection type");
     ASSERT_EQ(capability.getCoreEventsEnabled(), true);
-    ASSERT_EQ(capability.getProtocolGroupId(), "protocol_group_id");
-    ASSERT_EQ(capability.getProtocolSecurityLevel(), 2);
-}
-
-TEST_F(ServerCapabilityTest, SetGetEmptyProtocolGroupId)
-{
-    // an empty group id means the protocol is not part of any group
-    ServerCapabilityConfigPtr capability = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming);
-
-    ASSERT_NO_THROW(capability.setProtocolGroupId(""));
-    ASSERT_EQ(capability.getProtocolGroupId(), "");
-}
-
-TEST_F(ServerCapabilityTest, SetGetNegativeSecurityLevel)
-{
-    ServerCapabilityConfigPtr capability = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming);
-
-    ASSERT_NO_THROW(capability.setProtocolSecurityLevel(0));
-    ASSERT_EQ(capability.getProtocolSecurityLevel(), 0);
-
-    ASSERT_NO_THROW(capability.setProtocolSecurityLevel(-1));
-    ASSERT_EQ(capability.getProtocolSecurityLevel(), -1);
 }
 
 TEST_F(ServerCapabilityTest, Freezable)
@@ -72,8 +50,6 @@ TEST_F(ServerCapabilityTest, Freezable)
     ASSERT_THROW(capability.setConnectionType("String"), FrozenException);
     ASSERT_THROW(capability.setCoreEventsEnabled(false), FrozenException);
     ASSERT_THROW(capability.setProtocolName("String"), FrozenException);
-    ASSERT_THROW(capability.setProtocolGroupId("String"), FrozenException);
-    ASSERT_THROW(capability.setProtocolSecurityLevel(1), FrozenException);
 
     ASSERT_THROW(capability.addProperty(StringProperty("test_key", "test_value")), FrozenException);
 }
@@ -97,9 +73,7 @@ TEST_F(ServerCapabilityTest, SerializeDeserialize)
 {
     ServerCapabilityConfigPtr capability = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming)
                                                .addConnectionString("connection string")
-                                               .setConnectionType("connection type")
-                                               .setProtocolGroupId("protocol_group_id")
-                                               .setProtocolSecurityLevel(3);
+                                               .setConnectionType("connection type");
 
     const auto serializer = JsonSerializer();
     capability.serialize(serializer);
@@ -111,8 +85,6 @@ TEST_F(ServerCapabilityTest, SerializeDeserialize)
     ASSERT_EQ(newCapability.getProtocolId(), "protocol_id");
     ASSERT_EQ(newCapability.getProtocolName(), "Protocol name");
     ASSERT_EQ(newCapability.getProtocolType(), ProtocolType::Streaming);
-    ASSERT_EQ(newCapability.getProtocolGroupId(), "protocol_group_id");
-    ASSERT_EQ(newCapability.getProtocolSecurityLevel(), 3);
 
     serializer.reset();
     newCapability.serialize(serializer);
@@ -122,9 +94,7 @@ TEST_F(ServerCapabilityTest, SerializeDeserialize)
 TEST_F(ServerCapabilityTest, Clone)
 {
     ServerCapabilityConfigPtr capability = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming)
-                                               .addConnectionString("connection string")
-                                               .setProtocolGroupId("protocol_group_id")
-                                               .setProtocolSecurityLevel(3);
+                                               .addConnectionString("connection string");
 
     const ServerCapabilityPtr cloned = capability.asPtr<IPropertyObjectInternal>().clone();
 
@@ -132,8 +102,156 @@ TEST_F(ServerCapabilityTest, Clone)
     ASSERT_EQ(cloned.getProtocolName(), "Protocol name");
     ASSERT_EQ(cloned.getProtocolType(), ProtocolType::Streaming);
     ASSERT_EQ(cloned.getConnectionString(), "connection string");
-    ASSERT_EQ(cloned.getProtocolGroupId(), "protocol_group_id");
-    ASSERT_EQ(cloned.getProtocolSecurityLevel(), 3);
+}
+
+TEST_F(ServerCapabilityTest, SetTransportOptions)
+{
+    ServerCapabilityConfigPtr capability = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming);
+    ASSERT_EQ(capability.getAvailableTransportOptions().getCount(), 0u);
+
+    capability.setAvailableTransportOptions(TransportOptionsById(
+        {TestTransportOption("wss", 7443, SecurityMode::Encrypted, True), TestTransportOption("tls", 7421), TestTransportOption("plain", 7420)}));
+    const auto options = capability.getAvailableTransportOptions();
+    ASSERT_EQ(options.getKeyList(), List<IString>("wss", "tls", "plain"));
+    ASSERT_EQ(options.get("tls").getPort(), 7421);
+    ASSERT_EQ(options.get("wss").getSecurityMode(), SecurityMode::Encrypted);
+    ASSERT_TRUE(options.get("wss").getCertificateRequired());
+
+    // The first option is the default one, whose port older clients read
+    ASSERT_EQ(capability.getPort(), 7443);
+    ASSERT_EQ(capability.getPropertyValue("Port"), 7443);
+
+    capability.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("plain", 7420), TestTransportOption("tls", 7421)}));
+    ASSERT_EQ(capability.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "tls"));
+    ASSERT_EQ(capability.getPort(), 7420);
+}
+
+TEST_F(ServerCapabilityTest, SetTransportOptionsInvalid)
+{
+    ServerCapabilityConfigPtr capability =
+        ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming)
+            .setAvailableTransportOptions(TransportOptionsById({TestTransportOption("plain", 7420)}));
+
+    ASSERT_THROW(capability.setAvailableTransportOptions(nullptr), ArgumentNullException);
+    ASSERT_THROW(capability.setAvailableTransportOptions(Dict<IString, IBaseObject>({{"plain", String("plain")}})), InvalidTypeException);
+    ASSERT_THROW(capability.setAvailableTransportOptions(Dict<IBaseObject, IBaseObject>({{Integer(1), TestTransportOption("plain", 7420)}})),
+                 InvalidTypeException);
+    // The key must be the id of its option
+    ASSERT_THROW(capability.setAvailableTransportOptions(Dict<IString, ITransportOption>({{"tls", TestTransportOption("plain", 7420)}})),
+                 InvalidValueException);
+    // Ids that differ only in "/", ".", "[" or "]" cannot be kept together
+    ASSERT_THROW(capability.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("ws.tls", 7421), TestTransportOption("wstls", 7422)})),
+                 InvalidValueException);
+    ASSERT_EQ(capability.getAvailableTransportOptions().getKeyList(), List<IString>("plain"));
+}
+
+TEST_F(ServerCapabilityTest, AddTransportOption)
+{
+    ServerCapabilityConfigPtr capability = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming)
+                                               .addAvailableTransportOption(TestTransportOption("plain", 7420))
+                                               .addAvailableTransportOption(TestTransportOption("tls", 7422));
+
+    ASSERT_EQ(capability.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "tls"));
+    ASSERT_EQ(capability.getPort(), 7420);
+
+    ASSERT_THROW(capability.addAvailableTransportOption(TestTransportOption("tls", 9000)), AlreadyExistsException);
+    ASSERT_THROW(capability.addAvailableTransportOption(TestTransportOption("t.ls", 9000)), InvalidValueException);
+    ASSERT_THROW(capability.addAvailableTransportOption(nullptr), ArgumentNullException);
+    ASSERT_EQ(capability.getAvailableTransportOptions().get("tls").getPort(), 7422);
+}
+
+// The options change only through the setters of the capability
+TEST_F(ServerCapabilityTest, TransportOptionsReadOnly)
+{
+    auto options = TransportOptionsById({TestTransportOption("tls", 7421, SecurityMode::Encrypted)});
+    ServerCapabilityConfigPtr capability =
+        ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming).setAvailableTransportOptions(options);
+
+    options.set("plain", TestTransportOption("plain", 7420));
+    capability.getAvailableTransportOptions().set("wss", TestTransportOption("wss", 7443));
+    ASSERT_THROW(capability.setPropertyValue("AvailableTransportOptions.tls.Port", 9000), AccessDeniedException);
+    ASSERT_EQ(capability.getAvailableTransportOptions().getKeyList(), List<IString>("tls"));
+    ASSERT_EQ(capability.getAvailableTransportOptions().get("tls").getPort(), 7421);
+
+    ServerCapabilityConfigPtr frozen = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming);
+    frozen.freeze();
+    ASSERT_THROW(frozen.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("plain", 7420)})), FrozenException);
+    ASSERT_THROW(frozen.addAvailableTransportOption(TestTransportOption("plain", 7420)), FrozenException);
+}
+
+TEST_F(ServerCapabilityTest, SerializeAndCloneTransportOptions)
+{
+    ServerCapabilityConfigPtr capability =
+        ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming)
+            .setAvailableTransportOptions(TransportOptionsById({TestTransportOption("wss", 7443, SecurityMode::Encrypted, True),
+                                                                TransportOptionBuilder("plain").setPort(7420).setDescription("Plain").build()}));
+
+    const auto serializer = JsonSerializer();
+    capability.serialize(serializer);
+    const auto serializedCapability = serializer.getOutput();
+    const ServerCapabilityPtr deserialized = JsonDeserializer().deserialize(serializedCapability, nullptr, nullptr);
+    const ServerCapabilityPtr cloned = capability.asPtr<IPropertyObjectInternal>().clone();
+
+    for (const auto& copy : {deserialized, cloned})
+    {
+        const auto options = copy.getAvailableTransportOptions();
+        ASSERT_EQ(options.getKeyList(), List<IString>("wss", "plain"));
+        ASSERT_EQ(options.get("wss").getSecurityMode(), SecurityMode::Encrypted);
+        ASSERT_TRUE(options.get("wss").getCertificateRequired());
+        ASSERT_EQ(options.get("plain").getDescription(), "Plain");
+        ASSERT_EQ(copy.getPort(), 7443);
+    }
+
+    serializer.reset();
+    deserialized.serialize(serializer);
+    ASSERT_EQ(serializedCapability, serializer.getOutput());
+}
+
+// A capability serialized by an older SDK has no transport options property
+TEST_F(ServerCapabilityTest, DeserializeWithoutTransportOptions)
+{
+    ServerCapabilityConfigPtr capability = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming).setPort(7420);
+    capability.removeProperty("AvailableTransportOptions");
+
+    const auto serializer = JsonSerializer();
+    capability.serialize(serializer);
+    const ServerCapabilityPtr newCapability = JsonDeserializer().deserialize(serializer.getOutput(), nullptr, nullptr);
+
+    ASSERT_EQ(newCapability.getAvailableTransportOptions().getCount(), 0u);
+    ASSERT_EQ(newCapability.getPort(), 7420);
+}
+
+// An entry that is not a transport option, as a peer of another version may send, is left out, even with the same properties
+TEST_F(ServerCapabilityTest, EntryThatIsNotATransportOptionIsLeftOut)
+{
+    auto plain = PropertyObject();
+    plain.addProperty(StringProperty("Id", "plain"));
+    plain.addProperty(IntProperty("Port", 7420));
+
+    auto container = PropertyObject();
+    container.addProperty(ObjectProperty("plain", plain));
+    container.addProperty(ObjectProperty("tls", TestTransportOption("tls", 7421).asPtr<IPropertyObject>()));
+
+    ServerCapabilityConfigPtr capability = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming);
+    capability.asPtr<IPropertyObjectProtected>()->setProtectedPropertyValue(String("AvailableTransportOptions"), container);
+
+    ASSERT_EQ(capability.getAvailableTransportOptions().getKeyList(), List<IString>("tls"));
+}
+
+// A capability gives its port either by itself or by its transport options
+TEST_F(ServerCapabilityTest, PortOrTransportOptions)
+{
+    ServerCapabilityConfigPtr withPort = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming).setPort(1234);
+    ASSERT_THROW(withPort.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("tls", 7421)})), InvalidStateException);
+    ASSERT_THROW(withPort.addAvailableTransportOption(TestTransportOption("tls", 7421)), InvalidStateException);
+    withPort.setAvailableTransportOptions(TransportOptionsById({}));
+    ASSERT_EQ(withPort.getAvailableTransportOptions().getCount(), 0u);
+    ASSERT_EQ(withPort.getPort(), 1234);
+
+    ServerCapabilityConfigPtr withOptions = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming)
+                                                .setAvailableTransportOptions(TransportOptionsById({TestTransportOption("tls", 7421)}));
+    ASSERT_THROW(withOptions.setPort(8000), InvalidStateException);
+    ASSERT_EQ(withOptions.getPort(), 7421);
 }
 
 END_NAMESPACE_OPENDAQ

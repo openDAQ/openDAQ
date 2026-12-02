@@ -29,7 +29,6 @@
 #include <opendaq/authentication_config_ptr.h>
 #include <coretypes/serializer_ptr.h>
 #include <opendaq/transport_option_ptr.h>
-#include <opendaq/container_utils.h>
 #include <coretypes/listobject_factory.h>
 
 BEGIN_NAMESPACE_OPENDAQ
@@ -132,8 +131,9 @@ GenericComponentTypeImpl<Intf, Interfaces...>::GenericComponentTypeImpl(const St
     , prefix("")
     , defaultConfig(defaultConfig)
     , supportedAuthenticationMethods(Dict<IString, IAuthenticationMethod>())
-    , transportOptions(FrozenClone(transportOptions.assigned() ? transportOptions : Dict<IString, ITransportOption>()))
+    , transportOptions(transportOptions.assigned() ? transportOptions : Dict<IString, ITransportOption>())
 {
+    this->transportOptions.freeze();
 }
 
 template <typename Intf, typename... Interfaces>
@@ -152,8 +152,9 @@ GenericComponentTypeImpl<Intf, Interfaces...>::GenericComponentTypeImpl(const St
     , prefix(prefix)
     , defaultConfig(defaultConfig)
     , supportedAuthenticationMethods(supportedAuthenticationMethods)
-    , transportOptions(FrozenClone(transportOptions.assigned() ? transportOptions : Dict<IString, ITransportOption>()))
+    , transportOptions(transportOptions.assigned() ? transportOptions : Dict<IString, ITransportOption>())
 {
+    this->transportOptions.freeze();
 }
 
 template <class Intf, class... Interfaces>

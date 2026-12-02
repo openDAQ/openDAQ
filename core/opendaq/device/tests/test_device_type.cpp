@@ -24,7 +24,7 @@ TEST_F(DeviceTypeTest, TransportOptions)
                              .setAvailableTransportOptions(TransportOptionsById({TestTransportOption("https", 443)}))
                              .setAvailableTransportOptions(options);
 
-    // The builder and the type keep a copy: changing the dictionary afterwards changes nothing
+    // The builder keeps a copy: changing the dictionary afterwards changes nothing
     options.set("wss", TestTransportOption("wss", 7443));
     ASSERT_EQ(builder.getAvailableTransportOptions().getKeyList(), List<IString>("tls", "plain"));
 

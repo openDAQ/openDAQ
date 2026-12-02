@@ -3,6 +3,7 @@
 #include <coretypes/validation.h>
 #include <coretypes/boolean_factory.h>
 #include <coreobjects/property_object_protected_ptr.h>
+#include <coreobjects/property_object_factory.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -145,5 +146,31 @@ ErrCode TransportOptionImpl::clone(IPropertyObject** cloned)
 }
 
 OPENDAQ_REGISTER_DESERIALIZE_FACTORY(TransportOptionImpl)
+
+namespace nested_transport_options
+{
+PropertyObjectPtr create(const DictPtr<IString, ITransportOption>& options)
+{
+    auto container = PropertyObject();
+    for (const auto& [_, option] : options)
+        container.addProperty(ObjectProperty(option.getId(), option.asPtr<IPropertyObject>()));
+
+    return container;
+}
+
+DictPtr<IString, ITransportOption> get(const PropertyObjectPtr& owner, const StringPtr& propertyName)
+{
+    const PropertyObjectPtr container = owner.getPropertyValue(propertyName);
+    auto options = Dict<IString, ITransportOption>();
+    for (const auto& prop : container.getAllProperties())
+    {
+        const auto option = container.getPropertyValue(prop.getName()).asPtrOrNull<ITransportOption, TransportOptionPtr>();
+        if (option.assigned())
+            options.set(option.getId(), option);
+    }
+
+    return options;
+}
+}
 
 END_NAMESPACE_OPENDAQ

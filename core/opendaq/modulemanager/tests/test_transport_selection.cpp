@@ -302,7 +302,7 @@ TEST_F(TransportSelectionTest, ModuleGetsSelectionOfDefaultOption)
     ASSERT_EQ(module->streamingTypeConfigs.getCount(), 2u);
 }
 
-// The config lists the options the server announces and the type knows, in the order and with the ports of the server
+// The config lists the options the server announces and the type knows, in the order of the type and with the ports of the server
 TEST_F(TransportSelectionTest, ConfigListsServedOptionsTheTypeKnows)
 {
     const AddDeviceConfigPtr config = utils().createAddDeviceConfig(DiscoveredDeviceInfo());
@@ -313,7 +313,7 @@ TEST_F(TransportSelectionTest, ConfigListsServedOptionsTheTypeKnows)
     const AddDeviceConfigPtr filtered = utils().createAddDeviceConfig(DeviceInfoAnnouncing(TransportOptionsById(
         {TestTransportOption("quic", 17425), TestTransportOption("tls", 17422), TestTransportOption("plain", 17420, SecurityMode::Signed, True)})));
     const auto options = filtered.getAvailableTransportOptions();
-    ASSERT_EQ(options.getKeyList(), List<IString>("tls", "plain"));
+    ASSERT_EQ(options.getKeyList(), List<IString>("plain", "tls"));
     ASSERT_EQ(options.get("tls").getPort(), 17422);
     ASSERT_EQ(options.get("plain").getSecurityMode(), SecurityMode::None);
     ASSERT_FALSE(options.get("plain").getCertificateRequired());

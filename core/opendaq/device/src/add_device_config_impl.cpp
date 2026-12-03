@@ -45,7 +45,7 @@ DictPtr<IString, ITransportOption> announcedTransportOptions(const ListPtr<IServ
         if (!announced.assigned() || announced.getCount() == 0)
             continue;
 
-        return add_config::KnownTransportOptions(announced, typeOptions);
+        return transport_selection::KnownTransportOptions(announced, typeOptions);
     }
 
     return typeOptions;
@@ -308,13 +308,13 @@ AddDeviceConfigPtr AddDeviceConfigImpl::BindSaved(const SerializedObjectPtr& sav
             if (!sourceStreamingConfigs.hasKey(streamingType.getId()))
                 return typeOptions;
 
-            return add_config::KnownTransportOptions(
+            return transport_selection::KnownTransportOptions(
                 sourceStreamingConfigs.get(streamingType.getId()).getAvailableTransportOptions(), typeOptions);
         };
 
         const auto typeOptions = deviceType.getAvailableTransportOptions();
         const auto deviceOptions =
-            source.assigned() ? add_config::KnownTransportOptions(source.getAvailableTransportOptions(), typeOptions) : typeOptions;
+            source.assigned() ? transport_selection::KnownTransportOptions(source.getAvailableTransportOptions(), typeOptions) : typeOptions;
 
         auto config = createWithImplementation<IAddDeviceConfig, AddDeviceConfigImpl>(deviceType, Partial());
         dynamic_cast<AddDeviceConfigImpl*>(config.getObject())

@@ -199,6 +199,8 @@ DevicePtr NativeStreamingClientModule::createNativeDevice(const ContextPtr& cont
         auto device = deviceHelper->connectAndGetDevice(parent, protocolVersion);
         device.asPtr<INativeDevicePrivate>(true)->completeInitialization(std::move(deviceHelper), connectionString);
 
+        // Devices are created on several threads at once (IDevice::addDevices), and all of them append to the pool.
+        std::scoped_lock lock(sync);
         processingContextPool.emplace_back("Device " + device.getGlobalId() + " config protocol processing",
                                                         std::move(processingThread),
                                                         processingIOContextPtr);
@@ -508,6 +510,7 @@ std::shared_ptr<boost::asio::io_context> NativeStreamingClientModule::addStreami
             LOG_I("Streaming {}: processing thread finished", connectionString);
         }
     );
+    std::scoped_lock lock(sync);
     processingContextPool.emplace_back("Streaming " + connectionString + " processing",
                                        std::move(processingThread),
                                        processingIOContextPtr);

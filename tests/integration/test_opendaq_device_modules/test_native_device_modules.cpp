@@ -5846,5 +5846,64 @@ TEST_F(NativeDeviceModulesTest, DeviceInfoBatchedUpdateOnServer)
     serverInfo.setPropertyValue("CustomInfo", "written");
     ASSERT_TRUE(test_helpers::waitFor([&] { return clientInfo.getPropertyValue("CustomInfo") == "written"; }));
 }
+
+// A device with nothing but a native server: cheap enough to run dozens of them in one process.
+static InstancePtr CreateSubdeviceServer(size_t index, uint16_t port)
+{
+    const auto logger = Logger();
+    const auto context = Context(Scheduler(logger, 1),
+                                 logger,
+                                 TypeManager(),
+                                 ModuleManager("[[none]]"),
+                                 AuthenticationProvider(),
+                                 test_helpers::instanceOptions());
+
+    auto instance = InstanceCustom(context, fmt::format("subdevice{}", index));
+    addNativeServerModule(instance);
+
+    const auto serverConfig = instance.getAvailableServerTypes().get("OpenDAQNativeStreaming").createDefaultConfig();
+    serverConfig.setPropertyValue("NativeStreamingPort", port);
+    instance.addServer("OpenDAQNativeStreaming", serverConfig);
+
+    return instance;
+}
+
+// A gateway adds all its subdevices with one addDevices() call, which creates them on one thread per device. Each of those
+// threads ends in NativeStreamingClientModule::createNativeDevice(), so whatever the module shares between devices is written
+// from all of them at once. Nothing can be asserted on the race itself: it shows as heap corruption or a crash, which
+// is why the add is repeated on a fresh gateway.
+TEST_F_OPTIONAL(NativeDeviceModulesTest, AddManyDevicesParallel)
+{
+    constexpr size_t subdeviceCount = 28;
+    constexpr uint16_t firstSubdevicePort = 7500;
+    constexpr int rounds = 20;
+
+    std::vector<InstancePtr> subdevices;
+    auto connectionArgs = Dict<IString, IPropertyObject>();
+    for (size_t i = 0; i < subdeviceCount; ++i)
+    {
+        const auto port = static_cast<uint16_t>(firstSubdevicePort + i);
+        subdevices.push_back(CreateSubdeviceServer(i, port));
+        connectionArgs.set(fmt::format("daq.nd://127.0.0.1:{}", port), nullptr);
+    }
+
+    for (int round = 0; round < rounds; ++round)
+    {
+        // A new gateway each round: its native client module starts with empty containers, which grow the most often.
+        const auto gateway = test_helpers::createInstance("[[none]]");
+        addNativeClientModule(gateway);
+
+        const auto errCodes = Dict<IString, IInteger>();
+        const auto devices = gateway.addDevices(connectionArgs, errCodes);
+
+        ASSERT_EQ(devices.getCount(), subdeviceCount);
+        for (const auto& [connectionString, device] : devices)
+        {
+            ASSERT_TRUE(device.assigned()) << connectionString.toStdString() << " failed with error code 0x" << std::hex
+                                           << static_cast<Int>(errCodes.get(connectionString));
+        }
+        ASSERT_EQ(gateway.getDevices().getCount(), subdeviceCount);
+    }
+}
 }
 // namespace test_native_device_modules

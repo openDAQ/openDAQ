@@ -1794,8 +1794,7 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
     // Turn the input into an add streaming config. No code below reads the input config.
     const std::string prefix = getPrefixFromConnectionString(connectionString);
     AddStreamingConfigPtr unboundAddStreamingConfig = config.asPtrOrNull<IAddStreamingConfig>(true);
-    const bool legacyConfig = !unboundAddStreamingConfig.assigned();
-    if (legacyConfig)
+    if (!unboundAddStreamingConfig.assigned())
     {
         const auto streamingType = FindTypeByPrefix<StreamingTypePtr>(streamingTypes, prefix);
         if (!streamingType.assigned())
@@ -1820,6 +1819,16 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
     const DictPtr<IString, IString> userCredentials = GetSuppliedCredential(unboundAddStreamingConfig);
     const AddStreamingConfigPtr addStreamingConfig =
         unboundAddStreamingConfig.asPtr<IAddStreamingConfigPrivate>().bind(streamingTypes);
+    CheckServerAnnouncesTypeOptions(addStreamingConfig, addStreamingConfig.getStreamingType(), connectionString);
+
+    StringPtr streamingConnectionString = connectionString;
+    const auto port = transport_selection::GetConnectionPort(addStreamingConfig, connectionString);
+    if (port.has_value())
+    {
+        WarnIfConnectionStringPortReplaced(connectionString, port.value(), loggerComponent);
+        streamingConnectionString = transport_selection::WithConnectionPort(connectionString, port.value());
+    }
+    const PropertyObjectPtr streamingTypeConfig = CreateConnectionConfig(addStreamingConfig.getTypeConfig(), port);
     const AuthenticationConfigPtr authenticationConfig = addStreamingConfig.getAuthenticationConfig();
 
     StreamingPtr streaming;
@@ -1836,46 +1845,6 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
             continue;
 
         const StreamingTypePtr streamingType = types.get(configType.getId());
-
-        StringPtr streamingConnectionString = connectionString;
-        PropertyObjectPtr streamingTypeConfig;
-        if (!legacyConfig)
-        {
-            CheckServerAnnouncesTypeOptions(addStreamingConfig, streamingType, connectionString);
-            const auto port = transport_selection::GetConnectionPort(addStreamingConfig, connectionString);
-            if (port.has_value())
-            {
-                WarnIfConnectionStringPortReplaced(connectionString, port.value(), loggerComponent);
-                streamingConnectionString = transport_selection::WithConnectionPort(connectionString, port.value());
-            }
-            streamingTypeConfig = CreateConnectionConfig(addStreamingConfig.getTypeConfig(), port);
-        }
-        else
-        {
-            streamingTypeConfig = addStreamingConfig.getTypeConfig();
-
-            const auto options = streamingType.getAvailableTransportOptions();
-            if (options.getCount() > 0)
-            {
-                if (!streamingTypeConfig.assigned())
-                    streamingTypeConfig = streamingType.createDefaultConfig();
-
-                checkErrorInfo(CheckSelectedTransportOption(streamingType, streamingTypeConfig));
-                if (const StringPtr id = GetSelectedTransportOption(streamingTypeConfig); id.assigned())
-                {
-                    // A legacy config sets a port by a Port other than the default; otherwise the port follows the option
-                    const TransportOptionPtr selected = options.get(id);
-                    if (transport_selection::HasPortProperty(streamingTypeConfig) && GetLegacyPortSet(streamingTypeConfig, streamingType) == -1)
-                        streamingTypeConfig.setPropertyValue(PortConfigProperty, selected.getPort());
-
-                    const Int port = transport_selection::GetConnectionPort(streamingTypeConfig, options, selected, connectionString);
-                    WarnIfConnectionStringPortReplaced(connectionString, port, loggerComponent);
-                    streamingConnectionString = transport_selection::WithConnectionPort(connectionString, port);
-                    if (transport_selection::HasPortProperty(streamingTypeConfig))
-                        streamingTypeConfig.setPropertyValue(PortConfigProperty, port);
-                }
-            }
-        }
 
         // Any supported authentication method - field-less (e.g. "Anonymous") included - goes through
         // `createAuthenticatedStreaming`; `createStreaming` is only for a type with none supported at all.

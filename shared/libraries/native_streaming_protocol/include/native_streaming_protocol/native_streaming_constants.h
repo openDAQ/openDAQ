@@ -28,4 +28,6 @@ static constexpr const char* CONST_NATIVE_WS_SERVICE_NAME = "_opendaq-ns-ws._tcp
 static constexpr const char* CONST_NATIVE_WSS_SERVICE_NAME = "_opendaq-ns-wss._tcp.local.";
 static constexpr const char* CONST_NATIVE_SERVICE_CAPABILITY = "OPENDAQ_NS";
 
+static constexpr uint16_t DEFAULT_PORT = 7420;
+
 END_NAMESPACE_OPENDAQ_NATIVE_STREAMING_PROTOCOL

@@ -17,8 +17,7 @@
 #include <opendaq/client_type.h>
 #include <opendaq/thread_name.h>
 #include <native_streaming_protocol/async_exception_guard.h>
-#include <native_streaming_protocol/native_streaming_constants.h>
-#include <opendaq/transport_option_factory.h>
+#include <native_streaming_protocol/native_streaming_transport_options.h>
 #include <algorithm>
 #include <map>
 
@@ -42,21 +41,16 @@ bool isSupportedServiceName(const std::string& serviceName)
     return false;
 }
 
-int serviceRank(const std::string& serviceName)
-{
-    if (serviceName == CONST_NATIVE_WS_SERVICE_NAME)
-        return 0;
-    else if (serviceName == CONST_NATIVE_WSS_SERVICE_NAME)
-        return 1;
-    return 2;
-}
-
+// The legacy service announces the ws channel
 TransportOptionPtr transportOptionFromService(const MdnsDiscoveredDevice& service)
 {
-    if (service.serviceName == CONST_NATIVE_WSS_SERVICE_NAME)
-        return TransportOptionBuilder(CONST_NATIVE_TRANSPORT_WSS).setPort(service.servicePort).setSecurityMode(SecurityMode::Encrypted).build();
+    const auto id = service.serviceName == CONST_NATIVE_WSS_SERVICE_NAME ? CONST_NATIVE_TRANSPORT_WSS : CONST_NATIVE_TRANSPORT_WS;
+    return NativeTransportOption(id, service.servicePort);
+}
 
-    return TransportOptionBuilder(CONST_NATIVE_TRANSPORT_WS).setPort(service.servicePort).build();
+bool isServiceOf(const MdnsDiscoveredDevice& service, const char* serviceName)
+{
+    return service.serviceName == serviceName;
 }
 
 std::vector<DiscoveredServices> groupByDevice(const std::vector<MdnsDiscoveredDevice>& entries)
@@ -78,16 +72,10 @@ std::vector<DiscoveredServices> groupByDevice(const std::vector<MdnsDiscoveredDe
 
     for (auto& [_, services] : byDevice)
     {
-        // Sort, legacy last
-        std::sort(services.begin(),
-                  services.end(),
-                  [](const auto& a, const auto& b){ return serviceRank(a.serviceName) < serviceRank(b.serviceName); });
-        // Remove legacy if new service was found
-        if (serviceRank(services.front().serviceName) < 2)
-            services.erase(std::remove_if(services.begin(),
-                                          services.end(),
-                                          [](const auto& s){ return s.serviceName == CONST_NATIVE_SERVICE_NAME; }),
-                            services.end());
+        const bool hasWs = std::any_of(services.begin(), services.end(), [](const auto& s) { return isServiceOf(s, CONST_NATIVE_WS_SERVICE_NAME); });
+        if (hasWs)
+            services.erase(std::remove_if(services.begin(), services.end(), [](const auto& s) { return isServiceOf(s, CONST_NATIVE_SERVICE_NAME); }),
+                           services.end());
         groups.push_back(std::move(services));
     }
 
@@ -524,7 +512,8 @@ PropertyObjectPtr NativeStreamingClientModule::createConnectionDefaultConfig(Nat
     auto defaultConfig = PropertyObject();
 
     defaultConfig.addProperty(ObjectProperty("TransportLayerConfig", createTransportLayerDefaultConfig()));
-    defaultConfig.addProperty(IntProperty("Port", 7420));
+    defaultConfig.addProperty(StringProperty(TransportOptionConfigProperty, CONST_NATIVE_TRANSPORT_WS));
+    defaultConfig.addProperty(IntProperty(PortConfigProperty, DEFAULT_PORT));
     defaultConfig.addProperty(StringPropertyBuilder("Username", "")
                                   .setDescription("Deprecated: supply the credential through the authentication config instead")
                                   .build());
@@ -796,6 +785,7 @@ DeviceTypePtr NativeStreamingClientModule::createPseudoDeviceType()
         .setConnectionStringPrefix("daq.ns")
         .setDefaultConfig(NativeStreamingClientModule::createConnectionDefaultConfig(NativeType::streaming))
         .setDeviceKind(DeviceKind::Adapter)
+        .setAvailableTransportOptions(DefaultNativeTransportOptions())
         .addAuthenticationMethod(StandardAnonymousAuthenticationMethod())
         .addAuthenticationMethod(StandardUserNamePasswordAuthenticationMethod())
         .build();
@@ -810,6 +800,7 @@ DeviceTypePtr NativeStreamingClientModule::createDeviceType()
         .setConnectionStringPrefix("daq.nd")
         .setDefaultConfig(NativeStreamingClientModule::createConnectionDefaultConfig(NativeType::config))
         .setDeviceKind(DeviceKind::Mirrored)
+        .setAvailableTransportOptions(DefaultNativeTransportOptions())
         .addAuthenticationMethod(StandardAnonymousAuthenticationMethod())
         .addAuthenticationMethod(StandardUserNamePasswordAuthenticationMethod())
         .build();
@@ -823,6 +814,7 @@ StreamingTypePtr NativeStreamingClientModule::createStreamingType()
         .setDescription("openDAQ native streaming protocol client")
         .setConnectionStringPrefix("daq.ns")
         .setLinkedDeviceType(createDeviceType())
+        .setAvailableTransportOptions(DefaultNativeTransportOptions())
         .build();
 }
 

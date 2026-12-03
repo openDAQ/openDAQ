@@ -4,6 +4,7 @@
 #include <coreobjects/property_object_protected.h>
 #include <coretypes/json_deserializer_factory.h>
 #include <coretypes/json_serializer_factory.h>
+#include <opendaq/address_info_factory.h>
 #include <opendaq/context_factory.h>
 #include <opendaq/device_info_factory.h>
 #include <opendaq/device_type_factory.h>
@@ -252,6 +253,37 @@ TEST_F(ServerCapabilityTest, PortOrTransportOptions)
                                                 .setAvailableTransportOptions(TransportOptionsById({TestTransportOption("tls", 7421)}));
     ASSERT_THROW(withOptions.setPort(8000), InvalidStateException);
     ASSERT_EQ(withOptions.getPort(), 7421);
+}
+
+TEST_F(ServerCapabilityTest, ConnectionStringsAtPortOfFirstOption)
+{
+    ServerCapabilityConfigPtr capability = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming);
+    capability.addConnectionString("daq.nd://127.0.0.1:7000/");
+    capability.addConnectionString("daq.nd://[::1]:7000/");
+    capability.addConnectionString("daq://manufacturer_serial");
+    capability.addAddressInfo(AddressInfoBuilder().setAddress("127.0.0.1").setType("IPv4").setConnectionString("daq.nd://127.0.0.1:7000/").build());
+
+    capability.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("plain", 7420), TestTransportOption("tls", 7421)}));
+    ASSERT_EQ(capability.getConnectionString(), "daq.nd://127.0.0.1:7420/");
+    ASSERT_EQ(capability.getConnectionStrings(), List<IString>("daq.nd://127.0.0.1:7420/", "daq.nd://[::1]:7420/", "daq://manufacturer_serial"));
+    ASSERT_EQ(capability.getAddressInfo()[0].getConnectionString(), "daq.nd://127.0.0.1:7420/");
+
+    capability.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("tls", 7421), TestTransportOption("plain", 7420)}));
+    ASSERT_EQ(capability.getPort(), 7421);
+    ASSERT_EQ(capability.getConnectionString(), "daq.nd://127.0.0.1:7421/");
+    ASSERT_EQ(capability.getAddressInfo()[0].getConnectionString(), "daq.nd://127.0.0.1:7421/");
+
+    capability.addConnectionString("daq.nd://10.0.0.1:7000/");
+    capability.addAddressInfo(AddressInfoBuilder().setAddress("10.0.0.1").setType("IPv4").setConnectionString("daq.nd://10.0.0.1:7000/").build());
+    ASSERT_EQ(capability.getConnectionStrings()[3], "daq.nd://10.0.0.1:7421/");
+    ASSERT_EQ(capability.getAddressInfo()[1].getConnectionString(), "daq.nd://10.0.0.1:7421/");
+}
+
+TEST_F(ServerCapabilityTest, ConnectionStringsKeepPortWithoutOptions)
+{
+    ServerCapabilityConfigPtr capability = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming).setPort(1234);
+    capability.addConnectionString("daq.nd://127.0.0.1:7000/");
+    ASSERT_EQ(capability.getConnectionString(), "daq.nd://127.0.0.1:7000/");
 }
 
 END_NAMESPACE_OPENDAQ

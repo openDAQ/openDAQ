@@ -554,7 +554,7 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
         advertised = true;
 
         const TransportOptionPtr selected = streamingConfig.getTransportOption();
-        if (selected.assigned() && !detail::AnnouncesTransportOption(cap, selected.getId()))
+        if (selected.assigned() && !transport_selection::AnnouncesTransportOption(cap, selected.getId()))
         {
             LOG_D("Device {}: capability {} does not announce the selected transport option", device.getGlobalId(), capabilityProtocolId);
             continue;
@@ -580,15 +580,15 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
 
             // The port of each address, as its own connection string gives it, unless the selection sets another.
             // The streaming connects with a copy of the config that has that port; onCreateStreaming does not know the capability.
-            const auto port = detail::GetConnectionPort(streamingConfig, addressConnectionString, cap);
+            const auto port = transport_selection::GetConnectionPort(streamingConfig, addressConnectionString, cap);
             AddStreamingConfigPtr addressConfig = streamingConfig;
-            if (port.has_value() && detail::HasPortProperty(streamingConfig.getTypeConfig()))
+            if (port.has_value() && transport_selection::HasPortProperty(streamingConfig.getTypeConfig()))
             {
                 addressConfig = streamingConfig.asPtr<IPropertyObjectInternal>().clone().asPtr<IAddStreamingConfig, AddStreamingConfigPtr>();
                 addressConfig.setPort(port.value());
             }
             const StringPtr connectionString =
-                port.has_value() ? detail::WithConnectionPort(addressConnectionString, port.value()) : addressConnectionString;
+                port.has_value() ? transport_selection::WithConnectionPort(addressConnectionString, port.value()) : addressConnectionString;
 
             establishedStreaming = connect(connectionString, addressConfig);
             if (!establishedStreaming.assigned())

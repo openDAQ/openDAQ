@@ -27,24 +27,6 @@ static const char* DeviceTypeKey = "deviceType";
 static const char* DeviceTypeIdKey = "deviceTypeId";
 static const char* PropValuesKey = "propValues";
 
-// The options of `options` that the type lists as well.
-// They keep the order and ports of `options`. The security mode and certificate requirement come from the type's option.
-DictPtr<IString, ITransportOption> knownTransportOptions(const DictPtr<IString, ITransportOption>& options,
-                                                         const DictPtr<IString, ITransportOption>& typeOptions)
-{
-    auto known = Dict<IString, ITransportOption>();
-    for (const auto& [id, option] : options)
-    {
-        if (!typeOptions.hasKey(id))
-            continue;
-
-        const TransportOptionPtr typeOption = typeOptions.get(id);
-        known.set(id, TransportOptionBuilderCopy(typeOption).setPort(option.getPort()).build());
-    }
-
-    return known;
-}
-
 // The transport options that `capabilities` announce for a type and the type lists as well.
 // Returns the type's own options when the server announces none, and an empty dict when the type knows none of them.
 DictPtr<IString, ITransportOption> announcedTransportOptions(const ListPtr<IServerCapability>& capabilities,
@@ -63,7 +45,7 @@ DictPtr<IString, ITransportOption> announcedTransportOptions(const ListPtr<IServ
         if (!announced.assigned() || announced.getCount() == 0)
             continue;
 
-        return knownTransportOptions(announced, typeOptions);
+        return add_config::KnownTransportOptions(announced, typeOptions);
     }
 
     return typeOptions;
@@ -335,13 +317,13 @@ AddDeviceConfigPtr AddDeviceConfigImpl::BindSaved(const SerializedObjectPtr& sav
             if (!sourceStreamingConfigs.hasKey(streamingType.getId()))
                 return typeOptions;
 
-            return add_device_config::knownTransportOptions(
+            return add_config::KnownTransportOptions(
                 sourceStreamingConfigs.get(streamingType.getId()).getAvailableTransportOptions(), typeOptions);
         };
 
         const auto typeOptions = deviceType.getAvailableTransportOptions();
         const auto deviceOptions =
-            source.assigned() ? add_device_config::knownTransportOptions(source.getAvailableTransportOptions(), typeOptions) : typeOptions;
+            source.assigned() ? add_config::KnownTransportOptions(source.getAvailableTransportOptions(), typeOptions) : typeOptions;
 
         auto config = createWithImplementation<IAddDeviceConfig, AddDeviceConfigImpl>(deviceType, Partial());
         dynamic_cast<AddDeviceConfigImpl*>(config.getObject())

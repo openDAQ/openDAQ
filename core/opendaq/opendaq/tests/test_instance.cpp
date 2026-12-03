@@ -564,8 +564,10 @@ protected:
 
 TEST_F(StreamingTransportTest, ModuleGetsSelectedOptionAndPort)
 {
+    module->capabilities.pushBack(Capability("daqstr", "host", 7510, ServerOptions(7510, 7512)));
     const auto config = createConfig();
     config.setTransportOption("wss");
+    config.getStreamingOptions().getStreamingConfig().setTransportOption("wss");
 
     add(config);
 
@@ -573,16 +575,8 @@ TEST_F(StreamingTransportTest, ModuleGetsSelectedOptionAndPort)
     const PropertyObjectPtr deviceConfig = module->deviceConfigs[0];
     ASSERT_EQ(deviceConfig.getPropertyValue(TransportOptionConfigProperty), "wss");
     ASSERT_EQ(deviceConfig.getPropertyValue(PortConfigProperty), 7422);
-}
 
-TEST_F(StreamingTransportTest, StreamingUsesPortTheServerAnnounces)
-{
-    module->capabilities.pushBack(Capability("daqstr", "host", 7510, ServerOptions(7510, 7512)));
-    const auto config = createConfig();
-    config.getStreamingOptions().getStreamingConfig().setTransportOption("wss");
-
-    add(config);
-
+    // The streaming connects at the port the server announces for the option
     ASSERT_EQ(module->streamingConnectionStrings.getCount(), 1u);
     expectStreaming(0, "daqstr://host:7512", "wss", 7512);
 }
@@ -600,19 +594,8 @@ TEST_F(StreamingTransportTest, StreamingUsesPortSet)
     expectStreaming(0, "daqstr://host:7700", "wss", 7700);
 }
 
-// The streaming does not move to the open channel when the server does not announce the selected option
+// The streaming does not move to the open channel when the server does not announce the selected option, also with a port set
 TEST_F(StreamingTransportTest, CapabilityWithoutSelectedOptionIsSkipped)
-{
-    module->capabilities.pushBack(Capability("daqstr", "host", 7510, TransportOptionsById({TestTransportOption("ws", 7510)})));
-    const auto config = createConfig();
-    config.getStreamingOptions().getStreamingConfig().setTransportOption("wss");
-
-    add(config);
-
-    ASSERT_EQ(module->streamingConnectionStrings.getCount(), 0u);
-}
-
-TEST_F(StreamingTransportTest, CapabilityWithoutSelectedOptionIsSkippedWithPortSet)
 {
     module->capabilities.pushBack(Capability("daqstr", "host", 7510, TransportOptionsById({TestTransportOption("ws", 7510)})));
     const auto config = createConfig();
@@ -625,15 +608,7 @@ TEST_F(StreamingTransportTest, CapabilityWithoutSelectedOptionIsSkippedWithPortS
     ASSERT_EQ(module->streamingConnectionStrings.getCount(), 0u);
 }
 
-TEST_F(StreamingTransportTest, CapabilityWithoutOptionsKeepsItsPortForFirstOption)
-{
-    module->capabilities.pushBack(Capability("daqstr", "host", 7510));
-
-    add(createConfig());
-
-    expectStreaming(0, "daqstr://host:7510", "ws", 7510);
-}
-
+// The port of a capability without options is the port of its first option
 TEST_F(StreamingTransportTest, CapabilityWithoutOptionsUsesOptionPortForOtherOption)
 {
     module->capabilities.pushBack(Capability("daqstr", "host", 7510));

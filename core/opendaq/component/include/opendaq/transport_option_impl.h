@@ -28,10 +28,10 @@
 
 BEGIN_NAMESPACE_OPENDAQ
 
-class TransportOptionImpl final : public GenericPropertyObjectImpl<ITransportOption>
+class TransportOptionImpl final : public GenericPropertyObjectImpl<IPropertyObject, ITransportOption>
 {
 public:
-    using Super = GenericPropertyObjectImpl<ITransportOption>;
+    using Super = GenericPropertyObjectImpl<IPropertyObject, ITransportOption>;
 
     TransportOptionImpl();
     explicit TransportOptionImpl(ITransportOptionBuilder* builder);
@@ -41,8 +41,6 @@ public:
     ErrCode INTERFACE_FUNC getSecurityMode(SecurityMode* securityMode) override;
     ErrCode INTERFACE_FUNC getCertificateRequired(Bool* required) override;
     ErrCode INTERFACE_FUNC getDescription(IString** description) override;
-
-    ErrCode INTERFACE_FUNC getInterfaceIds(SizeT* idCount, IntfID** ids) override;
 
     ErrCode INTERFACE_FUNC getSerializeId(ConstCharPtr* id) const override;
     static ConstCharPtr SerializeId();

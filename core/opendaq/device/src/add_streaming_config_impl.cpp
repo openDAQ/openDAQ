@@ -84,7 +84,12 @@ ErrCode AddStreamingConfigImpl::bind(IDict* streamingTypes, IAddStreamingConfig*
         const auto serializer = JsonSerializer();
         checkErrorInfo(serializeForUpdate(serializer));
 
-        auto config = AddStreamingConfig(types.get(typeId));
+        // The bound config keeps the options and ports of the server
+        const StreamingTypePtr type = types.get(typeId);
+        const auto options = add_config::KnownTransportOptions(
+            transport_selection::TransportOptionsOf(objPtr.getPropertyValue(add_config::AvailableTransportOptionsProperty)),
+            type.getAvailableTransportOptions());
+        AddStreamingConfigPtr config = createWithImplementation<IAddStreamingConfig, AddStreamingConfigImpl>(type, options);
         const auto update = [&config](const SerializedObjectPtr& saved)
         {
             checkErrorInfo(config.asPtr<IUpdatable>()->updateInternal(saved, nullptr));

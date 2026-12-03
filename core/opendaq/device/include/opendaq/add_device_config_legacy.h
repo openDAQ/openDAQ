@@ -129,7 +129,10 @@ PUBLIC_EXPORT DictPtr<IString, IStreamingType> getLegacyStreamingTypes(const Pro
  * It takes the values of the type's entry in the `Streaming` section, copied as `fromLegacyAddDeviceConfig` copies them.
  * The `General` keys `Username`, `Password`, `ClientType` and `ExclusiveControlDropOthers` go into it as in `fromLegacyAddDeviceConfig`.
  * Without an entry for the type, the type config takes only the `General` keys.
+ * The config lists and selects the transport options of the Streaming type as `fromLegacyAddDeviceConfig` does without capabilities.
  * Any other config is taken as the type config, copied, and null gives the default config of the Streaming type.
+ * In such a type config, a `TransportOption` or `Port` left at the default of the Streaming type follows the selection
+ * as in a translated entry.
  * The `Username` and `Password` of the type config go into the authentication config as in `fromLegacyAddDeviceConfig`.
  */
 PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyObjectPtr& config, const StreamingTypePtr& streamingType);
@@ -146,7 +149,6 @@ PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyO
  * method of its authentication config, when there is one.
  * The `General` section holds every legacy key.
  * Its `Username`, `Password`, `ClientType` and `ExclusiveControlDropOthers` hold their defaults.
- * A port set on the config or on a streaming config is written to `Port` in its `Device.<id>` or `Streaming.<id>`.
  * `PrimaryAddressType` is `IPv4` or `IPv6`, never blank.
  * `AllowedStreamingProtocols` is empty.
  * A selected Streaming type gives a `PrioritizedStreamingProtocols` list with only its ID.

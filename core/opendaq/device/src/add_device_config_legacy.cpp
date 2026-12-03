@@ -116,17 +116,25 @@ static void translateTypeConfig(const PropertyObjectPtr& target, const PropertyO
             target.setPropertyValue(name, general.getPropertyValue(name));
 }
 
+// A TransportOption left at the default of the module takes the option the config started with,
+// and a Port left at the default takes the port of the selected option
+template <typename ConfigPtr>
+static void followSelection(const ConfigPtr& config, const TransportOptionPtr& selected, const PropertyObjectPtr& defaults)
+{
+    const PropertyObjectPtr typeConfig = config.getTypeConfig();
+    if (selected.assigned() && leftAtDefault(typeConfig, TransportOptionConfigProperty, defaults))
+        typeConfig.setPropertyValue(TransportOptionConfigProperty, selected.getId());
+    if (leftAtDefault(typeConfig, PortConfigProperty, defaults))
+        config.setPort(-1);
+}
+
 template <typename ConfigPtr>
 static void translateConfig(const ConfigPtr& config, const PropertyObjectPtr& entry, const PropertyObjectPtr& general)
 {
     const PropertyObjectPtr typeConfig = config.getTypeConfig();
     const TransportOptionPtr selected = config.getTransportOption();
     translateTypeConfig(typeConfig, entry, general);
-
-    if (selected.assigned() && leftAtDefault(typeConfig, TransportOptionConfigProperty, typeConfig))
-        typeConfig.setPropertyValue(TransportOptionConfigProperty, selected.getId());
-    if (leftAtDefault(typeConfig, PortConfigProperty, typeConfig))
-        config.setPort(-1);
+    followSelection(config, selected, typeConfig);
 }
 
 static void applyLegacyCredentials(const AuthenticationConfigPtr& authenticationConfig, const PropertyObjectPtr& typeConfig)
@@ -245,14 +253,11 @@ AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectPtr& input,
     const auto streamingConfigs = options.assigned() ? options.getAvailableStreamingConfigs() : Dict<IString, IAddStreamingConfig>();
 
     const auto deviceSection = detail::sectionOf(legacyConfig, LegacyAddDeviceConfig::DeviceSection);
-    const auto deviceEntry = detail::sectionOf(deviceSection, deviceType.getId(), legacyConfig);
-    detail::translateConfig(config, deviceEntry, general);
+    detail::translateConfig(config, detail::sectionOf(deviceSection, deviceType.getId(), legacyConfig), general);
     detail::applyLegacyCredentials(config.getAuthenticationConfig(), config.getTypeConfig());
-
     for (const auto& [typeId, streamingConfig] : streamingConfigs)
     {
-        const auto streamingEntry = detail::sectionOf(streamingSection, typeId);
-        detail::translateConfig(streamingConfig, streamingEntry, general);
+        detail::translateConfig(streamingConfig, detail::sectionOf(streamingSection, typeId), general);
         detail::applyLegacyCredentials(streamingConfig.getAuthenticationConfig(), streamingConfig.getTypeConfig());
     }
 
@@ -328,11 +333,14 @@ AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyObjectPtr& conf
     {
         const auto general = detail::createGeneral(config.getPropertyValue(LegacyAddDeviceConfig::GeneralSection), False);
         const PropertyObjectPtr streamingSection = config.getPropertyValue(LegacyAddDeviceConfig::StreamingSection);
-        detail::translateTypeConfig(addStreamingConfig.getTypeConfig(), detail::sectionOf(streamingSection, streamingType.getId()), general);
+        detail::translateConfig(addStreamingConfig, detail::sectionOf(streamingSection, streamingType.getId()), general);
     }
     else if (config.assigned())
     {
+        const TransportOptionPtr selected = addStreamingConfig.getTransportOption();
         addStreamingConfig.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue("TypeConfig", config.asPtr<IPropertyObjectInternal>().clone());
+        if (selected.assigned())
+            detail::followSelection(addStreamingConfig, selected, streamingType.createDefaultConfig());
     }
 
     detail::applyLegacyCredentials(addStreamingConfig.getAuthenticationConfig(), addStreamingConfig.getTypeConfig());
@@ -342,8 +350,8 @@ AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyObjectPtr& conf
 PropertyObjectPtr toLegacyAddDeviceConfig(const AddDeviceConfigPtr& config)
 {
     auto deviceSection = PropertyObject();
-    const auto deviceEntry = detail::toLegacyTypeConfig(config.getTypeConfig(), config.getAuthenticationConfig());
-    deviceSection.addProperty(ObjectProperty(config.getDeviceType().getId(), deviceEntry));
+    deviceSection.addProperty(ObjectProperty(config.getDeviceType().getId(),
+                                             detail::toLegacyTypeConfig(config.getTypeConfig(), config.getAuthenticationConfig())));
 
     auto streamingSection = PropertyObject();
     auto general = createLegacyGeneralConfig(config.getScanOnAdd());

@@ -13,6 +13,7 @@
 #include <config_protocol/config_client_device_info_impl.h>
 #include <config_protocol/config_protocol_deserialize_context_impl.h>
 #include <config_protocol/config_client_property.h>
+#include <config_protocol/supplied_credentials.h>
 #include <opendaq/exceptions.h>
 
 namespace daq::config_protocol
@@ -294,6 +295,12 @@ ComponentHolderPtr ConfigProtocolClientComm::addDevice(const std::string& global
                                                        const ComponentPtr& parentComponent)
 {
     auto params = Dict<IString, IBaseObject>({{"ConnectionString", connectionString}, {"Config", config}});
+    // A server below 27 takes the config in the legacy form, which holds the supplied user name and password itself
+    if (getProtocolVersion() >= 27)
+    {
+        if (const auto credentials = getSuppliedCredentials(config); credentials.assigned())
+            params.set("Credentials", credentials);
+    }
     return sendComponentCommand(globalId, ClientCommand("AddDevice", 4), params, parentComponent);
 }
 
@@ -306,6 +313,18 @@ DictPtr<IString, IComponentHolder> ConfigProtocolClientComm::addDevices(const st
     auto params = Dict<IString, IBaseObject>({{"ConnectionArgs", connectionArgs},
                                               {"DoGetErrCodes", Boolean(doGetErrCodes)},
                                               {"DoGetErrorInfos", Boolean(doGetErrorInfos)}});
+    // A server below 27 takes the configs in the legacy form, which holds the supplied user name and password itself
+    if (getProtocolVersion() >= 27)
+    {
+        auto credentials = Dict<IString, IBaseObject>();
+        for (const auto& [connectionString, config] : connectionArgs)
+        {
+            if (const auto configCredentials = getSuppliedCredentials(config); configCredentials.assigned())
+                credentials.set(connectionString, configCredentials);
+        }
+        if (credentials.getCount() > 0)
+            params.set("Credentials", credentials);
+    }
     return sendComponentCommand(globalId, ClientCommand("AddDevices", 16), params, parentComponent);
 }
 

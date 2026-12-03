@@ -22,6 +22,7 @@
 #include <opendaq/device_private_ptr.h>
 #include <opendaq/component_factory.h>
 #include <opendaq/mirrored_device.h>
+#include <config_protocol/supplied_credentials.h>
 
 namespace daq::config_protocol
 {
@@ -141,6 +142,7 @@ inline BaseObjectPtr ConfigServerDevice::addDevice(const RpcContext& context,
 
     const auto connectionString = params.get("ConnectionString");
     PropertyObjectPtr config = params.getOrDefault("Config");
+    setSuppliedCredentials(config, params.getOrDefault("Credentials", nullptr));
 
     const auto dev = device.addDevice(connectionString, config);
     return ComponentHolder(dev);
@@ -154,7 +156,7 @@ inline BaseObjectPtr ConfigServerDevice::addDevices(const RpcContext& context,
     ConfigServerAccessControl::protectObject(device, context.user, {Permission::Read, Permission::Write});
     ConfigServerAccessControl::protectViewOnlyConnection(context.connectionType);
 
-    const DictPtr<IString, IPropertyObject> connectionArgs = params.get("ConnectionArgs");
+    const DictPtr<IString, IPropertyObject> connectionsConfigs = params.get("ConnectionArgs");
     const Bool doGetErrCodes = params.get("DoGetErrCodes").asPtr<IBoolean>(true);
     const Bool doGetErrorInfos = params.get("DoGetErrorInfos").asPtr<IBoolean>(true);
     auto resultObject = Dict<IString, IBaseObject>();
@@ -164,7 +166,19 @@ inline BaseObjectPtr ConfigServerDevice::addDevices(const RpcContext& context,
         DictPtr<IString, IDevice> devices;
         DictPtr<IString, IInteger> errCodes = doGetErrCodes ? Dict<IString, IInteger>() : nullptr;
         DictPtr<IString, IErrorInfo> errorInfos = doGetErrorInfos ? Dict<IString, IErrorInfo>() : nullptr;
-        ErrCode errorCode = device->addDevices(&devices, connectionArgs, errCodes, errorInfos);
+
+        if (const DictPtr<IString, IBaseObject> connectionsCredentials = params.getOrDefault("Credentials", nullptr); connectionsCredentials.assigned())
+        {
+            // The client took each device's credentials from the very config it sends,
+            // so a credential that does not fit its reconstructed config means a malformed request and fails the whole call.
+            // Failures of a single device (e.g. authentication) will be still reported per device by addDevices.
+            for (const auto& [connectionString, configCredentials] : connectionsCredentials)
+            {
+                // Iterates over all credentials dict where key is the connection string
+                setSuppliedCredentials(connectionsConfigs.get(connectionString), configCredentials);
+            }
+        }
+        ErrCode errorCode = device->addDevices(&devices, connectionsConfigs, errCodes, errorInfos);
         if (errCodes.assigned())
         {
             DictPtr<IString, IInteger> errCodesCompressed = Dict<IString, IInteger>();

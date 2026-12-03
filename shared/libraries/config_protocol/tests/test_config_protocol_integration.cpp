@@ -24,6 +24,9 @@
 #include <opendaq/module_manager_ptr.h>
 #include <opendaq/module_manager_factory.h>
 #include <opendaq/device_type_factory.h>
+#include <opendaq/add_component_config_factory.h>
+#include <opendaq/authentication_method_factory.h>
+#include <opendaq/component_type_builder_factory.h>
 #include <opendaq/streaming_type_factory.h>
 #include <opendaq/device_info_factory.h>
 #include <opendaq/device_info_internal_ptr.h>
@@ -1477,6 +1480,84 @@ TEST_F(ConfigProtocolIntegrationTest, AddDeviceConfigOfNewerServerFailsTypedAcce
     const auto config = getClientNewerDevice().createAddDeviceConfig(createMirroredDeviceInfo(), "daqmirrored");
 
     ASSERT_THROW(config.getPrimaryAddressType(), NotFoundException);
+}
+
+// The supplied credentials are never serialized, so addDevice sends them next to the add device config
+// The type configs have the legacy Username and Password, so a server below protocol 27 gets the credentials in them
+static PropertyObjectPtr createLegacyCredentialsTypeConfig()
+{
+    const auto typeConfig = PropertyObject();
+    typeConfig.addProperty(StringProperty("Username", ""));
+    typeConfig.addProperty(StringProperty("Password", ""));
+    return typeConfig;
+}
+
+static AddDeviceConfigPtr createUserNamePasswordConfig()
+{
+    const auto deviceType = DeviceTypeBuilder()
+                                .setId("mock_auth_device")
+                                .setName("mock_auth_device")
+                                .setConnectionStringPrefix("daqmockauth")
+                                .setDefaultConfig(createLegacyCredentialsTypeConfig())
+                                .addAuthenticationMethod(StandardUserNamePasswordAuthenticationMethod())
+                                .build();
+    const auto streamingType = StreamingTypeBuilder()
+                                   .setId("mock_auth_streaming")
+                                   .setName("mock_auth_streaming")
+                                   .setConnectionStringPrefix("daqmockauths")
+                                   .setDefaultConfig(createLegacyCredentialsTypeConfig())
+                                   .addAuthenticationMethod(StandardUserNamePasswordAuthenticationMethod())
+                                   .build();
+    const auto config = AddDeviceConfig(deviceType, Dict<IString, IStreamingType>({{"mock_auth_streaming", streamingType}}), nullptr, False);
+    config.getStreamingOptions().setStreamingType("mock_auth_streaming");
+    return config;
+}
+
+static DictPtr<IString, IString> deviceCredential()
+{
+    return Dict<IString, IString>({{"UserName", "deviceUser"}, {"Password", "devicePass"}});
+}
+
+static DictPtr<IString, IString> streamingCredential()
+{
+    return Dict<IString, IString>({{"UserName", "streamingUser"}, {"Password", "streamingPass"}});
+}
+
+static AddDeviceConfigPtr createConfigWithSuppliedCredentials()
+{
+    const auto config = createUserNamePasswordConfig();
+    config.getAuthenticationConfig().setSuppliedCredential(deviceCredential());
+    config.getStreamingOptions().getStreamingConfig().getAuthenticationConfig().setSuppliedCredential(streamingCredential());
+    return config;
+}
+
+TEST_F(ConfigProtocolIntegrationTest, AddDeviceSendsSuppliedCredentials)
+{
+    const auto mock = dynamic_cast<test_utils::MockDevice2Impl*>(serverDevice.getObject());
+
+    clientDevice.addDevice("mock://test", createConfigWithSuppliedCredentials());
+
+    const AddDeviceConfigPtr lastAddDeviceConfig = mock->lastAddDeviceConfig;
+    ASSERT_EQ(lastAddDeviceConfig.getAuthenticationConfig().getSuppliedCredential(), deviceCredential());
+    ASSERT_EQ(lastAddDeviceConfig.getStreamingOptions().getStreamingConfig().getAuthenticationConfig().getSuppliedCredential(),
+              streamingCredential());
+}
+
+// A server below protocol 27 takes the config in the legacy form instead, with the user names and passwords in its type configs.
+// The server here would fail to supply credentials sent next to the legacy form, so the add succeeds only if none are sent.
+TEST_F(ConfigProtocolIntegrationTest, AddDeviceBelowProtocol27SendsCredentialsInLegacyForm)
+{
+    const auto mock = dynamic_cast<test_utils::MockDevice2Impl*>(serverDevice.getObject());
+    connectClient(26);
+
+    clientDevice.addDevice("mock://test", createConfigWithSuppliedCredentials());
+
+    const PropertyObjectPtr uploadedConfig = mock->lastAddDeviceConfig;
+    ASSERT_FALSE(uploadedConfig.supportsInterface<IAddDeviceConfig>());
+    ASSERT_EQ(uploadedConfig.getPropertyValue("Device.mock_auth_device.Username"), "deviceUser");
+    ASSERT_EQ(uploadedConfig.getPropertyValue("Device.mock_auth_device.Password"), "devicePass");
+    ASSERT_EQ(uploadedConfig.getPropertyValue("Streaming.mock_auth_streaming.Username"), "streamingUser");
+    ASSERT_EQ(uploadedConfig.getPropertyValue("Streaming.mock_auth_streaming.Password"), "streamingPass");
 }
 
 TEST_F(ConfigProtocolIntegrationTest, BeginEndUpdateNestedPropertyObjectOrder)

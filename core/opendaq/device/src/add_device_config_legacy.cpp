@@ -155,17 +155,24 @@ static void applyLegacyCredentials(const AuthenticationConfigPtr& authentication
 static PropertyObjectPtr toLegacyTypeConfig(const PropertyObjectPtr& typeConfig, const AuthenticationConfigPtr& authenticationConfig)
 {
     const PropertyObjectPtr legacyTypeConfig = typeConfig.asPtr<IPropertyObjectInternal>().clone();
-    if (!authenticationConfig.assigned() || authenticationConfig.getSelectedAuthenticationMethod().getId() != StandardUserNamePasswordId)
+    if (!authenticationConfig.assigned())
         return legacyTypeConfig;
 
     const auto credential = authenticationConfig.getSuppliedCredential();
     if (credential.getCount() == 0)
         return legacyTypeConfig;
 
-    if (legacyTypeConfig.hasProperty(LegacyAddDeviceConfig::Username) && credential.hasKey("UserName"))
-        legacyTypeConfig.setPropertyValue(LegacyAddDeviceConfig::Username, credential.get("UserName"));
-    if (legacyTypeConfig.hasProperty(LegacyAddDeviceConfig::Password) && credential.hasKey("Password"))
-        legacyTypeConfig.setPropertyValue(LegacyAddDeviceConfig::Password, credential.get("Password"));
+    // The legacy form holds a supplied credential only as the user name and password of the type config
+    if (authenticationConfig.getSelectedAuthenticationMethod().getId() != StandardUserNamePasswordId ||
+        !legacyTypeConfig.hasProperty(LegacyAddDeviceConfig::Username) || !legacyTypeConfig.hasProperty(LegacyAddDeviceConfig::Password))
+    {
+        DAQ_THROW_EXCEPTION(NotSupportedException,
+                            "The legacy add device config holds a supplied credential only as the user name and password of a type config "
+                            "with Username and Password");
+    }
+
+    legacyTypeConfig.setPropertyValue(LegacyAddDeviceConfig::Username, credential.getOrDefault("UserName", ""));
+    legacyTypeConfig.setPropertyValue(LegacyAddDeviceConfig::Password, credential.getOrDefault("Password", ""));
     return legacyTypeConfig;
 }
 

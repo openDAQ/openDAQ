@@ -209,6 +209,22 @@ TEST_F(DeviceTest, DeviceInfoForwardCallbacks)
     ASSERT_EQ(readCounter, 2u);
 }
 
+TEST_F(DeviceTest, LoadConfigurationWithoutDeviceInfoKeepsDeviceInfo)
+{
+    // Saved from a device without DaqDeviceInfo, as are configurations saved before it existed
+    const auto oldDevice = daq::createWithImplementation<daq::IDevice, TestDevice>();
+    oldDevice.getInfo();
+    oldDevice.removeProperty("DaqDeviceInfo");
+    const auto config = oldDevice.saveConfiguration();
+    ASSERT_EQ(std::string(config).find("DaqDeviceInfo"), std::string::npos);
+
+    const auto device = daq::createWithImplementation<daq::IDevice, TestDevice>();
+    const auto info = device.getInfo();
+    device.loadConfiguration(config);
+
+    ASSERT_EQ(info.getSerialNumber(), "test");
+}
+
 TEST_F(DeviceTest, Folders)
 {
     auto device = daq::createWithImplementation<daq::IDevice, TestDevice>();

@@ -53,7 +53,7 @@ public:
     }
 
     // (Re)creates the server and a client using clientContext, and connects the client.
-    void connectClient()
+    void connectClient(uint16_t protocolVersion = GetLatestConfigProtocolVersion())
     {
         const auto anonymousUser = User("", "");
         server =
@@ -73,7 +73,7 @@ public:
                 nullptr
             );
 
-        clientDevice = client->connect();
+        clientDevice = client->connect(nullptr, protocolVersion);
         clientDevice.asPtr<IPropertyObjectInternal>().enableCoreEventTrigger();
     }
 
@@ -1936,6 +1936,13 @@ TEST_F(ConfigCoreEventTest, ReconnectRestoreClientConfigWithChangedDevice)
 
     ASSERT_EQ(serverDevice.getDevices(search::Recursive(search::Any())).getCount(), 3u);
     ASSERT_EQ(clientDevice.getDevices(search::Recursive(search::Any())).getCount(), 3u);
+}
+
+TEST_F(ConfigCoreEventTest, ReconnectRestoreClientConfigBelowProtocolVersion26KeepsDeviceInfo)
+{
+    connectClient(24);
+    client->reconnect(True);
+    ASSERT_EQ(serverDevice.getInfo().getLocation(), "loc");
 }
 
 TEST_F(ConfigCoreEventTest, ReconnectComponentUpdateEndDeviceInfo)

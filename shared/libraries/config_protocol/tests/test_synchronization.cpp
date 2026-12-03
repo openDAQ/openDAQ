@@ -14,6 +14,7 @@
 #include <opendaq/sync_interface_ptr.h>
 #include <opendaq/ptp_sync_interface_impl.h>
 #include <coreobjects/property_object_internal_ptr.h>
+#include <coreobjects/property_object_protected_ptr.h>
 #include <coreobjects/user_factory.h>
 #include <opendaq/component_deserialize_context_factory.h>
 #include <opendaq/mock/advanced_components_setup_utils.h>
@@ -131,8 +132,9 @@ public:
         server->processNoReplyRequest(requestPacket);
     }
 
-    void serverNotificationReady(const PacketBuffer& notificationPacket) const
+    void serverNotificationReady(const PacketBuffer& notificationPacket)
     {
+        ++notificationCount;
         client->triggerNotificationPacket(notificationPacket);
     }
 
@@ -147,7 +149,7 @@ public:
     }
 
     // Connects another client, which deserializes the server device in its current state.
-    DevicePtr connectNewClient()
+    DevicePtr connectNewClient(uint16_t protocolVersion = GetLatestConfigProtocolVersion())
     {
         auto newClient = std::make_unique<ConfigProtocolClient<ConfigClientDeviceImpl>>(
             NullContext(),
@@ -157,7 +159,7 @@ public:
             nullptr,
             nullptr);
 
-        DevicePtr device = newClient->connect();
+        DevicePtr device = newClient->connect(nullptr, protocolVersion);
         extraClients.push_back(std::move(newClient));
         return device;
     }
@@ -170,6 +172,7 @@ protected:
     std::unique_ptr<ConfigProtocolServer> server;
     std::unique_ptr<ConfigProtocolClient<ConfigClientDeviceImpl>> client;
     std::vector<std::unique_ptr<ConfigProtocolClient<ConfigClientDeviceImpl>>> extraClients;
+    size_t notificationCount = 0;
 };
 
 TEST_F(ConfigSynchronizationTest, Connect)
@@ -179,6 +182,38 @@ TEST_F(ConfigSynchronizationTest, Connect)
 
     ASSERT_TRUE(serverSync.assigned());
     ASSERT_TRUE(clientSync.assigned());
+}
+
+TEST_F(ConfigSynchronizationTest, ClientBelowProtocolVersion26GetsNoSynchronization)
+{
+    ASSERT_FALSE(connectNewClient(24).getSynchronization().assigned());
+    ASSERT_TRUE(connectNewClient(26).getSynchronization().assigned());
+}
+
+TEST_F(ConfigSynchronizationTest, ServerSendsNoSynchronizationEventsBelowProtocolVersion26)
+{
+    const SyncInterfacePtr serverInterface = getServerSyncComponent().getInterfaces().get("TestInterface");
+    auto* impl = dynamic_cast<TestDeviceWithSync2Impl::TestSyncInterface*>(serverInterface.getObject());
+    ASSERT_NE(impl, nullptr);
+
+    const auto replaceSynchronization = [this]
+    {
+        const auto sync = Synchronization(serverContext.getTypeManager(), "dev");
+        serverDevice.asPtr<IPropertyObjectProtected>(true).setProtectedPropertyValue("daqSynchronization", sync);
+    };
+
+    server->setProtocolVersion(24);
+    notificationCount = 0;
+    getServerSyncComponent().setSource("TestInterface");
+    impl->setSyncSourceStatus(SyncSourceStatus::Error, "cable unplugged");
+    replaceSynchronization();
+    serverDevice.removeProperty("daqSynchronization");
+    serverDevice.addProperty(ObjectProperty("daqSynchronization", PropertyObject()));
+    ASSERT_EQ(notificationCount, 0u);
+
+    server->setProtocolVersion(26);
+    replaceSynchronization();
+    ASSERT_GT(notificationCount, 0u);
 }
 
 TEST_F(ConfigSynchronizationTest, getInterfaces)
@@ -375,6 +410,20 @@ TEST_F(ConfigSynchronizationTest, ReconnectReadsChangedStatus)
     const auto statusesAfter = getClientSyncComponent().getInterfaces().get("TestInterface").getStatusContainer();
     ASSERT_EQ(statusesAfter.getStatus("SyncSourceStatus").getValue(), "Error");
     ASSERT_EQ(statusesAfter.getStatusMessage("SyncSourceStatus"), "cable unplugged");
+}
+
+TEST_F(ConfigSynchronizationTest, ReconnectRestoreClientConfigRestoresSynchronization)
+{
+    getClientSyncComponent().setSource("TestInterface");
+
+    serverDevice.asPtr<IPropertyObjectInternal>().disableCoreEventTrigger();
+    getServerSyncComponent().setSource("InternalClock");
+    serverDevice.asPtr<IPropertyObjectInternal>().enableCoreEventTrigger();
+    ASSERT_EQ(getClientSyncComponent().getSource().getId(), "TestInterface");
+
+    client->reconnect(True);
+
+    ASSERT_EQ(getServerSyncComponent().getSource().getId(), "TestInterface");
 }
 
 TEST_F(ConfigSynchronizationTest, StatusesAndSyncTypeReachClientBehindGateway)

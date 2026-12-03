@@ -620,6 +620,19 @@ bool ConfigProtocolServer::isForwardedCoreEvent(ComponentPtr& component, CoreEve
             eventArgs.getParameters().get("Property").asPtr<IProperty>().getValue().supportsInterface<IConnectedClientInfo>())
             return false;
     }
+
+    // Older clients don't get the device synchronization, so leave out the events of the object and of the property holding it
+    if (const auto params = eventArgs.getParameters(); protocolVersion < 26 && params.hasKey("Path"))
+    {
+        StringPtr owner = params.get("Path");
+        if (owner == "" && params.hasKey("Property"))
+            owner = params.get("Property").asPtr<IProperty>().getName();
+        else if (owner == "")
+            owner = params.getOrDefault("Name", "");
+        const auto path = owner.toStdString();
+        if (path.substr(0, path.find('.')) == "daqSynchronization")
+            return false;
+    }
     return streamingConsumer.isForwardedCoreEvent(component, eventArgs);
 }
 
@@ -853,8 +866,7 @@ ConfigProtocolServer::RpcScopeTracker::~RpcScopeTracker()
 
 SerializerPtr ConfigProtocolServer::createSerializer()
 {
-    // if version is not yet known i.e. protocolVersion == 0 just create a default serilizer - needed for tests
-    SerializerPtr serializer = (0 < protocolVersion && protocolVersion < 11) ? JsonSerializerWithVersion(2) : JsonSerializer();
+    auto serializer = CreateConfigProtocolSerializer(protocolVersion);
     serializer.setUser(user);
     return serializer;
 }

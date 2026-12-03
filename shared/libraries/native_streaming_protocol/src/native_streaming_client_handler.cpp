@@ -291,7 +291,7 @@ void NativeStreamingClientImpl::checkReconnectionResult(const boost::system::err
         else if (result == ConnectionResult::SecurityRejected)
         {
             connectionStatusChanged(Enumeration("ConnectionStatusType", "Unrecoverable", this->context.getTypeManager()),
-                                    "Reconnection failed – the secure connection could not be established");
+                                    fmt::format("Reconnection failed – {}", connectionFailureMessage));
         }
         else
         {
@@ -357,7 +357,7 @@ void NativeStreamingClientImpl::tryReconnect()
     }
     catch (const std::exception& e)
     {
-        onConnectionFailed(fmt::format("Reconnection failed while setting the connection up: {}", e.what()),
+        onConnectionFailed(fmt::format("Setting the connection up failed: {}", e.what()),
                            ConnectionResult::SecurityRejected);
     }
 }
@@ -394,7 +394,7 @@ void NativeStreamingClientImpl::connect(std::string host,
     if (result == ConnectionResult::SecurityRejected)
     {
         DAQ_THROW_EXCEPTION(SecureConnectionFailedException,
-                            "Secure connection to native streaming server failed - host {} port {} path {}: {}",
+                            "Failed to set up the connection security with native streaming server - host {} port {} path {}: {}",
                             host,
                             port,
                             path,
@@ -714,6 +714,12 @@ void NativeStreamingClientImpl::initClient(std::string host,
                                                         response->result_int(),
                                                         std::string(response->reason())),
                                             ConnectionResult::AuthenticationFailed);
+            // a TLS port answers a plaintext request with 426 Upgrade Required
+            else if (response && response->result() == boost::beast::http::status::upgrade_required)
+                thisPtr->onConnectionFailed(fmt::format("Handshake failed (the server accepts only TLS connections on this port): {} {}",
+                                                        response->result_int(),
+                                                        std::string(response->reason())),
+                                            ConnectionResult::SecurityRejected);
             else if (ec.value() == boost::asio::error::connection_reset)
                 thisPtr->onConnectionFailed(fmt::format("Handshake failed (server reset the connection): {}", ec.message()),
                                             ConnectionResult::ServerUnreachable);

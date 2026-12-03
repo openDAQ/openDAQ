@@ -722,7 +722,7 @@ NativeStreamingClientHandlerPtr NativeStreamingClientModule::createAndConnectTra
     auto transportClientHandler = std::make_shared<NativeStreamingClientHandler>(context, transportLayerConfig, credentials);
 #endif
     // throws AuthenticationFailedException when the server rejects the credentials, SecureConnectionFailedException
-    // when the TLS handshake fails, NotFoundException on other failures
+    // when the TLS handshake fails or the port serves the other transport, NotFoundException on other failures
     transportClientHandler->connect(modifiedHost.toStdString(), std::to_string(port), path.toStdString());
 
     return transportClientHandler;

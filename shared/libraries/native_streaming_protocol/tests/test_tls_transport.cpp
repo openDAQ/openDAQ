@@ -94,6 +94,19 @@ public:
 
     void startServer(bool mutualTls = false, const char* certFile = ServerCert, const char* keyFile = ServerKey)
     {
+        createServerHandler();
+        serverHandler->startTlsServer(TLS_PORT, certFile, keyFile, mutualTls ? CaCert : std::string());
+    }
+
+    /// @brief a server without TLS, on the port the tests connect to
+    void startPlaintextServer()
+    {
+        createServerHandler();
+        serverHandler->startServer(TLS_PORT);
+    }
+
+    void createServerHandler()
+    {
         ioContextPtrServer = std::make_shared<boost::asio::io_context>();
         workGuardServer = std::make_unique<WorkGuardType>(ioContextPtrServer->get_executor());
         execThreadServer = std::thread([this]() { ioContextPtrServer->run(); });
@@ -112,8 +125,6 @@ public:
             },
             [](const std::string&, const std::string&, bool, ClientType, const std::string&) {},
             [](const std::string&) {});
-
-        serverHandler->startTlsServer(TLS_PORT, certFile, keyFile, mutualTls ? CaCert : std::string());
     }
 
     void stopServer()
@@ -129,14 +140,25 @@ public:
 
     void createClient(const char* caCert = CaCert, bool mutualTls = false)
     {
+        setUpClient(std::make_shared<NativeStreamingClientHandler>(clientContext,
+                                                                   ClientAttributesBase::createTransportLayerConfig(),
+                                                                   ClientAttributesBase::createCredentials(),
+                                                                   createTlsConfig(caCert, mutualTls)));
+    }
+
+    /// @brief a client without TLS
+    void createPlaintextClient()
+    {
+        setUpClient(std::make_shared<NativeStreamingClientHandler>(
+            clientContext, ClientAttributesBase::createTransportLayerConfig(), ClientAttributesBase::createCredentials()));
+    }
+
+    void setUpClient(std::shared_ptr<NativeStreamingClientHandler> handler)
+    {
         configProtocolTriggeredPromise = std::promise<void>();
         configProtocolTriggeredFuture = configProtocolTriggeredPromise.get_future();
 
-        clientHandler = std::make_shared<NativeStreamingClientHandler>(clientContext,
-                                                                      ClientAttributesBase::createTransportLayerConfig(),
-                                                                      ClientAttributesBase::createCredentials(),
-                                                                      createTlsConfig(caCert, mutualTls));
-
+        clientHandler = std::move(handler);
         clientHandler->setConfigHandlers([](config_protocol::PacketBuffer&&) {},
                                          [this](const EnumerationPtr& status, const StringPtr&)
                                          {
@@ -195,6 +217,24 @@ TEST_F(TlsTransportTest, RejectedByMutualTlsWithoutClientCertificate)
 {
     startServer(/*mutualTls*/ true);
     createClient(CaCert, /*mutualTls*/ false);
+
+    ASSERT_THROW(clientHandler->connect(SERVER_ADDRESS, TLS_LISTENING_PORT), SecureConnectionFailedException);
+}
+
+// The TLS port answers a plaintext request with 426 Upgrade Required
+TEST_F(TlsTransportTest, PlaintextClientRejectedOnTlsPort)
+{
+    startServer();
+    createPlaintextClient();
+
+    ASSERT_THROW(clientHandler->connect(SERVER_ADDRESS, TLS_LISTENING_PORT), SecureConnectionFailedException);
+}
+
+// A plaintext port answers a TLS handshake in plain text, which the TLS layer of the client fails to read
+TEST_F(TlsTransportTest, TlsClientRejectedOnPlaintextPort)
+{
+    startPlaintextServer();
+    createClient();
 
     ASSERT_THROW(clientHandler->connect(SERVER_ADDRESS, TLS_LISTENING_PORT), SecureConnectionFailedException);
 }

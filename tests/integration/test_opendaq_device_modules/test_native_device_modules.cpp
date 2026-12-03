@@ -2950,6 +2950,11 @@ TEST_F(NativeDeviceModulesTest, GetConfigurationConnectionInfoIPv4)
     ASSERT_EQ(connectionInfo.getPort(), 7420);
     ASSERT_EQ(connectionInfo.getPrefix(), "daq.nd");
     ASSERT_EQ(connectionInfo.getConnectionString(), "daq.nd://127.0.0.1");
+
+    // only the option the connection uses
+    const DictPtr<IString, ITransportOption> options = connectionInfo.getAvailableTransportOptions();
+    ASSERT_EQ(options.getKeyList(), List<IString>("ws"));
+    ASSERT_EQ(TransportOptionPtr(options.get("ws")).getPort(), 7420);
 }
 
 TEST_F(NativeDeviceModulesTest, GetConfigurationConnectionInfoIPv6)
@@ -3221,10 +3226,12 @@ TEST_F(NativeDeviceModulesTest, TestLeafDeviceUnreachableIPv4Streaming)
                             ServerCapability(streamingCapability.getProtocolId(), streamingCapability.getProtocolName(), streamingCapability.getProtocolType());
 
                     {
-                        // Set fake port so streaming connection will fail
+                        // The connection string names a host that never answers (TEST-NET-1, RFC 5737), so the
+                        // streaming connection fails. A wrong port would not do: the streaming of a type with
+                        // transport options connects every address of a capability at one port.
                         auto ipv4Address = "127.0.0.1";
                         auto connectionStringIpv4 =
-                                String(fmt::format("{}://{}:{}", "daq.ns", ipv4Address, 7425));
+                                String(fmt::format("{}://{}:{}", "daq.ns", "192.0.2.1", 7420));
                         capReplacement.addConnectionString(connectionStringIpv4);
                         capReplacement.addAddress(ipv4Address);
 
@@ -3330,10 +3337,12 @@ TEST_F(NativeDeviceModulesTest, TestLeafDeviceUnreachableIPv6Streaming)
                             ServerCapability(streamingCapability.getProtocolId(), streamingCapability.getProtocolName(), streamingCapability.getProtocolType());
 
                     {
-                        // Set fake port so streaming connection will fail
+                        // The connection string names a host that never answers (discard prefix, RFC 6666), so the
+                        // streaming connection fails. A wrong port would not do: the streaming of a type with
+                        // transport options connects every address of a capability at one port.
                         auto ipv6Address = "[::1]";
                         auto connectionStringIpv6 =
-                                String(fmt::format("{}://{}:{}", "daq.ns", ipv6Address, 7425));
+                                String(fmt::format("{}://{}:{}", "daq.ns", "[100::1]", 7420));
                         capReplacement.addConnectionString(connectionStringIpv6);
                         capReplacement.addAddress(ipv6Address);
 

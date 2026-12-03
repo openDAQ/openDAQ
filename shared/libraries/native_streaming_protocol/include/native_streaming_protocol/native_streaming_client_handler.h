@@ -31,6 +31,7 @@
 #include <packet_streaming/packet_streaming_server.h>
 
 #include <future>
+#include <optional>
 
 BEGIN_NAMESPACE_OPENDAQ_NATIVE_STREAMING_PROTOCOL
 
@@ -46,6 +47,16 @@ public:
                                        const PropertyObjectPtr& transportLayerProperties,
                                        const DictPtr<IString, IString>& credentials,
                                        const std::shared_ptr<boost::asio::io_context>& ioContextPtr);
+
+#if NATIVE_STREAMING_ENABLE_TLS
+
+    explicit NativeStreamingClientImpl(const ContextPtr& context,
+                                       const PropertyObjectPtr& transportLayerProperties,
+                                       const DictPtr<IString, IString>& credentials,
+                                       const daq::native_streaming::ClientTlsConfig& tlsConfig,
+                                       const std::shared_ptr<boost::asio::io_context>& ioContextPtr);
+
+#endif
 
     ~NativeStreamingClientImpl();
 
@@ -113,7 +124,8 @@ protected:
         Connected = 0,
         ServerUnreachable,
         ServerUnsupported,
-        AuthenticationFailed
+        AuthenticationFailed,
+        SecurityRejected
     };
 
     void onConnectionFailed(const std::string& errorMessage, const ConnectionResult result);
@@ -126,6 +138,9 @@ protected:
     ContextPtr context;
     PropertyObjectPtr transportLayerProperties;
     DictPtr<IString, IString> credentials;
+#if NATIVE_STREAMING_ENABLE_TLS
+    std::optional<daq::native_streaming::ClientTlsConfig> tlsConfig;
+#endif
     std::shared_ptr<boost::asio::io_context> ioContextPtr;
     LoggerComponentPtr loggerComponent;
 
@@ -167,6 +182,8 @@ protected:
 
     std::promise<ConnectionResult> connectedPromise;
     std::future<ConnectionResult> connectedFuture;
+    // written before connectedPromise is set, so it is safe to read once connectedFuture is ready
+    std::string connectionFailureMessage;
 
     std::unordered_map<SignalNumericIdType, StringPtr> signalIds;
     std::mutex registeredSignalsSync;
@@ -208,6 +225,15 @@ public:
     explicit NativeStreamingClientHandler(const ContextPtr& context,
                                           const PropertyObjectPtr& transportLayerProperties,
                                           const DictPtr<IString, IString>& credentials);
+
+#if NATIVE_STREAMING_ENABLE_TLS
+
+    explicit NativeStreamingClientHandler(const ContextPtr& context,
+                                          const PropertyObjectPtr& transportLayerProperties,
+                                          const DictPtr<IString, IString>& credentials,
+                                          const daq::native_streaming::ClientTlsConfig& tlsConfig);
+
+#endif
 
     ~NativeStreamingClientHandler();
 

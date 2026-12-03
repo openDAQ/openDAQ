@@ -96,7 +96,7 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingOptions, IBaseObject)
      * @brief Gets the streaming topology.
      * @param[out] topology The streaming topology
      *
-     * MinHops by default.
+     * MinConnections by default.
      */
     virtual ErrCode INTERFACE_FUNC getStreamingTopology(StreamingTopology* topology) = 0;
 

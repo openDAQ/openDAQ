@@ -201,7 +201,6 @@ DECLARE_OPENDAQ_INTERFACE(IDevice, IFolder)
      * An `IAddDeviceConfig` is created by `createAddDeviceConfig`. It must be cast to `IPropertyObject`.
      * A legacy add device config is created by `createDefaultAddDeviceConfig` (deprecated).
      * Without a config, the device is added with the config `createAddDeviceConfig` creates for the connection string.
-     * The added device then uses the MinConnections streaming topology, for backwards compatibility.
      */
     virtual ErrCode INTERFACE_FUNC addDevice(IDevice** device, IString* connectionString, IPropertyObject* config = nullptr) = 0;
 

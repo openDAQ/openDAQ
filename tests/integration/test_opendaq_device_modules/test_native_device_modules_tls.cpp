@@ -24,6 +24,8 @@
 #include "test_helpers/native_tls.h"
 #include "test_helpers/test_helpers.h"
 
+#include <opendaq/connection_string_utils.h>
+
 #include <algorithm>
 #include <chrono>
 #include <map>
@@ -425,7 +427,7 @@ TEST_F(NativeTlsTest, ReconnectsOverTls)
     ASSERT_TRUE(waitForConnectionStatus(device, "ConfigurationStatus", "Connected"));
 }
 
-// The server announces all its channels as one mDNS service at the port of its first option, here the TLS one
+// A TLS-only server announces only the wss service
 TEST_F(NativeTlsTest, TlsOnlyServerIsDiscoveredAtTlsPort)
 {
     const std::string path = "/test/native_tls/discovery_tls_only/";
@@ -437,12 +439,60 @@ TEST_F(NativeTlsTest, TlsOnlyServerIsDiscoveredAtTlsPort)
 
     for (const auto& [id, capability] : found)
     {
+        expectOptions(capability, {{WssOption, TlsPort}});
         ASSERT_EQ(capability.getPort(), TlsPort) << id;
 
         const std::string capabilityConnectionString = capability.getConnectionString().toStdString();
         ASSERT_NE(capabilityConnectionString.find(":" + std::to_string(TlsPort)), std::string::npos)
             << id << " " << capabilityConnectionString;
     }
+}
+
+TEST_F(NativeTlsTest, DiscoveredTransportOptionsInTypeOrder)
+{
+    const auto info = DeviceInfo("", "transport order");
+    info.setManufacturer("TransportOrderMan");
+    info.setSerialNumber("TransportOrderSer");
+
+    auto server = InstanceBuilder()
+                      .setModulePath("[[none]]")
+                      .addDiscoveryServer("mdns")
+                      .setDefaultRootDeviceLocalId("local")
+                      .setDefaultRootDeviceInfo(info)
+                      .build();
+    addRefDeviceModule(server);
+    server.addDevice("daqref://device1");
+    addNativeServerModule(server);
+    server.addServer(ServerTypeId, secureServerConfig(server)).enableDiscovery();
+
+    auto instance = Instance("[[none]]");
+    addNativeClientModule(instance);
+
+    DeviceInfoPtr discovered;
+    for (const auto& deviceInfo : instance.getAvailableDevices())
+        if (deviceInfo.getConnectionString() == "daq://TransportOrderMan_TransportOrderSer")
+            discovered = deviceInfo;
+    ASSERT_TRUE(discovered.assigned());
+
+    const auto deviceTypes = instance.getAvailableDeviceTypes();
+    for (const auto& protocolId : {PlainConfigId, PlainStreamingId})
+    {
+        const auto capability = discovered.getServerCapability(protocolId);
+        ASSERT_EQ(capability.getAvailableTransportOptions().getKeyList(),
+                  deviceTypes.get(protocolId).getAvailableTransportOptions().getKeyList())
+            << protocolId;
+        expectOptions(capability, {{WsOption, PlainPort}, {WssOption, TlsPort}});
+        ASSERT_EQ(capability.getAvailableTransportOptions().get(WssOption).getSecurityMode(), SecurityMode::Encrypted);
+
+        const Int port = capability.getPort();
+        ASSERT_EQ(port, PlainPort);
+        for (const auto& connectionString : capability.getConnectionStrings())
+            ASSERT_EQ(GetConnectionStringPort(connectionString).value_or(port), port) << connectionString;
+        for (const auto& addressInfo : capability.getAddressInfo())
+            ASSERT_EQ(GetConnectionStringPort(addressInfo.getConnectionString()).value_or(port), port) << addressInfo.getConnectionString();
+    }
+
+    ASSERT_TRUE(instance.addDevice(discovered.getConnectionString()).assigned());
 }
 
 #endif

@@ -85,13 +85,13 @@ protected:
 
     static void assertCredential(const AuthenticationConfigPtr& authenticationConfig, const DictPtr<IString, IString>& expected)
     {
-        ASSERT_EQ(authenticationConfig.getSelectedAuthenticationMethod().getId(), StandardUserNamePasswordId);
+        ASSERT_EQ(authenticationConfig.getAuthenticationMethod().getId(), StandardUserNamePasswordId);
         ASSERT_EQ(authenticationConfig.getSuppliedCredential(), expected);
     }
 
     static void assertNoCredential(const AuthenticationConfigPtr& authenticationConfig)
     {
-        ASSERT_EQ(authenticationConfig.getSelectedAuthenticationMethod().getId(), StandardAnonymousId);
+        ASSERT_EQ(authenticationConfig.getAuthenticationMethod().getId(), StandardAnonymousId);
         ASSERT_EQ(authenticationConfig.getSuppliedCredential().getCount(), 0u);
     }
 

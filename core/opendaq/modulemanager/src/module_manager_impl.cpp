@@ -856,7 +856,7 @@ DictPtr<IString, IString> ModuleManagerImpl::resolveCredentials(const Authentica
 {
     // A field-less method (e.g. "Anonymous") needs no credentials at all - no provider consultation, no
     // supplied-credential check, regardless of whether one is registered.
-    if (authenticationConfig.getSelectedAuthenticationMethod().getFields().getCount() == 0)
+    if (authenticationConfig.getAuthenticationMethod().getFields().getCount() == 0)
         return Dict<IString, IString>();
 
     const DictPtr<IString, IString> suppliedCredential =
@@ -1124,13 +1124,13 @@ DevicePtr ModuleManagerImpl::connectDevice(const StringPtr& connectionStringPtr,
         {
             const auto credentialRequest = CredentialRequestBuilder()
                                                .setConnectionString(library.module.getCanonicalConnectionString(connectionStringPtr))
-                                               .setAuthenticationMethod(authenticationConfig.getSelectedAuthenticationMethod())
+                                               .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
                                                .setComponentType(deviceType)
                                                .build();
             credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials);
 
             auto loginParameters = LoginParametersBuilder()
-                                       .setAuthenticationMethod(authenticationConfig.getSelectedAuthenticationMethod())
+                                       .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
                                        .setCredentials(credentials)
                                        .build();
             err = library.module->createAuthenticatedDevice(&device, connectionStringPtr, parent, deviceTypeConfig, loginParameters);
@@ -1901,13 +1901,13 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
                                                    .setSerialNumber(serialNumber)
                                                    .setModel(model)
                                                    .setDisplayName(displayName)
-                                                   .setAuthenticationMethod(authenticationConfig.getSelectedAuthenticationMethod())
+                                                   .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
                                                    .setComponentType(streamingType)
                                                    .build();
                 const DictPtr<IString, IString> credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials);
 
                 const auto loginParameters = LoginParametersBuilder()
-                                                 .setAuthenticationMethod(authenticationConfig.getSelectedAuthenticationMethod())
+                                                 .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
                                                  .setCredentials(credentials)
                                                  .build();
                 streaming = module.createAuthenticatedStreaming(streamingConnectionString, streamingTypeConfig, loginParameters);

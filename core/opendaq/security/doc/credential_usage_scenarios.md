@@ -269,10 +269,10 @@ Since `Deserialize` rebuilds the config entirely from its own two saved pieces -
 saved authentication-methods dict and the saved selected id either agree with each other or the save was
 corrupted some other way (hand-edited, truncated, etc.).
 
-- **Given** a saved configuration whose `selectedAuthenticationMethodId` names a key absent from its own saved
-  authentication-methods dict (a corrupted save, not a stale-but-internally-consistent one)
+- **Given** a saved configuration whose `"AuthenticationMethod"` value names a method absent from its own saved
+  methods (a corrupted save, not a stale-but-internally-consistent one)
   **When** the new instance calls `loadConfiguration(savedConfiguration)`
-  **Then** the reload fails hard (`Deserialize`'s call to `setAuthenticationMethod` throws `NotFoundException`)
+  **Then** the reload fails hard (the saved value is not one of `"AuthenticationMethod"`'s selection values)
   rather than silently substituting some other method - confirming a reload never silently authenticates via a
   method the user didn't actually choose.
 

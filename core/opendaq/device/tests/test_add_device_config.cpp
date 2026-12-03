@@ -618,7 +618,7 @@ TEST_F(AddDeviceConfigTest, StreamingConfigBindDropsCredentialsOfAuthenticatedTy
     ASSERT_EQ(boundTypeConfig.getPropertyValue("Username"), "");
     ASSERT_EQ(boundTypeConfig.getPropertyValue("Password"), "");
     const AuthenticationConfigPtr boundAuthenticationConfig = boundConfig.getAuthenticationConfig();
-    ASSERT_EQ(boundAuthenticationConfig.getSelectedAuthenticationMethod().getId(), StandardUserNamePasswordId);
+    ASSERT_EQ(boundAuthenticationConfig.getAuthenticationMethod().getId(), StandardUserNamePasswordId);
     ASSERT_EQ(boundAuthenticationConfig.getSuppliedCredential().getCount(), 0u);
 }
 

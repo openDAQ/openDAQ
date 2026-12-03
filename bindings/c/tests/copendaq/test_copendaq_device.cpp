@@ -147,7 +147,7 @@ TEST_F(COpendaqDeviceTest, DeviceType)
 
     daqAuthenticationConfig* authConfig = nullptr;
     daqComponentType_createAuthenticationConfig(componentType, &authConfig);
-    ASSERT_TRUE(daq::AuthenticationConfigPtr::Adopt((daq::IAuthenticationConfig*) authConfig).getAuthenticationMethods().hasKey("none"));
+    ASSERT_TRUE(daq::AuthenticationConfigPtr::Adopt((daq::IAuthenticationConfig*) authConfig).getAvailableAuthenticationMethods().hasKey("none"));
 
     daqBaseObject_releaseRef(deviceType);
 }

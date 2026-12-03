@@ -16,18 +16,30 @@
 
 #pragma once
 #include <opendaq/credential_field.h>
-#include <coretypes/impl.h>
-#include <coretypes/serializable.h>
+#include <coreobjects/property_object_impl.h>
 #include <coretypes/serialized_object.h>
 #include <coretypes/string_ptr.h>
 #include <coretypes/dictobject_factory.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
-class CredentialFieldImpl final : public ImplementationOf<ICredentialField, ISerializable>
+// An immutable property object: its properties are read-only and the object is frozen once created.
+class CredentialFieldImpl final : public GenericPropertyObjectImpl<IPropertyObject, ICredentialField>
 {
+    class Partial
+    {
+        Partial()
+        {
+        }
+        friend class CredentialFieldImpl;
+    };
+
 public:
+    using Super = GenericPropertyObjectImpl<IPropertyObject, ICredentialField>;
+
     CredentialFieldImpl(IString* id, CredentialFieldKind kind, IString* name, Bool required, IDict* metadata);
+    // Creates the properties only, with no values set and not frozen - for deserialization
+    explicit CredentialFieldImpl(Partial);
 
     ErrCode INTERFACE_FUNC getId(IString** id) override;
     ErrCode INTERFACE_FUNC getKind(CredentialFieldKind* kind) override;
@@ -35,17 +47,17 @@ public:
     ErrCode INTERFACE_FUNC getMetadata(IDict** metadata) override;
     ErrCode INTERFACE_FUNC isRequired(Bool* required) override;
 
-    ErrCode INTERFACE_FUNC serialize(ISerializer* serializer) override;
+    ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
+
+    // Rejects an unknown kind - the deserialization writes the saved values through it
+    ErrCode INTERFACE_FUNC setProtectedPropertyValue(IString* propertyName, IBaseObject* value) override;
+
     ErrCode INTERFACE_FUNC getSerializeId(ConstCharPtr* id) const override;
     static ConstCharPtr SerializeId();
     static ErrCode Deserialize(ISerializedObject* serialized, IBaseObject* context, IFunction* factoryCallback, IBaseObject** obj);
 
 private:
-    StringPtr id;
-    CredentialFieldKind kind;
-    StringPtr name;
-    DictPtr<IString, IString> metadata;
-    Bool required;
+    void initProperties();
 };
 
 END_NAMESPACE_OPENDAQ

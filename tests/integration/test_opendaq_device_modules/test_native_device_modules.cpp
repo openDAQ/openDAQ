@@ -10,6 +10,7 @@
 #include <opendaq/client_type.h>
 #include <opendaq/component_exceptions.h>
 #include <opendaq/component_impl.h>
+#include <opendaq/connection_string_utils.h>
 #include <opendaq/device_info_internal_ptr.h>
 #include <opendaq/discovery_server_factory.h>
 #include <opendaq/exceptions.h>
@@ -894,6 +895,55 @@ TEST_F(NativeDeviceModulesTest, DiscoveringServer)
         }
     }
     ASSERT_TRUE(false) << "Device not found";
+}
+
+TEST_F(NativeDeviceModulesTest, DiscoveredTransportOptionsInTypeOrder)
+{
+    const auto info = DeviceInfo("", "transport order");
+    info.setManufacturer("TransportOrderMan");
+    info.setSerialNumber("TransportOrderSer");
+
+    auto server = test_helpers::instanceBuilder()
+        .setModulePath("[[none]]")
+        .addDiscoveryServer("mdns")
+        .setDefaultRootDeviceLocalId("local")
+        .setDefaultRootDeviceInfo(info)
+        .build();
+    {
+        addRefDeviceModule(server);
+        server.addDevice("daqref://device1");
+
+        addNativeServerModule(server);
+        server.addServer("OpenDAQNativeStreaming", nullptr).enableDiscovery();
+    }
+
+    auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+
+    DeviceInfoPtr discovered;
+    for (const auto& deviceInfo : client.getAvailableDevices())
+        if (deviceInfo.getConnectionString() == "daq://TransportOrderMan_TransportOrderSer")
+            discovered = deviceInfo;
+    ASSERT_TRUE(discovered.assigned());
+
+    const auto deviceTypes = client.getAvailableDeviceTypes();
+    for (const auto& protocolId : {"OpenDAQNativeConfiguration", "OpenDAQNativeStreaming"})
+    {
+        const auto capability = discovered.getServerCapability(protocolId);
+        const auto options = capability.getAvailableTransportOptions();
+        ASSERT_EQ(options.getKeyList(), deviceTypes.get(protocolId).getAvailableTransportOptions().getKeyList()) << protocolId;
+        ASSERT_EQ(options.getKeyList(), List<IString>("ws", "wss"));
+        ASSERT_EQ(options.get("wss").getSecurityMode(), SecurityMode::Encrypted);
+
+        const Int port = capability.getPort();
+        ASSERT_EQ(port, options.get("ws").getPort());
+        for (const auto& connectionString : capability.getConnectionStrings())
+            ASSERT_EQ(GetConnectionStringPort(connectionString).value_or(port), port) << connectionString;
+        for (const auto& addressInfo : capability.getAddressInfo())
+            ASSERT_EQ(GetConnectionStringPort(addressInfo.getConnectionString()).value_or(port), port) << addressInfo.getConnectionString();
+    }
+
+    ASSERT_TRUE(client.addDevice(discovered.getConnectionString()).assigned());
 }
 
 TEST_F(NativeDeviceModulesTest, DiscoveringServerInfoMerge)

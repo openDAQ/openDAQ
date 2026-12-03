@@ -84,7 +84,7 @@ ErrCode AddStreamingConfigImpl::bind(IDict* streamingTypes, IAddStreamingConfig*
 
         // The bound config keeps the options and ports of the server
         const StreamingTypePtr type = types.get(typeId);
-        const auto options = add_config::KnownTransportOptions(
+        const auto options = transport_selection::KnownTransportOptions(
             transport_selection::TransportOptionsOf(objPtr.getPropertyValue(add_config::AvailableTransportOptionsProperty)),
             type.getAvailableTransportOptions());
         AddStreamingConfigPtr config = createWithImplementation<IAddStreamingConfig, AddStreamingConfigImpl>(type, options);

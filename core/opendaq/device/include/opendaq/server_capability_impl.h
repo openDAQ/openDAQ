@@ -25,6 +25,7 @@
 #include <coreobjects/property_object_impl.h>
 #include <opendaq/context_ptr.h>
 #include <opendaq/address_info_ptr.h>
+#include <opendaq/address_info_factory.h>
 #include <opendaq/transport_option_factory.h>
 #include <opendaq/container_utils.h>
 #include <opendaq/transport_selection_utils.h>
@@ -115,6 +116,9 @@ private:
 
     bool hasTransportOptions();
     bool hasPortWithoutTransportOptions();
+    StringPtr atCapabilityPort(const StringPtr& connectionString);
+    AddressInfoPtr atCapabilityPort(const AddressInfoPtr& addressInfo);
+    void moveConnectionStringsToCapabilityPort();
 
 
     static StringPtr ProtocolTypeToString(ProtocolType type);
@@ -191,8 +195,9 @@ inline ErrCode ServerCapabilityConfigImpl::setConnectionString(IString* connecti
     OPENDAQ_PARAM_NOT_NULL(connectionString);
     return daqTry([&]
     {
-        OPENDAQ_RETURN_IF_FAILED(Super::setPropertyValue(String(PrimaryConnectionString), connectionString));
-        OPENDAQ_RETURN_IF_FAILED(addConnectionString(connectionString));
+        const StringPtr atPort = atCapabilityPort(StringPtr::Borrow(connectionString));
+        OPENDAQ_RETURN_IF_FAILED(Super::setPropertyValue(String(PrimaryConnectionString), atPort));
+        OPENDAQ_RETURN_IF_FAILED(addConnectionString(atPort));
         return OPENDAQ_SUCCESS;
     });
 }
@@ -212,17 +217,17 @@ inline ErrCode ServerCapabilityConfigImpl::addConnectionString(IString* connecti
     return daqTry([&]
     {
         ListPtr<IString> connectionStrings = getTypedProperty<IList>(ConnectionStrings);
-        StringPtr connectionStringPtr = StringPtr::Borrow(connectionString);
+        const StringPtr connectionStringPtr = atCapabilityPort(StringPtr::Borrow(connectionString));
         for (const auto& str : connectionStrings)
         {
             if (str == connectionStringPtr)
                 return OPENDAQ_IGNORED;
         }
 
-        connectionStrings.pushBack(connectionString);
+        connectionStrings.pushBack(connectionStringPtr);
         OPENDAQ_RETURN_IF_FAILED(Super::setPropertyValue(String(ConnectionStrings), connectionStrings));
         if (connectionStrings.getCount() == 1)
-            OPENDAQ_RETURN_IF_FAILED(Super::setPropertyValue(String(PrimaryConnectionString), connectionString));
+            OPENDAQ_RETURN_IF_FAILED(Super::setPropertyValue(String(PrimaryConnectionString), connectionStringPtr));
 
         return OPENDAQ_SUCCESS;
     });
@@ -479,8 +484,11 @@ inline ErrCode ServerCapabilityConfigImpl::addAddressInfo(IAddressInfo* addressI
             addressStr.end(),
             [](char c) { return c == '/' || c == '.' || c == '[' || c == ']'; }),
             addressStr.end());
-    addressInfoPtr.addProperty(ObjectProperty(addressStr, addressInfo));
-    return OPENDAQ_SUCCESS;
+    return daqTry([&]
+    {
+        addressInfoPtr.addProperty(ObjectProperty(addressStr, atCapabilityPort(AddressInfoPtr::Borrow(addressInfo))));
+        return OPENDAQ_SUCCESS;
+    });
 }
 
 inline ErrCode ServerCapabilityConfigImpl::clone(IPropertyObject** cloned)
@@ -540,6 +548,50 @@ inline bool ServerCapabilityConfigImpl::hasPortWithoutTransportOptions()
     return port.assigned() && port != -1 && !hasTransportOptions();
 }
 
+// With transport options, a connection string that names a port names the port of the capability
+inline StringPtr ServerCapabilityConfigImpl::atCapabilityPort(const StringPtr& connectionString)
+{
+    if (!hasTransportOptions())
+        return connectionString;
+
+    return transport_selection::WithConnectionPort(connectionString, getTypedProperty<IInteger>(Port));
+}
+
+inline AddressInfoPtr ServerCapabilityConfigImpl::atCapabilityPort(const AddressInfoPtr& addressInfo)
+{
+    const StringPtr connectionString = addressInfo.getConnectionString();
+    const StringPtr atPort = atCapabilityPort(connectionString);
+    if (atPort == connectionString)
+        return addressInfo;
+
+    return AddressInfoBuilder()
+        .setAddress(addressInfo.getAddress())
+        .setType(addressInfo.getType())
+        .setReachabilityStatus(addressInfo.getReachabilityStatus())
+        .setConnectionString(atPort)
+        .build();
+}
+
+inline void ServerCapabilityConfigImpl::moveConnectionStringsToCapabilityPort()
+{
+    checkErrorInfo(Super::setPropertyValue(String(PrimaryConnectionString), atCapabilityPort(getTypedProperty<IString>(PrimaryConnectionString))));
+
+    auto connectionStrings = List<IString>();
+    for (const StringPtr& connectionString : getTypedProperty<IList>(ConnectionStrings))
+    {
+        const StringPtr atPort = atCapabilityPort(connectionString);
+        if (std::find(connectionStrings.begin(), connectionStrings.end(), atPort) == connectionStrings.end())
+            connectionStrings.pushBack(atPort);
+    }
+    checkErrorInfo(Super::setPropertyValue(String(ConnectionStrings), connectionStrings));
+
+    const PropertyObjectPtr addressInfos = objPtr.getPropertyValue(AddressInfo);
+    auto movedAddressInfos = PropertyObject();
+    for (const auto& prop : addressInfos.getAllProperties())
+        movedAddressInfos.addProperty(ObjectProperty(prop.getName(), atCapabilityPort(AddressInfoPtr(addressInfos.getPropertyValue(prop.getName())))));
+    objPtr.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue(String(AddressInfo), movedAddressInfos);
+}
+
 inline ErrCode ServerCapabilityConfigImpl::getAvailableTransportOptions(IDict** transportOptions)
 {
     OPENDAQ_PARAM_NOT_NULL(transportOptions);
@@ -571,7 +623,10 @@ inline ErrCode ServerCapabilityConfigImpl::setAvailableTransportOptions(IDict* t
 
         // Older clients read the Port property
         if (const auto first = FirstValue(options); first.assigned())
+        {
             OPENDAQ_RETURN_IF_FAILED(Super::setPropertyValue(String(Port), Integer(first.getPort())));
+            moveConnectionStringsToCapabilityPort();
+        }
 
         return OPENDAQ_SUCCESS;
     });
@@ -596,7 +651,10 @@ inline ErrCode ServerCapabilityConfigImpl::addAvailableTransportOption(ITranspor
 
         // the first option is the default one, whose port older clients read
         if (options.getCount() == 0)
+        {
             OPENDAQ_RETURN_IF_FAILED(Super::setPropertyValue(String(Port), Integer(option.getPort())));
+            moveConnectionStringsToCapabilityPort();
+        }
 
         return OPENDAQ_SUCCESS;
     });

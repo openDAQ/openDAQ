@@ -3494,7 +3494,7 @@ TEST_F(NativeDeviceModulesTest, StreamingNotAdvertised)
     ASSERT_EQ(dev.getStreamingSources().getCount(), 0u);
 }
 
-TEST_F(NativeDeviceModulesTest, PrimaryAddressTypeBeforeConnectionAddress)
+TEST_F(NativeDeviceModulesTest, ConnectionAddressBeforePrimaryAddressType)
 {
     SKIP_TEST_MAC_CI;
     if (test_helpers::Ipv6IsDisabled())
@@ -3515,9 +3515,9 @@ TEST_F(NativeDeviceModulesTest, PrimaryAddressTypeBeforeConnectionAddress)
     client.getModuleManager().addModule(mockModule);
 
     client.getAvailableDevices();
-    const StringPtr connectionString = "daq.nd://127.0.0.1:7420/";
+    const StringPtr connectionString = "daq.nd://[::1]:7420/";
     const auto config = client.createAddDeviceConfig(DeviceInfo(connectionString));
-    config.setPrimaryAddressType(AddressType::IPv6);
+    config.setPrimaryAddressType(AddressType::IPv4);
 
     const MirroredDeviceConfigPtr dev = client.addDevice(connectionString, config);
     const auto sources = dev.getStreamingSources();

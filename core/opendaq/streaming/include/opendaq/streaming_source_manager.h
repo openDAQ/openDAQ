@@ -69,8 +69,8 @@ private:
 
     static ListPtr<IMirroredDeviceConfig> getAllDevicesRecursively(const MirroredDeviceConfigPtr& device);
 
-    ListPtr<IAddressInfo> getSuitableAddressesInfo(const ListPtr<IAddressInfo>& availableAddressesInfo,
-                                                   const AddressInfoPtr& deviceConnectionAddress);
+    std::vector<AddressInfoPtr> getSuitableAddressesInfo(const ListPtr<IAddressInfo>& availableAddressesInfo,
+                                                         const AddressInfoPtr& deviceConnectionAddress);
     static AddressInfoPtr getDeviceConnectionAddress(const DevicePtr& device);
     void completeStreamingConnections(const MirroredDeviceConfigPtr& topDevice);
     void attachStreamingToDevice(const MirroredDeviceConfigPtr& device);
@@ -441,20 +441,20 @@ inline ListPtr<IMirroredDeviceConfig> StreamingSourceManager::getAllDevicesRecur
     return result;
 }
 
-inline ListPtr<IAddressInfo> StreamingSourceManager::getSuitableAddressesInfo(const ListPtr<IAddressInfo>& availableAddressesInfo,
-                                                                              const AddressInfoPtr& deviceConnectionAddress)
+inline std::vector<AddressInfoPtr> StreamingSourceManager::getSuitableAddressesInfo(const ListPtr<IAddressInfo>& availableAddressesInfo,
+                                                                                    const AddressInfoPtr& deviceConnectionAddress)
 {
-    auto addresses = availableAddressesInfo.toVector();
+    auto sorted = sortAddressInfos(availableAddressesInfo, primaryAddressType);
     if (deviceConnectionAddress.assigned())
     {
         const auto isConnectionAddress = [&deviceConnectionAddress](const AddressInfoPtr& addressInfo)
         {
             return addressInfo.getAddress() == deviceConnectionAddress.getAddress();
         };
-        std::stable_partition(addresses.begin(), addresses.end(), isConnectionAddress);
+        std::stable_partition(sorted.begin(), sorted.end(), isConnectionAddress);
     }
 
-    return sortAddressInfos(addresses, primaryAddressType);
+    return sorted;
 }
 
 inline AddressInfoPtr StreamingSourceManager::getDeviceConnectionAddress(const DevicePtr& device)

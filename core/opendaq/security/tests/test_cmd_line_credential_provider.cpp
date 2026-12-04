@@ -164,6 +164,29 @@ TEST_F(CmdLineCredentialProviderTest, RequestCredentialsThrowsProviderCancelledO
     ASSERT_THROW(provider.requestCredentials(CmdLineTestCredentialRequest(method)), ProviderCancelledException);
 }
 
+// No user is at the command line for an add a remote client made - the request is declined without reading input
+TEST_F(CmdLineCredentialProviderTest, RequestCredentialsDeclinesRemoteRequest)
+{
+    const auto fields = Dict<IString, ICredentialField>(
+        {{"UserName", CredentialField("UserName", CredentialFieldKind::Text, "User name")}});
+    const auto method = AuthenticationMethod("TextFieldTest", fields, "A single text field");
+    const auto request = CredentialRequestBuilder()
+                             .setComponentType(CmdLineTestComponentType())
+                             .setConnectionString("daq://device1")
+                             .setAuthenticationMethod(method)
+                             .setRemote(true)
+                             .build();
+
+    const auto provider = CmdLineCredentialProvider();
+
+    CmdLineTestStdoutSuppress noOutput;
+    CmdLineTestStdinRedirect input("john\n");
+
+    DictPtr<IString, IString> credentials;
+    ASSERT_EQ(provider->requestCredentials(request, &credentials), OPENDAQ_IGNORED);
+    ASSERT_FALSE(credentials.assigned());
+}
+
 TEST_F(CmdLineCredentialProviderTest, RequestCredentialsThrowsWhenRequestUnassigned)
 {
     const auto provider = CmdLineCredentialProvider();

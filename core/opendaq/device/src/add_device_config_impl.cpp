@@ -22,6 +22,7 @@ static const char* PrimaryAddressType = "PrimaryAddressType";
 static const char* ScanOnAdd = "ScanOnAdd";
 static const char* Streaming = "Streaming";
 static const char* AuthenticationConfig = "AuthenticationConfig";
+static const char* Remote = "Remote";
 
 static const char* DeviceTypeKey = "deviceType";
 static const char* DeviceTypeIdKey = "deviceTypeId";
@@ -94,6 +95,7 @@ void AddDeviceConfigImpl::addConfigProperties(const DictPtr<IString, ITransportO
     Super::addProperty(SparseSelectionProperty(
         add_device_config::PrimaryAddressType, add_device_config::addressTypeNames(), static_cast<Int>(AddressType::IPv4)));
     Super::addProperty(BoolProperty(add_device_config::ScanOnAdd, scanOnAdd));
+    Super::addProperty(BoolPropertyBuilder(add_device_config::Remote, False).setVisible(false).build());
     if (const auto authenticationConfig = deviceType.createAuthenticationConfig(); authenticationConfig.assigned())
         Super::addProperty(ObjectProperty(add_device_config::AuthenticationConfig, authenticationConfig));
 
@@ -223,6 +225,18 @@ ErrCode AddDeviceConfigImpl::bind(IDict* deviceTypes, IDict* streamingTypes, IAd
 
         *bound = config.detach();
     });
+}
+
+ErrCode AddDeviceConfigImpl::setRemote(Bool remote)
+{
+    return Super::setPropertyValue(String(add_device_config::Remote), Boolean(remote));
+}
+
+ErrCode AddDeviceConfigImpl::getRemote(Bool* remote)
+{
+    OPENDAQ_PARAM_NOT_NULL(remote);
+
+    return daqTry([&] { *remote = static_cast<Bool>(objPtr.getPropertyValue(add_device_config::Remote)); });
 }
 
 ErrCode AddDeviceConfigImpl::serialize(ISerializer* serializer)
@@ -361,6 +375,9 @@ ErrCode AddDeviceConfigImpl::serializePropertyValue(const StringPtr& name,
 {
     // A load takes the options from the type, a bind from the source config
     if (forUpdate && name == add_config::AvailableTransportOptionsProperty)
+        return OPENDAQ_SUCCESS;
+    // Marked by the server that receives the config - never sent, saved or bound
+    if (name == add_device_config::Remote)
         return OPENDAQ_SUCCESS;
 
     return Super::serializePropertyValue(name, value, serializer, forUpdate);

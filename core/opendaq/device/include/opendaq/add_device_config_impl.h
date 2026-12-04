@@ -45,6 +45,7 @@ public:
                         Bool scanOnAdd);
     AddDeviceConfigImpl(const DeviceTypePtr& deviceType, Partial);
 
+    // IAddDeviceConfig
     ErrCode INTERFACE_FUNC getDeviceType(IDeviceType** type) override;
     ErrCode INTERFACE_FUNC getTypeConfig(IPropertyObject** config) override;
     ErrCode INTERFACE_FUNC getPrimaryAddressType(AddressType* type) override;
@@ -59,8 +60,12 @@ public:
     ErrCode INTERFACE_FUNC setPort(Int port) override;
     ErrCode INTERFACE_FUNC getPort(Int* port) override;
 
+    // IAddDeviceConfigPrivate
     ErrCode INTERFACE_FUNC bind(IDict* deviceTypes, IDict* streamingTypes, IAddDeviceConfig** bound) override;
+    ErrCode INTERFACE_FUNC setRemote(Bool remote) override;
+    ErrCode INTERFACE_FUNC getRemote(Bool* remote) override;
 
+    // IPropertyObject
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
 
     ErrCode INTERFACE_FUNC serialize(ISerializer* serializer) override;

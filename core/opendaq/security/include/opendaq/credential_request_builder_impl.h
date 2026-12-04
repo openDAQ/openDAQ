@@ -48,6 +48,9 @@ public:
     ErrCode INTERFACE_FUNC setAuthenticationMethod(IAuthenticationMethod* authenticationMethod) override;
     ErrCode INTERFACE_FUNC getAuthenticationMethod(IAuthenticationMethod** authenticationMethod) override;
 
+    ErrCode INTERFACE_FUNC setRemote(Bool remote) override;
+    ErrCode INTERFACE_FUNC getRemote(Bool* remote) override;
+
 private:
     ComponentTypePtr componentType;
     StringPtr connectionString;
@@ -56,6 +59,7 @@ private:
     StringPtr serialNumber;
     StringPtr model;
     AuthenticationMethodPtr authenticationMethod;
+    Bool remote = False;
 };
 
 END_NAMESPACE_OPENDAQ

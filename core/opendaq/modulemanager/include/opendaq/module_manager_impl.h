@@ -86,7 +86,8 @@ private:
                             const DeviceTypePtr& deviceType,
                             const PropertyObjectPtr& deviceTypeConfig,
                             const AuthenticationConfigPtr& authenticationConfig,
-                            const DictPtr<IString, IString>& userCredentials);
+                            const DictPtr<IString, IString>& userCredentials,
+                            Bool remote);
 
     std::string getPrefixFromConnectionString(std::string connectionString) const;
     static std::pair<std::string, tsl::ordered_map<std::string, BaseObjectPtr>> SplitConnectionStringAndOptions(const std::string& connectionString);
@@ -128,7 +129,8 @@ private:
     // Resolves the credentials for `credentialRequest` - for auth method with at least one field. Consumes
     // whichever single credential provider this manager was constructed with. If `userCredentials` (the ones
     // supplied in the user's config, taken before binding) or else `authenticationConfig.getSuppliedCredential()`
-    // returns one, it is used directly instead of asking the provider to obtain one.
+    // returns one, it is used directly instead of asking the provider to obtain one. Throws CredentialsRequiredException
+    // when the provider returns no credentials, e.g. it declines the request with remote flag set.
     DictPtr<IString, IString> resolveCredentials(const AuthenticationConfigPtr& authenticationConfig,
                                                  const CredentialRequestPtr& credentialRequest,
                                                  const DictPtr<IString, IString>& userCredentials = nullptr) const;

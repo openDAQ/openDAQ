@@ -711,6 +711,32 @@ TEST_F(AddDeviceConfigLegacyTest, ToLegacySetsCredentialProperties)
     ASSERT_EQ(section(legacy, "General").getPropertyValue("Password"), "");
 }
 
+// New -> old translation fails for a supplied credential the legacy config has no place for - one of a method other than
+// UserNamePassword, or one for a type config without the deprecated Username/Password
+TEST_F(AddDeviceConfigLegacyTest, ToLegacyThrowsForCredentialWithoutLegacyForm)
+{
+    const auto pinDeviceType = DeviceTypeBuilder()
+                                   .setId("dev")
+                                   .setName("dev")
+                                   .setConnectionStringPrefix("dev")
+                                   .setDefaultConfig(createTypeConfig())
+                                   .addAuthenticationMethod(StandardPinAuthenticationMethod())
+                                   .build();
+    const auto pinConfig = AddDeviceConfig(pinDeviceType, nullptr, nullptr, True);
+    pinConfig.getAuthenticationConfig().setSuppliedCredential(Dict<IString, IString>({{"Pin", "1234"}}));
+    ASSERT_THROW(toLegacyAddDeviceConfig(pinConfig), NotSupportedException);
+
+    const auto noUsernameDeviceType = DeviceTypeBuilder()
+                                          .setId("dev")
+                                          .setName("dev")
+                                          .setConnectionStringPrefix("dev")
+                                          .addAuthenticationMethod(StandardUserNamePasswordAuthenticationMethod())
+                                          .build();
+    const auto noUsernameConfig = AddDeviceConfig(noUsernameDeviceType, nullptr, nullptr, True);
+    noUsernameConfig.getAuthenticationConfig().setSuppliedCredential(credential("user", "pw"));
+    ASSERT_THROW(toLegacyAddDeviceConfig(noUsernameConfig), NotSupportedException);
+}
+
 // Bind drops the credentials supplied on the authentication configs and prunes the deprecated Username/Password properties
 // (typically set by mistake) of the device and streaming type configs whose authentication config has the UserNamePassword
 // method, as their credential is supplied through the authentication config.

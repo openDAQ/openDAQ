@@ -35,6 +35,10 @@ ErrCode CmdLineCredentialProviderImpl::requestCredentials(ICredentialRequest* re
     OPENDAQ_PARAM_NOT_NULL(request);
 
     const auto requestPtr = CredentialRequestPtr::Borrow(request);
+    // Might be no user is at this command line for an add a remote client made - declined instead of waiting for input
+    if (requestPtr.getRemote())
+        return OPENDAQ_IGNORED;
+
     const auto authenticationMethod = requestPtr.getAuthenticationMethod();
     if (!authenticationMethod.assigned())
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDPARAMETER, "Credential request has no authentication method set");

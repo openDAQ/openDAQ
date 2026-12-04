@@ -146,6 +146,8 @@ PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyO
  * The copies hold the values of their type configs.
  * The deprecated `Username` and `Password` of a copy instead hold the credential supplied for the selected `UserNamePassword`
  * method of its authentication config, when there is one.
+ * @throws NotSupportedException when a credential is supplied for another method, or the type config lacks `Username`
+ * or `Password` - the legacy config has no other place for it.
  * The `General` section holds every legacy key.
  * Its `Username`, `Password`, `ClientType` and `ExclusiveControlDropOthers` hold their defaults.
  * `PrimaryAddressType` is `IPv4` or `IPv6`, never blank.

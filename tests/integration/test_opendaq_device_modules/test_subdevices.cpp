@@ -605,3 +605,79 @@ INSTANTIATE_TEST_SUITE_P(SubDevicesReconnectionTestGroup,
                          testing::Values(std::make_tuple(StructureProtocolType::Native,
                                                          StreamingProtocolType::NativeStreaming,
                                                          StreamingProtocolType::NativeStreaming)));
+
+// The client adds a gateway over OPC UA under MinHops, with a leaf behind it that advertises LT streaming.
+class SubDevicesStreamingTypeTest : public SubDevicesTest
+{
+public:
+    InstancePtr leaf;
+    InstancePtr gateway;
+    InstancePtr client;
+    MirroredDeviceConfigPtr gatewayDevice;
+    MirroredDeviceConfigPtr leafDevice;
+    MirroredSignalConfigPtr leafSignal;
+
+    StringPtr opcuaConnectionString(uint16_t port)
+    {
+        return fmt::format("daq.opcua://{}:{}/", ADDRESS, port);
+    }
+
+    void createLeaf()
+    {
+        leaf = test_helpers::createInstance("[[none]]", "leaf");
+        addRefDeviceModule(leaf);
+        leaf.addDevice("daqref://device0");
+
+        addLtServerModule(leaf);
+        addLtServer(leaf, WEBSOCKET_STREAMING_PORT + 1, WEBSOCKET_CONTROL_PORT + 1);
+
+        addOpcuaServerModule(leaf);
+        addOpcuaServer(leaf, OPCUA_PORT + 1);
+    }
+
+    // The gateway advertises native streaming.
+    void createGateway()
+    {
+        gateway = test_helpers::createInstance("[[none]]", "gateway");
+        addOpcuaClientModule(gateway);
+        addLtClientModule(gateway);
+        gateway.addDevice(opcuaConnectionString(OPCUA_PORT + 1));
+
+        addNativeServerModule(gateway);
+        addNativeServer(gateway, NATIVE_PORT);
+
+        addOpcuaServerModule(gateway);
+        addOpcuaServer(gateway, OPCUA_PORT);
+    }
+
+    void addGateway(const StringPtr& streamingType)
+    {
+        client = test_helpers::createInstance("[[none]]", "client");
+        addOpcuaClientModule(client);
+        addLtClientModule(client);
+        addNativeClientModule(client);
+
+        const auto connectionString = opcuaConnectionString(OPCUA_PORT);
+        const auto config = client.createAddDeviceConfig(DeviceInfo(connectionString));
+        config.getStreamingOptions().setStreamingType(streamingType);
+        config.getStreamingOptions().setStreamingMode(StreamingMode::MinHops);
+        gatewayDevice = client.addDevice(connectionString, config);
+        leafDevice = gatewayDevice.getDevices()[0];
+
+        leafSignal = leafDevice.getSignalsRecursive()[0];
+        ASSERT_TRUE(test_helpers::waitFor([&] { return leafSignal.getActiveStreamingSource().assigned(); }, std::chrono::seconds(10)));
+    }
+};
+
+TEST_F(SubDevicesStreamingTypeTest, NestedDeviceDoesNotFallBackToAnotherType)
+{
+    SKIP_TEST_MAC_CI;
+    createLeaf();
+    createGateway();
+    addGateway("OpenDAQNativeStreaming");
+
+    const auto gatewaySources = gatewayDevice.getStreamingSources();
+    ASSERT_EQ(gatewaySources.getCount(), 1u);
+    ASSERT_EQ(leafDevice.getStreamingSources().getCount(), 0u);
+    ASSERT_EQ(leafSignal.getActiveStreamingSource(), gatewaySources[0].getConnectionString());
+}

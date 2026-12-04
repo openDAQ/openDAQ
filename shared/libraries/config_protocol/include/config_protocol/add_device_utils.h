@@ -18,7 +18,7 @@
 #include <coreobjects/property_object_ptr.h>
 #include <coretypes/dictobject_factory.h>
 
-namespace daq::config_protocol
+namespace daq::config_protocol::add_device_utils
 {
 
 /*!
@@ -26,6 +26,7 @@ namespace daq::config_protocol
  * @param config The add device config. A config of another kind has none.
  * @returns The non-empty credentials, the device's under "Device" and the selected Streaming type's under "Streaming";
  * null if there are none.
+ * @throws NotSupportedException when a credential has a value in a `FilePath` field - it names a file of the client.
  */
 DictPtr<IString, IBaseObject> getSuppliedCredentials(const PropertyObjectPtr& config);
 
@@ -35,5 +36,11 @@ DictPtr<IString, IBaseObject> getSuppliedCredentials(const PropertyObjectPtr& co
  * @param credentials The credentials; null supplies none.
  */
 void setSuppliedCredentials(const PropertyObjectPtr& config, const DictPtr<IString, IBaseObject>& credentials);
+
+/*!
+ * @brief Marks the add device config of an add a remote client made, so its credential requests tell the provider so.
+ * @param config The add device config. A config of another kind is left as it is.
+ */
+void markRemoteAdd(const PropertyObjectPtr& config);
 
 }

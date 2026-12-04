@@ -22,7 +22,7 @@
 #include <opendaq/device_private_ptr.h>
 #include <opendaq/component_factory.h>
 #include <opendaq/mirrored_device.h>
-#include <config_protocol/supplied_credentials.h>
+#include <config_protocol/add_device_utils.h>
 
 namespace daq::config_protocol
 {
@@ -142,7 +142,8 @@ inline BaseObjectPtr ConfigServerDevice::addDevice(const RpcContext& context,
 
     const auto connectionString = params.get("ConnectionString");
     PropertyObjectPtr config = params.getOrDefault("Config");
-    setSuppliedCredentials(config, params.getOrDefault("Credentials", nullptr));
+    add_device_utils::setSuppliedCredentials(config, params.getOrDefault("Credentials", nullptr));
+    add_device_utils::markRemoteAdd(config);
 
     const auto dev = device.addDevice(connectionString, config);
     return ComponentHolder(dev);
@@ -175,9 +176,11 @@ inline BaseObjectPtr ConfigServerDevice::addDevices(const RpcContext& context,
             for (const auto& [connectionString, configCredentials] : connectionsCredentials)
             {
                 // Iterates over all credentials dict where key is the connection string
-                setSuppliedCredentials(connectionsConfigs.get(connectionString), configCredentials);
+                add_device_utils::setSuppliedCredentials(connectionsConfigs.get(connectionString), configCredentials);
             }
         }
+        for (const auto& [_, config] : connectionsConfigs)
+            add_device_utils::markRemoteAdd(config);
         ErrCode errorCode = device->addDevices(&devices, connectionsConfigs, errCodes, errorInfos);
         if (errCodes.assigned())
         {

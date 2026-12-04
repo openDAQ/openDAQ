@@ -36,6 +36,7 @@ public:
     ErrCode INTERFACE_FUNC getSerialNumber(IString** serialNumber) override;
     ErrCode INTERFACE_FUNC getModel(IString** model) override;
     ErrCode INTERFACE_FUNC getAuthenticationMethod(IAuthenticationMethod** authenticationMethod) override;
+    ErrCode INTERFACE_FUNC getRemote(Bool* remote) override;
 
 private:
     ComponentTypePtr componentType;
@@ -45,6 +46,7 @@ private:
     StringPtr serialNumber;
     StringPtr model;
     AuthenticationMethodPtr authenticationMethod;
+    Bool remote;
 };
 
 END_NAMESPACE_OPENDAQ

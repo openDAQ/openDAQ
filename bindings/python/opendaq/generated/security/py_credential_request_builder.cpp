@@ -150,4 +150,18 @@ void defineICredentialRequestBuilder(pybind11::module_ m, PyDaqIntf<daq::ICreden
         },
         py::return_value_policy::take_ownership,
         "Gets the authentication method currently set on the builder. / Sets the authentication method the provider must provide a credential for - typically read from `IAuthenticationConfig` when the request is being built. Required - `build()` fails if never set.");
+    cls.def_property("remote",
+        [](daq::ICredentialRequestBuilder *object)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::CredentialRequestBuilderPtr::Borrow(object);
+            return objectPtr.getRemote();
+        },
+        [](daq::ICredentialRequestBuilder *object, const bool remote)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::CredentialRequestBuilderPtr::Borrow(object);
+            objectPtr.setRemote(remote);
+        },
+        "Gets whether the request is for an add that a remote client made. / Sets whether the request is for an add that a remote client made. Optional - false by default.");
 }

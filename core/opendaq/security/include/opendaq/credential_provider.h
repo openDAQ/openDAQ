@@ -46,13 +46,16 @@ DECLARE_OPENDAQ_INTERFACE(ICredentialProvider, IBaseObject)
      * @param request The credential request to obtain credentials for.
      * @param[out] credentials The obtained credential - a dictionary of field value(s), keyed by their own
      * field id (see `ICredentialField::getId`).
+     * @retval OPENDAQ_IGNORED when the provider declines the request, e.g. an interactive one for a remote add
+     * (see `ICredentialRequest::getRemote`); `credentials` is then null. The connection may fail with
+     * `OPENDAQ_ERR_CREDENTIALS_REQUIRED` whenever the provider returns null credentials.
      */
     virtual ErrCode INTERFACE_FUNC requestCredentials(ICredentialRequest* request, IDict** credentials) = 0;
 };
 
 /*!
  * @brief Creates a `ICredentialProvider` that prompts the user for credentials via the command line -
- * supporting every `CredentialFieldKind`.
+ * supporting every `CredentialFieldKind`. Declines a remote request (see `ICredentialRequest::getRemote`).
  */
 OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(LIBRARY_FACTORY, CmdLineCredentialProvider, ICredentialProvider)
 

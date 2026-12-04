@@ -58,6 +58,8 @@ extern "C"
     daqErrCode EXPORTED daqCredentialRequestBuilder_getDisplayName(daqCredentialRequestBuilder* self, daqString** displayName);
     daqErrCode EXPORTED daqCredentialRequestBuilder_setAuthenticationMethod(daqCredentialRequestBuilder* self, daqAuthenticationMethod* authenticationMethod);
     daqErrCode EXPORTED daqCredentialRequestBuilder_getAuthenticationMethod(daqCredentialRequestBuilder* self, daqAuthenticationMethod** authenticationMethod);
+    daqErrCode EXPORTED daqCredentialRequestBuilder_setRemote(daqCredentialRequestBuilder* self, daqBool remote);
+    daqErrCode EXPORTED daqCredentialRequestBuilder_getRemote(daqCredentialRequestBuilder* self, daqBool* remote);
     daqErrCode EXPORTED daqCredentialRequestBuilder_createCredentialRequestBuilder(daqCredentialRequestBuilder** obj);
 
 #ifdef __cplusplus

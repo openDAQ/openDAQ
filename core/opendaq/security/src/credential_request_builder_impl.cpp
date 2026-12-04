@@ -120,6 +120,20 @@ ErrCode CredentialRequestBuilderImpl::getAuthenticationMethod(IAuthenticationMet
     return OPENDAQ_SUCCESS;
 }
 
+ErrCode CredentialRequestBuilderImpl::setRemote(Bool remote)
+{
+    this->remote = remote;
+    return OPENDAQ_SUCCESS;
+}
+
+ErrCode CredentialRequestBuilderImpl::getRemote(Bool* remote)
+{
+    OPENDAQ_PARAM_NOT_NULL(remote);
+
+    *remote = this->remote;
+    return OPENDAQ_SUCCESS;
+}
+
 OPENDAQ_DEFINE_CLASS_FACTORY_WITH_INTERFACE(LIBRARY_FACTORY, CredentialRequestBuilder, ICredentialRequestBuilder)
 
 END_NAMESPACE_OPENDAQ

@@ -6,6 +6,7 @@
 #include <coretypes/filesystem.h>
 #include <coretypes/json_serializer_factory.h>
 #include <credential_demo_module/module_dll.h>
+#include <opendaq/credential_provider_factory.h>
 #include <native_streaming_client_module/module_dll.h>
 #include <native_streaming_server_module/module_dll.h>
 #include <opendaq/client_type.h>
@@ -5606,6 +5607,22 @@ TEST_F(NativeDeviceModulesTest, RemoteAddDeviceWithWrongSuppliedCredentialsThrow
     const auto wrongCredentials = Dict<IString, IString>({{"UserName", "user"}, {"Password", "wrong"}});
     const auto config = CreateSuppliedCredentialConfig(serverDevice, CredentialDemoConnectionString, "UserNamePassword", wrongCredentials);
     ASSERT_THROW(serverDevice.addDevice(CredentialDemoConnectionString, config), AuthenticationFailedException);
+    ASSERT_EQ(server.getDevices().getCount(), 0u);
+}
+
+// No user is at the server's command line for an add a remote client made - its provider declines instead of prompting
+TEST_F(NativeDeviceModulesTest, RemoteAddDeviceWithoutCredentialsIsDeclinedByCmdLineProvider)
+{
+    const auto server = test_helpers::instanceBuilder().setModulePath("[[none]]").setCredentialProvider(CmdLineCredentialProvider()).build();
+    AddCredentialDemoModule(server);
+    addNativeServerModule(server);
+    server.addServer("OpenDAQNativeStreaming", nullptr);
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    const auto serverDevice = AddServerDevice(client, "daq.nd://127.0.0.1");
+
+    const auto config = CreateSuppliedCredentialConfig(serverDevice, CredentialDemoConnectionString, "UserNamePassword", Dict<IString, IString>());
+    ASSERT_THROW(serverDevice.addDevice(CredentialDemoConnectionString, config), CredentialsRequiredException);
     ASSERT_EQ(server.getDevices().getCount(), 0u);
 }
 

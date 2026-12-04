@@ -97,6 +97,16 @@ daqErrCode daqCredentialRequestBuilder_getAuthenticationMethod(daqCredentialRequ
     return reinterpret_cast<daq::ICredentialRequestBuilder*>(self)->getAuthenticationMethod(reinterpret_cast<daq::IAuthenticationMethod**>(authenticationMethod));
 }
 
+daqErrCode daqCredentialRequestBuilder_setRemote(daqCredentialRequestBuilder* self, daqBool remote)
+{
+    return reinterpret_cast<daq::ICredentialRequestBuilder*>(self)->setRemote(remote);
+}
+
+daqErrCode daqCredentialRequestBuilder_getRemote(daqCredentialRequestBuilder* self, daqBool* remote)
+{
+    return reinterpret_cast<daq::ICredentialRequestBuilder*>(self)->getRemote(remote);
+}
+
 daqErrCode daqCredentialRequestBuilder_createCredentialRequestBuilder(daqCredentialRequestBuilder** obj)
 {
     daq::ICredentialRequestBuilder* ptr = nullptr;

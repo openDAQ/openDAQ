@@ -25,6 +25,7 @@
 #include <opendaq/module_manager_factory.h>
 #include <opendaq/device_type_factory.h>
 #include <opendaq/add_component_config_factory.h>
+#include <opendaq/add_device_config_private_ptr.h>
 #include <opendaq/authentication_method_factory.h>
 #include <opendaq/component_type_builder_factory.h>
 #include <opendaq/streaming_type_factory.h>
@@ -1541,6 +1542,34 @@ TEST_F(ConfigProtocolIntegrationTest, AddDeviceSendsSuppliedCredentials)
     ASSERT_EQ(lastAddDeviceConfig.getAuthenticationConfig().getSuppliedCredential(), deviceCredential());
     ASSERT_EQ(lastAddDeviceConfig.getStreamingOptions().getStreamingConfig().getAuthenticationConfig().getSuppliedCredential(),
               streamingCredential());
+}
+
+TEST_F(ConfigProtocolIntegrationTest, AddDeviceMarksConfigRemote)
+{
+    const auto mock = dynamic_cast<test_utils::MockDevice2Impl*>(serverDevice.getObject());
+
+    clientDevice.addDevice("mock://test", createUserNamePasswordConfig());
+
+    const AddDeviceConfigPtr uploadedConfig = mock->lastAddDeviceConfig;
+    ASSERT_TRUE(uploadedConfig.asPtr<IAddDeviceConfigPrivate>().getRemote());
+}
+
+// A file path names a file of the client, so a credential with one is never sent to the server
+TEST_F(ConfigProtocolIntegrationTest, AddDeviceWithFilePathCredentialThrows)
+{
+    const auto mock = dynamic_cast<test_utils::MockDevice2Impl*>(serverDevice.getObject());
+
+    const auto deviceType = DeviceTypeBuilder()
+                                .setId("mock_key_device")
+                                .setName("mock_key_device")
+                                .setConnectionStringPrefix("daqmockkey")
+                                .addAuthenticationMethod(StandardPrivateKeyFileAuthenticationMethod())
+                                .build();
+    const auto config = AddDeviceConfig(deviceType, nullptr, nullptr, False);
+    config.getAuthenticationConfig().setSuppliedCredential(Dict<IString, IString>({{"PrivateKeyFilePath", "client.pem"}}));
+
+    ASSERT_THROW(clientDevice.addDevice("mock://test", config), NotSupportedException);
+    ASSERT_FALSE(mock->lastAddDeviceConfig.assigned());
 }
 
 // A server below protocol 27 takes the config in the legacy form instead, with the user names and passwords in its type configs.

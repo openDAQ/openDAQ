@@ -14,6 +14,7 @@ CredentialRequestImpl::CredentialRequestImpl(ICredentialRequestBuilder* credenti
     serialNumber = builderPtr.getSerialNumber();
     model = builderPtr.getModel();
     authenticationMethod = builderPtr.getAuthenticationMethod();
+    remote = builderPtr.getRemote();
 
     if (!componentType.assigned())
         DAQ_THROW_EXCEPTION(InvalidParameterException, "Component type must be assigned when creating a credential request");
@@ -78,6 +79,14 @@ ErrCode CredentialRequestImpl::getAuthenticationMethod(IAuthenticationMethod** a
     OPENDAQ_PARAM_NOT_NULL(authenticationMethod);
 
     *authenticationMethod = this->authenticationMethod.addRefAndReturn();
+    return OPENDAQ_SUCCESS;
+}
+
+ErrCode CredentialRequestImpl::getRemote(Bool* remote)
+{
+    OPENDAQ_PARAM_NOT_NULL(remote);
+
+    *remote = this->remote;
     return OPENDAQ_SUCCESS;
 }
 

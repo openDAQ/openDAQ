@@ -144,6 +144,19 @@ virtual ErrCode INTERFACE_FUNC setAuthenticationMethod(IAuthenticationMethod* au
  * @param[out] authenticationMethod The authentication method.
  */
 virtual ErrCode INTERFACE_FUNC getAuthenticationMethod(IAuthenticationMethod** authenticationMethod) = 0;
+
+/*!
+ * @brief Sets whether the request is for an add that a remote client made. Optional - false by default.
+ * @param remote True for an add made by a remote client.
+ */
+// [returnSelf]
+virtual ErrCode INTERFACE_FUNC setRemote(Bool remote) = 0;
+
+/*!
+ * @brief Gets whether the request is for an add that a remote client made.
+ * @param[out] remote True for an add made by a remote client.
+ */
+virtual ErrCode INTERFACE_FUNC getRemote(Bool* remote) = 0;
 };
 
 /*!

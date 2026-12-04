@@ -2,6 +2,7 @@
 #include <opendaq/network_interface.h>
 #include <opendaq/connected_client_info.h>
 #include <coreobjects/authentication_provider_factory.h>
+#include <coreobjects/user_factory.h>
 #include <opendaq/device_info_internal_ptr.h>
 #include "test_helpers/test_helpers.h"
 #include "test_helpers/device_modules.h"
@@ -607,9 +608,13 @@ INSTANTIATE_TEST_SUITE_P(SubDevicesReconnectionTestGroup,
                                                          StreamingProtocolType::NativeStreaming)));
 
 // The client adds a gateway over OPC UA under MinHops, with a leaf behind it that advertises LT streaming.
+// The leaf accepts only authenticated users, LT streaming excepted.
 class SubDevicesStreamingTypeTest : public SubDevicesTest
 {
 public:
+    const std::string LEAF_USERNAME = "user";
+    const std::string LEAF_PASSWORD = "pass";
+
     InstancePtr leaf;
     InstancePtr gateway;
     InstancePtr client;
@@ -622,29 +627,49 @@ public:
         return fmt::format("daq.opcua://{}:{}/", ADDRESS, port);
     }
 
-    void createLeaf()
+    // With `nativeStreaming`, the leaf also advertises native streaming.
+    void createLeaf(bool nativeStreaming)
     {
-        leaf = test_helpers::createInstance("[[none]]", "leaf");
+        const auto users = List<IUser>(User(LEAF_USERNAME, LEAF_PASSWORD));
+        leaf = test_helpers::instanceBuilder()
+                   .setModulePath("[[none]]")
+                   .setDefaultRootDeviceLocalId("leaf")
+                   .setAuthenticationProvider(StaticAuthenticationProvider(false, users))
+                   .build();
         addRefDeviceModule(leaf);
         leaf.addDevice("daqref://device0");
 
         addLtServerModule(leaf);
         addLtServer(leaf, WEBSOCKET_STREAMING_PORT + 1, WEBSOCKET_CONTROL_PORT + 1);
 
+        if (nativeStreaming)
+        {
+            addNativeServerModule(leaf);
+            addNativeServer(leaf, NATIVE_PORT + 1);
+        }
+
         addOpcuaServerModule(leaf);
         addOpcuaServer(leaf, OPCUA_PORT + 1);
     }
 
-    // The gateway advertises native streaming.
-    void createGateway()
+    // With `nativeStreaming`, the gateway advertises native streaming, and no streaming otherwise.
+    void createGateway(bool nativeStreaming)
     {
         gateway = test_helpers::createInstance("[[none]]", "gateway");
         addOpcuaClientModule(gateway);
         addLtClientModule(gateway);
-        gateway.addDevice(opcuaConnectionString(OPCUA_PORT + 1));
+        addNativeClientModule(gateway);
 
-        addNativeServerModule(gateway);
-        addNativeServer(gateway, NATIVE_PORT);
+        const auto leafConnectionString = opcuaConnectionString(OPCUA_PORT + 1);
+        const auto config = gateway.createAddDeviceConfig(DeviceInfo(leafConnectionString));
+        test_helpers::setDeviceCredentials(config, "OpenDAQOPCUAConfiguration", LEAF_USERNAME, LEAF_PASSWORD, false);
+        gateway.addDevice(leafConnectionString, config);
+
+        if (nativeStreaming)
+        {
+            addNativeServerModule(gateway);
+            addNativeServer(gateway, NATIVE_PORT);
+        }
 
         addOpcuaServerModule(gateway);
         addOpcuaServer(gateway, OPCUA_PORT);
@@ -667,17 +692,54 @@ public:
         leafSignal = leafDevice.getSignalsRecursive()[0];
         ASSERT_TRUE(test_helpers::waitFor([&] { return leafSignal.getActiveStreamingSource().assigned(); }, std::chrono::seconds(10)));
     }
+
+    static void assertProtocol(const StreamingPtr& streaming, const std::string& prefix)
+    {
+        ASSERT_EQ(streaming.getConnectionString().toStdString().rfind(prefix + "://", 0), 0u) << streaming.getConnectionString();
+    }
 };
 
 TEST_F(SubDevicesStreamingTypeTest, NestedDeviceDoesNotFallBackToAnotherType)
 {
     SKIP_TEST_MAC_CI;
-    createLeaf();
-    createGateway();
+    createLeaf(false);
+    createGateway(true);
     addGateway("OpenDAQNativeStreaming");
 
     const auto gatewaySources = gatewayDevice.getStreamingSources();
     ASSERT_EQ(gatewaySources.getCount(), 1u);
     ASSERT_EQ(leafDevice.getStreamingSources().getCount(), 0u);
     ASSERT_EQ(leafSignal.getActiveStreamingSource(), gatewaySources[0].getConnectionString());
+}
+
+TEST_F(SubDevicesStreamingTypeTest, AutoChoosesTheTypeOfEachDevice)
+{
+    SKIP_TEST_MAC_CI;
+    createLeaf(false);
+    createGateway(true);
+    addGateway("Auto");
+
+    const auto gatewaySources = gatewayDevice.getStreamingSources();
+    ASSERT_EQ(gatewaySources.getCount(), 1u);
+    assertProtocol(gatewaySources[0], "daq.ns");
+
+    const auto leafSources = leafDevice.getStreamingSources();
+    ASSERT_EQ(leafSources.getCount(), 1u);
+    assertProtocol(leafSources[0], "daq.lt");
+    ASSERT_EQ(leafSignal.getActiveStreamingSource(), leafSources[0].getConnectionString());
+}
+
+TEST_F(SubDevicesStreamingTypeTest, AutoTriesTheNextTypeBelowGatewayWithoutStreaming)
+{
+    SKIP_TEST_MAC_CI;
+    createLeaf(true);
+    createGateway(false);
+    addGateway("Auto");
+
+    ASSERT_EQ(gatewayDevice.getStreamingSources().getCount(), 0u);
+
+    const auto leafSources = leafDevice.getStreamingSources();
+    ASSERT_EQ(leafSources.getCount(), 1u);
+    assertProtocol(leafSources[0], "daq.lt");
+    ASSERT_EQ(leafSignal.getActiveStreamingSource(), leafSources[0].getConnectionString());
 }

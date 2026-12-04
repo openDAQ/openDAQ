@@ -472,42 +472,6 @@ TEST_F(AddDeviceConfigTest, BindAutoDropsStreamingConfigs)
     ASSERT_EQ(boundOptions.getAvailableStreamingConfigs().getCount(), 0u);
 }
 
-TEST_F(AddDeviceConfigTest, BindSelectsGivenStreamingTypeId)
-{
-    const auto config = createMirroredConfig();
-    const auto options = config.getStreamingOptions();
-    options.setStreamingType("a");
-    options.setStreamingMode(StreamingMode::MinConnections);
-    options.getStreamingConfig().getTypeConfig().setPropertyValue("Id", "changedA");
-    options.getAvailableStreamingConfigs().get("b").getTypeConfig().setPropertyValue("Id", "changedB");
-
-    const auto configPrivate = config.asPtr<IAddDeviceConfigPrivate>();
-    const auto deviceTypes = Dict<IString, IDeviceType>({{"dev", config.getDeviceType()}});
-    const auto streamingTypes =
-        Dict<IString, IStreamingType>({{"a", createStreamingType("a")}, {"b", createStreamingType("b")}, {"c", createStreamingType("c")}});
-    const auto bindWith = [&](const StringPtr& typeId)
-    {
-        const auto bound = configPrivate.bind(deviceTypes, streamingTypes, typeId);
-        return bound.getStreamingOptions();
-    };
-
-    const auto unlisted = bindWith("c");
-    ASSERT_EQ(unlisted.getStreamingType(), "c");
-    ASSERT_EQ(unlisted.getAvailableStreamingConfigs().getKeyList(), List<IString>("c"));
-    ASSERT_EQ(unlisted.getStreamingConfig().getTypeConfig().getPropertyValue("Id"), "c");
-    ASSERT_EQ(unlisted.getStreamingMode(), StreamingMode::MinConnections);
-
-    const auto unselected = bindWith("b");
-    ASSERT_EQ(unselected.getAvailableStreamingConfigs().getKeyList(), List<IString>("b"));
-    ASSERT_EQ(unselected.getStreamingConfig().getTypeConfig().getPropertyValue("Id"), "b");
-
-    ASSERT_EQ(bindWith("a").getStreamingConfig().getTypeConfig().getPropertyValue("Id"), "changedA");
-
-    const auto notGiven = bindWith("x");
-    ASSERT_FALSE(notGiven.getStreamingType().assigned());
-    ASSERT_EQ(notGiven.getAvailableStreamingConfigs().getCount(), 0u);
-}
-
 TEST_F(AddDeviceConfigTest, BindDefaultStreamingOptions)
 {
     const auto config = createMirroredConfig();

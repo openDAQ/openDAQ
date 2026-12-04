@@ -41,7 +41,6 @@ DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfigPrivate, IBaseObject)
      * @param deviceTypes The available Device types, keyed by ID
      * @param streamingTypes The available Streaming types, keyed by ID
      * @param[out] bound The bound config
-     * @param streamingTypeId The Streaming type to select instead of the selected one
      * @retval OPENDAQ_ERR_NOTFOUND when the Device type is not among the given types.
      * @retval OPENDAQ_ERR_INVALIDVALUE when the values of this config don't fit the given types.
      *
@@ -49,18 +48,13 @@ DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfigPrivate, IBaseObject)
      * Unset values take the current defaults of the given types.
      * A Mirrored Device type lists only the selected Streaming type.
      * It selects `None` when the selected Streaming type is not among the given types.
-     * A given `streamingTypeId` is selected and listed instead, or `None` when it is not among the given types.
-     * Its config takes the defaults of its Streaming type unless it is already the selected type.
      * The supplied credentials of the authentication configs are not kept.
      * The deprecated `Username` and `Password` of a type config are reset to their defaults when its authentication config
      * has the `UserNamePassword` method, as the credential of such a type is supplied through the authentication config.
      * A type without that method keeps them: its module has no authentication config to get the credential from, so it
      * still reads them from the type config.
      */
-    virtual ErrCode INTERFACE_FUNC bind(IDict* deviceTypes,
-                                        IDict* streamingTypes,
-                                        IAddDeviceConfig** bound,
-                                        IString* streamingTypeId = nullptr) = 0;
+    virtual ErrCode INTERFACE_FUNC bind(IDict* deviceTypes, IDict* streamingTypes, IAddDeviceConfig** bound) = 0;
 };
 
 /*!@}*/

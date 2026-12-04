@@ -532,13 +532,8 @@ public:
     {
         createdConnectionStrings.pushBack(connectionString);
         createdConfigs.pushBack(config);
-        if (!returnDevices)
-            return OPENDAQ_SUCCESS;
-
-        DevicePtr created = createWithImplementation<IDevice, ScanTestDevice>(NullContext(), nullptr, String("dev"));
-        for (const auto& capability : connectedCapabilities)
-            created.getInfo().asPtr<IDeviceInfoInternal>().addServerCapability(capability);
-        *device = created.detach();
+        if (returnDevices)
+            *device = createWithImplementation<IDevice, ScanTestDevice>(NullContext(), nullptr, String("dev")).detach();
         return OPENDAQ_SUCCESS;
     }
 
@@ -584,7 +579,6 @@ public:
     ListPtr<IString> createdConnectionStrings = List<IString>();
     ListPtr<IPropertyObject> createdConfigs = List<IPropertyObject>();
     ListPtr<IDeviceInfo> availableDevices = List<IDeviceInfo>();
-    ListPtr<IServerCapability> connectedCapabilities = List<IServerCapability>();
     bool failDeviceTypes = false;
     bool returnDevices = false;
 };
@@ -924,25 +918,15 @@ protected:
         return ids;
     }
 
-    static std::string selected(const AddDeviceConfigPtr& config)
+    std::string selected(const AddDeviceConfigPtr& config)
     {
-        const auto options = config.getStreamingOptions();
-        const auto streamingConfig = options.assigned() ? options.getStreamingConfig() : nullptr;
-        return streamingConfig.assigned() ? streamingConfig.getStreamingType().getId().toStdString() : "";
-    }
-
-    std::string resolved(const AddDeviceConfigPtr& config)
-    {
-        Caps caps;
+        const auto availableTypes = manager.asPtr<IModuleManagerUtils>().getAvailableStreamingTypes();
+        auto streamingTypes = Dict<IString, IStreamingType>();
         for (const auto& id : listed(config))
-            caps.push_back({id, streaming});
-        module->connectedCapabilities = deviceInfo("", caps).getServerCapabilities();
-        module->returnDevices = true;
+            streamingTypes.set(id, availableTypes.get(id));
 
-        const auto connectionString = config.getDeviceType().getConnectionStringPrefix() + "://dev";
-        const auto parent = Component(NullContext(), nullptr, "parent");
-        const auto device = manager.asPtr<IModuleManagerUtils>().createDevice(connectionString, parent, config);
-        return selected(device.asPtr<IComponentPrivate>(true).getComponentConfig().asPtr<IAddDeviceConfig>());
+        const auto streamingType = selectStreamingType(streamingTypes, config.getDeviceType());
+        return streamingType.assigned() ? streamingType.getId().toStdString() : "";
     }
 
     TypesTestModule* module = nullptr;
@@ -1090,7 +1074,7 @@ TEST_F(ModuleManagerAddConfigTest, DiscoveredStreamingTypes)
     {
         const auto config = create(deviceInfo("daq://x", row.caps), "mockdev");
         ASSERT_EQ(listed(config), row.expectedListed);
-        ASSERT_EQ(resolved(config), row.expectedSelected);
+        ASSERT_EQ(selected(config), row.expectedSelected);
     }
 }
 
@@ -1099,14 +1083,14 @@ TEST_F(ModuleManagerAddConfigTest, ConnectionStringOnly)
     const auto bare = create(deviceInfo("mockdev://"));
     ASSERT_EQ(bare.getDeviceType().getId(), "mockdev");
     ASSERT_EQ(listed(bare), (Strs{"mockstr", "free"}));
-    ASSERT_EQ(resolved(bare), "mockstr");
+    ASSERT_EQ(selected(bare), "mockstr");
 
     const auto withHost = create(deviceInfo("mockdev://192.168.0.1"), "mockdev");
     ASSERT_EQ(withHost.getDeviceType().getId(), "mockdev");
 
     const auto unlinked = create(deviceInfo("unlinked://"));
     ASSERT_EQ(listed(unlinked), (Strs{"mockstr", "free"}));
-    ASSERT_EQ(resolved(unlinked), "mockstr");
+    ASSERT_EQ(selected(unlinked), "mockstr");
 
     AddDeviceConfigPtr config;
     ASSERT_EQ(create(deviceInfo("mockdev://"), "extdev", config), OPENDAQ_ERR_INVALIDPARAMETER);
@@ -1117,9 +1101,9 @@ TEST_F(ModuleManagerAddConfigTest, NativeSelectedWithoutLinkedType)
 {
     module->addStreamingType("OpenDAQNativeStreaming", nullptr, streamingConfig());
 
-    ASSERT_EQ(resolved(create(deviceInfo("unlinked://"))), "OpenDAQNativeStreaming");
-    ASSERT_EQ(resolved(create(deviceInfo("mockdev://"))), "mockstr");
-    ASSERT_EQ(resolved(create(deviceInfo("daq://x", {{"unlinked", cfg}, {"free", streaming}}))), "free");
+    ASSERT_EQ(selected(create(deviceInfo("unlinked://"))), "OpenDAQNativeStreaming");
+    ASSERT_EQ(selected(create(deviceInfo("mockdev://"))), "mockstr");
+    ASSERT_EQ(selected(create(deviceInfo("daq://x", {{"unlinked", cfg}, {"free", streaming}}))), "free");
 }
 
 class ParentTypesTestDevice : public Device
@@ -1227,7 +1211,7 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceResolvesSmartForConfigType)
     daqClearErrorInfo();
 }
 
-TEST_F(ModuleManagerAddConfigTest, CreateDeviceSelectsAdvertisedStreamingType)
+TEST_F(ModuleManagerAddConfigTest, CreateDeviceStoresAuto)
 {
     module->returnDevices = true;
 
@@ -1239,26 +1223,13 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceSelectsAdvertisedStreamingType)
         return device.asPtr<IComponentPrivate>(true).getComponentConfig().asPtr<IAddDeviceConfig>();
     };
 
-    ASSERT_EQ(selected(storedConfig()), "");
+    ASSERT_EQ(storedConfig().getStreamingOptions().getStreamingType(), streaming_selection::Auto);
 
-    module->connectedCapabilities = deviceInfo("mockdev://dev", {{"free", streaming}}).getServerCapabilities();
-    ASSERT_EQ(selected(storedConfig()), "free");
-    module->connectedCapabilities.clear();
-
-    const auto info = deviceInfo("x://discovered", {{"mockdev", cfg}, {"free", streaming}});
-    info.setManufacturer("openDAQ");
-    info.setSerialNumber("scan_test");
-    module->availableDevices.pushBack(info);
-    utils.getAvailableDevices();
-    ASSERT_EQ(selected(storedConfig()), "free");
-
-    const AddDeviceConfigPtr config = utils.createAddDeviceConfig(info);
+    const AddDeviceConfigPtr config = utils.createAddDeviceConfig(deviceInfo("x://discovered", {{"mockdev", cfg}, {"free", streaming}}));
     ASSERT_EQ(config.getStreamingOptions().getStreamingType(), streaming_selection::Auto);
-    module->connectedCapabilities = deviceInfo("mockdev://dev", {{"mockstr", streaming}}).getServerCapabilities();
     const auto stored = storedConfig(config);
-    ASSERT_EQ(listed(stored), (Strs{"mockstr"}));
-    ASSERT_EQ(selected(stored), "mockstr");
-    ASSERT_EQ(listed(config), (Strs{"free"}));
+    ASSERT_EQ(stored.getStreamingOptions().getStreamingType(), streaming_selection::Auto);
+    ASSERT_TRUE(listed(stored).empty());
 }
 
 TEST_F(ModuleManagerAddConfigTest, CreateStreamingConfig)

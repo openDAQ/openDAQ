@@ -191,7 +191,7 @@ ErrCode AddDeviceConfigImpl::clone(IPropertyObject** cloned)
     });
 }
 
-ErrCode AddDeviceConfigImpl::bind(IDict* deviceTypes, IDict* streamingTypes, IAddDeviceConfig** bound, IString* streamingTypeId)
+ErrCode AddDeviceConfigImpl::bind(IDict* deviceTypes, IDict* streamingTypes, IAddDeviceConfig** bound)
 {
     OPENDAQ_PARAM_NOT_NULL(bound);
 
@@ -205,7 +205,7 @@ ErrCode AddDeviceConfigImpl::bind(IDict* deviceTypes, IDict* streamingTypes, IAd
         AddDeviceConfigPtr config;
         const auto bindSaved = [&](const SerializedObjectPtr& saved)
         {
-            config = BindSaved(saved, deviceTypes, streamingTypes, scanOnAddDefault, objPtr.asPtr<IAddDeviceConfig>(), streamingTypeId);
+            config = BindSaved(saved, deviceTypes, streamingTypes, scanOnAddDefault, objPtr.asPtr<IAddDeviceConfig>());
         };
         JsonDeserializer().callCustomProc(bindSaved, serializer.getOutput());
 
@@ -263,18 +263,16 @@ ErrCode AddDeviceConfigImpl::Deserialize(ISerializedObject* serialized, IBaseObj
 AddDeviceConfigPtr AddDeviceConfigImpl::Bind(const SerializedObjectPtr& saved,
                                              const DictPtr<IString, IDeviceType>& deviceTypes,
                                              const DictPtr<IString, IStreamingType>& streamingTypes,
-                                             Bool scanOnAdd,
-                                             const StringPtr& streamingTypeId)
+                                             Bool scanOnAdd)
 {
-    return BindSaved(saved, deviceTypes, streamingTypes, scanOnAdd, nullptr, streamingTypeId);
+    return BindSaved(saved, deviceTypes, streamingTypes, scanOnAdd, nullptr);
 }
 
 AddDeviceConfigPtr AddDeviceConfigImpl::BindSaved(const SerializedObjectPtr& saved,
                                                   const DictPtr<IString, IDeviceType>& deviceTypes,
                                                   const DictPtr<IString, IStreamingType>& streamingTypes,
                                                   Bool scanOnAdd,
-                                                  const AddDeviceConfigPtr& source,
-                                                  const StringPtr& streamingTypeId)
+                                                  const AddDeviceConfigPtr& source)
 {
     if (!saved.hasKey("__type") || saved.readString("__type") != SerializeId())
         return nullptr;
@@ -288,13 +286,14 @@ AddDeviceConfigPtr AddDeviceConfigImpl::BindSaved(const SerializedObjectPtr& sav
     {
         const auto deviceType = deviceTypes.get(deviceTypeId);
         const auto savedValues = saved.readSerializedObject(add_device_config::PropValuesKey);
-        StringPtr typeId = streamingTypeId;
-        if (!typeId.assigned() && savedValues.hasKey(add_device_config::Streaming))
-            typeId = AddStreamingOptionsImpl::SavedStreamingType(savedValues.readSerializedObject(add_device_config::Streaming));
-
         auto selectedStreamingType = Dict<IString, IStreamingType>();
-        if (typeId.assigned() && !isStreamingTypeIdReserved(typeId) && givenStreamingTypes.hasKey(typeId))
-            selectedStreamingType.set(typeId, givenStreamingTypes.get(typeId));
+        if (savedValues.hasKey(add_device_config::Streaming))
+        {
+            const auto savedOptions = savedValues.readSerializedObject(add_device_config::Streaming);
+            const auto typeId = AddStreamingOptionsImpl::SavedStreamingType(savedOptions);
+            if (!isStreamingTypeIdReserved(typeId) && givenStreamingTypes.hasKey(typeId))
+                selectedStreamingType.set(typeId, givenStreamingTypes.get(typeId));
+        }
 
         auto sourceStreamingConfigs = Dict<IString, IAddStreamingConfig>();
         if (source.assigned())
@@ -321,8 +320,6 @@ AddDeviceConfigPtr AddDeviceConfigImpl::BindSaved(const SerializedObjectPtr& sav
         dynamic_cast<AddDeviceConfigImpl*>(config.getObject())
             ->addConfigProperties(deviceOptions, selectedStreamingType, streamingOptions, scanOnAdd);
         checkErrorInfo(config.asPtr<IUpdatable>()->updateInternal(saved, nullptr));
-        if (const auto options = config.getStreamingOptions(); streamingTypeId.assigned() && options.assigned())
-            options.setStreamingType(selectedStreamingType.hasKey(streamingTypeId) ? streamingTypeId : nullptr);
         return config;
     }
     catch (const DaqException& e)

@@ -71,10 +71,7 @@ TEST_F(ModulesDefaultConfigTest, AddDeviceWithoutConfigStoresCreatedConfig)
 
     const AddDeviceConfigPtr stored = device.asPtr<IComponentPrivate>(true).getComponentConfig();
     ASSERT_TRUE(stored.assigned());
-    const auto expected = instance.createAddDeviceConfig(device.getInfo());
-    ASSERT_EQ(expected.getStreamingOptions().getStreamingType(), "Auto");
-    expected.getStreamingOptions().setStreamingType("OpenDAQNativeStreaming");
-    test_helpers::testPropObjsEquality(bound(instance, expected), stored);
+    test_helpers::testPropObjsEquality(bound(instance, instance.createAddDeviceConfig(DeviceInfo(connectionString))), stored);
     ASSERT_EQ(stored.getStreamingOptions().getStreamingMode(), StreamingMode::MinHops);
 }
 

@@ -5518,7 +5518,8 @@ TEST_F(NativeDeviceModulesTest, GatewayAddsDeviceWithAddDeviceConfig)
     ASSERT_TRUE(clientGatewayDevice.addDevice(connectionString, config).assigned());
 
     const auto stored = gateway.getDevices()[0].getAddDeviceConfig();
-    ASSERT_EQ(stored.getStreamingOptions().getAvailableStreamingConfigs().getKeyList(), List<IString>("OpenDAQNativeStreaming"));
+    ASSERT_EQ(stored.getStreamingOptions().getStreamingType(), "Auto");
+    ASSERT_EQ(stored.getStreamingOptions().getAvailableStreamingConfigs().getCount(), 0u);
     ASSERT_EQ(stored.getTypeConfig().getPropertyValue("ConfigProtocolRequestTimeout"), 5000);
 }
 

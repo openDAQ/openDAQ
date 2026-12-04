@@ -1074,32 +1074,14 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
 
     const DevicePtr device =
         connectDevice(connectionStringPtr, parent, deviceType, connectionConfig, authenticationConfig, deviceCredentials);
-    if (!device.assigned())
-        return device;
-
-    onCompleteCapabilities(device, discoveredDeviceInfo);
-
-    const auto resolveStreamingType = [&]() -> AddDeviceConfigPtr
+    if (device.assigned())
     {
-        const auto options = addDeviceConfig.getStreamingOptions();
-        if (!options.assigned())
-            return addDeviceConfig;
-
-        const StringPtr typeId = options.getStreamingType();
-        if (!typeId.assigned() || typeId != streaming_selection::Auto)
-            return addDeviceConfig;
-
-        const auto advertisedTypes = getAdvertisedStreamingTypes(device.getInfo().getServerCapabilities(), streamingTypes);
-        const auto streamingType = selectStreamingType(getListableStreamingTypes(advertisedTypes, loggerComponent), deviceType);
-        const StringPtr resolvedTypeId = streamingType.assigned() ? streamingType.getId() : String("");
-        return addDeviceConfig.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, streamingTypes, resolvedTypeId);
-    };
-
-    if (const auto devicePrivate = device.asPtrOrNull<IDevicePrivate>(true); devicePrivate.assigned())
-        devicePrivate.setStreamingCredentials(streamingCredentials);
-
-    if (const auto& componentPrivate = device.asPtrOrNull<IComponentPrivate>(true); componentPrivate.assigned())
-        componentPrivate.setComponentConfig(resolveStreamingType());
+        onCompleteCapabilities(device, discoveredDeviceInfo);
+        if (const auto devicePrivate = device.asPtrOrNull<IDevicePrivate>(true); devicePrivate.assigned())
+            devicePrivate.setStreamingCredentials(streamingCredentials);
+        if (const auto& componentPrivate = device.asPtrOrNull<IComponentPrivate>(true); componentPrivate.assigned())
+            componentPrivate.setComponentConfig(addDeviceConfig);
+    }
     return device;
 }
 

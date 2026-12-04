@@ -340,7 +340,7 @@ ErrCode MirroredDeviceBase<Interfaces...>::setComponentConfig(IPropertyObject* c
         return OPENDAQ_SUCCESS;
 
     const auto options = addDeviceConfig.getStreamingOptions();
-    if (!options.assigned() || !options.getStreamingConfig().assigned())
+    if (!options.assigned() || !options.getStreamingType().assigned())
         return OPENDAQ_SUCCESS;
 
     auto deviceSelf = this->template borrowPtr<DevicePtr>();

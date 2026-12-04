@@ -59,10 +59,7 @@ public:
     ErrCode INTERFACE_FUNC setPort(Int port) override;
     ErrCode INTERFACE_FUNC getPort(Int* port) override;
 
-    ErrCode INTERFACE_FUNC bind(IDict* deviceTypes,
-                                IDict* streamingTypes,
-                                IAddDeviceConfig** bound,
-                                IString* streamingTypeId = nullptr) override;
+    ErrCode INTERFACE_FUNC bind(IDict* deviceTypes, IDict* streamingTypes, IAddDeviceConfig** bound) override;
 
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
 
@@ -74,8 +71,7 @@ public:
     static AddDeviceConfigPtr Bind(const SerializedObjectPtr& saved,
                                    const DictPtr<IString, IDeviceType>& deviceTypes,
                                    const DictPtr<IString, IStreamingType>& streamingTypes,
-                                   Bool scanOnAdd,
-                                   const StringPtr& streamingTypeId = nullptr);
+                                   Bool scanOnAdd);
 
 protected:
     ErrCode serializeCustomValues(ISerializer* serializer, bool forUpdate) override;
@@ -95,8 +91,7 @@ private:
                                         const DictPtr<IString, IDeviceType>& deviceTypes,
                                         const DictPtr<IString, IStreamingType>& streamingTypes,
                                         Bool scanOnAdd,
-                                        const AddDeviceConfigPtr& source,
-                                        const StringPtr& streamingTypeId);
+                                        const AddDeviceConfigPtr& source);
 
     void addConfigProperties(const DictPtr<IString, ITransportOption>& transportOptions,
                              const DictPtr<IString, IStreamingType>& streamingTypes,

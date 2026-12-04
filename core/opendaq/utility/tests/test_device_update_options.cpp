@@ -835,7 +835,7 @@ TEST_F(DeviceUpdateOptionsTest, AuthConfigWithUpdateOptions)
 
         auto savedAuthConfig = authDeviceOptions.getAuthenticationConfig();
         ASSERT_TRUE(savedAuthConfig.assigned());
-        ASSERT_EQ(savedAuthConfig.getSelectedAuthenticationMethod().getId(), "UserNamePassword");
+        ASSERT_EQ(savedAuthConfig.getAuthenticationMethod().getId(), "UserNamePassword");
 
         // The credentials are never saved, regardless of what was supplied when the device was originally added.
         ASSERT_EQ(savedAuthConfig.getSuppliedCredential().getCount(), 0u);

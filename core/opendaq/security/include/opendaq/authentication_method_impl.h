@@ -18,23 +18,37 @@
 #include <opendaq/authentication_method.h>
 #include <opendaq/authentication_method_internal.h>
 #include <opendaq/credential_field_ptr.h>
-#include <coretypes/impl.h>
+#include <coreobjects/property_object_impl.h>
 #include <coretypes/dictobject_factory.h>
-#include <coretypes/serializable.h>
 #include <coretypes/serialized_object.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
-class AuthenticationMethodImpl final : public ImplementationOf<IAuthenticationMethod, IAuthenticationMethodInternal, ISerializable>
+// An immutable property object: its properties are read-only and the object is frozen once created.
+// The credential fields are the children of the nested "Fields" object, in declaration order, named by their ids.
+class AuthenticationMethodImpl final : public GenericPropertyObjectImpl<IPropertyObject, IAuthenticationMethod, IAuthenticationMethodInternal>
 {
+    class Partial
+    {
+        Partial()
+        {
+        }
+        friend class AuthenticationMethodImpl;
+    };
+
 public:
+    using Super = GenericPropertyObjectImpl<IPropertyObject, IAuthenticationMethod, IAuthenticationMethodInternal>;
+
     AuthenticationMethodImpl(const StringPtr& id, const DictPtr<IString, ICredentialField>& fields, const StringPtr& description);
+    // Creates the properties only, with no values set and not frozen - for deserialization
+    explicit AuthenticationMethodImpl(Partial);
 
     ErrCode INTERFACE_FUNC getId(IString** id) override;
     ErrCode INTERFACE_FUNC getFields(IDict** fields) override;
     ErrCode INTERFACE_FUNC getDescription(IString** description) override;
 
-    ErrCode INTERFACE_FUNC serialize(ISerializer* serializer) override;
+    ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
+
     ErrCode INTERFACE_FUNC getSerializeId(ConstCharPtr* id) const override;
     static ConstCharPtr SerializeId();
     static ErrCode Deserialize(ISerializedObject* serialized, IBaseObject* context, IFunction* factoryCallback, IBaseObject** obj);
@@ -43,9 +57,8 @@ public:
     ErrCode INTERFACE_FUNC acceptsCredentials(IDict* credentials, Bool* accepts) override;
 
 private:
-    StringPtr id;
-    DictPtr<IString, ICredentialField> fields;
-    StringPtr description;
+    void initProperties();
+    DictPtr<IString, ICredentialField> onGetFields();
 };
 
 END_NAMESPACE_OPENDAQ

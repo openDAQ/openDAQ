@@ -1,6 +1,8 @@
 opendaq_set_cmake_folder_context(TARGET_FOLDER_NAME)
 set(MODULE_NAME security)
 
+set(TEST_HEADERS test_helpers.h)
+
 set(TEST_SOURCES test_credential_field.cpp
                  test_authentication_method.cpp
                  test_authentication_config.cpp
@@ -14,6 +16,7 @@ opendaq_prepare_test_runner(TEST_APP FOR ${MODULE_NAME}
                        SOURCES
                            test_app.cpp
                            ${TEST_SOURCES}
+                           ${TEST_HEADERS}
 )
 
 target_link_libraries(${TEST_APP} PRIVATE daq::coreobjects

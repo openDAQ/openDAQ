@@ -236,6 +236,19 @@ TEST_F(AddDeviceConfigLegacyTest, AutoPrioritizesListedTypes)
     ASSERT_EQ(general.getPropertyValue("AllowedStreamingProtocols"), toList({}));
 }
 
+TEST_F(AddDeviceConfigLegacyTest, AutoComesBackAsTheFirstPrioritizedType)
+{
+    const auto streamingTypes = Dict<IString, IStreamingType>({{OtherId, createStreamingType(OtherId)},
+                                                               {NativeId, createStreamingType(NativeId)},
+                                                               {"linked", createLinkedStreamingType("linked")}});
+    const auto config = AddDeviceConfig(createDeviceType(), streamingTypes, nullptr, True);
+    ASSERT_EQ(config.getStreamingOptions().getStreamingType(), "Auto");
+
+    const auto roundTrip =
+        fromLegacyAddDeviceConfig(toLegacyAddDeviceConfig(config), createDeviceType(), streamingTypes, nullptr, True, loggerComponent);
+    ASSERT_EQ(roundTrip.getStreamingOptions().getStreamingType(), "linked");
+}
+
 TEST_F(AddDeviceConfigLegacyTest, SelectedTypeIsTheOnlyPrioritizedType)
 {
     const auto streamingTypes =

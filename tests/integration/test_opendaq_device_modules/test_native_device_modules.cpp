@@ -3271,10 +3271,10 @@ TEST_F(NativeDeviceModulesTest, TestLeafDeviceUnreachableIPv4Streaming)
                             ServerCapability(streamingCapability.getProtocolId(), streamingCapability.getProtocolName(), streamingCapability.getProtocolType());
 
                     {
-                        // Set fake port so streaming connection will fail
-                        auto ipv4Address = "127.0.0.1";
+                        // Set unreachable address so streaming connection will fail
+                        auto ipv4Address = "192.0.2.1";
                         auto connectionStringIpv4 =
-                                String(fmt::format("{}://{}:{}", "daq.ns", ipv4Address, 7425));
+                                String(fmt::format("{}://{}:{}", "daq.ns", ipv4Address, 7420));
                         capReplacement.addConnectionString(connectionStringIpv4);
                         capReplacement.addAddress(ipv4Address);
 
@@ -3380,10 +3380,10 @@ TEST_F(NativeDeviceModulesTest, TestLeafDeviceUnreachableIPv6Streaming)
                             ServerCapability(streamingCapability.getProtocolId(), streamingCapability.getProtocolName(), streamingCapability.getProtocolType());
 
                     {
-                        // Set fake port so streaming connection will fail
-                        auto ipv6Address = "[::1]";
+                        // Set unreachable address so streaming connection will fail
+                        auto ipv6Address = "[100::1]";
                         auto connectionStringIpv6 =
-                                String(fmt::format("{}://{}:{}", "daq.ns", ipv6Address, 7425));
+                                String(fmt::format("{}://{}:{}", "daq.ns", ipv6Address, 7420));
                         capReplacement.addConnectionString(connectionStringIpv6);
                         capReplacement.addAddress(ipv6Address);
 
@@ -3419,6 +3419,7 @@ TEST_F(NativeDeviceModulesTest, TestLeafDeviceUnreachableIPv6Streaming)
     auto config = client.createDefaultAddDeviceConfig();
     PropertyObjectPtr general = config.getPropertyValue("General");
     general.setPropertyValue("StreamingConnectionHeuristic", 1); // MIN HOPS
+    general.setPropertyValue("PrimaryAddressType", "IPv6");
     const auto dev = client.addDevice("daq.nd://[::1]:7421/", config);
 
     dev.addDevice("daq.nd://[::1]");

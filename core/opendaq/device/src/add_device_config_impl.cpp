@@ -99,17 +99,10 @@ void AddDeviceConfigImpl::addConfigProperties(const DictPtr<IString, ITransportO
 
     add_config::AddTransportSelection(objPtr, transportOptions);
 
-    if (!takesStreamings(deviceType) || !streamingTypes.assigned() || streamingTypes.getCount() == 0)
+    if (!takesStreamings(deviceType))
         return;
 
-    auto streamingConfigs = Dict<IString, IAddStreamingConfig>();
-    for (const auto& [typeId, streamingType] : streamingTypes)
-    {
-        const auto typeOptions = streamingOptions(streamingType);
-        streamingConfigs.set(typeId, createWithImplementation<IAddStreamingConfig, AddStreamingConfigImpl>(streamingType, typeOptions));
-    }
-
-    const auto options = createWithImplementation<IAddStreamingOptions, AddStreamingOptionsImpl>(streamingConfigs);
+    const auto options = createWithImplementation<IAddStreamingOptions, AddStreamingOptionsImpl>(streamingTypes, streamingOptions);
     Super::addProperty(ObjectProperty(add_device_config::Streaming, options));
 }
 
@@ -298,7 +291,7 @@ AddDeviceConfigPtr AddDeviceConfigImpl::BindSaved(const SerializedObjectPtr& sav
         {
             const auto savedOptions = savedValues.readSerializedObject(add_device_config::Streaming);
             const auto typeId = AddStreamingOptionsImpl::SavedStreamingType(savedOptions);
-            if (givenStreamingTypes.hasKey(typeId))
+            if (!isStreamingTypeIdReserved(typeId) && givenStreamingTypes.hasKey(typeId))
                 selectedStreamingType.set(typeId, givenStreamingTypes.get(typeId));
         }
 

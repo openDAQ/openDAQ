@@ -281,11 +281,13 @@ device.addStreaming("daq.credential_demo_streaming://credential_demo_device", st
 ```cpp
 auto config = instance.createAddDeviceConfig(deviceInfo);
 config.getAuthenticationConfig().setAuthenticationMethod("UserNamePassword");
+config.getStreamingOptions().setStreamingType("OpenDAQNativeStreaming");
 config.getStreamingOptions().getStreamingConfig().getAuthenticationConfig().setAuthenticationMethod("PrivateKeyFile");
 auto device = instance.addDevice("daq://openDAQ_1234", config);
 ```
 
-Left untouched - or with no add-device config passed at all - it is on the streaming type's own default method. A method with fields still needs a supplied credential or a registered, compatible credential provider - failing (`CredentialsRequiredException`) for just that one source if neither is available, caught locally and only logged, never failing the surrounding `addDevice` call.
+The default selection is `Auto`, which has no streaming config: select a Streaming type before setting up its authentication. With `Auto`, the Streaming type chosen once the device is connected uses its default config.
+Left untouched - with `Auto` selected, or with no add-device config passed at all - it is on the streaming type's own default method. A method with fields still needs a supplied credential or a registered, compatible credential provider - failing (`CredentialsRequiredException`) for just that one source if neither is available, caught locally and only logged, never failing the surrounding `addDevice` call.
 
 ---
 

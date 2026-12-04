@@ -1,5 +1,6 @@
 #include <testutils/testutils.h>
 #include <opendaq/streaming_type_factory.h>
+#include <opendaq/streaming_type_utils.h>
 #include <opendaq/device_type_ptr.h>
 #include <opendaq/component_type_builder_factory.h>
 #include <opendaq/component_type_private.h>
@@ -84,6 +85,22 @@ TEST_F(StreamingTypeTest, DeserializeMinimal)
     const StreamingTypePtr deserialized = JsonDeserializer().deserialize(json, nullptr, nullptr);
     ASSERT_EQ(deserialized.getId(), "id");
     ASSERT_FALSE(deserialized.getLinkedDeviceType().assigned());
+}
+
+TEST_F(StreamingTypeTest, OrderStreamingTypes)
+{
+    const auto deviceType = DeviceTypeBuilder().setId("dev").setConnectionStringPrefix("dev").build();
+    const auto makeType = [](const std::string& id) { return StreamingTypeBuilder().setId(id).setConnectionStringPrefix(id); };
+
+    auto types = Dict<IString, IStreamingType>();
+    for (const auto& id : {"Custom", "OpenDAQNativeStreaming", "Other"})
+        types.set(id, makeType(id).build());
+    types.set("Linked", makeType("Linked").setLinkedDeviceType(deviceType).build());
+
+    std::vector<std::string> ids;
+    for (const auto& type : orderStreamingTypes(types, deviceType))
+        ids.push_back(type.getId());
+    ASSERT_EQ(ids, (std::vector<std::string>{"Linked", "OpenDAQNativeStreaming", "Custom", "Other"}));
 }
 
 END_NAMESPACE_OPENDAQ

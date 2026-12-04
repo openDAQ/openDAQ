@@ -210,8 +210,11 @@ needing a registered provider behind my back, and how to control its authenticat
 `StreamingSourceManager`'s auto-attach uses the add-streaming config selected in the add-device config's
 streaming options - its authentication config is
 `config.getStreamingOptions().getStreamingConfig().getAuthenticationConfig()`, set up the same way as the
-device's own (method selection, supplied credential). Left untouched, it is on the streaming type's *default*
-(first-added) method, and a device added with no add-device config at all gets that default as well.
+device's own (method selection, supplied credential). That config exists only once a Streaming type is
+selected with `config.getStreamingOptions().setStreamingType(...)`: the default selection `Auto` has none, and
+the type it chooses once the device is connected uses its default config. Left untouched, it is on the
+streaming type's *default* (first-added) method, and a device added with `Auto` or with no add-device config
+at all gets that default as well.
 
 - **Given** a device added with auto-attach streaming config enabled, to a streaming type whose *default*
   method is field-less (e.g. `credential_demo_module`'s `"CredentialDemoStreaming"`, which adds Anonymous

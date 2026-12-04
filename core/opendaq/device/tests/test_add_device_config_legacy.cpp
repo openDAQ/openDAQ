@@ -95,6 +95,11 @@ protected:
         ASSERT_EQ(authenticationConfig.getSuppliedCredential().getCount(), 0u);
     }
 
+    static StreamingTypePtr createLinkedStreamingType(const StringPtr& id)
+    {
+        return StreamingTypeBuilder().setId(id).setName(id).setConnectionStringPrefix(id).setLinkedDeviceType(createDeviceType()).build();
+    }
+
     PropertyObjectPtr createLegacyConfig() const
     {
         auto devices = PropertyObject();
@@ -217,6 +222,43 @@ INSTANTIATE_TEST_SUITE_P(
         IdentityCase{"Unspecified", DeviceKind::Unspecified, "OpenDAQLTStreaming", StreamingMode::MinHops, AddressType::IPv4, True, 1},
         IdentityCase{"Adapter", DeviceKind::Adapter, "", StreamingMode::MinHops, AddressType::IPv4, True, 1}),
     [](const testing::TestParamInfo<IdentityCase>& info) { return info.param.name; });
+
+TEST_F(AddDeviceConfigLegacyTest, AutoPrioritizesListedTypes)
+{
+    const auto streamingTypes = Dict<IString, IStreamingType>({{OtherId, createStreamingType(OtherId)},
+                                                               {NativeId, createStreamingType(NativeId)},
+                                                               {"linked", createLinkedStreamingType("linked")}});
+    const auto config = AddDeviceConfig(createDeviceType(), streamingTypes, nullptr, True);
+
+    const auto general = section(toLegacyAddDeviceConfig(config), "General");
+    ASSERT_EQ(general.getPropertyValue("PrioritizedStreamingProtocols"), toList({"linked", NativeId, OtherId, LtId}));
+    ASSERT_EQ(general.getPropertyValue("AutomaticallyConnectStreaming"), True);
+    ASSERT_EQ(general.getPropertyValue("AllowedStreamingProtocols"), toList({}));
+}
+
+TEST_F(AddDeviceConfigLegacyTest, AutoComesBackAsTheFirstPrioritizedType)
+{
+    const auto streamingTypes = Dict<IString, IStreamingType>({{OtherId, createStreamingType(OtherId)},
+                                                               {NativeId, createStreamingType(NativeId)},
+                                                               {"linked", createLinkedStreamingType("linked")}});
+    const auto config = AddDeviceConfig(createDeviceType(), streamingTypes, nullptr, True);
+    ASSERT_EQ(config.getStreamingOptions().getStreamingType(), "Auto");
+
+    const auto roundTrip =
+        fromLegacyAddDeviceConfig(toLegacyAddDeviceConfig(config), createDeviceType(), streamingTypes, nullptr, True, loggerComponent);
+    ASSERT_EQ(roundTrip.getStreamingOptions().getStreamingType(), "linked");
+}
+
+TEST_F(AddDeviceConfigLegacyTest, SelectedTypeIsTheOnlyPrioritizedType)
+{
+    const auto streamingTypes =
+        Dict<IString, IStreamingType>({{OtherId, createStreamingType(OtherId)}, {NativeId, createStreamingType(NativeId)}});
+    const auto config = AddDeviceConfig(createDeviceType(), streamingTypes, nullptr, True);
+    config.getStreamingOptions().setStreamingType(OtherId);
+
+    const auto general = section(toLegacyAddDeviceConfig(config), "General");
+    ASSERT_EQ(general.getPropertyValue("PrioritizedStreamingProtocols"), toList({OtherId}));
+}
 
 TEST_F(AddDeviceConfigLegacyTest, OldToNewToOldIsStableAfterOnePass)
 {
@@ -653,17 +695,17 @@ TEST_F(AddDeviceConfigLegacyTest, DeviceConfigWithoutUsernameSuppliesNoCredentia
     assertNoCredential(config.getStreamingOptions().getAvailableStreamingConfigs().get(OtherId).getAuthenticationConfig());
 }
 
-TEST_F(AddDeviceConfigLegacyTest, NoStreamingOptionsDoesNotConnectStreaming)
+TEST_F(AddDeviceConfigLegacyTest, NoListedStreamingTypesConnectsWellKnownProtocols)
 {
-    const auto connects = [](DeviceKind kind)
+    const auto general = [](DeviceKind kind)
     {
         const auto legacy = toLegacyAddDeviceConfig(AddDeviceConfig(createDeviceType(kind), nullptr, nullptr, True));
-        return static_cast<Bool>(section(legacy, "General").getPropertyValue("AutomaticallyConnectStreaming"));
+        return section(legacy, "General");
     };
 
-    ASSERT_FALSE(connects(DeviceKind::Mirrored));
-    ASSERT_FALSE(connects(DeviceKind::Unspecified));
-    ASSERT_TRUE(connects(DeviceKind::Adapter));
+    ASSERT_EQ(general(DeviceKind::Mirrored).getPropertyValue("PrioritizedStreamingProtocols"), toList({NativeId, LtId}));
+    ASSERT_EQ(general(DeviceKind::Mirrored).getPropertyValue("AutomaticallyConnectStreaming"), True);
+    ASSERT_EQ(general(DeviceKind::Adapter).getPropertyValue("AutomaticallyConnectStreaming"), True);
 }
 
 TEST_F(AddDeviceConfigLegacyTest, StreamingTypesTakeEntriesAndCapabilityPrefixes)

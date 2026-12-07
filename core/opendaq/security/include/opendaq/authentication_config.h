@@ -36,9 +36,10 @@ BEGIN_NAMESPACE_OPENDAQ
  * config (see `IAddDeviceConfig::getAuthenticationConfig`), so that reloading it later goes through the same
  * credential-request process again.
  *
- * Is itself a Property object - `"AuthenticationMethod"` is a Selection property whose candidates are the
- * supported methods' own ids, as plain strings (the real `IAuthenticationMethod` objects themselves - fields
- * and all - are reachable via `getAuthenticationMethods()`, keyed by that same id).
+ * Is itself a Property object - `"AuthenticationMethod"` is a string property whose selection values are the
+ * supported methods' own ids, and its value is the selected method's id. Each supported method is a read-only
+ * object property named by its id, visible only while selected (the same methods are reachable via
+ * `getAvailableAuthenticationMethods()`, keyed by that same id).
  * A directly-supplied credential is carried as a `"SuppliedCredential"` property - a dictionary of field
  * value(s), keyed by their own field id (see `ICredentialField::getId`); its default value is an empty
  * dictionary, which means "none supplied" (the module asks the registered credential provider instead). A
@@ -54,31 +55,29 @@ BEGIN_NAMESPACE_OPENDAQ
 DECLARE_OPENDAQ_INTERFACE(IAuthenticationConfig, IBaseObject)
 {
     /*!
-     * @brief Gets the authentication method currently selected - the one of `getAuthenticationMethods()`
-     * whose own id matches the selected `"AuthenticationMethod"` property value.
-     * @param[out] authenticationMethod The currently selected authentication method.
+     * @brief Gets the selected authentication method - the one of `getAvailableAuthenticationMethods()` whose own id
+     * is the value of the `"AuthenticationMethod"` property.
+     * @param[out] authenticationMethod The selected authentication method.
      */
-    virtual ErrCode INTERFACE_FUNC getSelectedAuthenticationMethod(IAuthenticationMethod** authenticationMethod) = 0;
+    virtual ErrCode INTERFACE_FUNC getAuthenticationMethod(IAuthenticationMethod** authenticationMethod) = 0;
 
     /*!
      * @brief Selects the authentication method to use, by its own id - the typed equivalent of
-     * `setPropertySelectionValue("AuthenticationMethod", authenticationMethodId)`. Selecting a new method always
+     * `setPropertyValue("AuthenticationMethod", authenticationMethodId)`. Selecting a new method always
      * resets `"SuppliedCredential"` back to empty.
-     * @param authenticationMethodId The id of one of `getAuthenticationMethods()`'s own keys.
-     * @throws NotFoundException if `authenticationMethodId` doesn't match any of this config's supported
+     * @param authenticationMethodId The id of one of `getAvailableAuthenticationMethods()`'s own keys.
+     * @throws NotFoundException if `authenticationMethodId` doesn't match any of this config's available
      * authentication methods.
      */
     virtual ErrCode INTERFACE_FUNC setAuthenticationMethod(IString* authenticationMethodId) = 0;
 
     /*!
-     * @brief Gets every authentication method this config supports, keyed by their own id - the full set of
-     * `"AuthenticationMethod"` selection candidates, i.e. the methods the component type this config was built
-     * from supports. An equal, typed alternative to reading the candidates generically off the
-     * `"AuthenticationMethod"` property.
-     * @param[out] authenticationMethods The supported authentication methods, keyed by their own id.
+     * @brief Gets every authentication method this config offers, keyed by their own id - the selection values of the
+     * `"AuthenticationMethod"` property, i.e. the methods the component type this config was built from supports.
+     * @param[out] authenticationMethods The available authentication methods, keyed by their own id.
      */
     // [templateType(authenticationMethods, IString, IAuthenticationMethod)]
-    virtual ErrCode INTERFACE_FUNC getAuthenticationMethods(IDict** authenticationMethods) = 0;
+    virtual ErrCode INTERFACE_FUNC getAvailableAuthenticationMethods(IDict** authenticationMethods) = 0;
 
     // [templateType(credential, IString, IString)]
     /*!
@@ -106,7 +105,7 @@ DECLARE_OPENDAQ_INTERFACE(IAuthenticationConfig, IBaseObject)
 /*!
  * @brief Builds an `AuthenticationConfig` supporting every authentication method described in
  * `authenticationMethods`. Each entry becomes one candidate value of the resulting config's
- * `"AuthenticationMethod"` Selection property (see `IAuthenticationConfig`); its first entry,
+ * `"AuthenticationMethod"` property (see `IAuthenticationConfig`); its first entry,
  * in dict iteration order, starts out selected.
  *
  * A config that only ever supports one method is simply the one-entry case of this: pass a

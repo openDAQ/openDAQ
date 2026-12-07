@@ -60,6 +60,7 @@ class CredentialDemoModuleIntegrationTest : public testing::Test
 public:
     static constexpr const char* DeviceConnectionString = "daq.credential_demo://credential_demo_device";
     static constexpr const char* StreamingConnectionString = "daq.credential_demo_streaming://credential_demo_device";
+    static constexpr const char* StreamingTypeId = "CredentialDemoStreaming";
 
     InstancePtr createClientInstance(const CredentialProviderPtr& credentialProvider = nullptr)
     {
@@ -201,6 +202,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, AddDeviceConnectsStreamingWithSepara
     auto instance = createClientInstance(); // No credential provider registered - must not be needed.
 
     const auto config = instance.createAddDeviceConfig(DeviceInfo(DeviceConnectionString));
+    config.getStreamingOptions().setStreamingType(StreamingTypeId);
     auto streamingAuthConfig = config.getStreamingOptions().getStreamingConfig().getAuthenticationConfig();
     streamingAuthConfig.asPtr<IPropertyObject>().setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
     streamingAuthConfig.setSuppliedCredential(Dict<IString, IString>({{"UserName", "user"}, {"Password", "pass"}}));
@@ -274,7 +276,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, AuthenticationSettingsViaUpdateOptio
     const auto options = DeviceUpdateOptions(str);
     const auto savedAuthConfig = options.getChildDeviceOptions()[0].getAuthenticationConfig();
     ASSERT_TRUE(savedAuthConfig.assigned());
-    ASSERT_EQ(savedAuthConfig.getSelectedAuthenticationMethod().getId(), "UserNamePassword");
+    ASSERT_EQ(savedAuthConfig.getAuthenticationMethod().getId(), "UserNamePassword");
 
     savedAuthConfig.setAuthenticationMethod("Pin");
     savedAuthConfig.setSuppliedCredential(Dict<IString, IString>({{"Pin", "1234"}}));
@@ -361,7 +363,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, DeviceKeepsSuppliedCredentialsOutOfA
     ASSERT_EQ(device.asPtr<IDevicePrivate>().getDeviceCredentials(), userCredentials());
 
     const auto attachedAuthConfig = device.getAddDeviceConfig().getAuthenticationConfig();
-    ASSERT_EQ(attachedAuthConfig.getSelectedAuthenticationMethod().getId(), "UserNamePassword");
+    ASSERT_EQ(attachedAuthConfig.getAuthenticationMethod().getId(), "UserNamePassword");
     ASSERT_EQ(attachedAuthConfig.getSuppliedCredential().getCount(), 0u);
 }
 
@@ -370,6 +372,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, DeviceKeepsSuppliedStreamingCredenti
     auto instance = createClientInstance();
 
     const auto config = instance.createAddDeviceConfig(DeviceInfo(DeviceConnectionString));
+    config.getStreamingOptions().setStreamingType(StreamingTypeId);
     const auto streamingAuthConfig = config.getStreamingOptions().getStreamingConfig().getAuthenticationConfig();
     streamingAuthConfig.setAuthenticationMethod("UserNamePassword");
     streamingAuthConfig.setSuppliedCredential(userCredentials());
@@ -381,6 +384,6 @@ TEST_F(CredentialDemoModuleIntegrationTest, DeviceKeepsSuppliedStreamingCredenti
     ASSERT_EQ(device.asPtr<IMirroredDevice>().getStreamingSources().getCount(), 1u);
 
     const auto attachedAuthConfig = device.getAddDeviceConfig().getStreamingOptions().getStreamingConfig().getAuthenticationConfig();
-    ASSERT_EQ(attachedAuthConfig.getSelectedAuthenticationMethod().getId(), "UserNamePassword");
+    ASSERT_EQ(attachedAuthConfig.getAuthenticationMethod().getId(), "UserNamePassword");
     ASSERT_EQ(attachedAuthConfig.getSuppliedCredential().getCount(), 0u);
 }

@@ -15,6 +15,7 @@
 #include <opendaq/device_info_factory.h>
 #include <opendaq/module_manager_utils_ptr.h>
 #include <opendaq/add_streaming_options_ptr.h>
+#include <opendaq/streaming_type_utils.h>
 #include <opendaq/device_info_internal_ptr.h>
 #include <opendaq/device_impl.h>
 #include <opendaq/module_manager_errors.h>
@@ -785,7 +786,6 @@ TEST_F(ModuleManagerTypesTest, ReservedStreamingTypeIdLogsWarning)
     const auto config = manager.asPtr<IModuleManagerUtils>().createAddDeviceConfig(DeviceInfo("mockdev://"));
     const auto options = config.getStreamingOptions();
     ASSERT_EQ(options.getAvailableStreamingConfigs().getKeyList(), List<IString>("mockstr"));
-    ASSERT_EQ(options.getStreamingConfig().getStreamingType().getId(), "mockstr");
 
     bool logged = false;
     while (!logged && lastMessage.waitForMessage(1000))
@@ -918,11 +918,15 @@ protected:
         return ids;
     }
 
-    static std::string selected(const AddDeviceConfigPtr& config)
+    std::string selected(const AddDeviceConfigPtr& config)
     {
-        const auto options = config.getStreamingOptions();
-        const auto streamingConfig = options.assigned() ? options.getStreamingConfig() : nullptr;
-        return streamingConfig.assigned() ? streamingConfig.getStreamingType().getId().toStdString() : "";
+        const auto availableTypes = manager.asPtr<IModuleManagerUtils>().getAvailableStreamingTypes();
+        auto streamingTypes = Dict<IString, IStreamingType>();
+        for (const auto& id : listed(config))
+            streamingTypes.set(id, availableTypes.get(id));
+
+        const auto streamingType = selectStreamingType(streamingTypes, config.getDeviceType());
+        return streamingType.assigned() ? streamingType.getId().toStdString() : "";
     }
 
     TypesTestModule* module = nullptr;
@@ -1207,27 +1211,25 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceResolvesSmartForConfigType)
     daqClearErrorInfo();
 }
 
-TEST_F(ModuleManagerAddConfigTest, CreateDeviceListsStreamingTypesOfDiscoveredDevice)
+TEST_F(ModuleManagerAddConfigTest, CreateDeviceStoresAuto)
 {
-    const auto info = deviceInfo("x://discovered", {{"mockdev", cfg}, {"free", streaming}});
-    info.setManufacturer("m");
-    info.setSerialNumber("discovered");
-    module->availableDevices.pushBack(info);
     module->returnDevices = true;
 
     const ModuleManagerUtilsPtr utils = manager;
     const auto parent = Component(NullContext(), nullptr, "parent");
-    const auto storedConfig = [&](const char* connectionString)
+    const auto storedConfig = [&](const AddDeviceConfigPtr& config = nullptr)
     {
-        const auto device = utils.createDevice(connectionString, parent);
+        const auto device = utils.createDevice("mockdev://dev", parent, config);
         return device.asPtr<IComponentPrivate>(true).getComponentConfig().asPtr<IAddDeviceConfig>();
     };
 
-    const auto discovered = storedConfig("mockdev://mockdev0");
-    ASSERT_EQ(listed(discovered), (Strs{"free"}));
-    ASSERT_EQ(selected(discovered), "free");
+    ASSERT_EQ(storedConfig().getStreamingOptions().getStreamingType(), streaming_selection::Auto);
 
-    ASSERT_EQ(selected(storedConfig("mockdev://undiscovered")), "mockstr");
+    const AddDeviceConfigPtr config = utils.createAddDeviceConfig(deviceInfo("x://discovered", {{"mockdev", cfg}, {"free", streaming}}));
+    ASSERT_EQ(config.getStreamingOptions().getStreamingType(), streaming_selection::Auto);
+    const auto stored = storedConfig(config);
+    ASSERT_EQ(stored.getStreamingOptions().getStreamingType(), streaming_selection::Auto);
+    ASSERT_TRUE(listed(stored).empty());
 }
 
 TEST_F(ModuleManagerAddConfigTest, CreateStreamingConfig)

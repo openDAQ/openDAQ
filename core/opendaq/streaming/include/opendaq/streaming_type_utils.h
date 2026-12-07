@@ -22,8 +22,34 @@
 #include <coretypes/dictobject_factory.h>
 #include <algorithm>
 #include <string>
+#include <vector>
 
 BEGIN_NAMESPACE_OPENDAQ
+
+/*!
+ * @brief The values of the `StreamingType` selection that are not Streaming type IDs.
+ */
+namespace streaming_selection
+{
+/*!
+ * @brief Selects no streaming.
+ */
+inline constexpr const char* None = "None";
+
+/*!
+ * @brief Selects the Streaming type automatically.
+ */
+inline constexpr const char* Auto = "Auto";
+
+/*!
+ * @brief Checks whether an ID is one of the selection values that are not Streaming type IDs.
+ * @param id The ID
+ */
+inline bool isPseudoTypeId(const StringPtr& id)
+{
+    return id == None || id == Auto;
+}
+}
 
 /*!
  * @brief Checks whether a Streaming type ID is reserved.
@@ -32,12 +58,12 @@ BEGIN_NAMESPACE_OPENDAQ
  * Add streaming options can't list a Streaming type with a reserved ID.
  * An empty ID is reserved.
  * An ID that contains `.` or `'` is reserved.
- * `StreamingType`, `StreamingMode` and `None` are reserved.
+ * `StreamingType`, `StreamingMode`, `None` and `Auto` are reserved.
  */
 inline bool isStreamingTypeIdReserved(const StringPtr& id)
 {
     const std::string value = id;
-    return value.empty() || value == "StreamingType" || value == "StreamingMode" || value == "None" ||
+    return value.empty() || value == "StreamingType" || value == "StreamingMode" || streaming_selection::isPseudoTypeId(id) ||
            value.find_first_of(".'") != std::string::npos;
 }
 
@@ -131,26 +157,43 @@ inline StreamingTypePtr findLinkedStreamingType(const DictPtr<IString, IStreamin
 }
 
 /*!
+ * @brief Orders the streaming types by priority for a device type.
+ * @param streamingTypes The streaming types to order, keyed by ID
+ * @param deviceType The device type
+ *
+ * The types linked to the device type come first.
+ * `OpenDAQNativeStreaming` comes next.
+ * The other types follow in the order of the dictionary.
+ */
+inline std::vector<StreamingTypePtr> orderStreamingTypes(const DictPtr<IString, IStreamingType>& streamingTypes,
+                                                         const DeviceTypePtr& deviceType)
+{
+    const auto deviceTypeId = deviceType.assigned() ? deviceType.getId() : nullptr;
+    const auto rank = [deviceTypeId](const StreamingTypePtr& streamingType)
+    {
+        const DeviceTypePtr linkedDeviceType = streamingType.getLinkedDeviceType();
+        return (linkedDeviceType.assigned() && linkedDeviceType.getId() == deviceTypeId) ? 0
+               : (streamingType.getId() == "OpenDAQNativeStreaming")                     ? 1
+                                                                                         : 2;
+    };
+    auto orderedTypes = streamingTypes.getValueList().toVector();
+    std::stable_sort(orderedTypes.begin(),
+                     orderedTypes.end(),
+                     [&](const StreamingTypePtr& lhs, const StreamingTypePtr& rhs) { return rank(lhs) < rank(rhs); });
+    return orderedTypes;
+}
+
+/*!
  * @brief Selects the default streaming type for a device type.
  * @param streamingTypes The streaming types to select from, keyed by ID
  * @param deviceType The device type
  *
- * The type linked to the device type is selected.
- * Without one, `OpenDAQNativeStreaming` is selected when among the types, else the first type.
- * Returns null when there are no types.
+ * Returns the first type in the order of `orderStreamingTypes`, or null when there are none.
  */
 inline StreamingTypePtr selectStreamingType(const DictPtr<IString, IStreamingType>& streamingTypes, const DeviceTypePtr& deviceType)
 {
-    if (const auto linkedType = findLinkedStreamingType(streamingTypes, deviceType); linkedType.assigned())
-        return linkedType;
-
-    if (streamingTypes.hasKey("OpenDAQNativeStreaming"))
-        return streamingTypes.get("OpenDAQNativeStreaming");
-
-    if (streamingTypes.getCount() > 0)
-        return streamingTypes.getValueList()[0];
-
-    return nullptr;
+    const auto orderedTypes = orderStreamingTypes(streamingTypes, deviceType);
+    return !orderedTypes.empty() ? orderedTypes.front() : nullptr;
 }
 
 END_NAMESPACE_OPENDAQ

@@ -86,10 +86,10 @@ def print_authentication_support(authentication_config):
         print_indented('- Authentication: not supported by this device type', 1)
         return
 
-    methods = authentication_config.authentication_methods
+    methods = authentication_config.available_authentication_methods
     print_indented('- Authentication methods: ' + ', '.join(methods.keys()), 1)
 
-    selected = authentication_config.selected_authentication_method
+    selected = authentication_config.authentication_method
     print_indented('- Selected method: ' + selected.id + ' - ' + selected.description, 1)
 
 

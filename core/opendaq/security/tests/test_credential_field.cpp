@@ -1,6 +1,10 @@
 #include <gtest/gtest.h>
 #include <opendaq/credential_field_factory.h>
 #include <coretypes/dictobject_factory.h>
+#include <coreobjects/property_object_ptr.h>
+#include <coreobjects/property_object_protected_ptr.h>
+#include <coreobjects/property_object_internal_ptr.h>
+#include "test_helpers.h"
 
 using CredentialFieldTest = testing::Test;
 
@@ -100,5 +104,102 @@ INSTANTIATE_TEST_SUITE_P(
         std::make_tuple(CredentialFieldKind::Secret, false)
     )
 );
+
+// The metadata is copied, so the dictionary given to the factory is not frozen.
+TEST_F(CredentialFieldTest, GivenMetadataStaysUnfrozen)
+{
+    auto metadata = Dict<IString, IString>({{"Extensions", "pem"}});
+    const CredentialFieldPtr field = CredentialField("PrivateKeyFilePath", CredentialFieldKind::FilePath, "Private key file", True, metadata);
+
+    ASSERT_NO_THROW(metadata.set("Extensions", "key"));
+    ASSERT_EQ(field.getMetadata().get("Extensions"), "pem");
+}
+
+// The kind is saved as its name.
+TEST_F(CredentialFieldTest, KindIsSavedAsName)
+{
+    const CredentialFieldPtr field = CredentialField("TestFieldId", CredentialFieldKind::Secret, "Test field name");
+
+    ASSERT_EQ(field.asPtr<IPropertyObject>().getPropertyValue("Kind"), "Secret");
+}
+
+// A kind unknown to this version fails the deserialization.
+TEST_F(CredentialFieldTest, UnknownKindFailsDeserialization)
+{
+    const CredentialFieldPtr field = CredentialField("TestFieldId", CredentialFieldKind::Secret, "Test field name");
+    const auto serializer = JsonSerializer();
+    field.serialize(serializer);
+    std::string serialized = serializer.getOutput();
+    const auto kindPosition = serialized.find("\"Secret\"");
+    ASSERT_NE(kindPosition, std::string::npos);
+    serialized.replace(kindPosition, std::string("\"Secret\"").size(), "\"TestUnknownKind\"");
+
+    ASSERT_THROW(JsonDeserializer().deserialize(String(serialized), nullptr, nullptr), InvalidParameterException);
+}
+
+// A credential field is an immutable property object - frozen, with all its properties read-only, the metadata included.
+// The same holds for a created, a cloned and a deserialized field.
+class CredentialFieldImmutabilityTest : public testing::TestWithParam<test_helpers::ObjectOrigin>
+{
+protected:
+    // Test values only, with the kind, "required" and the metadata all non-default
+    static CredentialFieldPtr createField()
+    {
+        return CredentialField("TestFieldId",
+                               CredentialFieldKind::FilePath,
+                               "Test field name",
+                               False,
+                               Dict<IString, IString>({{"TestKey1", "TestValue1"}, {"TestKey2", "TestValue2"}}));
+    }
+
+    CredentialFieldPtr obtainField() const
+    {
+        return test_helpers::obtainObject(GetParam(), createField());
+    }
+};
+
+TEST_P(CredentialFieldImmutabilityTest, KeepsValues)
+{
+    const CredentialFieldPtr field = obtainField();
+    const auto expectedMetadata = Dict<IString, IString>({{"TestKey1", "TestValue1"}, {"TestKey2", "TestValue2"}});
+
+    ASSERT_EQ(field.getId(), "TestFieldId");
+    ASSERT_EQ(field.getKind(), CredentialFieldKind::FilePath);
+    ASSERT_EQ(field.getName(), "Test field name");
+    ASSERT_FALSE(field.isRequired());
+    ASSERT_EQ(field.getMetadata(), expectedMetadata);
+}
+
+TEST_P(CredentialFieldImmutabilityTest, IsFrozenWithReadOnlyProperties)
+{
+    const PropertyObjectPtr fieldObject = obtainField().asPtr<IPropertyObject>();
+
+    ASSERT_TRUE(fieldObject.isFrozen());
+    for (const auto& property : fieldObject.getAllProperties())
+        ASSERT_TRUE(property.getReadOnly()) << property.getName();
+}
+
+TEST_P(CredentialFieldImmutabilityTest, SettersThrow)
+{
+    const PropertyObjectPtr fieldObject = obtainField().asPtr<IPropertyObject>();
+
+    ASSERT_THROW(fieldObject.setPropertyValue("Name", "OtherTestFieldName"), FrozenException);
+    ASSERT_THROW(fieldObject.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue("Name", "OtherTestFieldName"), FrozenException);
+    ASSERT_THROW(fieldObject.addProperty(StringProperty("OtherTestProperty", "")), FrozenException);
+}
+
+TEST_P(CredentialFieldImmutabilityTest, MetadataIsFrozen)
+{
+    const CredentialFieldPtr field = obtainField();
+
+    ASSERT_THROW(field.getMetadata().set("TestKey1", "OtherTestValue"), FrozenException);
+}
+
+INSTANTIATE_TEST_SUITE_P(ObjectOrigins,
+                         CredentialFieldImmutabilityTest,
+                         testing::Values(test_helpers::ObjectOrigin::Created,
+                                         test_helpers::ObjectOrigin::Cloned,
+                                         test_helpers::ObjectOrigin::Deserialized),
+                         test_helpers::objectOriginName);
 
 END_NAMESPACE_OPENDAQ

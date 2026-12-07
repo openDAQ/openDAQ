@@ -71,25 +71,26 @@ Carries the authentication settings for a single connection attempt. Lives along
 
 | Property | Description |
 |---|---|
-| `"AuthenticationMethod"` (Selection) | Candidates are the supported methods' own ids, as plain strings - the selection value is the currently selected id. The real `IAuthenticationMethod` objects (fields and all) are reached separately, via `getAuthenticationMethods()`, keyed by that same id. A config returned by `componentType.createAuthenticationConfig()` (see [§2](#2-extensions-to-existing-interfaces)) is self-contained - every authentication method the component type supports is a selection candidate here, not just one - so the caller switches methods by changing this property's selection, without fetching a different config object. Changing this property unconditionally resets `"SuppliedCredential"` back to empty, whatever it held before. |
+| `"AuthenticationMethod"` (String) | Its selection values are the supported methods' own ids, and its value is the selected method's id. A config returned by `componentType.createAuthenticationConfig()` (see [§2](#2-extensions-to-existing-interfaces)) is self-contained - every authentication method the component type supports is a selection candidate here, not just one - so the caller switches methods by changing this property's selection, without fetching a different config object. Changing this property unconditionally resets `"SuppliedCredential"` back to empty, whatever it held before. |
 | `"SuppliedCredential"` (Dict) | A credential supplied directly by the caller, to be used instead of the registered credential provider obtaining it - a dictionary of field value(s), keyed by their own field id (see [Credentials](#credentials) below). Its default value is an empty dictionary, which means "none supplied" (the registered provider is asked instead). A non-empty value counts as supplied, and is validated against the *currently selected* `"AuthenticationMethod"` on every write: it must carry a non-empty value for every field the method marks required (via `IAuthenticationMethodInternal::acceptsCredentials`), or the write throws `InvalidParameterException`; selecting a field-less method and writing any non-empty value throws `NotSupportedException` instead. Changing `"AuthenticationMethod"` always resets this property back to empty first, whatever it held before - a credential supplied for the previous method is never meaningful for the new one, compatible-looking or not. See [§5](#5-supplying-a-credential-directly). |
+| `"<method id>"` (Object) | One per supported method, named by its id - the method itself, read-only and immutable, visible only while it is the selected one. The same methods are returned by `getAvailableAuthenticationMethods()`. A method id can't be empty, `AuthenticationMethod` or `SuppliedCredential`, or contain `.` or `'`. |
 
 | Member | Description |
 |---|---|
-| `getSelectedAuthenticationMethod(IAuthenticationMethod**)` | Convenience getter for the full authentication method matching the selected `"AuthenticationMethod"` value's id - looked up in `getAuthenticationMethods()` internally, so the caller doesn't have to. |
-| `setAuthenticationMethod(IString*)` | Selects the authentication method to use, by its own id - the typed equivalent of setting `"AuthenticationMethod"` directly. Throws `NotFoundException` if the id doesn't match any of `getAuthenticationMethods()`'s own keys. Resets `"SuppliedCredential"` back to empty, same as a direct property write. |
-| `getAuthenticationMethods(IDict**)` | Every authentication method this config supports, keyed by their own id - the full set of `"AuthenticationMethod"` selection candidates. |
+| `getAvailableAuthenticationMethods(IDict**)` | Every authentication method this config offers, keyed by their own id - the selection values of `"AuthenticationMethod"`. |
+| `setAuthenticationMethod(IString*)` | Selects the authentication method to use, by its own id - the typed equivalent of setting `"AuthenticationMethod"` directly. Throws `NotFoundException` if the id doesn't match any of `getAvailableAuthenticationMethods()`'s own keys. Resets `"SuppliedCredential"` back to empty, same as a direct property write. |
+| `getAuthenticationMethod(IAuthenticationMethod**)` | The selected authentication method - the one of `getAvailableAuthenticationMethods()` whose id is the value of `"AuthenticationMethod"`. |
 | `setSuppliedCredential(IDict*)` / `getSuppliedCredential(IDict**)` | Typed equivalents of reading/writing the `"SuppliedCredential"` property directly. |
 
 There is no "additional config" on `IAuthenticationConfig` itself - any other per-connection setting (unrelated to authentication) still travels via the component's own, generic config object instead (the same one `addDevice`/`addStreaming` always take), read by the module from its own `config` parameter alongside the authentication config. Nor is there any credential-provider selection on it at all.
 
 **Factory:** two overloads.
 - `componentType.createAuthenticationConfig()` — the recommended way to build a config for a live device/streaming type. Lists the methods `componentType` itself supports (see [§2](#2-extensions-to-existing-interfaces)) - the type itself is the single source of truth for what it supports, set via `IComponentTypeBuilder::addAuthenticationMethod` when the module built it. Returns null if the type has no methods added, or throws `NotImplementedException` if the type's sort (Server, FunctionBlock) doesn't carry authentication data at all.
-- `AuthenticationConfig(authenticationMethods)` — the lower-level overload, for building a config with no live `IComponentType` object at hand (e.g. deserialization). Each entry of `authenticationMethods` (a dict keyed by each authentication method's own id) becomes one candidate value of the resulting config's `"AuthenticationMethod"` Selection property, so a caller can later switch between methods just by changing that property's selection instead of needing a different config object per method; the dict's first entry, in iteration order, starts out selected.
+- `AuthenticationConfig(authenticationMethods)` — the lower-level overload, for building a config with no live `IComponentType` object at hand (e.g. deserialization). Each entry of `authenticationMethods` (a dict keyed by each authentication method's own id) becomes one selection value of the resulting config's `"AuthenticationMethod"` property, and one read-only object property named by its id, so a caller can later switch between methods just by changing `"AuthenticationMethod"` instead of needing a different config object per method; the dict's first entry, in iteration order, starts out selected.
 
 `"SuppliedCredential"` is never set by either factory - set it afterward via that property directly, the same way regardless of which one built the config.
 
-**Serialization:** entirely custom - replaces the inherited generic `IPropertyObject` mechanism. Writes exactly two things: the full `supportedAuthenticationMethods` dict (every candidate `IAuthenticationMethod`, self-serializing via its own `ISerializable`) and the currently selected id. `"SuppliedCredential"` is never written. Deserializing rebuilds the config directly from those two pieces, via the real constructor plus `setAuthenticationMethod()` to restore the saved selection - fully self-contained, no module/type registry re-consultation needed (throws `NotFoundException` if the saved selected id isn't among the saved methods - only possible if the save itself is corrupted, since both pieces come from the same blob).
+**Serialization:** the generic property object one, with the supported methods as object properties, and the selected method's id as the value of `"AuthenticationMethod"`. `"SuppliedCredential"` is never written. The form saved for an update (e.g. as a part of a saved add-device config) is the same full form, so it can be deserialized on its own. An update selects the saved method by its id on the updated config - the methods stay those of the updated config, and the update fails with `NotFoundException` if that config doesn't support the saved method.
 
 ---
 
@@ -281,11 +282,13 @@ device.addStreaming("daq.credential_demo_streaming://credential_demo_device", st
 ```cpp
 auto config = instance.createAddDeviceConfig(deviceInfo);
 config.getAuthenticationConfig().setAuthenticationMethod("UserNamePassword");
+config.getStreamingOptions().setStreamingType("OpenDAQNativeStreaming");
 config.getStreamingOptions().getStreamingConfig().getAuthenticationConfig().setAuthenticationMethod("PrivateKeyFile");
 auto device = instance.addDevice("daq://openDAQ_1234", config);
 ```
 
-Left untouched - or with no add-device config passed at all - it is on the streaming type's own default method. A method with fields still needs a supplied credential or a registered, compatible credential provider - failing (`CredentialsRequiredException`) for just that one source if neither is available, caught locally and only logged, never failing the surrounding `addDevice` call.
+The default selection is `Auto`, which has no streaming config: select a Streaming type before setting up its authentication. With `Auto`, the Streaming type chosen once the device is connected uses its default config.
+Left untouched - with `Auto` selected, or with no add-device config passed at all - it is on the streaming type's own default method. A method with fields still needs a supplied credential or a registered, compatible credential provider - failing (`CredentialsRequiredException`) for just that one source if neither is available, caught locally and only logged, never failing the surrounding `addDevice` call.
 
 ---
 
@@ -342,7 +345,7 @@ Provider registration is **never serialized** — a reloaded instance must regis
 
 ### Selecting an authentication method
 
-The add-device config's `getAuthenticationConfig()` returns one **self-contained** config listing every method the device type supports as a candidate of its `"AuthenticationMethod"` selection property (see [§1](#1-core-interfaces)) - not a separate config per method. The application either accepts the type's default selection, or switches it to a different supported method by id, directly through the typed setter:
+The add-device config's `getAuthenticationConfig()` returns one **self-contained** config listing every method the device type supports as a selection value of its `"AuthenticationMethod"` property (see [§1](#1-core-interfaces)) - not a separate config per method. The application either accepts the type's default selection, or switches it to a different supported method by id, directly through the typed setter:
 
 ```cpp
 // Use the type's default authentication method:
@@ -362,10 +365,10 @@ auto device2 = instance.addDevice("daq://openDAQ_1234", pinConfig);
 ```cpp
 auto config = instance.createAddDeviceConfig(deviceInfo);
 auto authConfig = config.getAuthenticationConfig();
-authConfig.setPropertySelectionValue("AuthenticationMethod", "Pin");
+authConfig.setPropertyValue("AuthenticationMethod", "Pin");
 
-StringPtr authenticationMethodId = authConfig.getPropertySelectionValue("AuthenticationMethod");
-std::cout << "Authentication method id: " << authenticationMethodId << std::endl; // "Pin" - candidates are plain id strings, no cast needed
+StringPtr authenticationMethodId = authConfig.getPropertyValue("AuthenticationMethod");
+std::cout << "Authentication method id: " << authenticationMethodId << std::endl; // "Pin" - the value is the id itself
 
 auto device = instance.addDevice("daq://openDAQ_1234", config);
 ```

@@ -855,7 +855,7 @@ DictPtr<IString, IString> ModuleManagerImpl::resolveCredentials(const Authentica
 {
     // A field-less method (e.g. "Anonymous") needs no credentials at all - no provider consultation, no
     // supplied-credential check, regardless of whether one is registered.
-    if (authenticationConfig.getSelectedAuthenticationMethod().getFields().getCount() == 0)
+    if (authenticationConfig.getAuthenticationMethod().getFields().getCount() == 0)
         return Dict<IString, IString>();
 
     const DictPtr<IString, IString> suppliedCredential =
@@ -1125,14 +1125,14 @@ DevicePtr ModuleManagerImpl::connectDevice(const StringPtr& connectionStringPtr,
         {
             const auto credentialRequest = CredentialRequestBuilder()
                                                .setConnectionString(library.module.getCanonicalConnectionString(connectionStringPtr))
-                                               .setAuthenticationMethod(authenticationConfig.getSelectedAuthenticationMethod())
+                                               .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
                                                .setComponentType(deviceType)
                                                .setRemote(remote)
                                                .build();
             credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials);
 
             auto loginParameters = LoginParametersBuilder()
-                                       .setAuthenticationMethod(authenticationConfig.getSelectedAuthenticationMethod())
+                                       .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
                                        .setCredentials(credentials)
                                        .build();
             err = library.module->createAuthenticatedDevice(&device, connectionStringPtr, parent, deviceTypeConfig, loginParameters);
@@ -1635,18 +1635,7 @@ AddDeviceConfigPtr ModuleManagerImpl::createAddDeviceConfigForType(const DeviceT
 {
     const auto candidates = (capabilities.getCount() > 0) ? getAdvertisedStreamingTypes(capabilities, streamingTypes) : streamingTypes;
     const auto listedTypes = getListableStreamingTypes(candidates, loggerComponent);
-
-    auto addDeviceConfig = AddDeviceConfig(deviceType, listedTypes, capabilities, scanOnAdd);
-
-    const auto options = addDeviceConfig.getStreamingOptions();
-    if (!options.assigned())
-        return addDeviceConfig;
-
-    const auto defaultType = selectStreamingType(listedTypes, deviceType);
-    if (defaultType.assigned())
-        options.setStreamingType(defaultType.getId());
-
-    return addDeviceConfig;
+    return AddDeviceConfig(deviceType, listedTypes, capabilities, scanOnAdd);
 }
 
 ErrCode ModuleManagerImpl::createBoundAddDeviceConfig(IAddDeviceConfig** config,
@@ -1872,13 +1861,13 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
                                                    .setSerialNumber(serialNumber)
                                                    .setModel(model)
                                                    .setDisplayName(displayName)
-                                                   .setAuthenticationMethod(authenticationConfig.getSelectedAuthenticationMethod())
+                                                   .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
                                                    .setComponentType(streamingType)
                                                    .build();
                 const DictPtr<IString, IString> credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials);
 
                 const auto loginParameters = LoginParametersBuilder()
-                                                 .setAuthenticationMethod(authenticationConfig.getSelectedAuthenticationMethod())
+                                                 .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
                                                  .setCredentials(credentials)
                                                  .build();
                 streaming = module.createAuthenticatedStreaming(streamingConnectionString, streamingTypeConfig, loginParameters);

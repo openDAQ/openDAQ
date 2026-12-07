@@ -1,127 +1,152 @@
 #include <opendaq/credential_field_impl.h>
 #include <opendaq/credential_field_factory.h>
+#include <coreobjects/property_factory.h>
 #include <coretypes/serialized_object_ptr.h>
-#include <coretypes/serializer_ptr.h>
 #include <coretypes/function_ptr.h>
 #include <coretypes/ctutils.h>
 #include <coretypes/exceptions.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
-namespace detail
+namespace credential_field
 {
-    inline ConstCharPtr CredentialFieldKindToString(CredentialFieldKind kind)
-    {
-        switch (kind)
-        {
-            case CredentialFieldKind::Secret:
-                return "Secret";
-            case CredentialFieldKind::FilePath:
-                return "FilePath";
-            case CredentialFieldKind::Text:
-            default:
-                return "Text";
-        }
-    }
+static constexpr const char* Id = "Id";
+static constexpr const char* Kind = "Kind";
+static constexpr const char* Name = "Name";
+static constexpr const char* Required = "Required";
+static constexpr const char* Metadata = "Metadata";
 
-    inline CredentialFieldKind CredentialFieldKindFromString(const StringPtr& kind)
+static StringPtr KindToString(CredentialFieldKind kind)
+{
+    switch (kind)
     {
-        if (kind == "Secret")
-            return CredentialFieldKind::Secret;
-        if (kind == "FilePath")
-            return CredentialFieldKind::FilePath;
-        if (kind == "Text")
-            return CredentialFieldKind::Text;
-
-        DAQ_THROW_EXCEPTION(InvalidParameterException, "Unknown credential field kind \"{}\"", kind);
+        case CredentialFieldKind::Text:
+            return "Text";
+        case CredentialFieldKind::Secret:
+            return "Secret";
+        case CredentialFieldKind::FilePath:
+            return "FilePath";
     }
+    DAQ_THROW_EXCEPTION(InvalidParameterException, "Unknown credential field kind {}", static_cast<Int>(kind));
+}
+
+static CredentialFieldKind KindFromString(const StringPtr& kind)
+{
+    if (kind == "Text")
+        return CredentialFieldKind::Text;
+    if (kind == "Secret")
+        return CredentialFieldKind::Secret;
+    if (kind == "FilePath")
+        return CredentialFieldKind::FilePath;
+    DAQ_THROW_EXCEPTION(InvalidParameterException, "Unknown credential field kind \"{}\"", kind);
+}
 }
 
 CredentialFieldImpl::CredentialFieldImpl(IString* id, CredentialFieldKind kind, IString* name, Bool required, IDict* metadata)
-    : id(id)
-    , kind(kind)
-    , name(name)
-    , metadata(metadata)
-    , required(required)
+    : Super()
 {
-    if (!this->id.assigned())
+    if (id == nullptr)
     {
         DAQ_THROW_EXCEPTION(InvalidParameterException, "Credential field id must be assigned");
     }
-    if (!this->name.assigned())
+    if (name == nullptr)
     {
         DAQ_THROW_EXCEPTION(InvalidParameterException, "Credential field name must be assigned");
     }
-    if (!this->metadata.assigned())
+    if (metadata == nullptr)
     {
         DAQ_THROW_EXCEPTION(InvalidParameterException, "Credential field metadata must be assigned");
     }
+
+    const StringPtr kindName = credential_field::KindToString(kind);
+    initProperties();
+
+    checkErrorInfo(Super::setProtectedPropertyValue(String(credential_field::Id), id));
+    checkErrorInfo(Super::setProtectedPropertyValue(String(credential_field::Kind), kindName));
+    checkErrorInfo(Super::setProtectedPropertyValue(String(credential_field::Name), name));
+    checkErrorInfo(Super::setProtectedPropertyValue(String(credential_field::Required), Boolean(required)));
+    checkErrorInfo(Super::setProtectedPropertyValue(String(credential_field::Metadata), metadata));
+    freeze();
+}
+
+CredentialFieldImpl::CredentialFieldImpl(Partial)
+    : Super()
+{
+    initProperties();
+}
+
+void CredentialFieldImpl::initProperties()
+{
+    Super::addProperty(StringPropertyBuilder(credential_field::Id, "").setReadOnly(true).build());
+    Super::addProperty(StringPropertyBuilder(credential_field::Kind, "Text").setReadOnly(true).build());
+    Super::addProperty(StringPropertyBuilder(credential_field::Name, "").setReadOnly(true).build());
+    Super::addProperty(BoolPropertyBuilder(credential_field::Required, True).setReadOnly(true).build());
+    Super::addProperty(DictPropertyBuilder(credential_field::Metadata, Dict<IString, IString>()).setReadOnly(true).build());
 }
 
 ErrCode CredentialFieldImpl::getId(IString** idOut)
 {
     OPENDAQ_PARAM_NOT_NULL(idOut);
 
-    *idOut = id.addRefAndReturn();
-    return OPENDAQ_SUCCESS;
+    return daqTry([&] { *idOut = objPtr.getPropertyValue(credential_field::Id).asPtr<IString>().detach(); });
 }
 
 ErrCode CredentialFieldImpl::getKind(CredentialFieldKind* kindOut)
 {
     OPENDAQ_PARAM_NOT_NULL(kindOut);
 
-    *kindOut = kind;
-    return OPENDAQ_SUCCESS;
+    return daqTry([&] { *kindOut = credential_field::KindFromString(objPtr.getPropertyValue(credential_field::Kind)); });
 }
 
 ErrCode CredentialFieldImpl::getName(IString** nameOut)
 {
     OPENDAQ_PARAM_NOT_NULL(nameOut);
 
-    *nameOut = name.addRefAndReturn();
-    return OPENDAQ_SUCCESS;
+    return daqTry([&] { *nameOut = objPtr.getPropertyValue(credential_field::Name).asPtr<IString>().detach(); });
 }
 
 ErrCode CredentialFieldImpl::getMetadata(IDict** metadataOut)
 {
     OPENDAQ_PARAM_NOT_NULL(metadataOut);
 
-    *metadataOut = metadata.addRefAndReturn();
-    return OPENDAQ_SUCCESS;
+    return daqTry([&]
+    {
+        // A read gives a copy of the dictionary - frozen, so that a write to it fails rather than being lost
+        DictPtr<IString, IString> metadata = objPtr.getPropertyValue(credential_field::Metadata);
+        metadata.freeze();
+        *metadataOut = metadata.detach();
+    });
 }
 
 ErrCode CredentialFieldImpl::isRequired(Bool* requiredOut)
 {
     OPENDAQ_PARAM_NOT_NULL(requiredOut);
 
-    *requiredOut = required;
-    return OPENDAQ_SUCCESS;
+    return daqTry([&] { *requiredOut = objPtr.getPropertyValue(credential_field::Required); });
 }
 
-ErrCode CredentialFieldImpl::serialize(ISerializer* serializer)
+ErrCode CredentialFieldImpl::setProtectedPropertyValue(IString* propertyName, IBaseObject* value)
 {
+    if (StringPtr::Borrow(propertyName) == credential_field::Kind)
+    {
+        const ErrCode errCode = daqTry([&] { credential_field::KindFromString(BaseObjectPtr::Borrow(value)); });
+        OPENDAQ_RETURN_IF_FAILED(errCode);
+    }
+
+    return Super::setProtectedPropertyValue(propertyName, value);
+}
+
+// The clone is immutable as well
+ErrCode CredentialFieldImpl::clone(IPropertyObject** cloned)
+{
+    OPENDAQ_PARAM_NOT_NULL(cloned);
+
     return daqTry([&]
     {
-        serializer->startTaggedObject(this);
-
-        serializer->key("id");
-        serializer->writeString(id.getCharPtr(), id.getLength());
-
-        serializer->key("kind");
-        const StringPtr kindStr = detail::CredentialFieldKindToString(kind);
-        serializer->writeString(kindStr.getCharPtr(), kindStr.getLength());
-
-        serializer->key("name");
-        serializer->writeString(name.getCharPtr(), name.getLength());
-
-        serializer->key("metadata");
-        metadata.serialize(SerializerPtr::Borrow(serializer));
-
-        serializer->key("required");
-        serializer->writeBool(required);
-
-        serializer->endObject();
-        return OPENDAQ_SUCCESS;
+        const CredentialFieldPtr field = objPtr.asPtr<ICredentialField>();
+        *cloned = createWithImplementation<IPropertyObject, CredentialFieldImpl>(
+                      field.getId(), field.getKind(), field.getName(), field.isRequired(), field.getMetadata())
+                      .detach();
     });
 }
 
@@ -142,15 +167,17 @@ ErrCode CredentialFieldImpl::Deserialize(ISerializedObject* serialized, IBaseObj
 
     return daqTry([&]
     {
-        const auto serializedObj = SerializedObjectPtr::Borrow(serialized);
-        const StringPtr id = serializedObj.readString("id");
-        const CredentialFieldKind kind = detail::CredentialFieldKindFromString(serializedObj.readString("kind"));
-        const StringPtr name = serializedObj.readString("name");
-        const DictPtr<IString, IString> metadata = serializedObj.readObject("metadata", BaseObjectPtr::Borrow(context), FunctionPtr::Borrow(factoryCallback)).asPtr<IDict>();
-        const Bool required = serializedObj.readBool("required");
+        PropertyObjectPtr field = DeserializePropertyObject(
+            serialized,
+            context,
+            factoryCallback,
+            [](const SerializedObjectPtr&, const BaseObjectPtr&, const StringPtr&)
+            {
+                return createWithImplementation<IPropertyObject, CredentialFieldImpl>(Partial());
+            });
 
-        *obj = CredentialField(id, kind, name, required, metadata).detach();
-        return OPENDAQ_SUCCESS;
+        field.asPtr<IFreezable>().freeze();
+        *obj = field.detach();
     });
 }
 

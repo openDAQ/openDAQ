@@ -40,8 +40,8 @@ BEGIN_NAMESPACE_OPENDAQ
  * @retval OPENDAQ_ERR_INVALIDPARAMETER when the Device type is Mirrored or Unspecified and a Streaming type ID is reserved.
  *
  * The streaming types are ignored unless the Device type is Mirrored or Unspecified.
- * The config has no streaming options when no streaming types are given.
- * No Streaming type is selected.
+ * Such a config has streaming options also when no streaming types are given.
+ * Its streaming options select `Auto`.
  * The config lists the transport options that the capabilities announce and the types know.
  * A type with no announced options keeps its own.
  */

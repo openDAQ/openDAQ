@@ -88,7 +88,7 @@ ConfigProtocolServer::ConfigProtocolServer(DevicePtr rootDevice,
     , user(user)
     , connectionType(connectionType)
     , protocolVersion(0)
-    , supportedServerVersions(std::set<uint16_t>({17, 18, 19, 20, 21, 22, 23, 24, 25, 26}))
+    , supportedServerVersions(std::set<uint16_t>({17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27}))
     , streamingConsumer(this->daqContext, externalSignalsFolder)
 {
     assert(user.assigned());
@@ -620,6 +620,11 @@ bool ConfigProtocolServer::isForwardedCoreEvent(ComponentPtr& component, CoreEve
             eventArgs.getParameters().get("Property").asPtr<IProperty>().getValue().supportsInterface<IConnectedClientInfo>())
             return false;
     }
+    else if ((coreEventId == CoreEventId::StatusAdded || coreEventId == CoreEventId::StatusRemoved) && protocolVersion < 27)
+    {
+        // Older clients do not know the events
+        return false;
+    }
 
     // Older clients don't get the device synchronization, so leave out the events of the object and of the property holding it
     if (const auto params = eventArgs.getParameters(); protocolVersion < 26 && params.hasKey("Path"))
@@ -666,6 +671,8 @@ std::string ConfigProtocolServer::packCoreEvent(const ComponentPtr& component, c
         case CoreEventId::SignalDisconnected:
         case CoreEventId::DataDescriptorChanged:
         case CoreEventId::StatusChanged:
+        case CoreEventId::StatusAdded:
+        case CoreEventId::StatusRemoved:
         case CoreEventId::TypeAdded:
         case CoreEventId::TypeRemoved:
         case CoreEventId::DeviceDomainChanged:

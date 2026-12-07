@@ -37,6 +37,7 @@
 - [#1340](https://github.com/openDAQ/openDAQ/pull/1340) Saving and loading a setup no longer stores or restores the device user lock
 - [#1327](https://github.com/openDAQ/openDAQ/pull/1327) Fix events not being synchronized: `removeHandler` and `clear` now wait for a handler running on another thread, and handlers are called without the event lock held
 - [#1336](https://github.com/openDAQ/openDAQ/pull/1336) Config protocol client logs a child component that fails to apply the server's update
+- [#1429](https://github.com/openDAQ/openDAQ/pull/1429) The configuration client removes the statuses that a server update no longer contains, such as those a restarted server no longer has. `IComponentStatusContainerPrivate::removeStatus` removes a status, in C++, C and Python. Adding and removing a status trigger the new `StatusAdded` and `StatusRemoved` core events, which clients from config protocol version 27 on receive and apply.
 - [#1308](https://github.com/openDAQ/openDAQ/pull/1308) Fixes a deadlock between mDNS query answering and server removal
 - [#1352](https://github.com/openDAQ/openDAQ/pull/1352) Fix process termination on mirrored signal teardown after a failed subscribe: a mirrored signal is marked as listened only once its subscribe succeeded, a failed teardown unsubscribe is logged instead of thrown, `ComponentImpl::remove` returns an error code instead of letting exceptions escape, and reader destructors no longer throw
 - [#1352](https://github.com/openDAQ/openDAQ/pull/1352) A streaming unsubscribes the value signal even when its domain signal is no longer in the streaming, so the value signal does not stay subscribed after its reader is gone
@@ -301,4 +302,15 @@ skips that instance with a warning, also on devices reached through the config p
 + IFunctionBlockType::getInputPolicy(FunctionBlockInputPolicy* policy);
 + IFunctionBlockType::getSingleton(Bool* singleton);
 + IFunctionBlockType::getCommonSettingsTypeId(IString** typeId);
+```
+
+#### `IComponentStatusContainerPrivate`
+```diff
++ IComponentStatusContainerPrivate::removeStatus(IString* name);
+```
+
+#### `CoreEventId`
+```diff
++ CoreEventId::StatusRemoved = 200
++ CoreEventId::StatusAdded = 210
 ```

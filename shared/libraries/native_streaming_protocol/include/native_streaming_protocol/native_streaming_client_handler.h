@@ -34,6 +34,7 @@
 #include <chrono>
 #include <future>
 #include <memory>
+#include <mutex>
 
 BEGIN_NAMESPACE_OPENDAQ_NATIVE_STREAMING_PROTOCOL
 
@@ -88,6 +89,7 @@ public:
                                       const OnSignalUnsubscribedCallback& signalUnsubscribedHandler);
 
     void setAlternativeAddresses(const ListPtr<IString>& alternativeAddresses);
+    std::string getHost() const;
 
     // Closes the connection and stops reconnecting, so that the transport thread runs out of work.
     void shutdown();
@@ -188,6 +190,9 @@ protected:
     std::string primaryPath;
     ListPtr<IString> alternativeAddresses;
     size_t currentAddressIndex{0};
+    // Host of the latest connection attempt, an alternative address after such a reconnect; guarded by currentHostSync
+    std::string currentHost;
+    mutable std::mutex currentHostSync;
 
     struct ClientSignal
     {
@@ -253,6 +258,8 @@ public:
     bool supportsToDeviceStreaming();
 
     void setAlternativeAddresses(const ListPtr<IString>& alternativeAddresses);
+    // The host the client is connected to, without brackets; after a reconnect possibly one of the alternative addresses
+    std::string getHost() const;
 
 protected:
     void startTransportOperations();

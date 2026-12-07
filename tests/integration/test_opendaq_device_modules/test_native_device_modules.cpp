@@ -2723,6 +2723,36 @@ TEST_F(NativeDeviceModulesTest, ReconnectionKeepsConnectionStringBeforeDeviceIsA
     device.remove();
 }
 
+// After reconnecting through an alternative address, the device reports the address it is connected over
+TEST_F(NativeDeviceModulesTest, ReconnectionThroughAlternativeAddressUpdatesConnectionInfo)
+{
+    SKIP_TEST_MAC_CI;
+    auto server = CreateServerInstance();
+    // The client appends 127.0.0.1, so the reconnect tries 127.0.0.2 at once and 127.0.0.3 a period later, before 127.0.0.1
+    ServerCapabilityConfigPtr nativeCapability = server.getInfo().getServerCapability("OpenDAQNativeConfiguration");
+    for (const auto& address : {"127.0.0.2", "127.0.0.3"})
+        nativeCapability.addAddressInfo(AddressInfoBuilder().setAddress(address).setType("IPv4").setConnectionString(std::string("daq.nd://") + address).build());
+
+    auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+    auto config = client.createDefaultAddDeviceConfig();
+    config.setPropertyValue("Device.OpenDAQNativeConfiguration.TransportLayerConfig.ReconnectionPeriod", 10000);
+    const auto device = client.addDevice("daq.nd://127.0.0.1", config);
+    const auto connectionStatus = [&device] { return device.getStatusContainer().getStatus("ConnectionStatus"); };
+
+    server.release();
+    ASSERT_TRUE(test_helpers::waitFor([&] { return connectionStatus() == "Reconnecting"; }));
+    server = CreateServerInstance();
+    ASSERT_TRUE(test_helpers::waitFor([&] { return connectionStatus() == "Connected"; }, std::chrono::seconds(25)));
+
+    const auto info = device.getInfo();
+    const std::string address = info.getConfigurationConnectionInfo().getAddresses()[0];
+    ASSERT_NE(address, "127.0.0.1");
+    ASSERT_EQ(info.getConfigurationConnectionInfo().getConnectionString(), "daq.nd://" + address);
+    ASSERT_EQ(info.getConnectionString(), "daq.nd://127.0.0.1");
+    ASSERT_EQ(device.getConnectionStatusContainer().getStatus("ConfigurationStatus"), "Connected");
+}
+
 // Sets its "Value" to 1 right after its first serialization once armed, so the change misses the serialized tree
 class ChangeAfterSerializeObject : public PropertyObjectImpl
 {

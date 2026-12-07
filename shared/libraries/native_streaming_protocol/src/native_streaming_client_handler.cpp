@@ -650,10 +650,21 @@ void NativeStreamingClientImpl::setAlternativeAddresses(const ListPtr<IString>& 
     this->alternativeAddresses = alternativeAddresses;
 }
 
+std::string NativeStreamingClientImpl::getHost() const
+{
+    std::scoped_lock lock(currentHostSync);
+    return currentHost;
+}
+
 void NativeStreamingClientImpl::initClient(std::string host,
                                            std::string port,
                                            std::string path)
 {
+    {
+        std::scoped_lock lock(currentHostSync);
+        currentHost = host;
+    }
+
     // Store current connection parameters for reconnection
     if (primaryHost.empty())
     {
@@ -878,6 +889,11 @@ bool NativeStreamingClientHandler::supportsToDeviceStreaming()
 void NativeStreamingClientHandler::setAlternativeAddresses(const ListPtr<IString>& alternativeAddresses)
 {
     clientHandlerPtr->setAlternativeAddresses(alternativeAddresses);
+}
+
+std::string NativeStreamingClientHandler::getHost() const
+{
+    return clientHandlerPtr->getHost();
 }
 
 void NativeStreamingClientHandler::startTransportOperations()

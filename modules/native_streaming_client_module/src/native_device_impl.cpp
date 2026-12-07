@@ -24,6 +24,17 @@ static const std::regex RegexIpv6Hostname(R"(^(.+://)?(\[[a-fA-F0-9:]+(?:\%[a-zA
 static const std::regex RegexIpv4Hostname(R"(^(.+://)([^:/\s]+))");
 static const std::regex RegexPort(":(\\d+)");
 
+// The connection string with its host replaced by a transport host, which may lack the brackets of an IPv6 address
+static StringPtr ReplaceHost(const StringPtr& connectionString, const std::string& host)
+{
+    const std::string url = connectionString;
+    const std::string oldHost = ConnectionStringUtils::GetHost(connectionString);
+    const auto pos = url.find(oldHost, url.find("://") + 3);
+    const bool needsBrackets = host.find(':') != std::string::npos && host.front() != '[';
+    const std::string newHost = needsBrackets ? "[" + host + "]" : host;
+    return url.substr(0, pos) + newHost + url.substr(pos + oldHost.size());
+}
+
 NativeDeviceHelper::NativeDeviceHelper(const ContextPtr& context,
                                        NativeStreamingClientHandlerPtr transportProtocolClient,
                                        SizeT configProtocolRequestTimeout,
@@ -556,8 +567,12 @@ void NativeDeviceImpl::onRemoteUpdate(const SerializedObjectPtr& serialized)
     Super::onRemoteUpdate(serialized);
 
     // A remote update replaces the device info with the server's; restore this client's connection to it.
-    if (connectionString.assigned())
-        updateDeviceInfo(connectionString);
+    if (!connectionString.assigned())
+        return;
+
+    // A reconnect may go through an alternative address, which the connection info then reports
+    const auto transport = deviceHelper ? deviceHelper->getTransportClientHandler() : nullptr;
+    updateDeviceInfo(transport ? ReplaceHost(connectionString, transport->getHost()) : connectionString);
 }
 
 void NativeDeviceImpl::attachDeviceHelper(std::shared_ptr<NativeDeviceHelper> deviceHelper)
@@ -635,7 +650,8 @@ void NativeDeviceImpl::updateDeviceInfo(const StringPtr& connectionString)
                   .freeze();
 
     auto deviceInfoProtected = deviceInfo.asPtr<IPropertyObjectProtected>(true);
-    deviceInfoProtected.setProtectedPropertyValue("connectionString", connectionString);
+    // The connection string stays the one the device was added with, so a saved configuration does not follow a failover
+    deviceInfoProtected.setProtectedPropertyValue("connectionString", this->connectionString);
     deviceInfoProtected.setProtectedPropertyValue("configurationConnectionInfo", connectionInfo);
 }
 

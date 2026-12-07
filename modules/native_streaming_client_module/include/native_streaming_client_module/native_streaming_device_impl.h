@@ -45,6 +45,9 @@ public:
 
     ErrCode INTERFACE_FUNC setComponentConfig(IPropertyObject* config) override;
 
+    // Reports in the device info the connection info of the address the device is connected over
+    static void SetConnectionInfo(const DeviceInfoPtr& info, const StringPtr& connectedOver, Int port);
+
 protected:
     void removed() override;
     DeviceInfoPtr onGetInfo() override;

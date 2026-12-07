@@ -487,6 +487,43 @@ TEST_F(ModuleManagerTest, ParallelDeviceCreationFailure)
 //    ASSERT_TRUE(message.toStdString().find("abc123") != std::string::npos);
 }
 
+// Reports the same device as other instances, through a protocol of its own and hidden or not, as two discovery modules can.
+class GroupedDeviceModule : public MockModuleImpl
+{
+public:
+    GroupedDeviceModule(std::string protocolId, bool hidden)
+        : protocolId(std::move(protocolId))
+        , hidden(hidden)
+    {
+    }
+
+    daq::ErrCode INTERFACE_FUNC getAvailableDevices(daq::IList** availableDevices) override
+    {
+        auto info = DeviceInfo("daq" + protocolId + "://dev");
+        info.setManufacturer("openDAQ");
+        info.setSerialNumber("grouped");
+        info.setPropertyValue("hidden", hidden);
+        info.asPtr<IDeviceInfoInternal>().addServerCapability(ServerCapability(protocolId, protocolId, ProtocolType::Configuration));
+        *availableDevices = List<IDeviceInfo>(info).detach();
+        return OPENDAQ_SUCCESS;
+    }
+
+private:
+    std::string protocolId;
+    bool hidden;
+};
+
+// A device that the first module reports as hidden stays available when the second module reports it as visible
+TEST_F(ModuleManagerTest, GroupedDeviceIsVisibleWhenOneModuleReportsItVisible)
+{
+    auto manager = ModuleManager("[[none]]");
+    const auto context = Context(nullptr, Logger(), nullptr, manager, nullptr);
+    manager.addModule(createWithImplementation<IModule, GroupedDeviceModule>("first", true));
+    manager.addModule(createWithImplementation<IModule, GroupedDeviceModule>("second", false));
+
+    ASSERT_EQ(manager.asPtr<IModuleManagerUtils>().getAvailableDevices().getCount(), 1u);
+}
+
 // Reports one device whose capability lists the given addresses, in order, as the discovery modules do.
 class PingTestModule : public MockModuleImpl
 {

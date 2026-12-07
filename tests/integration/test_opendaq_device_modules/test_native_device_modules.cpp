@@ -2723,6 +2723,55 @@ TEST_F(NativeDeviceModulesTest, ReconnectionKeepsConnectionStringBeforeDeviceIsA
     device.remove();
 }
 
+// Adds a device over primaryHost, restarts the server and checks that the device reports the alternative address it reconnected over
+static void TestReconnectionThroughAlternativeAddress(const std::string& primaryHost,
+                                                      const std::vector<std::string>& alternatives,
+                                                      const std::string& alternativeType,
+                                                      const std::string& portAndPath = "")
+{
+    auto server = CreateServerInstance();
+    // The client appends primaryHost, so the reconnect tries the first alternative at once and the second a period later, before primaryHost
+    ServerCapabilityConfigPtr nativeCapability = server.getInfo().getServerCapability("OpenDAQNativeConfiguration");
+    for (const auto& address : alternatives)
+        nativeCapability.addAddressInfo(AddressInfoBuilder().setAddress(address).setType(alternativeType).setConnectionString("daq.nd://" + address).build());
+
+    auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+    auto config = client.createDefaultAddDeviceConfig();
+    config.setPropertyValue("Device.OpenDAQNativeConfiguration.TransportLayerConfig.ReconnectionPeriod", 10000);
+    const auto primary = "daq.nd://" + primaryHost + portAndPath;
+    const auto device = client.addDevice(primary, config);
+    const auto connectionStatus = [&device] { return device.getStatusContainer().getStatus("ConnectionStatus"); };
+
+    server.release();
+    ASSERT_TRUE(test_helpers::waitFor([&] { return connectionStatus() == "Reconnecting"; }));
+    server = CreateServerInstance();
+    ASSERT_TRUE(test_helpers::waitFor([&] { return connectionStatus() == "Connected"; }, std::chrono::seconds(25)));
+
+    const auto info = device.getInfo();
+    const auto connectionInfo = info.getConfigurationConnectionInfo();
+    const std::string address = connectionInfo.getAddresses()[0];
+    ASSERT_NE(std::find(alternatives.begin(), alternatives.end(), address), alternatives.end()) << address;
+    ASSERT_EQ(connectionInfo.getConnectionString(), "daq.nd://" + address + portAndPath);
+    ASSERT_EQ(connectionInfo.getAddressInfo()[0].getType(), alternativeType);
+    ASSERT_EQ(info.getConnectionString(), primary);
+    ASSERT_EQ(device.getConnectionStatusContainer().getStatus("ConfigurationStatus"), "Connected");
+}
+
+// After reconnecting through an alternative address, the device reports the address it is connected over
+TEST_F(NativeDeviceModulesTest, ReconnectionThroughAlternativeAddressUpdatesConnectionInfo)
+{
+    SKIP_TEST_MAC_CI;
+    TestReconnectionThroughAlternativeAddress("127.0.0.1", {"127.0.0.2", "127.0.0.3"}, "IPv4");
+}
+
+// The bracketed IPv6 host of the connection string is replaced as a whole, and its port and path are kept
+TEST_F(NativeDeviceModulesTest, ReconnectionFromIPv6AddressUpdatesConnectionInfo)
+{
+    SKIP_TEST_MAC_CI;
+    TestReconnectionThroughAlternativeAddress("[::1]", {"127.0.0.2", "127.0.0.3"}, "IPv4", ":7420/");
+}
+
 // Sets its "Value" to 1 right after its first serialization once armed, so the change misses the serialized tree
 class ChangeAfterSerializeObject : public PropertyObjectImpl
 {

@@ -61,7 +61,7 @@ AddStreamingOptionsImpl::AddStreamingOptionsImpl(const DictPtr<IString, IStreami
                            .build());
     addOptionsProperty(SparseSelectionPropertyBuilder(add_streaming_options::StreamingTopology,
                                                       add_streaming_options::streamingTopologyNames(),
-                                                      static_cast<Int>(StreamingTopology::MinHops)));
+                                                      static_cast<Int>(DefaultStreamingTopology)));
 
     for (const auto& [typeId, streamingType] : listedTypes)
     {

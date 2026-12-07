@@ -37,6 +37,8 @@ class AddStreamingOptionsImpl : public GenericPropertyObjectImpl<IPropertyObject
 public:
     using Super = GenericPropertyObjectImpl<IPropertyObject, IAddStreamingOptions>;
 
+    static constexpr StreamingTopology DefaultStreamingTopology = StreamingTopology::MinConnections;
+
     using TransportOptions = std::function<DictPtr<IString, ITransportOption>(const StreamingTypePtr&)>;
 
     AddStreamingOptionsImpl(const DictPtr<IString, IStreamingType>& streamingTypes, const TransportOptions& transportOptions);

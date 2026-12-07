@@ -253,10 +253,10 @@ TEST_F(COpendaqDeviceTest, AddDeviceConfig)
     daqAddStreamingConfig_getTypeConfig(selected, &streamingTypeConfig);
     ASSERT_EQ(daq::PropertyObjectPtr::Adopt((daq::IPropertyObject*) streamingTypeConfig), selectedPtr.getTypeConfig());
 
-    daqAddStreamingOptions_setStreamingTopology(options, daqStreamingTopologyMinConnections);
-    daqStreamingTopology mode = daqStreamingTopologyMinHops;
+    daqAddStreamingOptions_setStreamingTopology(options, daqStreamingTopologyMinHops);
+    daqStreamingTopology mode = daqStreamingTopologyMinConnections;
     daqAddStreamingOptions_getStreamingTopology(options, &mode);
-    ASSERT_EQ(mode, daqStreamingTopologyMinConnections);
+    ASSERT_EQ(mode, daqStreamingTopologyMinHops);
 }
 
 TEST_F(COpendaqDeviceTest, CreateAddDeviceConfig)

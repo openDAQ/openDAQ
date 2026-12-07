@@ -5872,14 +5872,16 @@ TEST_F(NativeDeviceModulesTest, RemoveDeviceWhileItsCoreEventHandlerWaitsForTheD
 }
 
 // Serves a reference device behind a native gateway on port 7421.
-// The client adds the gateway under MinHops, then the reference device through it.
+// The client adds the gateway under the given topology, then the reference device through it.
 struct NestedDeviceSetup
 {
     InstancePtr server;
     InstancePtr gateway;
     MirroredDeviceConfigPtr dev;
 
-    explicit NestedDeviceSetup(const InstancePtr& client)
+    explicit NestedDeviceSetup(const InstancePtr& client,
+                               StreamingTopology topology = StreamingTopology::MinHops,
+                               const StringPtr& streamingType = streaming_selection::Auto)
         : server(test_helpers::createInstance("[[none]]"))
         , gateway(test_helpers::createInstance("[[none]]", "gateway"))
     {
@@ -5896,7 +5898,8 @@ struct NestedDeviceSetup
 
         const StringPtr connectionString = "daq.nd://127.0.0.1:7421/";
         const auto config = client.createAddDeviceConfig(DeviceInfo(connectionString));
-        config.getStreamingOptions().setStreamingTopology(StreamingTopology::MinHops);
+        config.getStreamingOptions().setStreamingType(streamingType);
+        config.getStreamingOptions().setStreamingTopology(topology);
         dev = client.addDevice(connectionString, config);
         dev.addDevice("daq.nd://127.0.0.1");
     }
@@ -5944,6 +5947,26 @@ TEST_F(NativeDeviceModulesTest, NestedDeviceFallsBackToParentStreaming)
 
     const MirroredSignalConfigPtr signal = dev.getSignalsRecursive()[0];
     ASSERT_EQ(signal.getActiveStreamingSource(), gatewayStreaming);
+}
+
+TEST_F(NativeDeviceModulesTest, NestedDeviceUpdateKeepsParentStreamingWithMinConnections)
+{
+    SKIP_TEST_MAC_CI;
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+    const NestedDeviceSetup setup(client, StreamingTopology::MinConnections, streaming_selection::Auto);
+    const auto& dev = setup.dev;
+
+    const MirroredDeviceConfigPtr nested = dev.getDevices()[0];
+    ASSERT_EQ(nested.getStreamingSources().getCount(), 0u);
+
+    triggerUpdateEnd(client, nested).get();
+
+    ASSERT_EQ(nested.getStreamingSources().getCount(), 0u);
+    ASSERT_EQ(dev.getStreamingSources().getCount(), 1u);
+    const MirroredSignalConfigPtr signal = nested.getSignalsRecursive()[0];
+    ASSERT_EQ(signal.getActiveStreamingSource(), dev.getStreamingSources()[0].getConnectionString());
 }
 
 TEST_F(NativeDeviceModulesTest, UpdateKeepsExistingStreaming)

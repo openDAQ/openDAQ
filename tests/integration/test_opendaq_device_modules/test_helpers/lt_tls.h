@@ -43,9 +43,9 @@ namespace test_helpers::lt_tls
     inline PropertyObjectPtr secureServerConfig(const InstancePtr& serverInstance)
     {
         auto config = serverInstance.getAvailableServerTypes().get(ProtocolId).createDefaultConfig();
-        config.setPropertyValue("EnableTlsStreamingPort", true);
-        config.setPropertyValue("CertificateFilePath", ServerCert);
-        config.setPropertyValue("KeyFilePath", ServerKey);
+        config.setPropertyValue("EnableTlsTransport", true);
+        config.setPropertyValue("TlsCertificatePath", ServerCert);
+        config.setPropertyValue("TlsPrivateKeyPath", ServerKey);
         return config;
     }
 

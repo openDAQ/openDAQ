@@ -156,7 +156,7 @@ static void applyLegacyCredentials(const AuthenticationConfigPtr& authentication
 static PropertyObjectPtr toLegacyTypeConfig(const PropertyObjectPtr& typeConfig, const AuthenticationConfigPtr& authenticationConfig)
 {
     const PropertyObjectPtr legacyTypeConfig = typeConfig.asPtr<IPropertyObjectInternal>().clone();
-    if (!authenticationConfig.assigned() || authenticationConfig.getAuthenticationMethod().getId() != StandardUserNamePasswordId)
+    if (!authenticationConfig.assigned())
         return legacyTypeConfig;
 
     const auto credential = authenticationConfig.getSuppliedCredential();

@@ -308,7 +308,7 @@ TEST_F(TransportSelectionTest, ConfigListsServedOptionsTheTypeKnows)
     const AddDeviceConfigPtr config = utils().createAddDeviceConfig(DiscoveredDeviceInfo());
     ASSERT_EQ(config.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "tls"));
     ASSERT_EQ(config.getPort(), 17420);
-    ASSERT_EQ(config.getStreamingOptions().getStreamingConfig().getPort(), 17430);
+    ASSERT_EQ(config.getStreamingOptions().getAvailableStreamingConfigs().get("str").getPort(), 17430);
 
     const AddDeviceConfigPtr filtered = utils().createAddDeviceConfig(DeviceInfoAnnouncing(TransportOptionsById(
         {TestTransportOption("quic", 17425), TestTransportOption("tls", 17422), TestTransportOption("plain", 17420, SecurityMode::Signed, True)})));
@@ -349,7 +349,7 @@ TEST_F(TransportSelectionTest, HandMadeDeviceInfo)
     const AddDeviceConfigPtr config = utils().createAddDeviceConfig(DeviceInfo("dev://host:9000"));
     ASSERT_EQ(config.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "tls"));
     ASSERT_EQ(config.getPort(), 7420);
-    ASSERT_EQ(config.getStreamingOptions().getStreamingConfig().getPort(), 7430);
+    ASSERT_EQ(config.getStreamingOptions().getAvailableStreamingConfigs().get("str").getPort(), 7430);
 
     const AddDeviceConfigPtr withoutOptions = utils().createAddDeviceConfig(DeviceInfo("legacy://host:9000"));
     ASSERT_EQ(withoutOptions.getAvailableTransportOptions().getCount(), 0u);

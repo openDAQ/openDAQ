@@ -1627,18 +1627,7 @@ AddDeviceConfigPtr ModuleManagerImpl::createAddDeviceConfigForType(const DeviceT
 {
     const auto candidates = (capabilities.getCount() > 0) ? getAdvertisedStreamingTypes(capabilities, streamingTypes) : streamingTypes;
     const auto listedTypes = getListableStreamingTypes(candidates, loggerComponent);
-
-    auto addDeviceConfig = AddDeviceConfig(deviceType, listedTypes, capabilities, scanOnAdd);
-
-    const auto options = addDeviceConfig.getStreamingOptions();
-    if (!options.assigned())
-        return addDeviceConfig;
-
-    const auto defaultType = selectStreamingType(listedTypes, deviceType);
-    if (defaultType.assigned())
-        options.setStreamingType(defaultType.getId());
-
-    return addDeviceConfig;
+    return AddDeviceConfig(deviceType, listedTypes, capabilities, scanOnAdd);
 }
 
 ErrCode ModuleManagerImpl::createBoundAddDeviceConfig(IAddDeviceConfig** config,

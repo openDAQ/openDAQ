@@ -521,8 +521,18 @@ TEST_F(ConfigCoreEventTest, AddDeviceConfigReachesOldClientInLegacyForm)
 
 TEST_F(ConfigCoreEventTest, AddDeviceConfigReachesServerInFormOfProtocolVersion)
 {
-    const auto deviceType = DeviceTypeBuilder().setId("dev").setName("dev").setConnectionStringPrefix("dev").build();
-    const auto addConfig = AddDeviceConfig(deviceType, nullptr, nullptr, False);
+    const auto deviceType =
+        DeviceTypeBuilder().setId("dev").setName("dev").setConnectionStringPrefix("dev").setDeviceKind(DeviceKind::Mirrored).build();
+    auto streamingTypes = Dict<IString, IStreamingType>();
+    streamingTypes.set("other", StreamingTypeBuilder().setId("other").setName("other").setConnectionStringPrefix("other").build());
+    streamingTypes.set("linked",
+                       StreamingTypeBuilder()
+                           .setId("linked")
+                           .setName("linked")
+                           .setConnectionStringPrefix("linked")
+                           .setLinkedDeviceType(deviceType)
+                           .build());
+    const auto addConfig = AddDeviceConfig(deviceType, streamingTypes, nullptr, False);
     addConfig.asPtr<IPropertyObject>().addProperty(ObjectProperty("__AuthenticationConfig", PropertyObject()));
 
     const auto mock = dynamic_cast<test_utils::MockDevice2Impl*>(serverDevice.getObject());
@@ -532,12 +542,16 @@ TEST_F(ConfigCoreEventTest, AddDeviceConfigReachesServerInFormOfProtocolVersion)
     const auto uploadedConfig = mock->lastAddDeviceConfig.asPtrOrNull<IAddDeviceConfig>();
     ASSERT_TRUE(uploadedConfig.assigned());
     ASSERT_TRUE(uploadedConfig.asPtr<IPropertyObject>().hasProperty("__AuthenticationConfig"));
+    ASSERT_EQ(uploadedConfig.getStreamingOptions().getStreamingType(), "Auto");
+    ASSERT_EQ(uploadedConfig.getStreamingOptions().getAvailableStreamingConfigs().getKeyList(), List<IString>("other", "linked"));
 
     clientDevice.removeDevice(device);
     connectClient(26);
     clientDevice.addDevice("mock://test", addConfig);
     ASSERT_FALSE(mock->lastAddDeviceConfig.supportsInterface<IAddDeviceConfig>());
-    ASSERT_TRUE(mock->lastAddDeviceConfig.hasProperty("General"));
+    const PropertyObjectPtr general = mock->lastAddDeviceConfig.getPropertyValue("General");
+    ASSERT_EQ(general.getPropertyValue("PrioritizedStreamingProtocols"),
+              List<IString>("linked", "other", "OpenDAQNativeStreaming", "OpenDAQLTStreaming"));
 }
 
 TEST_F(ConfigCoreEventTest, ServerComponentAdded)

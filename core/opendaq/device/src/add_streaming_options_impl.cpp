@@ -1,4 +1,5 @@
 #include <opendaq/add_streaming_options_impl.h>
+#include <opendaq/add_streaming_config_impl.h>
 #include <coreobjects/property_factory.h>
 #include <coreobjects/eval_value_factory.h>
 #include <opendaq/streaming_type_utils.h>
@@ -10,7 +11,6 @@ namespace add_streaming_options
 {
 static const char* StreamingType = "StreamingType";
 static const char* StreamingMode = "StreamingMode";
-static const char* NoStreamingType = "None";
 
 static const char* PropValuesKey = "propValues";
 
@@ -36,11 +36,13 @@ DictPtr<Int, IString> streamingModeNames()
 }
 }
 
-AddStreamingOptionsImpl::AddStreamingOptionsImpl(const DictPtr<IString, IAddStreamingConfig>& streamingConfigs)
+AddStreamingOptionsImpl::AddStreamingOptionsImpl(const DictPtr<IString, IStreamingType>& streamingTypes,
+                                                 const TransportOptions& transportOptions)
     : Super()
 {
-    auto selectionValues = List<IString>(add_streaming_options::NoStreamingType);
-    for (const auto& [typeId, config] : streamingConfigs)
+    const auto listedTypes = streamingTypes.assigned() ? streamingTypes : Dict<IString, IStreamingType>();
+    auto selectionValues = List<IString>(streaming_selection::None, streaming_selection::Auto);
+    for (const auto& [typeId, streamingType] : listedTypes)
     {
         if (isStreamingTypeIdReserved(typeId))
             DAQ_THROW_EXCEPTION(InvalidParameterException, R"(Streaming type ID "{}" is reserved)", typeId);
@@ -50,19 +52,20 @@ AddStreamingOptionsImpl::AddStreamingOptionsImpl(const DictPtr<IString, IAddStre
 
     const auto addOptionsProperty = [this](const PropertyBuilderPtr& builder)
     {
-        builder.setVisible(
-            EvalValue(fmt::format("${} != '{}'", add_streaming_options::StreamingType, add_streaming_options::NoStreamingType)));
+        builder.setVisible(EvalValue(fmt::format("${} != '{}'", add_streaming_options::StreamingType, streaming_selection::None)));
         checkErrorInfo(Super::addProperty(builder.build()));
     };
 
-    Super::addProperty(StringPropertyBuilder(add_streaming_options::StreamingType, add_streaming_options::NoStreamingType)
+    Super::addProperty(StringPropertyBuilder(add_streaming_options::StreamingType, DefaultStreamingType)
                            .setSelectionValues(selectionValues)
                            .build());
     addOptionsProperty(SparseSelectionPropertyBuilder(
         add_streaming_options::StreamingMode, add_streaming_options::streamingModeNames(), static_cast<Int>(StreamingMode::MinHops)));
 
-    for (const auto& [typeId, config] : streamingConfigs)
+    for (const auto& [typeId, streamingType] : listedTypes)
     {
+        const auto config =
+            createWithImplementation<IAddStreamingConfig, AddStreamingConfigImpl>(streamingType, transportOptions(streamingType));
         const auto visible = EvalValue(fmt::format("${} == '{}'", add_streaming_options::StreamingType, typeId));
         Super::addProperty(ObjectPropertyBuilder(typeId, config).setVisible(visible).build());
     }
@@ -94,14 +97,14 @@ ErrCode AddStreamingOptionsImpl::getStreamingType(IString** typeId)
     return daqTry([&]
     {
         StringPtr id = objPtr.getPropertyValue(add_streaming_options::StreamingType);
-        *typeId = (id == add_streaming_options::NoStreamingType) ? nullptr : id.detach();
+        *typeId = (id == streaming_selection::None) ? nullptr : id.detach();
     });
 }
 
 ErrCode AddStreamingOptionsImpl::setStreamingType(IString* typeId)
 {
     const StringPtr id = typeId;
-    const StringPtr value = (id.assigned() && id.getLength() > 0) ? id : StringPtr(add_streaming_options::NoStreamingType);
+    const StringPtr value = (id.assigned() && id.getLength() > 0) ? id : StringPtr(streaming_selection::None);
     return Super::setPropertyValue(String(add_streaming_options::StreamingType), value);
 }
 
@@ -113,7 +116,7 @@ ErrCode AddStreamingOptionsImpl::getStreamingConfig(IAddStreamingConfig** config
     {
         StringPtr id;
         checkErrorInfo(getStreamingType(&id));
-        *config = id.assigned() ? getConfig(id).detach() : nullptr;
+        *config = (id.assigned() && !streaming_selection::isPseudoTypeId(id)) ? getConfig(id).detach() : nullptr;
     });
 }
 
@@ -158,10 +161,17 @@ ErrCode AddStreamingOptionsImpl::updateInternal(ISerializedObject* obj, IBaseObj
     return daqTry([&]
     {
         const auto saved = SerializedObjectPtr::Borrow(obj);
+        if (!saved.hasKey(add_streaming_options::PropValuesKey))
+        {
+            checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::StreamingType)));
+            checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::StreamingMode)));
+            return;
+        }
+
         const auto values = saved.readSerializedObject(add_streaming_options::PropValuesKey);
 
         const auto selected = SavedStreamingType(saved);
-        checkErrorInfo(setStreamingType(isOffered(selected) ? selected : nullptr));
+        checkErrorInfo(setStreamingType(isSelectable(selected) ? selected : nullptr));
 
         if (values.hasKey(add_streaming_options::StreamingMode))
             checkErrorInfo(setStreamingMode(static_cast<StreamingMode>(values.readInt(add_streaming_options::StreamingMode))));
@@ -229,9 +239,12 @@ ErrCode AddStreamingOptionsImpl::Deserialize(ISerializedObject* serialized,
 
 StringPtr AddStreamingOptionsImpl::SavedStreamingType(const SerializedObjectPtr& saved)
 {
+    if (!saved.hasKey(add_streaming_options::PropValuesKey))
+        return DefaultStreamingType;
+
     const auto values = saved.readSerializedObject(add_streaming_options::PropValuesKey);
     if (!values.hasKey(add_streaming_options::StreamingType))
-        return add_streaming_options::NoStreamingType;
+        return DefaultStreamingType;
 
     return values.readString(add_streaming_options::StreamingType);
 }
@@ -242,7 +255,7 @@ ListPtr<IString> AddStreamingOptionsImpl::offeredTypeIds(bool withConfig)
     auto typeIds = List<IString>();
     for (const auto& typeId : selectionValues)
     {
-        if (typeId != add_streaming_options::NoStreamingType && (!withConfig || getConfig(typeId).assigned()))
+        if (!streaming_selection::isPseudoTypeId(typeId) && (!withConfig || getConfig(typeId).assigned()))
             typeIds.pushBack(typeId);
     }
 
@@ -257,10 +270,10 @@ AddStreamingConfigPtr AddStreamingOptionsImpl::getConfig(const StringPtr& typeId
     return objPtr.getPropertyValue(typeId).asPtrOrNull<IAddStreamingConfig>();
 }
 
-bool AddStreamingOptionsImpl::isOffered(const StringPtr& typeId)
+bool AddStreamingOptionsImpl::isSelectable(const StringPtr& typeId)
 {
-    const auto typeIds = offeredTypeIds();
-    return std::find(typeIds.begin(), typeIds.end(), typeId) != typeIds.end();
+    const ListPtr<IString> selectionValues = objPtr.getProperty(add_streaming_options::StreamingType).getSelectionValues();
+    return std::find(selectionValues.begin(), selectionValues.end(), typeId) != selectionValues.end();
 }
 
 OPENDAQ_REGISTER_DESERIALIZE_FACTORY(AddStreamingOptionsImpl)

@@ -5978,19 +5978,26 @@ TEST_F(NativeDeviceModulesTest, UpdateKeepsExistingStreaming)
     }
 
     auto server = CreateServerInstance();
-    const auto client = test_helpers::createInstance("[[none]]");
-    addNativeClientModule(client);
+    for (const std::string streamingType : {"Auto", "OpenDAQNativeStreaming"})
+    {
+        SCOPED_TRACE(streamingType);
+        const auto client = test_helpers::createInstance("[[none]]");
+        addNativeClientModule(client);
 
-    const MirroredDeviceConfigPtr dev = client.addDevice("daq.nd://127.0.0.1");
-    ASSERT_EQ(dev.getStreamingSources().getCount(), 1u);
-    dev.removeStreamingSource(dev.getStreamingSources()[0].getConnectionString());
-    dev.addStreaming("daq.ns://[::1]:7420");
+        const StringPtr connectionString = "daq.nd://127.0.0.1";
+        const auto config = client.createAddDeviceConfig(DeviceInfo(connectionString));
+        config.getStreamingOptions().setStreamingType(streamingType);
+        const MirroredDeviceConfigPtr dev = client.addDevice(connectionString, config);
+        ASSERT_EQ(dev.getStreamingSources().getCount(), 1u);
+        dev.removeStreamingSource(dev.getStreamingSources()[0].getConnectionString());
+        dev.addStreaming("daq.ns://[::1]:7420");
 
-    triggerUpdateEnd(client, dev).get();
+        triggerUpdateEnd(client, dev).get();
 
-    const auto sources = dev.getStreamingSources();
-    ASSERT_EQ(sources.getCount(), 1u);
-    ASSERT_EQ(sources[0].getConnectionString(), "daq.ns://[::1]:7420");
+        const auto sources = dev.getStreamingSources();
+        ASSERT_EQ(sources.getCount(), 1u);
+        ASSERT_EQ(sources[0].getConnectionString(), "daq.ns://[::1]:7420");
+    }
 }
 
 INSTANTIATE_TEST_SUITE_P(ConfigModes, NativeDeviceModulesCredentialsTest, testing::Bool(), test_helpers::configModeName);

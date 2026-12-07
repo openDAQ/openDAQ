@@ -2416,7 +2416,7 @@ void GenericDevice<TInterface, Interfaces...>::updateDevice(const std::string& d
             const AuthenticationConfigPtr authenticationConfig = options.getAuthenticationConfig();
             if (authenticationConfig.assigned())
             {
-                addDeviceAuthenticationConfig.setAuthenticationMethod(authenticationConfig.getSelectedAuthenticationMethod().getId());
+                addDeviceAuthenticationConfig.setAuthenticationMethod(authenticationConfig.getAuthenticationMethod().getId());
                 addDeviceAuthenticationConfig.setSuppliedCredential(authenticationConfig.getSuppliedCredential());
             }
         }

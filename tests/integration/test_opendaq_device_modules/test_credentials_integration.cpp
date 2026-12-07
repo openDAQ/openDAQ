@@ -276,7 +276,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, AuthenticationSettingsViaUpdateOptio
     const auto options = DeviceUpdateOptions(str);
     const auto savedAuthConfig = options.getChildDeviceOptions()[0].getAuthenticationConfig();
     ASSERT_TRUE(savedAuthConfig.assigned());
-    ASSERT_EQ(savedAuthConfig.getSelectedAuthenticationMethod().getId(), "UserNamePassword");
+    ASSERT_EQ(savedAuthConfig.getAuthenticationMethod().getId(), "UserNamePassword");
 
     savedAuthConfig.setAuthenticationMethod("Pin");
     savedAuthConfig.setSuppliedCredential(Dict<IString, IString>({{"Pin", "1234"}}));
@@ -363,7 +363,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, DeviceKeepsSuppliedCredentialsOutOfA
     ASSERT_EQ(device.asPtr<IDevicePrivate>().getDeviceCredentials(), userCredentials());
 
     const auto attachedAuthConfig = device.getAddDeviceConfig().getAuthenticationConfig();
-    ASSERT_EQ(attachedAuthConfig.getSelectedAuthenticationMethod().getId(), "UserNamePassword");
+    ASSERT_EQ(attachedAuthConfig.getAuthenticationMethod().getId(), "UserNamePassword");
     ASSERT_EQ(attachedAuthConfig.getSuppliedCredential().getCount(), 0u);
 }
 
@@ -384,6 +384,6 @@ TEST_F(CredentialDemoModuleIntegrationTest, DeviceKeepsSuppliedStreamingCredenti
     ASSERT_EQ(device.asPtr<IMirroredDevice>().getStreamingSources().getCount(), 1u);
 
     const auto attachedAuthConfig = device.getAddDeviceConfig().getStreamingOptions().getStreamingConfig().getAuthenticationConfig();
-    ASSERT_EQ(attachedAuthConfig.getSelectedAuthenticationMethod().getId(), "UserNamePassword");
+    ASSERT_EQ(attachedAuthConfig.getAuthenticationMethod().getId(), "UserNamePassword");
     ASSERT_EQ(attachedAuthConfig.getSuppliedCredential().getCount(), 0u);
 }

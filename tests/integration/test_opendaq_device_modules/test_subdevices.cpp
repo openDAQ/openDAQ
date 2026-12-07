@@ -661,8 +661,8 @@ public:
         addNativeClientModule(gateway);
 
         const auto leafConnectionString = opcuaConnectionString(OPCUA_PORT + 1);
-        const auto config = gateway.createAddDeviceConfig(DeviceInfo(leafConnectionString));
-        test_helpers::setDeviceCredentials(config, "OpenDAQOPCUAConfiguration", LEAF_USERNAME, LEAF_PASSWORD, false);
+        const auto config = test_helpers::createAddDeviceConfig(gateway, leafConnectionString, true);
+        test_helpers::setDeviceCredentials(config, "OpenDAQOPCUAConfiguration", LEAF_USERNAME, LEAF_PASSWORD, true);
         gateway.addDevice(leafConnectionString, config);
 
         if (nativeStreaming)

@@ -211,6 +211,7 @@ protected:
                                   LockingStrategy lockingStrategy = LockingStrategy::OwnLock);
 
     void serializeCustomObjectValues(const SerializerPtr& serializer, bool forUpdate) override;
+    Int getMinSerializerVersion(const StringPtr& propertyName) override;
     void updateDevice(const std::string& deviceId,
                       const SerializedObjectPtr& serializedDevice,
                       const BaseObjectPtr& context);
@@ -2056,6 +2057,14 @@ inline IoFolderConfigPtr GenericDevice<TInterface, Interfaces...>::addIoFolder(c
     return folder;
 }
 
+template <typename TInterface, typename... Interfaces>
+Int GenericDevice<TInterface, Interfaces...>::getMinSerializerVersion(const StringPtr& propertyName)
+{
+    if (propertyName == "DaqDeviceInfo" || propertyName == "daqSynchronization")
+        return 4;
+    return Super::getMinSerializerVersion(propertyName);
+}
+
 template <typename TInterface, typename ... Interfaces>
 void GenericDevice<TInterface, Interfaces...>::serializeCustomObjectValues(const SerializerPtr& serializer, bool forUpdate)
 {
@@ -2149,6 +2158,15 @@ void GenericDevice<TInterface, Interfaces...>::serializeCustomObjectValues(const
                 serializer.writeString(serialNumber);
             }
         }
+    }
+
+    if (deviceInfo.assigned() && serializer.getVersion() < 4)
+    {
+        serializer.key("deviceInfo");
+        if (forUpdate)
+            deviceInfo.template asPtr<IUpdatable>(true).serializeForUpdate(serializer);
+        else
+            deviceInfo.serialize(serializer);
     }
 
     if (syncComponent.assigned())

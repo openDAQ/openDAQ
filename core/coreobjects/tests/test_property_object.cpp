@@ -17,6 +17,7 @@
 #include <coreobjects/argument_info_factory.h>
 #include <coreobjects/property_object_internal_ptr.h>
 #include <coreobjects/mutex_factory.h>
+#include <coreobjects/property_object_impl.h>
 #include <coretypes/listobject_factory.h>
 #include <atomic>
 #include <chrono>
@@ -325,6 +326,47 @@ TEST_F(PropertyObjectTest, DeserializeJsonSimpleWithLocalProperty)
     const std::string deserializedJson = serializer.getOutput().toStdString();
 
     ASSERT_EQ(json, deserializedJson);
+}
+
+class VersionedPropertyObjectImpl : public PropertyObjectImpl
+{
+protected:
+    Int getMinSerializerVersion(const StringPtr& propertyName) override
+    {
+        if (propertyName == "New")
+            return 4;
+        return PropertyObjectImpl::getMinSerializerVersion(propertyName);
+    }
+};
+
+TEST_F(PropertyObjectTest, SerializerBelowMinVersionLeavesOutProperty)
+{
+    const auto serialize = [](const PropertyObjectPtr& obj, Int version)
+    {
+        const auto serializer = JsonSerializerWithVersion(version);
+        obj.serialize(serializer);
+        return serializer.getOutput().toStdString();
+    };
+
+    for (const bool ordered : {false, true})
+    {
+        const PropertyObjectPtr obj = createWithImplementation<IPropertyObject, VersionedPropertyObjectImpl>();
+        obj.addProperty(IntProperty("Old", 0));
+        obj.addProperty(IntProperty("New", 0));
+        obj.setPropertyValue("Old", 1);
+        obj.setPropertyValue("New", 2);
+        if (ordered)
+            obj.setPropertyOrder(List<IString>("New", "Old"));
+
+        const auto below = serialize(obj, 3);
+        ASSERT_THAT(below, testing::HasSubstr(R"("name":"Old")"));
+        ASSERT_THAT(below, testing::HasSubstr(R"("Old":1)"));
+        ASSERT_THAT(below, testing::Not(testing::HasSubstr("New")));
+
+        const auto atMin = serialize(obj, 4);
+        ASSERT_THAT(atMin, testing::HasSubstr(R"("name":"New")"));
+        ASSERT_THAT(atMin, testing::HasSubstr(R"("New":2)"));
+    }
 }
 
 TEST_F(PropertyObjectTest, SerializeList)

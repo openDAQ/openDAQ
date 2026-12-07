@@ -150,6 +150,8 @@ public:
     static StringPtr GetHost(const StringPtr& url);
     static StringPtr GetPort(const StringPtr& url, const PropertyObjectPtr& config = nullptr);
     static StringPtr GetPath(const StringPtr& url);
+    // The connection string with its host replaced by a transport host, which may lack the brackets of an IPv6 address
+    static StringPtr ReplaceHost(const StringPtr& url, const std::string& host);
 };
 
 END_NAMESPACE_OPENDAQ_NATIVE_STREAMING_CLIENT_MODULE

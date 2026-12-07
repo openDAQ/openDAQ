@@ -265,9 +265,6 @@ TEST_F(NativeStreamingClientModuleTest, TypesListTransportOptions)
     auto expectedIds = List<IString>("ws");
 #if NATIVE_STREAMING_ENABLE_TLS
     expectedIds.pushBack("wss");
-#ifndef NATIVE_STREAMING_TLS_WITHOUT_SIGN
-    expectedIds.pushBack("wss-mtls");
-#endif
 #endif
 
     const std::vector<ComponentTypePtr> types{deviceTypes.get("OpenDAQNativeConfiguration").asPtr<IComponentType>(),
@@ -290,13 +287,6 @@ TEST_F(NativeStreamingClientModuleTest, TypesListTransportOptions)
         ASSERT_EQ(wss.getSecurityMode(), SecurityMode::Encrypted) << type.getId();
         ASSERT_FALSE(wss.getCertificateRequired()) << type.getId();
         ASSERT_EQ(wss.getDescription(), "WebSocket over TLS") << type.getId();
-#ifndef NATIVE_STREAMING_TLS_WITHOUT_SIGN
-        const TransportOptionPtr mtls = options.get("wss-mtls");
-        ASSERT_EQ(mtls.getPort(), 7422) << type.getId();
-        ASSERT_EQ(mtls.getSecurityMode(), SecurityMode::Encrypted) << type.getId();
-        ASSERT_TRUE(mtls.getCertificateRequired()) << type.getId();
-        ASSERT_EQ(mtls.getDescription(), "WebSocket over TLS with a client certificate") << type.getId();
-#endif
 #endif
     }
 
@@ -314,43 +304,6 @@ TEST_F(NativeStreamingClientModuleTest, TypesListTransportOptions)
         ASSERT_EQ(port.getMaxValue(), 65535) << type.getId();
     }
 }
-
-#if NATIVE_STREAMING_ENABLE_TLS
-
-// The client TLS settings sit next to the plain ones, and are used only when a TLS option is selected
-TEST_F(NativeStreamingClientModuleTest, DefaultConfigTlsSettings)
-{
-    const auto module = CreateModule();
-    const auto deviceTypes = module.getAvailableDeviceTypes();
-
-    for (const auto& id : {"OpenDAQNativeConfiguration", "OpenDAQNativeStreaming"})
-    {
-        auto config = deviceTypes.get(id).createDefaultConfig();
-
-#ifdef NATIVE_STREAMING_TLS_WITHOUT_SIGN
-        ASSERT_FALSE(config.hasProperty("VerifyServerCertificate")) << id;
-        ASSERT_FALSE(config.hasProperty("CaCertificateFilePath")) << id;
-        ASSERT_FALSE(config.hasProperty("EnableMutualTls")) << id;
-        ASSERT_FALSE(config.hasProperty("CertificateFilePath")) << id;
-        ASSERT_FALSE(config.hasProperty("KeyFilePath")) << id;
-#else
-        ASSERT_TRUE(config.hasProperty("VerifyServerCertificate")) << id;
-        ASSERT_EQ(config.getPropertyValue("VerifyServerCertificate"), True) << id;
-        ASSERT_TRUE(config.hasProperty("CaCertificateFilePath")) << id;
-        ASSERT_TRUE(config.hasProperty("CertificateFilePath")) << id;
-        ASSERT_TRUE(config.hasProperty("KeyFilePath")) << id;
-
-        ASSERT_TRUE(config.hasProperty("EnableMutualTls")) << id;
-        ASSERT_EQ(config.getPropertyValue("EnableMutualTls"), False) << id;
-#endif
-
-        const PropertyObjectPtr transportLayerConfig = config.getPropertyValue("TransportLayerConfig");
-        ASSERT_FALSE(transportLayerConfig.hasProperty("CaCertificateFilePath")) << id;
-        ASSERT_FALSE(transportLayerConfig.hasProperty("VerifyServerCertificate")) << id;
-    }
-}
-
-#endif
 
 // the capability of another protocol of the same server, which gives the native capabilities their address
 static ServerCapabilityConfigPtr OpcUaSourceCapability()

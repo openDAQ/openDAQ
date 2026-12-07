@@ -42,7 +42,6 @@ namespace test_helpers::native_tls
     inline constexpr uint16_t TlsPort = DEFAULT_TLS_PORT;
 
     // kept apart from the LT fixtures: the file names coincide, the authorities do not
-    inline constexpr const char* CaCert = "native_secrets/ca.crt";
     inline constexpr const char* OtherCaCert = "native_secrets/other-ca.crt";
     inline constexpr const char* OtherCaKey = "native_secrets/other-ca.key";
     inline constexpr const char* ServerCert = "native_secrets/server.crt";
@@ -58,9 +57,7 @@ namespace test_helpers::native_tls
         config.setPropertyValue("EnableTlsPort", True);
         config.setPropertyValue("CertificateFilePath", ServerCert);
         config.setPropertyValue("KeyFilePath", ServerKey);
-#ifndef NATIVE_STREAMING_TLS_WITHOUT_SIGN
-        config.setPropertyValue("EnableMutualTls", False);
-#endif
+
         return config;
     }
 
@@ -70,9 +67,7 @@ namespace test_helpers::native_tls
     {
         config.setPropertyValue("TransportOption", WssOption);
         config.setPropertyValue("Port", port);
-#ifndef NATIVE_STREAMING_TLS_WITHOUT_SIGN
-        config.setPropertyValue("CaCertificateFilePath", CaCert);
-#endif
+
         return config;
     }
 

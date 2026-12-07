@@ -98,23 +98,13 @@ NativeStreamingServerImpl::NativeStreamingServerImpl(const DevicePtr& rootDevice
             const auto readPath = [&config](const char* name)
             { return StringPtr(config.getPropertyValue(name)).toStdString(); };
 
-#ifdef NATIVE_STREAMING_TLS_WITHOUT_SIGN
-            const bool mutualTls = false;
-            const std::string caFile;
-#else
-            const bool mutualTls = config.getPropertyValue(PROPERTY_ENABLE_MTLS_SERVER);
-            const std::string caFile = mutualTls ? readPath(PROPERTY_CA_CERT_FILE_PATH_SERVER) : std::string();
-#endif
-
             // an empty CA file is how the transport is told not to ask clients for a certificate
             serverHandler->startTlsServer(tlsPort,
                                           readPath(PROPERTY_CERT_FILE_PATH_SERVER),
                                           readPath(PROPERTY_KEY_FILE_PATH_SERVER),
-                                          caFile);
+                                          {});
 
-            // The TLS listener asks for a client certificate or not, so it serves one of the two options
-            const auto tlsOptionId = mutualTls ? CONST_NATIVE_TRANSPORT_WSS_MTLS : CONST_NATIVE_TRANSPORT_WSS;
-            transportOptions.set(tlsOptionId, NativeTransportOption(tlsOptionId, tlsPort));
+            transportOptions.set(CONST_NATIVE_TRANSPORT_WSS, NativeTransportOption(CONST_NATIVE_TRANSPORT_WSS, tlsPort));
         }
 #endif
 
@@ -166,16 +156,6 @@ void NativeStreamingServerImpl::validateChannelConfig(const PropertyObjectPtr& c
                             PROPERTY_CERT_FILE_PATH_SERVER,
                             PROPERTY_KEY_FILE_PATH_SERVER,
                             PROPERTY_ENABLE_TLS_PORT_SERVER);
-
-#ifndef NATIVE_STREAMING_TLS_WITHOUT_SIGN
-    const bool mutualTls = config.getPropertyValue(PROPERTY_ENABLE_MTLS_SERVER);
-    if (mutualTls && isEmpty(PROPERTY_CA_CERT_FILE_PATH_SERVER))
-        DAQ_THROW_EXCEPTION(InvalidParameterException,
-                            "\"{}\" is required to verify client certificates. Set it, or turn \"{}\" off to "
-                            "stop asking clients for one.",
-                            PROPERTY_CA_CERT_FILE_PATH_SERVER,
-                            PROPERTY_ENABLE_MTLS_SERVER);
-#endif
 #endif
 }
 

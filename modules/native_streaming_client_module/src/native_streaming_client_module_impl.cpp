@@ -41,7 +41,7 @@ TransportOptionPtr SelectedTransportOption(const PropertyObjectPtr& config)
 // True for the options that connect over TLS
 bool IsTlsTransport(const StringPtr& id)
 {
-    return id == CONST_NATIVE_TRANSPORT_WSS || id == CONST_NATIVE_TRANSPORT_WSS_MTLS;
+    return id == CONST_NATIVE_TRANSPORT_WSS;
 }
 
 // The option at the port the connection is made to, for the connection info
@@ -298,57 +298,9 @@ void NativeStreamingClientModule::populateDeviceConfigFromContext(PropertyObject
 daq::native_streaming::ClientTlsConfig NativeStreamingClientModule::parseTlsConfig(const PropertyObjectPtr& config)
 {
     daq::native_streaming::ClientTlsConfig tlsConfig;
-
-#ifdef NATIVE_STREAMING_TLS_WITHOUT_SIGN
+    // The client has no certificate settings. It accepts any server certificate, so the connection
+    // is encrypted, but the server is not authenticated.
     tlsConfig.verifyServer = false;
-#else
-    const auto readPath = [&config](const char* name) -> std::string
-    {
-        if (!config.hasProperty(name))
-            return {};
-        return StringPtr(config.getPropertyValue(name)).toStdString();
-    };
-
-    tlsConfig.verifyServer = config.hasProperty(PROPERTY_VERIFY_SERVER_CERT_CLIENT)
-                                 ? static_cast<bool>(config.getPropertyValue(PROPERTY_VERIFY_SERVER_CERT_CLIENT))
-                                 : DEFAULT_VERIFY_SERVER_CERT;
-
-    const bool mutualTls = config.hasProperty(PROPERTY_ENABLE_MTLS_CLIENT)
-                               ? static_cast<bool>(config.getPropertyValue(PROPERTY_ENABLE_MTLS_CLIENT))
-                               : DEFAULT_ENABLE_MTLS_CLIENT;
-
-    if (tlsConfig.verifyServer)
-    {
-        tlsConfig.caFile = readPath(PROPERTY_CA_CERT_FILE_PATH_CLIENT);
-        if (tlsConfig.caFile.empty())
-            DAQ_THROW_EXCEPTION(InvalidParameterException,
-                                "\"{}\" is required to verify the server. Set it, or turn \"{}\" off to accept "
-                                "whatever certificate the server presents.",
-                                PROPERTY_CA_CERT_FILE_PATH_CLIENT,
-                                PROPERTY_VERIFY_SERVER_CERT_CLIENT);
-    }
-
-    if (mutualTls)
-    {
-        tlsConfig.certFile = readPath(PROPERTY_CERT_FILE_PATH_CLIENT);
-        tlsConfig.keyFile = readPath(PROPERTY_KEY_FILE_PATH_CLIENT);
-
-        if (tlsConfig.certFile.empty() || tlsConfig.keyFile.empty())
-            DAQ_THROW_EXCEPTION(InvalidParameterException,
-                                "\"{}\" and \"{}\" are both required when \"{}\" is on.",
-                                PROPERTY_CERT_FILE_PATH_CLIENT,
-                                PROPERTY_KEY_FILE_PATH_CLIENT,
-                                PROPERTY_ENABLE_MTLS_CLIENT);
-
-        // an unverified server is not trusted to be the intended one, so there is no one to present
-        // a certificate to; the library drops it rather than hand it to an unknown peer
-        if (!tlsConfig.verifyServer)
-            LOG_W("\"{}\" is off, so the client certificate is not sent: presenting it to a server which "
-                  "has not been authenticated would disclose it to whoever answered.",
-                  PROPERTY_VERIFY_SERVER_CERT_CLIENT);
-    }
-#endif
-
     return tlsConfig;
 }
 
@@ -569,45 +521,6 @@ PropertyObjectPtr NativeStreamingClientModule::createConnectionDefaultConfig(Nat
                                   .build());
 
     daq::ClientTypeTools::DefineConfigProperties(defaultConfig);
-
-#if NATIVE_STREAMING_ENABLE_TLS && !defined(NATIVE_STREAMING_TLS_WITHOUT_SIGN)
-    // Used only when the selected option is a TLS one
-    {
-        const std::string verifyingServer = std::string("$") + PROPERTY_VERIFY_SERVER_CERT_CLIENT + " == 1";
-        const std::string mutualTls = std::string("$") + PROPERTY_ENABLE_MTLS_CLIENT + " == 1";
-
-        const auto verifyProp =
-            BoolPropertyBuilder(PROPERTY_VERIFY_SERVER_CERT_CLIENT, DEFAULT_VERIFY_SERVER_CERT)
-                .setDescription("Verifies the server certificate against the configured certificate authority. "
-                                "Turning it off leaves the connection encrypted but unauthenticated, which is no "
-                                "protection against an active man-in-the-middle.")
-                .build();
-        defaultConfig.addProperty(verifyProp);
-
-        const auto caProp = StringPropertyBuilder(PROPERTY_CA_CERT_FILE_PATH_CLIENT, DEFAULT_CA_CERT_FILE_PATH)
-                                .setDescription("Path to the trusted CA certificates in PEM format, used to verify the server.")
-                                .setVisible(EvalValue(verifyingServer))
-                                .build();
-        defaultConfig.addProperty(caProp);
-
-        const auto mutualTlsProp = BoolPropertyBuilder(PROPERTY_ENABLE_MTLS_CLIENT, DEFAULT_ENABLE_MTLS_CLIENT)
-                                       .setDescription("Presents a client certificate to servers which ask for one.")
-                                       .build();
-        defaultConfig.addProperty(mutualTlsProp);
-
-        const auto certProp = StringPropertyBuilder(PROPERTY_CERT_FILE_PATH_CLIENT, DEFAULT_CERT_FILE_PATH)
-                                  .setDescription("Path to the client certificate chain in PEM format.")
-                                  .setVisible(EvalValue(mutualTls))
-                                  .build();
-        defaultConfig.addProperty(certProp);
-
-        const auto keyProp = StringPropertyBuilder(PROPERTY_KEY_FILE_PATH_CLIENT, DEFAULT_KEY_FILE_PATH)
-                                 .setDescription("Path to the client private key in PEM format.")
-                                 .setVisible(EvalValue(mutualTls))
-                                 .build();
-        defaultConfig.addProperty(keyProp);
-    }
-#endif
 
     if (nativeConfigType == NativeType::config)
     {

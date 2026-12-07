@@ -8,7 +8,6 @@
  *     quick_start_simulator --native tls  --cert server.crt --key server.key # TLS only
  *     quick_start_simulator --native both --cert server.crt --key server.key # plaintext and TLS
  *
- * "--ca ca.crt" additionally asks clients for a certificate signed by that authority (mutual TLS).
  * The test build places sample secrets in "native_secrets/" next to the binaries.
  */
 
@@ -27,12 +26,11 @@ struct Options
     std::string native = "plain";
     std::string cert;
     std::string key;
-    std::string ca;
 };
 
 void printUsage(const char* app)
 {
-    std::cout << "Usage: " << app << " [--native plain|tls|both] [--cert PATH --key PATH] [--ca PATH]" << std::endl;
+    std::cout << "Usage: " << app << " [--native plain|tls|both] [--cert PATH --key PATH]" << std::endl;
 }
 
 bool parseOptions(int argc, const char* argv[], Options& options)
@@ -56,8 +54,6 @@ bool parseOptions(int argc, const char* argv[], Options& options)
             options.cert = value;
         else if (option == "--key")
             options.key = value;
-        else if (option == "--ca")
-            options.ca = value;
         else
         {
             std::cerr << "Unknown option " << option << std::endl;
@@ -71,12 +67,12 @@ bool parseOptions(int argc, const char* argv[], Options& options)
         return false;
     }
 
-    const bool tlsOptionsGiven = !options.cert.empty() || !options.key.empty() || !options.ca.empty();
+    const bool tlsOptionsGiven = !options.cert.empty() || !options.key.empty();
     if (options.native == "plain")
     {
         if (tlsOptionsGiven)
         {
-            std::cerr << "--cert, --key and --ca need --native tls or --native both" << std::endl;
+            std::cerr << "--cert and --key need --native tls or --native both" << std::endl;
             return false;
         }
         return true;
@@ -88,9 +84,9 @@ bool parseOptions(int argc, const char* argv[], Options& options)
         return false;
     }
 
-    for (const auto& path : {options.cert, options.key, options.ca})
+    for (const auto& path : {options.cert, options.key})
     {
-        if (!path.empty() && !fs::exists(path))
+        if (!fs::exists(path))
         {
             std::cerr << "File not found: " << path << std::endl;
             return false;
@@ -108,17 +104,6 @@ PropertyObjectPtr createNativeServerConfig(const InstancePtr& instance, const Op
     config.setPropertyValue("EnableTlsPort", true);
     config.setPropertyValue("CertificateFilePath", options.cert);
     config.setPropertyValue("KeyFilePath", options.key);
-
-    if (!options.ca.empty())
-    {
-        // missing when the Native modules are built without certificate checks
-        if (!config.hasProperty("EnableMutualTls"))
-            return nullptr;
-
-        config.setPropertyValue("EnableMutualTls", true);
-        config.setPropertyValue("CaCertificateFilePath", options.ca);
-    }
-
     return config;
 }
 
@@ -166,19 +151,11 @@ int main(int argc, const char* argv[])
     }
     else
     {
-        const auto nativeConfig = createNativeServerConfig(instance, options);
-        if (!nativeConfig.assigned())
-        {
-            std::cerr << "Mutual TLS is not available in this build of the Native server" << std::endl;
-            return 1;
-        }
-
         servers = List<IServer>();
-        servers.pushBack(instance.addServer("OpenDAQNativeStreaming", nativeConfig));
+        servers.pushBack(instance.addServer("OpenDAQNativeStreaming", createNativeServerConfig(instance, options)));
         servers.pushBack(instance.addServer("OpenDAQOPCUA", nullptr));
 
-        std::cout << "Native server channels: " << (options.native == "both" ? "plaintext and TLS" : "TLS only")
-                  << (options.ca.empty() ? "" : ", mutual TLS") << std::endl;
+        std::cout << "Native server channels: " << (options.native == "both" ? "plaintext and TLS" : "TLS only") << std::endl;
     }
 
     for (const auto& server : servers)

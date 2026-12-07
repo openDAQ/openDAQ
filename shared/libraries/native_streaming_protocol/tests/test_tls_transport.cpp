@@ -32,40 +32,15 @@ namespace
 {
 
 constexpr const char* CaCert = "native_secrets/ca.crt";
-constexpr const char* OtherCaCert = "native_secrets/other-ca.crt";
 constexpr const char* ServerCert = "native_secrets/server.crt";
 constexpr const char* ServerKey = "native_secrets/server.key";
-constexpr const char* ClientCert = "native_secrets/client.crt";
-constexpr const char* ClientKey = "native_secrets/client.key";
-constexpr const char* OtherCaKey = "native_secrets/other-ca.key";
 
-#ifdef NATIVE_STREAMING_TLS_WITHOUT_SIGN
-
-daq::native_streaming::ClientTlsConfig createTlsConfig(const char* /*caCert*/, bool /*mutualTls*/)
+daq::native_streaming::ClientTlsConfig createTlsConfig()
 {
     daq::native_streaming::ClientTlsConfig config;
     config.verifyServer = false;
     return config;
 }
-
-#else
-
-/// @param caCert the authority to verify the server against; nullptr leaves the server unverified
-daq::native_streaming::ClientTlsConfig createTlsConfig(const char* caCert, bool mutualTls)
-{
-    daq::native_streaming::ClientTlsConfig config;
-    config.verifyServer = caCert != nullptr;
-    if (caCert != nullptr)
-        config.caFile = caCert;
-    if (mutualTls)
-    {
-        config.certFile = ClientCert;
-        config.keyFile = ClientKey;
-    }
-    return config;
-}
-
-#endif
 
 }
 
@@ -92,10 +67,10 @@ public:
         stopServer();
     }
 
-    void startServer(bool mutualTls = false, const char* certFile = ServerCert, const char* keyFile = ServerKey)
+    void startServer(bool mutualTls = false)
     {
         createServerHandler();
-        serverHandler->startTlsServer(TLS_PORT, certFile, keyFile, mutualTls ? CaCert : std::string());
+        serverHandler->startTlsServer(TLS_PORT, ServerCert, ServerKey, mutualTls ? CaCert : std::string());
     }
 
     /// @brief a server without TLS, on the port the tests connect to
@@ -138,12 +113,12 @@ public:
         serverHandler.reset();
     }
 
-    void createClient(const char* caCert = CaCert, bool mutualTls = false)
+    void createClient()
     {
         setUpClient(std::make_shared<NativeStreamingClientHandler>(clientContext,
                                                                    ClientAttributesBase::createTransportLayerConfig(),
                                                                    ClientAttributesBase::createCredentials(),
-                                                                   createTlsConfig(caCert, mutualTls)));
+                                                                   createTlsConfig()));
     }
 
     /// @brief a client without TLS
@@ -185,38 +160,10 @@ protected:
     std::future<EnumerationPtr> connectionStatusFuture;
 };
 
-#ifndef NATIVE_STREAMING_TLS_WITHOUT_SIGN
-
-TEST_F(TlsTransportTest, ConnectMutualTls)
-{
-    startServer(/*mutualTls*/ true);
-    createClient(CaCert, /*mutualTls*/ true);
-
-    ASSERT_NO_THROW(clientHandler->connect(SERVER_ADDRESS, TLS_LISTENING_PORT));
-}
-
-TEST_F(TlsTransportTest, ConnectWithoutVerification)
-{
-    startServer();
-    createClient(/*caCert*/ nullptr);
-
-    ASSERT_NO_THROW(clientHandler->connect(SERVER_ADDRESS, TLS_LISTENING_PORT));
-}
-
-TEST_F(TlsTransportTest, RejectedByWrongCertificateAuthority)
-{
-    startServer();
-    createClient(OtherCaCert);
-
-    ASSERT_THROW(clientHandler->connect(SERVER_ADDRESS, TLS_LISTENING_PORT), SecureConnectionFailedException);
-}
-
-#endif
-
 TEST_F(TlsTransportTest, RejectedByMutualTlsWithoutClientCertificate)
 {
     startServer(/*mutualTls*/ true);
-    createClient(CaCert, /*mutualTls*/ false);
+    createClient();
 
     ASSERT_THROW(clientHandler->connect(SERVER_ADDRESS, TLS_LISTENING_PORT), SecureConnectionFailedException);
 }
@@ -290,14 +237,10 @@ TEST_F(TlsTransportTest, ReconnectionRejectedBySecurity)
     connectionStatusPromise = std::promise<EnumerationPtr>();
     connectionStatusFuture = connectionStatusPromise.get_future();
 
-#ifdef NATIVE_STREAMING_TLS_WITHOUT_SIGN
     // the client takes any server certificate, so the refusal has to come from the server: it now
-    // asks for a client certificate the client has no way to present. The module of this build
-    // offers no such setting, but a server built without the define still does
+    // asks for a client certificate the client has no way to present. The server module offers no
+    // such setting, but the transport still does
     startServer(/*mutualTls*/ true);
-#else
-    startServer(/*mutualTls*/ false, OtherCaCert, OtherCaKey);
-#endif
 
     ASSERT_EQ(connectionStatusFuture.wait_for(std::chrono::seconds(20)), std::future_status::ready);
     ASSERT_EQ(connectionStatusFuture.get(), "Unrecoverable");

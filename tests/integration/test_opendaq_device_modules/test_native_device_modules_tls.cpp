@@ -254,8 +254,6 @@ TEST_F(NativeTlsTest, ConnectPseudoDevice)
     expectConnectedOver(device, WssOption, TlsPort);
 }
 
-#ifdef NATIVE_STREAMING_TLS_WITHOUT_SIGN
-
 // the client accepts whatever certificate the server presents
 TEST_F(NativeTlsTest, AcceptsServerOfAnyAuthority)
 {
@@ -273,8 +271,6 @@ TEST_F(NativeTlsTest, AcceptsServerOfAnyAuthority)
     auto device = createDevice(connectionString("daq.nd", TlsPort), selectTls(deviceConfig(PlainConfigId)));
     ASSERT_GT(device.getSignalsRecursive().getCount(), 0u);
 }
-
-#endif
 
 // Both listeners serve at once. Without a config the client connects over ws at its default port.
 TEST_F(NativeTlsTest, PlaintextChannelStillWorksAlongside)
@@ -409,9 +405,7 @@ TEST_F(NativeTlsTest, ConnectThroughInstance)
     const std::string deviceConnectionString = "daq.nd://127.0.0.1/";
     auto config = client.createAddDeviceConfig(DeviceInfo(deviceConnectionString));
     config.setTransportOption(WssOption);
-#ifndef NATIVE_STREAMING_TLS_WITHOUT_SIGN
-    config.getTypeConfig().setPropertyValue("CaCertificateFilePath", CaCert);
-#endif
+
     auto device = client.addDevice(deviceConnectionString, config);
     expectConnectedOver(device, WssOption, TlsPort);
 }

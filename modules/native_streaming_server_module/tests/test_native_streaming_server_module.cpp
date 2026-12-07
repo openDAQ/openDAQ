@@ -164,9 +164,6 @@ TEST_F(NativeStreamingServerModuleTest, GetAvailableComponentTypes)
     auto expectedIds = List<IString>("ws");
 #if NATIVE_STREAMING_ENABLE_TLS
     expectedIds.pushBack("wss");
-#ifndef NATIVE_STREAMING_TLS_WITHOUT_SIGN
-    expectedIds.pushBack("wss-mtls");
-#endif
 #endif
     ASSERT_EQ(serverTypes.get("OpenDAQNativeStreaming").getAvailableTransportOptions().getKeyList(), expectedIds);
 
@@ -252,21 +249,12 @@ TEST_F(NativeStreamingServerModuleTest, TlsServerConfig)
     ASSERT_TRUE(config.hasProperty("CertificateFilePath"));
     ASSERT_TRUE(config.hasProperty("KeyFilePath"));
 
-#ifdef NATIVE_STREAMING_TLS_WITHOUT_SIGN
-    ASSERT_FALSE(config.hasProperty("EnableMutualTls"));
-    ASSERT_FALSE(config.hasProperty("CaCertificateFilePath"));
-#else
-    ASSERT_TRUE(config.hasProperty("EnableMutualTls"));
-    ASSERT_EQ(config.getPropertyValue("EnableMutualTls"), True);
-    ASSERT_TRUE(config.hasProperty("CaCertificateFilePath"));
-#endif
 #else
     // without the option the TLS channel does not exist
     ASSERT_FALSE(config.hasProperty("EnableTlsPort"));
     ASSERT_FALSE(config.hasProperty("NativeStreamingTlsPort"));
     ASSERT_FALSE(config.hasProperty("CertificateFilePath"));
     ASSERT_FALSE(config.hasProperty("KeyFilePath"));
-    ASSERT_FALSE(config.hasProperty("CaCertificateFilePath"));
 #endif
 }
 
@@ -340,9 +328,6 @@ TEST_F(NativeStreamingServerModuleTest, WithdrawsPlaintextChannelWhenTlsFails)
     config.setPropertyValue("NativeStreamingTlsPort", 0);
     config.setPropertyValue("CertificateFilePath", "nonexistent/server.crt");
     config.setPropertyValue("KeyFilePath", "nonexistent/server.key");
-#ifndef NATIVE_STREAMING_TLS_WITHOUT_SIGN
-    config.setPropertyValue("EnableMutualTls", False);
-#endif
 
     ASSERT_THROW(device.addServer("OpenDAQNativeStreaming", config), GeneralErrorException);
     ASSERT_EQ(device.getInfo().getServerCapabilities().getCount(), 0u);

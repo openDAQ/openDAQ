@@ -48,10 +48,12 @@ enum class StreamingTopology : EnumType
  *
  * Lists one streaming config per offered Streaming type as a child object named by the Streaming type ID.
  * Only the selected config is visible.
- * `StreamingTopology` is visible only while a Streaming type is selected.
- * The `StreamingType` selection holds the ID of the selected Streaming type, and `None` while none is selected.
+ * `StreamingTopology` is visible only while `None` is not selected.
+ * The `StreamingType` selection holds `None` and `Auto` followed by the IDs of the listed Streaming types.
+ * `Auto` is selected by default, and selects the Streaming type automatically at connection time.
+ * A device is added without streaming while `None` is selected.
+ * No config is visible while `Auto` is selected.
  * `getStreamingType` returns null instead of `None`.
- * A device is added without streaming while none is selected.
  * The listed configs are created with the options and never removed or replaced.
  * A Streaming type with a reserved ID can't be listed (see `isStreamingTypeIdReserved`).
  */
@@ -62,13 +64,15 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingOptions, IBaseObject)
      * @brief Gets the listed streaming configs.
      * @param[out] configs The streaming configs keyed by Streaming type ID
      *
+     * `None` and `Auto` are not included.
      * A Streaming type offered without a config maps to null.
+     * The configs are ignored while `Auto` is selected.
      */
     virtual ErrCode INTERFACE_FUNC getAvailableStreamingConfigs(IDict** configs) = 0;
 
     /*!
      * @brief Gets the ID of the selected Streaming type.
-     * @param[out] typeId The Streaming type ID, or null when none is selected
+     * @param[out] typeId The Streaming type ID, `Auto`, or null when none is selected
      */
     virtual ErrCode INTERFACE_FUNC getStreamingType(IString** typeId) = 0;
 
@@ -84,7 +88,7 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingOptions, IBaseObject)
 
     /*!
      * @brief Gets the selected streaming config.
-     * @param[out] config The streaming config, or null when none is selected or the selection has no config
+     * @param[out] config The streaming config, or null when none or `Auto` is selected or the selection has no config
      */
     virtual ErrCode INTERFACE_FUNC getStreamingConfig(IAddStreamingConfig** config) = 0;
 

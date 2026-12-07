@@ -42,7 +42,7 @@ BEGIN_NAMESPACE_OPENDAQ
  * The Device type is fixed when the config is created, and its ID is the read-only `DeviceType` property.
  * The nested config objects are created with the config and never replaced.
  * The `Streaming` child object holds the streaming options.
- * It exists only for Mirrored and Unspecified Device types with at least one listed Streaming type.
+ * It exists only for Mirrored and Unspecified Device types.
  *
  * A Device type can list several transport options, each using another transport layer for the connection. The
  * config selects one of them. The selection and the port are the `TransportOption` and `Port` properties that the

@@ -45,33 +45,30 @@ void defineIAuthenticationConfig(pybind11::module_ m, PyDaqIntf<daq::IAuthentica
     }, py::arg("authentication_methods"));
 
 
-    cls.def_property_readonly("selected_authentication_method",
+    cls.def_property("authentication_method",
         [](daq::IAuthenticationConfig *object)
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AuthenticationConfigPtr::Borrow(object);
-            return objectPtr.getSelectedAuthenticationMethod().detach();
+            return objectPtr.getAuthenticationMethod().detach();
         },
-        py::return_value_policy::take_ownership,
-        "Gets the authentication method currently selected - the one of `getAuthenticationMethods()` whose own id matches the selected `\"AuthenticationMethod\"` property value.");
-    cls.def_property("authentication_method",
-        nullptr,
         [](daq::IAuthenticationConfig *object, std::variant<daq::IString*, py::str, daq::IEvalValue*>& authenticationMethodId)
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AuthenticationConfigPtr::Borrow(object);
             objectPtr.setAuthenticationMethod(getVariantValue<daq::IString*>(authenticationMethodId));
         },
-        "Selects the authentication method to use, by its own id - the typed equivalent of `setPropertySelectionValue(\"AuthenticationMethod\", authenticationMethodId)`. Selecting a new method always resets `\"SuppliedCredential\"` back to empty.");
-    cls.def_property_readonly("authentication_methods",
+        py::return_value_policy::take_ownership,
+        "Gets the selected authentication method - the one of `getAvailableAuthenticationMethods()` whose own id is the value of the `\"AuthenticationMethod\"` property. / Selects the authentication method to use, by its own id - the typed equivalent of `setPropertyValue(\"AuthenticationMethod\", authenticationMethodId)`. Selecting a new method always resets `\"SuppliedCredential\"` back to empty.");
+    cls.def_property_readonly("available_authentication_methods",
         [](daq::IAuthenticationConfig *object)
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AuthenticationConfigPtr::Borrow(object);
-            return objectPtr.getAuthenticationMethods().detach();
+            return objectPtr.getAvailableAuthenticationMethods().detach();
         },
         py::return_value_policy::take_ownership,
-        "Gets every authentication method this config supports, keyed by their own id - the full set of `\"AuthenticationMethod\"` selection candidates, i.e. the methods the component type this config was built from supports. An equal, typed alternative to reading the candidates generically off the `\"AuthenticationMethod\"` property.");
+        "Gets every authentication method this config offers, keyed by their own id - the selection values of the `\"AuthenticationMethod\"` property, i.e. the methods the component type this config was built from supports.");
     cls.def_property("supplied_credential",
         [](daq::IAuthenticationConfig *object)
         {

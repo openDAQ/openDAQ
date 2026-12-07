@@ -76,7 +76,6 @@ PUBLIC_EXPORT PropertyObjectPtr createLegacyAddDeviceConfig(const DictPtr<IStrin
  * A `PrimaryAddressType` other than `IPv4`, `IPv6` or blank logs a warning.
  *
  * Adapter and Root Device types get no streaming options, and the streaming keys of `General` are ignored.
- * Without listed Streaming types the config has no streaming options either.
  * The streaming topology is MinHops for the `MinHops` heuristic, and MinConnections otherwise.
  * The selected Streaming type is the first prioritized protocol among the listed types that `AllowedStreamingProtocols` allows.
  * Without one, it is chosen from those types by `selectStreamingType`.
@@ -152,6 +151,9 @@ PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyO
  * `AllowedStreamingProtocols` is empty.
  * A selected Streaming type gives a `PrioritizedStreamingProtocols` list with only its ID.
  * No selection turns `AutomaticallyConnectStreaming` off.
+ * `Auto` gives a `PrioritizedStreamingProtocols` list of the listed types in the order of `orderStreamingTypes`,
+ * followed by `OpenDAQNativeStreaming` and `OpenDAQLTStreaming` when they are not listed.
+ * `AutomaticallyConnectStreaming` stays on for `Auto`.
  * The streaming topology gives the `StreamingConnectionHeuristic` of the same name.
  * A Mirrored or Unspecified Device type without streaming options turns `AutomaticallyConnectStreaming` off.
  */

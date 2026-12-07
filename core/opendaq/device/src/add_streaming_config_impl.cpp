@@ -103,7 +103,7 @@ ErrCode AddStreamingConfigImpl::bind(IDict* streamingTypes, IAddStreamingConfig*
 void AddStreamingConfigImpl::ClearLegacyCredentials(const PropertyObjectPtr& typeConfig,
                                                     const AuthenticationConfigPtr& authenticationConfig)
 {
-    if (!authenticationConfig.assigned() || !authenticationConfig.getAuthenticationMethods().hasKey(StandardUserNamePasswordId))
+    if (!authenticationConfig.assigned() || !authenticationConfig.getAvailableAuthenticationMethods().hasKey(StandardUserNamePasswordId))
         return;
 
     for (const auto name : {"Username", "Password"})

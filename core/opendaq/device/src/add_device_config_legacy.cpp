@@ -40,6 +40,7 @@ static constexpr const char* IPv4 = "IPv4";
 static constexpr const char* IPv6 = "IPv6";
 
 static constexpr const char* NativeStreamingProtocolId = "OpenDAQNativeStreaming";
+static constexpr const char* LTStreamingProtocolId = "OpenDAQLTStreaming";
 
 static ListPtr<IString> defaultPrioritizedStreamingProtocols()
 {
@@ -143,7 +144,7 @@ static void applyLegacyCredentials(const AuthenticationConfigPtr& authentication
         return;
 
     const StringPtr username = typeConfig.getPropertyValue(LegacyAddDeviceConfig::Username);
-    if (username.getLength() == 0 || !authenticationConfig.getAuthenticationMethods().hasKey(StandardUserNamePasswordId))
+    if (username.getLength() == 0 || !authenticationConfig.getAvailableAuthenticationMethods().hasKey(StandardUserNamePasswordId))
         return;
 
     const StringPtr password =
@@ -155,7 +156,7 @@ static void applyLegacyCredentials(const AuthenticationConfigPtr& authentication
 static PropertyObjectPtr toLegacyTypeConfig(const PropertyObjectPtr& typeConfig, const AuthenticationConfigPtr& authenticationConfig)
 {
     const PropertyObjectPtr legacyTypeConfig = typeConfig.asPtr<IPropertyObjectInternal>().clone();
-    if (!authenticationConfig.assigned() || authenticationConfig.getSelectedAuthenticationMethod().getId() != StandardUserNamePasswordId)
+    if (!authenticationConfig.assigned() || authenticationConfig.getAuthenticationMethod().getId() != StandardUserNamePasswordId)
         return legacyTypeConfig;
 
     const auto credential = authenticationConfig.getSuppliedCredential();
@@ -275,6 +276,7 @@ AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectPtr& input,
     const StringPtr heuristic = general.getPropertySelectionValue(LegacyAddDeviceConfig::StreamingConnectionHeuristic);
     options.setStreamingTopology((heuristic == LegacyAddDeviceConfig::MinHops) ? StreamingTopology::MinHops
                                                                                : StreamingTopology::MinConnections);
+    options.setStreamingType(nullptr);
     if (heuristic == LegacyAddDeviceConfig::NotConnected ||
         !static_cast<Bool>(general.getPropertyValue(LegacyAddDeviceConfig::AutomaticallyConnectStreaming)))
         return config;
@@ -362,15 +364,33 @@ PropertyObjectPtr toLegacyAddDeviceConfig(const AddDeviceConfigPtr& config)
     const auto options = config.getStreamingOptions();
     if (options.assigned())
     {
-        for (const auto& [typeId, streamingConfig] : options.getAvailableStreamingConfigs())
+        const auto streamingConfigs = options.getAvailableStreamingConfigs();
+        for (const auto& [typeId, streamingConfig] : streamingConfigs)
             if (streamingConfig.assigned())
                 streamingSection.addProperty(ObjectProperty(
                     typeId, detail::toLegacyTypeConfig(streamingConfig.getTypeConfig(), streamingConfig.getAuthenticationConfig())));
 
-        const auto selected = options.getStreamingConfig();
-        if (selected.assigned())
-            general.setPropertyValue(LegacyAddDeviceConfig::PrioritizedStreamingProtocols,
-                                     List<IString>(selected.getStreamingType().getId()));
+        const StringPtr selectedTypeId = options.getStreamingType();
+        if (selectedTypeId.assigned() && selectedTypeId == streaming_selection::Auto)
+        {
+            auto listedTypes = Dict<IString, IStreamingType>();
+            for (const auto& [typeId, streamingConfig] : streamingConfigs)
+                if (streamingConfig.assigned())
+                    listedTypes.set(typeId, streamingConfig.getStreamingType());
+
+            auto prioritized = List<IString>();
+            for (const auto& streamingType : orderStreamingTypes(listedTypes, config.getDeviceType()))
+                prioritized.pushBack(streamingType.getId());
+            const auto wellKnownTypeIds =
+                List<IString>(LegacyAddDeviceConfig::NativeStreamingProtocolId, LegacyAddDeviceConfig::LTStreamingProtocolId);
+            for (const auto& typeId : wellKnownTypeIds)
+                if (!listedTypes.hasKey(typeId))
+                    prioritized.pushBack(typeId);
+
+            general.setPropertyValue(LegacyAddDeviceConfig::PrioritizedStreamingProtocols, prioritized);
+        }
+        else if (selectedTypeId.assigned() && !streaming_selection::isPseudoTypeId(selectedTypeId))
+            general.setPropertyValue(LegacyAddDeviceConfig::PrioritizedStreamingProtocols, List<IString>(selectedTypeId));
         else
             general.setPropertyValue(LegacyAddDeviceConfig::AutomaticallyConnectStreaming, False);
 

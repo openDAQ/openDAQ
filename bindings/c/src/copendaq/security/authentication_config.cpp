@@ -22,9 +22,9 @@ void daqAuthenticationConfig_getInterfaceId(daqIntfID* intfId)
     *intfId = DAQ_AUTHENTICATION_CONFIG_INTF_ID;
 }
 
-daqErrCode daqAuthenticationConfig_getSelectedAuthenticationMethod(daqAuthenticationConfig* self, daqAuthenticationMethod** authenticationMethod)
+daqErrCode daqAuthenticationConfig_getAuthenticationMethod(daqAuthenticationConfig* self, daqAuthenticationMethod** authenticationMethod)
 {
-    return reinterpret_cast<daq::IAuthenticationConfig*>(self)->getSelectedAuthenticationMethod(reinterpret_cast<daq::IAuthenticationMethod**>(authenticationMethod));
+    return reinterpret_cast<daq::IAuthenticationConfig*>(self)->getAuthenticationMethod(reinterpret_cast<daq::IAuthenticationMethod**>(authenticationMethod));
 }
 
 daqErrCode daqAuthenticationConfig_setAuthenticationMethod(daqAuthenticationConfig* self, daqString* authenticationMethodId)
@@ -32,9 +32,9 @@ daqErrCode daqAuthenticationConfig_setAuthenticationMethod(daqAuthenticationConf
     return reinterpret_cast<daq::IAuthenticationConfig*>(self)->setAuthenticationMethod(reinterpret_cast<daq::IString*>(authenticationMethodId));
 }
 
-daqErrCode daqAuthenticationConfig_getAuthenticationMethods(daqAuthenticationConfig* self, daqDict** authenticationMethods)
+daqErrCode daqAuthenticationConfig_getAvailableAuthenticationMethods(daqAuthenticationConfig* self, daqDict** authenticationMethods)
 {
-    return reinterpret_cast<daq::IAuthenticationConfig*>(self)->getAuthenticationMethods(reinterpret_cast<daq::IDict**>(authenticationMethods));
+    return reinterpret_cast<daq::IAuthenticationConfig*>(self)->getAvailableAuthenticationMethods(reinterpret_cast<daq::IDict**>(authenticationMethods));
 }
 
 daqErrCode daqAuthenticationConfig_setSuppliedCredential(daqAuthenticationConfig* self, daqDict* credential)

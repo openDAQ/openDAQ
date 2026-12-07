@@ -146,6 +146,8 @@ void demoDeviceAndStreamingAuthentication(const InstancePtr& instance)
     auto config = CreateAddDeviceConfig(instance);
     SelectAuthenticationMethod(config.getAuthenticationConfig(), "UserNamePassword");
 
+    // TODO: update when linked streaming is done; no explicit selection will be needed then
+    config.getStreamingOptions().setStreamingType("OpenDAQNativeStreaming");
     auto streamingAuthConfig = config.getStreamingOptions().getStreamingConfig().getAuthenticationConfig();
     if (SupportsAuthenticationMethod(streamingAuthConfig, "PrivateKeyFile"))
     {

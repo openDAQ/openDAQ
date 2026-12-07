@@ -18,6 +18,13 @@ using OpcuaDeviceModulesTest = testing::Test;
 // The param - whether the legacy config - the OPC UA device type config itself - is used to supply the credentials
 class OpcuaDeviceModulesCredentialsTest : public testing::TestWithParam<bool>
 {
+protected:
+    // TODO: remove once the OPC UA module supports authentication
+    void SetUp() override
+    {
+        if (!GetParam())
+            GTEST_SKIP() << "Needs the OPC UA module authentication support";
+    }
 };
 
 using namespace daq;

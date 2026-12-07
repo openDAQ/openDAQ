@@ -18,12 +18,14 @@
 
 #include <opendaq/add_device_config_ptr.h>
 #include <opendaq/address_info_utils.h>
+#include <opendaq/add_component_config_factory.h>
 #include <opendaq/add_streaming_config_ptr.h>
 #include <opendaq/device_private_ptr.h>
 #include <coreobjects/property_object_internal_ptr.h>
 #include <opendaq/mirrored_device_config_ptr.h>
 #include <opendaq/streaming_type_utils.h>
 #include <atomic>
+#include <fmt/ranges.h>
 #include <map>
 #include <optional>
 #include <unordered_set>
@@ -73,6 +75,10 @@ private:
     static AddressInfoPtr getDeviceConnectionAddress(const DevicePtr& device);
     void completeStreamingConnections(const MirroredDeviceConfigPtr& topDevice);
     void attachStreamingToDevice(const MirroredDeviceConfigPtr& device);
+    StreamingPtr connectStreaming(const MirroredDeviceConfigPtr& device,
+                                  const AddStreamingConfigPtr& streamingConfig,
+                                  const AddressInfoPtr& deviceConnectionAddress,
+                                  const std::unordered_map<std::string, ListPtr<IAddressInfo>>& discoveredAddrsByProtocol);
     static AddStreamingConfigPtr StreamingConfigWithCredentials(const AddDeviceConfigPtr& deviceConfig, const DevicePtr& ownerDevice);
     std::unordered_map<std::string, ListPtr<IAddressInfo>> buildDiscoveredStreamingAddrsByProtocol(const MirroredDeviceConfigPtr& device);
 
@@ -82,7 +88,6 @@ private:
     LoggerComponentPtr loggerComponent;
 
     StreamingTopology streamingTopology;
-    StringPtr requiredStreamingPrefix;
     AddressType primaryAddressType;
     std::atomic<bool> stopped{false};
 };
@@ -93,6 +98,9 @@ inline AddStreamingConfigPtr StreamingSourceManager::StreamingConfigWithCredenti
                                                                                     const DevicePtr& ownerDevice)
 {
     const AddStreamingConfigPtr streamingConfig = deviceConfig.getStreamingOptions().getStreamingConfig();
+    if (!streamingConfig.assigned())
+        return nullptr;
+
     const auto devicePrivate = ownerDevice.asPtr<IDevicePrivate>(true);
     const DictPtr<IString, IString> credentials = devicePrivate.getStreamingCredentials();
     if (!credentials.assigned())
@@ -111,7 +119,6 @@ inline StreamingSourceManager::StreamingSourceManager(const ContextPtr& context,
     , streamingConfig(StreamingConfigWithCredentials(deviceConfig, ownerDevice))
     , loggerComponent(context.getLogger().getOrAddComponent(fmt::format("StreamingSourceManager({})", ownerDevice.getGlobalId())))
     , streamingTopology(deviceConfig.getStreamingOptions().getStreamingTopology())
-    , requiredStreamingPrefix(streamingConfig.getStreamingType().getConnectionStringPrefix())
     , primaryAddressType(deviceConfig.getPrimaryAddressType())
 {
     this->context.getOnCoreEvent() += event(this, &StreamingSourceManager::coreEventCallback);
@@ -494,28 +501,100 @@ inline void StreamingSourceManager::completeStreamingConnections(const MirroredD
 
 inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDeviceConfigPtr& device)
 {
-    const auto getPrefix = [](const std::string& connectionString) -> StringPtr
+    const auto getPrefix = [](const std::string& connectionString)
     {
         const auto end = connectionString.find("://");
         return connectionString.substr(0, end);
     };
 
-    for (const auto& source : device.getStreamingSources())
-        if (getPrefix(source.getConnectionString()) == requiredStreamingPrefix)
-            return;
+    const auto hasSelectedStreaming = [this, &device, &getPrefix]()
+    {
+        const auto sources = device.getStreamingSources();
+
+        // Without a selected config, any streaming source counts
+        if (!streamingConfig.assigned())
+            return sources.getCount() > 0;
+
+        const std::string selectedPrefix = streamingConfig.getStreamingType().getConnectionStringPrefix();
+        for (const auto& source : sources)
+            if (getPrefix(source.getConnectionString()) == selectedPrefix)
+                return true;
+        return false;
+    };
+
+    if (hasSelectedStreaming())
+        return;
+
+    // Without a selected config, the loaded types the device advertises are tried in the order of `orderStreamingTypes`,
+    // each with its default config.
+    const auto getConfigsToTry = [this, &device]()
+    {
+        std::vector<AddStreamingConfigPtr> configs;
+        if (streamingConfig.assigned())
+        {
+            configs.push_back(streamingConfig);
+            return configs;
+        }
+
+        const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
+        const auto loadedTypes = getListableStreamingTypes(managerUtils.getAvailableStreamingTypes(), loggerComponent);
+        const auto advertisedTypes = getAdvertisedStreamingTypes(device.getInfo().getServerCapabilities(), loadedTypes);
+        for (const auto& streamingType : orderStreamingTypes(advertisedTypes, device.getMirroredDeviceType()))
+            configs.push_back(AddStreamingConfig(streamingType));
+
+        return configs;
+    };
+
+    const auto configsToTry = getConfigsToTry();
+    if (configsToTry.empty())
+        return;
+
+    std::vector<std::string> prefixesToTry;
+    for (const auto& config : configsToTry)
+        prefixesToTry.push_back(config.getStreamingType().getConnectionStringPrefix());
 
     // Get the full address information used for device configuration connection
     const auto deviceConnectionAddress = getDeviceConnectionAddress(device);
 
-    const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
-
     // Build a map of discovered addresses by protocol ID for quick lookup
     const auto discoveredAddrsByProtocol = buildDiscoveredStreamingAddrsByProtocol(device);
 
-    // Keeps the only streaming connection to be established here
-    StreamingPtr establishedStreaming;
+    // add the first streaming that connects as the only streaming source
+    for (const auto& config : configsToTry)
+    {
+        const auto streaming = connectStreaming(device, config, deviceConnectionAddress, discoveredAddrsByProtocol);
+        if (streaming.assigned())
+        {
+            streaming.setActive(true);
+            device.addStreamingSource(streaming);
+            LOG_I("Device {} has automatically added streaming connection {}", device.getGlobalId(), streaming.getConnectionString());
+            return;
+        }
+    }
 
-    // connect via all allowed streaming capabilities which are not connected yet
+    const auto protocols = fmt::format("{} {}", fmt::join(prefixesToTry, ", "), (prefixesToTry.size() == 1) ? "protocol" : "protocols");
+
+    const auto ownerDevice = ownerDeviceRef.assigned() ? ownerDeviceRef.getRef() : nullptr;
+    const bool isOwner = ownerDevice.assigned() && device.getGlobalId() == ownerDevice.getGlobalId();
+    if (isOwner)
+    {
+        LOG_W("Device {} failed to automatically add streaming connection for {}", device.getGlobalId(), protocols);
+    }
+    else
+    {
+        LOG_I("Device {} has no streaming connection of its own for {}, it streams through its parent", device.getGlobalId(), protocols);
+    }
+}
+
+inline StreamingPtr StreamingSourceManager::connectStreaming(const MirroredDeviceConfigPtr& device,
+                                                             const AddStreamingConfigPtr& streamingConfig,
+                                                             const AddressInfoPtr& deviceConnectionAddress,
+                                                             const std::unordered_map<std::string, ListPtr<IAddressInfo>>& discoveredAddrsByProtocol)
+{
+    const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
+    const auto requiredStreamingPrefix = streamingConfig.getStreamingType().getConnectionStringPrefix();
+
+    // connect via all allowed streaming capabilities of the config's type
     for (const auto& cap : device.getInfo().getServerCapabilities())
     {
         if (cap.getProtocolType() != ProtocolType::Streaming)
@@ -581,40 +660,12 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
                 });
             if (OPENDAQ_FAILED(errCode))
                 daqClearErrorInfo();
-            if (!streaming.assigned())
-            {
-                continue;
-            }
-            else
-            {
-                establishedStreaming = streaming;
-                break;
-            }
+            if (streaming.assigned())
+                return streaming;
         }
-        if (establishedStreaming.assigned())
-            break;
     }
 
-    const auto ownerDevice = ownerDeviceRef.assigned() ? ownerDeviceRef.getRef() : nullptr;
-    const bool isOwner = ownerDevice.assigned() && device.getGlobalId() == ownerDevice.getGlobalId();
-
-    // add single established streaming source
-    if (establishedStreaming.assigned())
-    {
-        establishedStreaming.setActive(true);
-        device.addStreamingSource(establishedStreaming);
-        LOG_I("Device {} has automatically added streaming connection {}", device.getGlobalId(), establishedStreaming.getConnectionString());
-    }
-    else if (isOwner)
-    {
-        LOG_W("Device {} failed to automatically add streaming connection for {} protocol", device.getGlobalId(), requiredStreamingPrefix);
-    }
-    else
-    {
-        LOG_I("Device {} has no streaming connection of its own for {} protocol, it streams through its parent",
-              device.getGlobalId(),
-              requiredStreamingPrefix);
-    }
+    return nullptr;
 }
 
 inline std::unordered_map<std::string, ListPtr<IAddressInfo>>

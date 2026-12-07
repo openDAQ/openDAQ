@@ -210,8 +210,11 @@ needing a registered provider behind my back, and how to control its authenticat
 `StreamingSourceManager`'s auto-attach uses the add-streaming config selected in the add-device config's
 streaming options - its authentication config is
 `config.getStreamingOptions().getStreamingConfig().getAuthenticationConfig()`, set up the same way as the
-device's own (method selection, supplied credential). Left untouched, it is on the streaming type's *default*
-(first-added) method, and a device added with no add-device config at all gets that default as well.
+device's own (method selection, supplied credential). That config exists only once a Streaming type is
+selected with `config.getStreamingOptions().setStreamingType(...)`: the default selection `Auto` has none, and
+the type it chooses once the device is connected uses its default config. Left untouched, it is on the
+streaming type's *default* (first-added) method, and a device added with `Auto` or with no add-device config
+at all gets that default as well.
 
 - **Given** a device added with auto-attach streaming config enabled, to a streaming type whose *default*
   method is field-less (e.g. `credential_demo_module`'s `"CredentialDemoStreaming"`, which adds Anonymous
@@ -269,10 +272,10 @@ Since `Deserialize` rebuilds the config entirely from its own two saved pieces -
 saved authentication-methods dict and the saved selected id either agree with each other or the save was
 corrupted some other way (hand-edited, truncated, etc.).
 
-- **Given** a saved configuration whose `selectedAuthenticationMethodId` names a key absent from its own saved
-  authentication-methods dict (a corrupted save, not a stale-but-internally-consistent one)
+- **Given** a saved configuration whose `"AuthenticationMethod"` value names a method absent from its own saved
+  methods (a corrupted save, not a stale-but-internally-consistent one)
   **When** the new instance calls `loadConfiguration(savedConfiguration)`
-  **Then** the reload fails hard (`Deserialize`'s call to `setAuthenticationMethod` throws `NotFoundException`)
+  **Then** the reload fails hard (the saved value is not one of `"AuthenticationMethod"`'s selection values)
   rather than silently substituting some other method - confirming a reload never silently authenticates via a
   method the user didn't actually choose.
 

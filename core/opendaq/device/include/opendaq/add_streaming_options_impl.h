@@ -16,7 +16,11 @@
 #pragma once
 #include <opendaq/add_streaming_options_ptr.h>
 #include <opendaq/add_streaming_config_ptr.h>
+#include <opendaq/streaming_type_ptr.h>
+#include <opendaq/streaming_type_utils.h>
+#include <opendaq/transport_option_ptr.h>
 #include <coreobjects/property_object_impl.h>
+#include <functional>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -33,7 +37,9 @@ class AddStreamingOptionsImpl : public GenericPropertyObjectImpl<IPropertyObject
 public:
     using Super = GenericPropertyObjectImpl<IPropertyObject, IAddStreamingOptions>;
 
-    explicit AddStreamingOptionsImpl(const DictPtr<IString, IAddStreamingConfig>& streamingConfigs);
+    using TransportOptions = std::function<DictPtr<IString, ITransportOption>(const StreamingTypePtr&)>;
+
+    AddStreamingOptionsImpl(const DictPtr<IString, IStreamingType>& streamingTypes, const TransportOptions& transportOptions);
     explicit AddStreamingOptionsImpl(Partial);
 
     ErrCode INTERFACE_FUNC getAvailableStreamingConfigs(IDict** configs) override;
@@ -45,7 +51,7 @@ public:
 
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
 
-    // The base update fails on a saved streaming type that is not offered and skips the values after it.
+    // The base update fails on a saved streaming type that is not selectable and skips the values after it.
     // This one selects no streaming type instead and applies the rest.
     ErrCode INTERFACE_FUNC updateInternal(ISerializedObject* obj, IBaseObject* context) override;
 
@@ -62,8 +68,10 @@ protected:
                                    bool forUpdate) override;
 
 private:
+    static constexpr const char* DefaultStreamingType = streaming_selection::Auto;
+
     ListPtr<IString> offeredTypeIds(bool withConfig = false);
-    bool isOffered(const StringPtr& typeId);
+    bool isSelectable(const StringPtr& typeId);
     AddStreamingConfigPtr getConfig(const StringPtr& typeId);
 };
 

@@ -26,7 +26,7 @@ static DictPtr<IString, IString> getNonEmptyCredential(const AuthenticationConfi
         return nullptr;
 
     // A file path most likely names a file of the client, which the server cannot reach
-    for (const auto& [fieldId, field] : authenticationConfig.getSelectedAuthenticationMethod().getFields())
+    for (const auto& [fieldId, field] : authenticationConfig.getAuthenticationMethod().getFields())
     {
         if (field.getKind() == CredentialFieldKind::FilePath && credential.hasKey(fieldId) && StringPtr(credential.get(fieldId)).getLength() > 0)
         {

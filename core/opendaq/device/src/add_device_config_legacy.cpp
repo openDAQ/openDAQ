@@ -164,7 +164,7 @@ static PropertyObjectPtr toLegacyTypeConfig(const PropertyObjectPtr& typeConfig,
         return legacyTypeConfig;
 
     // The legacy form holds a supplied credential only as the user name and password of the type config
-    if (authenticationConfig.getSelectedAuthenticationMethod().getId() != StandardUserNamePasswordId ||
+    if (authenticationConfig.getAuthenticationMethod().getId() != StandardUserNamePasswordId ||
         !legacyTypeConfig.hasProperty(LegacyAddDeviceConfig::Username) || !legacyTypeConfig.hasProperty(LegacyAddDeviceConfig::Password))
     {
         DAQ_THROW_EXCEPTION(NotSupportedException,

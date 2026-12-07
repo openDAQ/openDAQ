@@ -2723,6 +2723,28 @@ TEST_F(NativeDeviceModulesTest, ReconnectionKeepsConnectionStringBeforeDeviceIsA
     device.remove();
 }
 
+// Loading a configuration on an instance with a native child device reaches every core event handler and keeps the child's connection info
+TEST_F(NativeDeviceModulesTest, LoadConfigurationWithNativeChildReachesEveryCoreEventHandler)
+{
+    auto server = CreateServerInstance();
+    auto gateway = CreateClientInstance();
+
+    std::atomic<int> updateEnds = 0;
+    gateway.getContext().getOnCoreEvent() += [&](const ComponentPtr& sender, const CoreEventArgsPtr& args)
+    {
+        if (args.getEventId() == static_cast<Int>(CoreEventId::ComponentUpdateEnd) && sender == gateway.getRootDevice())
+            ++updateEnds;
+    };
+
+    gateway.loadConfiguration(gateway.saveConfiguration());
+    ASSERT_EQ(updateEnds, 1);
+
+    const auto child = gateway.getDevices()[0];
+    gateway.loadConfiguration(gateway.saveConfiguration());
+    ASSERT_EQ(updateEnds, 2);
+    ASSERT_EQ(child.getInfo().getConfigurationConnectionInfo().getConnectionString(), "daq.nd://127.0.0.1");
+}
+
 // Adds a device over primaryHost, restarts the server and checks that the device reports the alternative address it reconnected over
 static void TestReconnectionThroughAlternativeAddress(const std::string& primaryHost,
                                                       const std::vector<std::string>& alternatives,

@@ -70,6 +70,16 @@ DECLARE_OPENDAQ_INTERFACE(IComponentStatusContainerPrivate, IBaseObject)
      * @param message The new message of the component status.
      */
     virtual ErrCode INTERFACE_FUNC setStatusWithMessage(IString* name, IEnumeration* value, IString* message) = 0;
+
+    /*!
+     * @brief Removes the status with the given name, together with its message.
+     * @param name The name of the component status.
+     * @retval OPENDAQ_ERR_NOTFOUND if there is no status with the given name.
+     *
+     * Core-only: a configuration protocol client removes the statuses a remote update no longer contains.
+     * No core event is triggered; the "ComponentUpdateEnd" event of that update tells listeners to read the statuses again.
+     */
+    virtual ErrCode INTERFACE_FUNC removeStatus(IString* name) = 0;
 };
 /*!@}*/
 

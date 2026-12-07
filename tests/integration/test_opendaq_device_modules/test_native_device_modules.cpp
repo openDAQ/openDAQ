@@ -2775,6 +2775,25 @@ TEST_F(NativeDeviceModulesTest, ReconnectionThroughAlternativeAddressUpdatesConn
     ASSERT_EQ(device.getConnectionStatusContainer().getStatus("ConfigurationStatus"), "Connected");
 }
 
+// A status the restarted server no longer has is removed on reconnect; the client's own "ConnectionStatus" stays
+TEST_F(NativeDeviceModulesTest, ReconnectionRemovesStatusTheServerNoLongerHas)
+{
+    SKIP_TEST_MAC_CI;
+    auto server = CreateServerInstance();
+    auto client = CreateClientInstance();
+    const auto statusContainer = client.getDevices()[0].getStatusContainer();
+    ASSERT_TRUE(statusContainer.getStatuses().hasKey("TestStatus"));
+
+    server.release();
+    ASSERT_TRUE(test_helpers::waitFor([&] { return statusContainer.getStatus("ConnectionStatus") == "Reconnecting"; }));
+    auto restarted = CreateDefaultServerInstance();
+    restarted.getStatusContainer().asPtr<IComponentStatusContainerPrivate>(true).removeStatus("TestStatus");
+    server = CreateServerInstance(restarted);
+    ASSERT_TRUE(test_helpers::waitFor([&] { return statusContainer.getStatus("ConnectionStatus") == "Connected"; }, std::chrono::seconds(15)));
+
+    ASSERT_FALSE(statusContainer.getStatuses().hasKey("TestStatus"));
+}
+
 // Sets its "Value" to 1 right after its first serialization once armed, so the change misses the serialized tree
 class ChangeAfterSerializeObject : public PropertyObjectImpl
 {

@@ -260,29 +260,33 @@ void ConfigClientComponentBaseImpl<Impl>::handleRemoteCoreObjectInternal(const C
 template <class Impl>
 void ConfigClientComponentBaseImpl<Impl>::remoteUpdateStatuses(const SerializedObjectPtr& serializedStatuses)
 {
-    if (serializedStatuses.hasKey("statuses"))
+    DictPtr<IString, IEnumeration> statusDict = Dict<IString, IEnumeration>();
+    DictPtr<IString, IString> messagesDict = Dict<IString, IString>();
+    if (serializedStatuses.assigned() && serializedStatuses.hasKey("statuses"))
     {
         const auto deserializeContext = createWithImplementation<IComponentDeserializeContext, ConfigProtocolDeserializeContextImpl>(
             this->clientComm, std::string{}, this->context, nullptr, nullptr, nullptr, nullptr);
 
-        DictPtr<IString, IString> messagesDict;
+        statusDict = serializedStatuses.readObject("statuses", deserializeContext, nullptr);
         if (serializedStatuses.hasKey("messages"))
             messagesDict = serializedStatuses.readObject("messages", deserializeContext, nullptr);
+    }
+
+    const auto statuses = this->statusContainer.getStatuses();
+    const auto statusContainerPrivate = this->statusContainer.template asPtr<IComponentStatusContainerPrivate>(true);
+
+    // A recreated server component may no longer have a status; "ConnectionStatus" is this client's own
+    for (const auto& [name, _] : statuses)
+        if (name != "ConnectionStatus" && !statusDict.hasKey(name))
+            statusContainerPrivate.removeStatus(name);
+
+    for (const auto& [name, value] : statusDict)
+    {
+        StringPtr msg = messagesDict.getOrDefault(name, "");
+        if (statuses.hasKey(name))
+            statusContainerPrivate.setStatusWithMessage(name, value, msg);
         else
-            messagesDict = Dict<IString, IString>();
-
-        const DictPtr<IString, IEnumeration> statusDict = serializedStatuses.readObject("statuses", deserializeContext, nullptr);
-        const auto statuses = this->statusContainer.getStatuses();
-        const auto statusContainerPrivate = this->statusContainer.template asPtr<IComponentStatusContainerPrivate>(true);
-
-        for (const auto& [name, value] : statusDict)
-        {
-            StringPtr msg = messagesDict.getOrDefault(name, "");
-            if (statuses.hasKey(name))
-                statusContainerPrivate.setStatusWithMessage(name, value, msg);
-            else
-                statusContainerPrivate.addStatusWithMessage(name, value, msg);
-        }
+            statusContainerPrivate.addStatusWithMessage(name, value, msg);
     }
 }
 
@@ -370,11 +374,8 @@ void ConfigClientComponentBaseImpl<Impl>::onRemoteUpdate(const SerializedObjectP
     if (activeChanged)
         this->notifyActiveChanged(true);
 
-    if (serialized.hasKey("statuses"))
-    {
-        const auto serializedStatuses = serialized.readSerializedObject("statuses");
-        remoteUpdateStatuses(serializedStatuses);
-    }
+    // A component without statuses is serialized without the key, which then removes all of them
+    remoteUpdateStatuses(serialized.hasKey("statuses") ? serialized.readSerializedObject("statuses") : nullptr);
 }
 
 template <class Impl>

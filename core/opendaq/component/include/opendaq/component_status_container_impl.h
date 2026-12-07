@@ -120,6 +120,7 @@ public:
     ErrCode INTERFACE_FUNC addStatusWithMessage(IString* name, IEnumeration* initialValue, IString* message) override;
     ErrCode INTERFACE_FUNC setStatus(IString* name, IEnumeration* value) override;
     ErrCode INTERFACE_FUNC setStatusWithMessage(IString* name, IEnumeration* value, IString* message) override;
+    ErrCode INTERFACE_FUNC removeStatus(IString* name) override;
 
     // ISerializable
     ErrCode INTERFACE_FUNC serialize(ISerializer* serializer) override;
@@ -240,6 +241,20 @@ inline ErrCode ComponentStatusContainerImpl::setStatusWithMessage(IString* name,
         triggerCoreEvent(args);
     }
 
+    return OPENDAQ_SUCCESS;
+}
+
+inline ErrCode ComponentStatusContainerImpl::removeStatus(IString* name)
+{
+    OPENDAQ_PARAM_NOT_NULL(name);
+
+    std::scoped_lock lock(sync);
+
+    if (!statuses.hasKey(name))
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTFOUND, "Status \"%s\" not found", StringPtr::Borrow(name).toStdString().c_str());
+
+    statuses.remove(name);
+    messages.remove(name);
     return OPENDAQ_SUCCESS;
 }
 

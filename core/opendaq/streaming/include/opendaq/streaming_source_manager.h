@@ -25,7 +25,6 @@
 #include <opendaq/mirrored_device_config_ptr.h>
 #include <opendaq/streaming_type_utils.h>
 #include <atomic>
-#include <fmt/ranges.h>
 #include <map>
 #include <optional>
 #include <unordered_set>
@@ -549,10 +548,6 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
     if (configsToTry.empty())
         return;
 
-    std::vector<std::string> prefixesToTry;
-    for (const auto& config : configsToTry)
-        prefixesToTry.push_back(config.getStreamingType().getConnectionStringPrefix());
-
     // Get the full address information used for device configuration connection
     const auto deviceConnectionAddress = getDeviceConnectionAddress(device);
 
@@ -572,17 +567,21 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
         }
     }
 
-    const auto protocols = fmt::format("{} {}", fmt::join(prefixesToTry, ", "), (prefixesToTry.size() == 1) ? "protocol" : "protocols");
+    const auto protocol = [this]() -> std::string
+    {
+        return streamingConfig.assigned() ? fmt::format(" for {} protocol", streamingConfig.getStreamingType().getConnectionStringPrefix())
+                                          : "";
+    };
 
     const auto ownerDevice = ownerDeviceRef.assigned() ? ownerDeviceRef.getRef() : nullptr;
     const bool isOwner = ownerDevice.assigned() && device.getGlobalId() == ownerDevice.getGlobalId();
     if (isOwner)
     {
-        LOG_W("Device {} failed to automatically add streaming connection for {}", device.getGlobalId(), protocols);
+        LOG_W("Device {} failed to automatically add streaming connection{}", device.getGlobalId(), protocol());
     }
     else
     {
-        LOG_I("Device {} has no streaming connection of its own for {}, it streams through its parent", device.getGlobalId(), protocols);
+        LOG_I("Device {} has no streaming connection of its own{}, it streams through its parent", device.getGlobalId(), protocol());
     }
 }
 

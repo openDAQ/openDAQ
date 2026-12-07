@@ -1,14 +1,13 @@
 ##
 # Starts an openDAQ(TM) LT streaming server that publishes the Signals of a reference Device over
-# the secure (TLS) channel only. The plaintext "daq.lt://" channel is left disabled, so clients can
-# reach the Device through "daq.lts://" alone.
+# the TLS channel only. The plaintext channel is left disabled, so clients can reach the Device only
+# over the "wss" transport option of "daq.lt://".
 #
-# The server needs its own certificate and private key. With mutual TLS enabled (the default) it
-# also needs the CA certificate that signed the client certificates. The "generate_certificates.sh"
-# script next to this example creates a self-signed set of all of them:
+# The server needs its own certificate and private key. It does not ask clients for a certificate.
+# The "generate_certificates.sh" script next to this example creates a self-signed set:
 #
 #     ./generate_certificates.sh
-#     python lt_tls_server.py --cert secrets/server.crt --key secrets/server.key --ca secrets/ca.crt
+#     python lt_tls_server.py --cert secrets/server.crt --key secrets/server.key
 #
 # Connect to the running server with "lt_tls_client.py" from another terminal.
 #
@@ -23,7 +22,7 @@ import time
 
 import opendaq as daq
 
-# The LT streaming server serves both the plaintext and the secure channel. Which of the two are
+# The LT streaming server serves both the plaintext and the TLS channel. Which of the two are
 # actually opened is decided by the EnableStreamingPort / EnableTlsStreamingPort properties.
 SERVER_TYPE_ID = 'OpenDAQLTStreaming'
 DEFAULT_TLS_PORT = 7415
@@ -35,17 +34,11 @@ DEVICE_SERIAL_NUMBER = 'lt-tls-01'
 
 def parse_arguments():
     parser = argparse.ArgumentParser(
-        description='openDAQ LT streaming server serving the secure (TLS) channel only.')
+        description='openDAQ LT streaming server serving the TLS channel only.')
     parser.add_argument('--cert', required=True, metavar='PATH',
                         help='server certificate in PEM format')
     parser.add_argument('--key', required=True, metavar='PATH',
                         help='server private key in PEM format')
-    parser.add_argument('--ca', metavar='PATH',
-                        help='CA certificate used to verify the client certificates, '
-                             'required unless --no-mutual-tls is given')
-    parser.add_argument('--no-mutual-tls', dest='mutual_tls', action='store_false',
-                        help='do not request a certificate from the client '
-                             '(mutual TLS is enabled by default)')
     return parser.parse_args()
 
 
@@ -89,12 +82,12 @@ def create_server_config(instance, args):
     if SERVER_TYPE_ID not in instance.available_server_types:
         raise RuntimeError(f'The "{SERVER_TYPE_ID}" server type is not available. '
                            'The LT streaming server module is either missing or too old to '
-                           'support the secure channel.')
+                           'support the TLS channel.')
 
     server_type = daq.IServerType.cast_from(instance.available_server_types[SERVER_TYPE_ID])
     config = server_type.create_default_config()
 
-    # Serve the secure channel only. The plaintext streaming port stays closed, and so must the
+    # Serve the TLS channel only. The plaintext streaming port stays closed, and so must the
     # control port: the module rejects a configuration that enables the control port without the
     # plaintext streaming port.
     config.set_property_value('EnableTlsStreamingPort', True)
@@ -105,29 +98,17 @@ def create_server_config(instance, args):
     config.set_property_value('CertificateFilePath', existing_file(args.cert, 'Server certificate'))
     config.set_property_value('KeyFilePath', existing_file(args.key, 'Server private key'))
 
-    # With mutual TLS the client is authenticated as well, and its certificate is verified against
-    # this CA. Without it the client stays anonymous, but the channel is still encrypted.
-    config.set_property_value('EnableMutualTls', args.mutual_tls)
-    if args.mutual_tls:
-        if args.ca is None:
-            raise ValueError('Mutual TLS is enabled but no CA certificate was given. '
-                             'Pass --ca <file>, or turn mutual TLS off with --no-mutual-tls.')
-        config.set_property_value('CaCertificateFilePath', existing_file(args.ca, 'CA certificate'))
-
     return config
 
 
-def print_summary(instance, args, config):
+def print_summary(instance, config):
     print('LT streaming server started')
     print(f'  device:            {instance.root_device.name}')
     port = config.get_property_value('TlsWebsocketStreamingPort')
-    print(f'  TLS channel:       daq.lts:// on port {port}')
+    print(f'  TLS channel:       daq.lt:// over "wss" on port {port}')
     print('  plaintext channel: disabled')
-    print(f'  mutual TLS:        {"enabled" if args.mutual_tls else "disabled"}')
     print(f'  certificate:       {config.get_property_value("CertificateFilePath")}')
     print(f'  private key:       {config.get_property_value("KeyFilePath")}')
-    if args.mutual_tls:
-        print(f'  CA certificate:    {config.get_property_value("CaCertificateFilePath")}')
     print(f'  signals served:    {len(instance.root_device.signals_recursive)}')
     print('\nPress Ctrl+C to stop the server.')
 
@@ -137,10 +118,11 @@ def main():
 
     instance = create_instance()
     server_config = create_server_config(instance, args)
-    # enable_discovery() advertises the secure channel as the "_streaming-lts._tcp" mDNS service
+    # enable_discovery() advertises the server as the "_streaming-lt._tcp" mDNS service at the port of
+    # its first channel, here the TLS one
     instance.add_server(SERVER_TYPE_ID, server_config).enable_discovery()
 
-    print_summary(instance, args, server_config)
+    print_summary(instance, server_config)
 
     try:
         while True:

@@ -28,6 +28,9 @@ using namespace std::chrono_literals;
 namespace test_streaming
 {
 
+// The parameter of the LT TLS channel: the LT protocol over its "wss" transport option
+static constexpr const char* LtOverWss = "OpenDAQLTStreaming over wss";
+
 // first param: streaming server type / streaming protocol
 // second param: client device connection string
 class StreamingTest : public testing::TestWithParam<std::tuple<std::string, std::string>>
@@ -42,9 +45,9 @@ public:
         }
 
         usingNativePseudoDevice = std::get<0>(GetParam()) == "OpenDAQNativeStreaming" && (std::get<1>(GetParam()).find("daq.ns://") == 0);
-        usingSecureLTStreaming = std::get<0>(GetParam()) == "OpenDAQLTStreamingSecure";
-        usingLTPseudoDevice = (std::get<0>(GetParam()) == "OpenDAQLTStreaming" && std::get<1>(GetParam()).find("daq.lt://") == 0) ||
-                              (usingSecureLTStreaming && std::get<1>(GetParam()).find("daq.lts://") == 0);
+        usingSecureLTStreaming = std::get<0>(GetParam()) == LtOverWss;
+        usingLTPseudoDevice = (std::get<0>(GetParam()) == "OpenDAQLTStreaming" || usingSecureLTStreaming) &&
+                              std::get<1>(GetParam()).find("daq.lt://") == 0;
 
         serverInstance = CreateServerInstance();
         clientInstance = CreateClientInstance();
@@ -217,18 +220,19 @@ protected:
         addNativeClientModule(instance);
         addOpcuaClientModule(instance);
 
-        auto connectionString = std::get<1>(GetParam());
+        const auto connectionString = test_helpers::withPort(std::get<1>(GetParam()));
+        auto config = instance.createAddDeviceConfig(DeviceInfo(connectionString));
 
-        auto config = instance.createDefaultAddDeviceConfig();
-        PropertyObjectPtr general = config.getPropertyValue("General");
-        general.setPropertyValue("PrioritizedStreamingProtocols", List<IString>(std::get<0>(GetParam())));
+        // A pseudo device streams over its own connection, so only a device behind a config channel selects a streaming
+        if (!usingNativePseudoDevice && !usingLTPseudoDevice)
+            config.getStreamingOptions().setStreamingType(usingSecureLTStreaming ? "OpenDAQLTStreaming" : std::get<0>(GetParam()));
 
 #ifdef OPENDAQ_ENABLE_WEBSOCKET_STREAMING_WITH_TLS
         if (usingSecureLTStreaming)
-            test_helpers::lt_tls::applySecureClientConfig(config);
+            test_helpers::lt_tls::applySecureClientConfig(config, test_helpers::serverPort(test_helpers::lt_tls::TlsPort));
 #endif
 
-        auto device = instance.addDevice(test_helpers::withPort(connectionString), config);
+        auto device = instance.addDevice(connectionString, config);
         return instance;
     }
 
@@ -1011,14 +1015,14 @@ public:
         suite.push_back(std::make_tuple("OpenDAQLTStreaming", "daq.opcua://[::1]/"));
 
 #ifdef OPENDAQ_ENABLE_WEBSOCKET_STREAMING_WITH_TLS
-        suite.push_back(std::make_tuple("OpenDAQLTStreamingSecure", "daq.lts://127.0.0.1/"));
-        suite.push_back(std::make_tuple("OpenDAQLTStreamingSecure", "daq.lts://[::1]/"));
+        suite.push_back(std::make_tuple(LtOverWss, "daq.lt://127.0.0.1/"));
+        suite.push_back(std::make_tuple(LtOverWss, "daq.lt://[::1]/"));
 #if defined(OPENDAQ_ENABLE_NATIVE_STREAMING)
-        suite.push_back(std::make_tuple("OpenDAQLTStreamingSecure", "daq.nd://127.0.0.1/"));
-        suite.push_back(std::make_tuple("OpenDAQLTStreamingSecure", "daq.nd://[::1]/"));
+        suite.push_back(std::make_tuple(LtOverWss, "daq.nd://127.0.0.1/"));
+        suite.push_back(std::make_tuple(LtOverWss, "daq.nd://[::1]/"));
 #endif
-        suite.push_back(std::make_tuple("OpenDAQLTStreamingSecure", "daq.opcua://127.0.0.1/"));
-        suite.push_back(std::make_tuple("OpenDAQLTStreamingSecure", "daq.opcua://[::1]/"));
+        suite.push_back(std::make_tuple(LtOverWss, "daq.opcua://127.0.0.1/"));
+        suite.push_back(std::make_tuple(LtOverWss, "daq.opcua://[::1]/"));
 #endif
         return suite;
     }
@@ -1371,30 +1375,41 @@ TEST_P(StreamingTestForModernLt, MultipleSignalsConcurrent)
     }
 }
 
-// The client must end up on the channel it prioritized. With the TLS channel enabled the server publishes
-// both the plaintext and the secure capability (see WsStreamingServer::addCapability()), so behind a config
+// The client must end up on the channel it selected. With the TLS channel enabled the server announces both
+// the plaintext and the TLS option in one capability (see WsStreamingServer::addCapability()), so behind a config
 // channel (daq.nd:// / daq.opcua://) picking the wrong one would silently downgrade the connection to
-// plaintext while every other test still passes
+// plaintext while every other test still passes. The port of the source tells the two channels apart.
 TEST_P(StreamingTestForModernLt, ActiveStreamingSource)
 {
-    const std::string expectedPrefix = usingSecureLTStreaming ? "daq.lts://" : "daq.lt://";
+    const std::string expectedPrefix = "daq.lt://";
+    // the port of the channel ends the authority, before the path if the source has one
+    const std::string port = ":" + std::to_string(test_helpers::serverPort(usingSecureLTStreaming ? 7415 : 7414));
+    const auto onChannelPort = [&port](const std::string& source)
+    {
+        const auto pos = source.find(port);
+        return pos != std::string::npos && (pos + port.size() == source.size() || source[pos + port.size()] == '/');
+    };
 
     auto mirroredSignalPtr = waitForSignal(clientInstance, "ByteStep").template asPtr<IMirroredSignalConfig>();
 
     const StringPtr activeSource = mirroredSignalPtr.getActiveStreamingSource();
     ASSERT_TRUE(activeSource.assigned());
     EXPECT_EQ(activeSource.toStdString().rfind(expectedPrefix, 0), 0u) << "active streaming source: " << activeSource;
+    EXPECT_TRUE(onChannelPort(activeSource)) << "active streaming source: " << activeSource;
 
     // MinConnections (the default heuristic) connects the single prioritized protocol only
     const auto sources = mirroredSignalPtr.getStreamingSources();
     EXPECT_EQ(sources.getCount(), 1u);
     for (const StringPtr& source : sources)
+    {
         EXPECT_EQ(source.toStdString().rfind(expectedPrefix, 0), 0u) << "streaming source: " << source;
+        EXPECT_TRUE(onChannelPort(source)) << "streaming source: " << source;
+    }
 }
 
 TEST_P(StreamingTestForModernLt, LastValue)
 {
-    // daq.lt:// and daq.lts:// are streaming-only transports (no config channel), so while unsubscribed the
+    // daq.lt:// is a streaming-only transport over either channel (no config channel), so while unsubscribed the
     // client signal has no way to fetch the last value and getLastValue() stays unassigned
     // Config-enabled transports (daq.nd://, daq.opcua://) fall back to a config-protocol RPC and keep returning it
     const bool isStreamingOnly = usingLTPseudoDevice;

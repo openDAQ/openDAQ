@@ -389,6 +389,17 @@ TEST_F(PropertyObjectTest, ValueSetBackToDefaultIsNotStored)
     ASSERT_EQ(serializer.getOutput().toStdString().find("propValues"), std::string::npos) << serializer.getOutput();
 }
 
+// An integer property keeps its value when read into uint8_t, which is the same type as Bool
+TEST_F(PropertyObjectTest, IntegerPropertyKeepsItsValueReadIntoUint8)
+{
+    auto propObj = PropertyObject();
+    propObj.addProperty(IntProperty("Int", 0));
+
+    propObj.setPropertyValue("Int", 42);
+    const uint8_t read = propObj.getPropertyValue("Int");
+    ASSERT_EQ(read, 42);
+}
+
 TEST_F(PropertyObjectTest, SetSameValueFloat)
 {
     auto propObj = PropertyObject(objManager, "Test");

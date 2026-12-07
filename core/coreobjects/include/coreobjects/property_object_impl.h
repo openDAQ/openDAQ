@@ -1336,31 +1336,35 @@ template <class PropObjInterface, class... Interfaces>
 bool GenericPropertyObjectImpl<PropObjInterface, Interfaces...>::writeLocalValue(const StringPtr& name, const BaseObjectPtr& value, bool forceWrite)
 {
     auto it = propValues.find(name);
-    if (it != propValues.end())
+    if (it != propValues.end() && it->second == value)
+        return false;
+
+    bool isDefault = false;
+    if (!forceWrite)
     {
-        if (it->second == value)
-            return false;
-        it->second = value;
-    }
-    else if (forceWrite)
-    {
-        propValues.emplace(name, value);
-    }
-    else
-    {
-        bool shouldWrite = true;
         try
         {
-            shouldWrite = objPtr.template asPtr<IPropertyObjectInternal>(true).getPropertyNoLock(name).template asPtr<IPropertyInternal>().getDefaultValueNoLock() != value;
+            isDefault = objPtr.template asPtr<IPropertyObjectInternal>(true).getPropertyNoLock(name).template asPtr<IPropertyInternal>().getDefaultValueNoLock() == value;
         }
         catch (...)
         {
         }
+    }
 
-        if (shouldWrite)
-            propValues.emplace(name, value);
-        else
+    // A value equal to the default is not stored, so it is not serialized and follows the default
+    if (it == propValues.end())
+    {
+        if (isDefault)
             return false;
+        propValues.emplace(name, value);
+    }
+    else if (isDefault)
+    {
+        propValues.erase(it);
+    }
+    else
+    {
+        it->second = value;
     }
 
     return true;

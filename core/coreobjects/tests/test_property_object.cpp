@@ -376,6 +376,19 @@ TEST_F(PropertyObjectTest, ClearNonExistentProperty)
     ASSERT_THROW(propObj.clearPropertyValue("doesNotExist"), NotFoundException);
 }
 
+// A value set back to the default is not stored, so the object serializes as if it was never set
+TEST_F(PropertyObjectTest, ValueSetBackToDefaultIsNotStored)
+{
+    auto propObj = PropertyObject();
+    propObj.addProperty(IntProperty("Int", 1));
+    propObj.setPropertyValue("Int", 2);
+    propObj.setPropertyValue("Int", 1);
+
+    const auto serializer = JsonSerializer();
+    propObj.serialize(serializer);
+    ASSERT_EQ(serializer.getOutput().toStdString().find("propValues"), std::string::npos) << serializer.getOutput();
+}
+
 TEST_F(PropertyObjectTest, SetSameValueFloat)
 {
     auto propObj = PropertyObject(objManager, "Test");

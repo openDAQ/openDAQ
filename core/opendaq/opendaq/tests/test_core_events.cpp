@@ -74,9 +74,10 @@ TEST_F(CoreEventTest, PropertyChanged)
 
     component.setPropertyValue("String", "bar");
     component.setPropertyValue("String", "foo");
+    // Setting the default drops the stored value, so the clear changes nothing
     component.clearPropertyValue("String");
 
-    ASSERT_EQ(callCount, 3);
+    ASSERT_EQ(callCount, 2);
 }
 
 TEST_F(CoreEventTest, PropertyChangedNested)

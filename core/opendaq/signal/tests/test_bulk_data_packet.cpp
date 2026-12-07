@@ -190,6 +190,24 @@ TEST_P(BulkDataPacketTest, ValuePacketWithExplicit)
     ASSERT_EQ(valuePacket.getDomainPacket().getDataDescriptor(), domainDescriptor);
 }
 
+// Every value and domain buffer starts at an address that is a multiple of the requested alignment
+TEST_P(BulkDataPacketTest, DataIsAligned)
+{
+    const size_t align = GetParam();
+
+    const auto domainDescriptor = DataDescriptorBuilder().setSampleType(SampleType::Int64).setTickResolution(Ratio(1, 1000)).build();
+    const auto valueDescriptor = DataDescriptorBuilder().setSampleType(SampleType::Float32).build();
+
+    // Several live allocations, since one can be aligned by chance
+    std::vector<DataPacketPtr> packets;
+    for (int i = 0; i < 16; i++)
+    {
+        const auto packet = packets.emplace_back(daq::DataPacketWithExplicitDomainPacket(valueDescriptor, domainDescriptor, 3, align));
+        ASSERT_EQ(reinterpret_cast<uintptr_t>(packet.getRawData()) % align, 0u);
+        ASSERT_EQ(reinterpret_cast<uintptr_t>(packet.getDomainPacket().getRawData()) % align, 0u);
+    }
+}
+
 INSTANTIATE_TEST_SUITE_P(BulkDataPacketTests,
                         BulkDataPacketTest,
                         ::testing::Values(1, 4, 16, 64, 128),

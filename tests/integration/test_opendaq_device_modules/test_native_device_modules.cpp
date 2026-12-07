@@ -2723,6 +2723,78 @@ TEST_F(NativeDeviceModulesTest, ReconnectionKeepsConnectionStringBeforeDeviceIsA
     device.remove();
 }
 
+// Sets its "Value" to 1 right after its first serialization once armed, so the change misses the serialized tree
+class ChangeAfterSerializeObject : public PropertyObjectImpl
+{
+public:
+    explicit ChangeAfterSerializeObject(std::shared_ptr<std::atomic_bool> armed)
+        : armed(std::move(armed))
+    {
+    }
+
+    ErrCode INTERFACE_FUNC serialize(ISerializer* serializer) override
+    {
+        const ErrCode err = PropertyObjectImpl::serialize(serializer);
+        if (OPENDAQ_SUCCEEDED(err) && armed->exchange(false))
+            return setPropertyValue(String("Value"), Integer(1));
+        return err;
+    }
+
+    ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override
+    {
+        auto obj = createWithImplementation<IPropertyObject, ChangeAfterSerializeObject>(armed);
+        obj.addProperty(IntProperty("Value", 0));
+        *cloned = obj.detach();
+        return OPENDAQ_SUCCESS;
+    }
+
+private:
+    std::shared_ptr<std::atomic_bool> armed;
+};
+
+static InstancePtr CreateServerInstanceWithHook(const std::shared_ptr<std::atomic_bool>& armed)
+{
+    auto instance = CreateDefaultServerInstance();
+    PropertyObjectPtr hook = createWithImplementation<IPropertyObject, ChangeAfterSerializeObject>(armed);
+    hook.addProperty(IntProperty("Value", 0));
+    instance.getRootDevice().addProperty(ObjectProperty("Hook", hook));
+    return CreateServerInstance(instance);
+}
+
+// A change the server makes after serializing the tree for a connecting client reaches the client
+TEST_F(NativeDeviceModulesTest, ChangeWhileConnectingReachesTheClient)
+{
+    const auto armed = std::make_shared<std::atomic_bool>(false);
+    auto server = CreateServerInstanceWithHook(armed);
+
+    armed->store(true);
+    auto client = CreateClientInstance();
+    ASSERT_FALSE(armed->load());
+
+    const auto mirrored = client.getDevices()[0];
+    ASSERT_TRUE(test_helpers::waitFor([&] { return mirrored.getPropertyValue("Hook.Value") == 1; }, std::chrono::seconds(2)));
+}
+
+// A change the server makes after serializing the tree for a reconnecting client reaches the client
+TEST_F(NativeDeviceModulesTest, ChangeWhileReconnectingReachesTheClient)
+{
+    SKIP_TEST_MAC_CI;
+    const auto armed = std::make_shared<std::atomic_bool>(false);
+    auto server = CreateServerInstanceWithHook(armed);
+    auto client = CreateClientInstance();
+    const auto mirrored = client.getDevices()[0];
+    const auto connectionStatus = [&mirrored] { return mirrored.getStatusContainer().getStatus("ConnectionStatus"); };
+
+    server.release();
+    ASSERT_TRUE(test_helpers::waitFor([&] { return connectionStatus() == "Reconnecting"; }));
+    server = CreateServerInstanceWithHook(armed);
+    armed->store(true);
+    ASSERT_TRUE(test_helpers::waitFor([&] { return connectionStatus() == "Connected"; }, std::chrono::seconds(15)));
+    ASSERT_FALSE(armed->load());
+
+    ASSERT_TRUE(test_helpers::waitFor([&] { return mirrored.getPropertyValue("Hook.Value") == 1; }, std::chrono::seconds(2)));
+}
+
 TEST_F(NativeDeviceModulesTest, ReconnectionRestoreClientConfig)
 {
     SKIP_TEST_MAC_CI;

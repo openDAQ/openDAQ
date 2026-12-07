@@ -170,20 +170,13 @@ inline void StreamingSourceManager::componentAdded(const ComponentPtr& sender, c
 
     if (auto topAddedDevice = addedComponent.asPtrOrNull<IMirroredDeviceConfig>(); topAddedDevice.assigned())
     {
-        if (addedComponentGlobalId == ownerDeviceGlobalId || streamingTopology == StreamingTopology::MinHops)
-            completeStreamingConnections(topAddedDevice);
+        completeStreamingConnections(topAddedDevice);
 
-        if (streamingTopology == StreamingTopology::MinHops)
-        {
-            // enable streaming separately for top added and each of the nested devices - from bottom to top
-            const auto allDevicesInTree = getAllDevicesRecursively(topAddedDevice);
-            for (const auto& device : allDevicesInTree)
+        // enable streaming separately for top added and each nested device with its own streaming sources - from bottom to top
+        const auto allDevicesInTree = getAllDevicesRecursively(topAddedDevice);
+        for (const auto& device : allDevicesInTree)
+            if (device == topAddedDevice || device.getStreamingSources().getCount() > 0)
                 enableStreamingForAddedComponent(device);
-        }
-        else
-        {
-            enableStreamingForAddedComponent(topAddedDevice);
-        }
     }
     else
     {
@@ -216,8 +209,7 @@ inline void StreamingSourceManager::componentUpdated(const ComponentPtr& sender,
         }
         else
         {
-            if (auto updatedDevice = updatedComponent.asPtrOrNull<IMirroredDeviceConfig>();
-                updatedDevice.assigned() && streamingTopology == StreamingTopology::MinHops)
+            if (auto updatedDevice = updatedComponent.asPtrOrNull<IMirroredDeviceConfig>(); updatedDevice.assigned())
                 completeStreamingConnections(updatedDevice);
             enableStreamingForUpdatedComponent(updatedComponent);
         }
@@ -237,9 +229,7 @@ inline void StreamingSourceManager::enableStreamingForAddedComponent(const Compo
             return IdsParser::isNestedComponentId(comp.getGlobalId(), addedComponentId) || comp.getGlobalId() == addedComponentId;
         }
     );
-    auto ancestorDevices = List<IDevice>();
-    if (streamingTopology == StreamingTopology::MinHops)  // skip nested devices' streamings if MinHops disabled
-        ancestorDevices = ownerDevice.getDevices(search::Recursive(search::Custom(isAncestorOrAddedComponent)));
+    auto ancestorDevices = ownerDevice.getDevices(search::Recursive(search::Custom(isAncestorOrAddedComponent)));
     ancestorDevices.pushFront(ownerDevice);
 
     // collect all relevant streaming sources for the added component by retrieving sources from itself (if it is device)
@@ -550,8 +540,26 @@ inline void StreamingSourceManager::completeStreamingConnections(const MirroredD
                 warnNoStreaming(device);
         }
     }
-    else if (!attachStreamingToDevice(topDevice))
-        warnNoStreaming(topDevice);
+    else if (!ancestorHasSelectedStreaming(topDevice))
+    {
+        const auto attachWithFallback = [this, &protocol, &warnNoStreaming](const MirroredDeviceConfigPtr& device, const auto& self) -> void
+        {
+            if (attachStreamingToDevice(device))
+                return;
+
+            warnNoStreaming(device);
+            const auto childDevices = device.getDevices();
+            if (childDevices.getCount() == 0)
+                return;
+
+            LOG_I("MinConnections fallback: device {} has no streaming connection{}, its nested devices connect their own",
+                  device.getGlobalId(),
+                  protocol());
+            for (const auto& childDevice : childDevices)
+                self(childDevice, self);
+        };
+        attachWithFallback(topDevice, attachWithFallback);
+    }
 }
 
 inline bool StreamingSourceManager::hasStreaming(const MirroredDeviceConfigPtr& device, const AddStreamingConfigPtr& config)

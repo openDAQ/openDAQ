@@ -26,10 +26,11 @@ BEGIN_NAMESPACE_OPENDAQ
  */
 
 /*!
- * @brief How streaming connections are laid out across the nested devices of an added device.
+ * @brief The topology of streaming connections to nested devices.
  *
- * MinHops serves every nested device that lists the selected Streaming type with its own streaming connection.
- * MinConnections streams every nested device through its parent's connection.
+ * MinHops connects each device with a streaming connection of its own.
+ * MinConnections streams all nested devices through the added device's connection.
+ * The topology is a preference: a device that can't stream as it prefers falls back to the other topology.
  */
 enum class StreamingTopology : EnumType
 {

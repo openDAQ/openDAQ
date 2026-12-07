@@ -23,7 +23,7 @@ import time
 import opendaq as daq
 
 # The LT streaming server serves both the plaintext and the TLS channel. Which of the two are
-# actually opened is decided by the EnableStreamingPort / EnableTlsStreamingPort properties.
+# actually opened is decided by the EnablePlainTransport / EnableTlsTransport properties.
 SERVER_TYPE_ID = 'OpenDAQLTStreaming'
 DEFAULT_TLS_PORT = 7415
 
@@ -90,13 +90,13 @@ def create_server_config(instance, args):
     # Serve the TLS channel only. The plaintext streaming port stays closed, and so must the
     # control port: the module rejects a configuration that enables the control port without the
     # plaintext streaming port.
-    config.set_property_value('EnableTlsStreamingPort', True)
-    config.set_property_value('EnableStreamingPort', False)
+    config.set_property_value('EnableTlsTransport', True)
+    config.set_property_value('EnablePlainTransport', False)
     config.set_property_value('EnableControlPort', False)
     config.set_property_value('TlsWebsocketStreamingPort', DEFAULT_TLS_PORT)
 
-    config.set_property_value('CertificateFilePath', existing_file(args.cert, 'Server certificate'))
-    config.set_property_value('KeyFilePath', existing_file(args.key, 'Server private key'))
+    config.set_property_value('TlsCertificatePath', existing_file(args.cert, 'Server certificate'))
+    config.set_property_value('TlsPrivateKeyPath', existing_file(args.key, 'Server private key'))
 
     return config
 
@@ -107,8 +107,8 @@ def print_summary(instance, config):
     port = config.get_property_value('TlsWebsocketStreamingPort')
     print(f'  TLS channel:       daq.lt:// over "wss" on port {port}')
     print('  plaintext channel: disabled')
-    print(f'  certificate:       {config.get_property_value("CertificateFilePath")}')
-    print(f'  private key:       {config.get_property_value("KeyFilePath")}')
+    print(f'  certificate:       {config.get_property_value("TlsCertificatePath")}')
+    print(f'  private key:       {config.get_property_value("TlsPrivateKeyPath")}')
     print(f'  signals served:    {len(instance.root_device.signals_recursive)}')
     print('\nPress Ctrl+C to stop the server.')
 

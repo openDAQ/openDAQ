@@ -21,6 +21,7 @@
 
 ## Python
 
+- [#1346](https://github.com/openDAQ/openDAQ/pull/1346) Add a Synchronization tab to the Python GUI demo app: devices grouped by the reference domain at the start of their clock chain, an editable source, and the selected device's interfaces as cards with their mode, settings and statuses. The component tree shows a device's synchronization as a `Synchronization` row when it has an interface besides `InternalClock`, and its deprecated sync component as a `SyncComponent` row when that has any interface.
 - [#1322](https://github.com/openDAQ/openDAQ/pull/1322) Expose the function block type options: the `FunctionBlockInputPolicy` enum and the read-only `IFunctionBlockType` properties `input_policy`, `singleton` and `common_settings_type_id`. `common_settings_type_id` is `None` when the type does not declare a common settings relationship. The options can only be read from Python, as the component type builder has no Python binding.
 
 - [#1397](https://github.com/openDAQ/openDAQ/pull/1397) Add the experimental `daq.MultiReader2Params(inputs, **params)` and `daq.MultiReader2(params)`. `read(count)` returns numpy arrays with the ticks, times and status.
@@ -62,6 +63,9 @@
 - [#1402](https://github.com/openDAQ/openDAQ/pull/1402) Fix the property type that a client reports for properties with `onSelectionValuesRead` listeners.
 - [#1386](https://github.com/openDAQ/openDAQ/pull/1386) Fix a hang when a native streaming client is destroyed: its transport thread is drained instead of stopped, and a connection attempt still in flight is closed (libNativeStreaming v1.0.23), so removing a device that is connecting or reconnecting to a host that does not answer no longer blocks.
 - [#1386](https://github.com/openDAQ/openDAQ/pull/1386) The native inactivity timeout runs from the moment connection activity monitoring starts, so a peer that never sends anything after connecting is timed out like any other silent peer. Before, the timeout started with the first received frame.
+- [#1411](https://github.com/openDAQ/openDAQ/pull/1411) Fix a streaming being destroyed on its own thread, and the process aborting, when it is released while it delivers packets
+- [#1416](https://github.com/openDAQ/openDAQ/pull/1416) Fix a deadlock of the native server when a client disconnects while server threads send core events: the thread sending through the session no longer destroys the client's configuration server.
+- [#1410](https://github.com/openDAQ/openDAQ/pull/1410) A component that inherits its lock shares its owner's mutex from construction, and every object that inherits a lock, nested property objects included, switches mutex when a strategy or owner above it changes. All lock getters of an object lock the same mutex, and recursive locking moves into the mutex (`IMutex::lockRecursive`, `IMutex::unlockRecursive`).
 - [#1397](https://github.com/openDAQ/openDAQ/pull/1397) Fix a race between `IInputPort::setListener` and a packet notification running on another thread: the listener is swapped atomically and the previous one is released only once no thread is still reading it.
 
 ## Misc
@@ -103,7 +107,7 @@ The module manager no longer ignores the error code returned by `IModuleAuthenti
 ### [#1045](https://github.com/openDAQ/openDAQ/pull/1045) ISynchronization replaces ISyncComponent
 
 - `UsesOffset`, `IReferenceDomainInfo::getUsesOffset` and `IReferenceDomainInfoBuilder::setUsesOffset`/`getUsesOffset` are removed in C++, C, Python and .NET; `getReferenceDomainIds` lists the reference domains instead.
-- The reference device reports the reference domain ID `local:openDAQ_<serial>` instead of `openDAQ_<serial>`, the simulator device `local:<localId>` instead of `<localId>`, and both report the time protocol `Utc`.
+- The reference device reports the reference domain ID `internal:openDAQ_<serial>` instead of `openDAQ_<serial>`, the simulator device `internal:<localId>` instead of `<localId>`, and both report the time protocol `Utc`.
 - The reference device's deprecated `SyncComponent` holds no interfaces; `IDevice::getSynchronization` replaces it.
 - Calls to `getSyncComponent` and the `SyncComponentPtr` methods produce deprecation warnings, which fail builds that treat warnings as errors.
 - Python: the `opendaq.SyncComponent` argument `parse_failed_exception` is renamed to `parent`.

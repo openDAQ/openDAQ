@@ -5635,7 +5635,7 @@ TEST_F(NativeDeviceModulesTest, RemoteAddDeviceWithWrongSuppliedCredentialsThrow
     ASSERT_EQ(server.getDevices().getCount(), 0u);
 }
 
-// No user is at the server's command line for an add a remote client made - its provider declines instead of prompting
+// No user is at the server's command line for an add a remote client made - its provider doesn't support it, so it isn't asked
 TEST_F(NativeDeviceModulesTest, RemoteAddDeviceWithoutCredentialsIsDeclinedByCmdLineProvider)
 {
     const auto server = test_helpers::instanceBuilder().setModulePath("[[none]]").setCredentialProvider(CmdLineCredentialProvider()).build();

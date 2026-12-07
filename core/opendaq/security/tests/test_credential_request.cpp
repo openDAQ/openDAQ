@@ -91,7 +91,6 @@ TEST_F(CredentialRequestTest, BuildSucceedsWithOnlyRequiredFields)
     ASSERT_FALSE(request.getSerialNumber().assigned());
     ASSERT_FALSE(request.getModel().assigned());
     ASSERT_FALSE(request.getDisplayName().assigned());
-    ASSERT_FALSE(request.getRemote());
 }
 
 TEST_F(CredentialRequestTest, RequestCarriesBuilderValues)
@@ -107,13 +106,11 @@ TEST_F(CredentialRequestTest, RequestCarriesBuilderValues)
     builder.setModel("ModelX");
     builder.setDisplayName("My device");
     builder.setAuthenticationMethod(method);
-    builder.setRemote(true);
 
     const auto request = builder.build();
 
     ASSERT_EQ(request.getComponentType().getId(), componentType.getId());
     ASSERT_EQ(request.getConnectionString(), "daq://device1");
-    ASSERT_TRUE(request.getRemote());
     ASSERT_EQ(request.getManufacturer(), "Acme");
     ASSERT_EQ(request.getSerialNumber(), "12345");
     ASSERT_EQ(request.getModel(), "ModelX");

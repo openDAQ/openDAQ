@@ -129,11 +129,13 @@ private:
     // Resolves the credentials for `credentialRequest` - for auth method with at least one field. Consumes
     // whichever single credential provider this manager was constructed with. If `userCredentials` (the ones
     // supplied in the user's config, taken before binding) or else `authenticationConfig.getSuppliedCredential()`
-    // returns one, it is used directly instead of asking the provider to obtain one. Throws CredentialsRequiredException
-    // when the provider returns no credentials, e.g. it declines the request with remote flag set.
+    // returns one, it is used directly instead of asking the provider to obtain one. For a `remote` add (one a remote
+    // client made), a provider that doesn't support it isn't asked. Throws CredentialsRequiredException when the
+    // provider isn't asked or returns no credentials.
     DictPtr<IString, IString> resolveCredentials(const AuthenticationConfigPtr& authenticationConfig,
                                                  const CredentialRequestPtr& credentialRequest,
-                                                 const DictPtr<IString, IString>& userCredentials = nullptr) const;
+                                                 const DictPtr<IString, IString>& userCredentials,
+                                                 Bool remote) const;
 
     DictPtr<IString, IDeviceInfo> discoverDevicesWithIpModification();
     std::pair<StringPtr, DeviceInfoPtr> populateDiscoveredDevice(const discovery::MdnsDiscoveredDevice& discoveredDevice);

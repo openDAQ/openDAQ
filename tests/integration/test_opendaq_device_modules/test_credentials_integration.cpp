@@ -35,6 +35,13 @@ public:
         return OPENDAQ_SUCCESS;
     }
 
+    ErrCode INTERFACE_FUNC getRemoteAddSupported(Bool* supported) override
+    {
+        OPENDAQ_PARAM_NOT_NULL(supported);
+        *supported = True;
+        return OPENDAQ_SUCCESS;
+    }
+
     ErrCode INTERFACE_FUNC requestCredentials(ICredentialRequest* /*request*/, IDict** credentialsOut) override
     {
         if (OPENDAQ_FAILED(errorCode))

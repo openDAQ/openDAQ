@@ -93,14 +93,6 @@ DECLARE_OPENDAQ_INTERFACE(ICredentialRequest, IBaseObject)
      * @param[out] authenticationMethod The authentication method.
      */
     virtual ErrCode INTERFACE_FUNC getAuthenticationMethod(IAuthenticationMethod** authenticationMethod) = 0;
-
-    /*!
-     * @brief Gets whether the request is for an add that a remote client made, e.g. through the native config protocol.
-     * No user usually is present to answer a prompt for such a request - an interactive provider declines it by returning
-     * `OPENDAQ_IGNORED` instead of waiting for input, and the add then may fail with `OPENDAQ_ERR_CREDENTIALS_REQUIRED`.
-     * @param[out] remote True for an add made by a remote client.
-     */
-    virtual ErrCode INTERFACE_FUNC getRemote(Bool* remote) = 0;
 };
 
 /*!

@@ -56,8 +56,3 @@ daqErrCode daqCredentialRequest_getAuthenticationMethod(daqCredentialRequest* se
 {
     return reinterpret_cast<daq::ICredentialRequest*>(self)->getAuthenticationMethod(reinterpret_cast<daq::IAuthenticationMethod**>(authenticationMethod));
 }
-
-daqErrCode daqCredentialRequest_getRemote(daqCredentialRequest* self, daqBool* remote)
-{
-    return reinterpret_cast<daq::ICredentialRequest*>(self)->getRemote(remote);
-}

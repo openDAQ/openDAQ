@@ -98,12 +98,4 @@ void defineICredentialRequest(pybind11::module_ m, PyDaqIntf<daq::ICredentialReq
         },
         py::return_value_policy::take_ownership,
         "Gets the authentication method the provider must provide a credential for, read from `IAuthenticationConfig` when the request was built.");
-    cls.def_property_readonly("remote",
-        [](daq::ICredentialRequest *object)
-        {
-            py::gil_scoped_release release;
-            const auto objectPtr = daq::CredentialRequestPtr::Borrow(object);
-            return objectPtr.getRemote();
-        },
-        "Gets whether the request is for an add that a remote client made, e.g. through the native config protocol. No user usually is present to answer a prompt for such a request - an interactive provider declines it by returning `OPENDAQ_IGNORED` instead of waiting for input, and the add then may fail with `OPENDAQ_ERR_CREDENTIALS_REQUIRED`.");
 }

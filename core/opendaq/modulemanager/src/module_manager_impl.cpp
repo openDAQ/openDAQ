@@ -851,7 +851,8 @@ ErrCode ModuleManagerImpl::getAvailableDeviceTypes(IDict** deviceTypes)
 
 DictPtr<IString, IString> ModuleManagerImpl::resolveCredentials(const AuthenticationConfigPtr& authenticationConfig,
                                                                 const CredentialRequestPtr& credentialRequest,
-                                                                const DictPtr<IString, IString>& userCredentials) const
+                                                                const DictPtr<IString, IString>& userCredentials,
+                                                                Bool remote) const
 {
     // A field-less method (e.g. "Anonymous") needs no credentials at all - no provider consultation, no
     // supplied-credential check, regardless of whether one is registered.
@@ -871,6 +872,12 @@ DictPtr<IString, IString> ModuleManagerImpl::resolveCredentials(const Authentica
     if (!credentialProvider.assigned())
     {
         DAQ_THROW_EXCEPTION(CredentialsRequiredException, "Authentication credentials are required but no credential provider is registered");
+    }
+
+    if (remote && !credentialProvider.getRemoteAddSupported())
+    {
+        DAQ_THROW_EXCEPTION(CredentialsRequiredException,
+                            "Authentication credentials are required but the credential provider doesn't support an add a remote client made");
     }
 
     const DictPtr<IString, IString> credentials = credentialProvider.requestCredentials(credentialRequest);
@@ -1127,9 +1134,8 @@ DevicePtr ModuleManagerImpl::connectDevice(const StringPtr& connectionStringPtr,
                                                .setConnectionString(library.module.getCanonicalConnectionString(connectionStringPtr))
                                                .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
                                                .setComponentType(deviceType)
-                                               .setRemote(remote)
                                                .build();
-            credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials);
+            credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials, remote);
 
             auto loginParameters = LoginParametersBuilder()
                                        .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
@@ -1864,7 +1870,7 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
                                                    .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
                                                    .setComponentType(streamingType)
                                                    .build();
-                const DictPtr<IString, IString> credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials);
+                const DictPtr<IString, IString> credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials, False);
 
                 const auto loginParameters = LoginParametersBuilder()
                                                  .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())

@@ -31,6 +31,7 @@ public:
 
     ErrCode INTERFACE_FUNC getDescription(IString** description) override;
     ErrCode INTERFACE_FUNC requestCredentials(ICredentialRequest* request, IDict** credentials) override;
+    ErrCode INTERFACE_FUNC getRemoteAddSupported(Bool* supported) override;
 
 private:
     BaseObjectPtr callFunction(const char* methodName, const DictPtr<IString, IBaseObject>& params, const char* resultKey);

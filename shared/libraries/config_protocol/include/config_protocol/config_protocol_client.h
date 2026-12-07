@@ -246,7 +246,8 @@ public:
 
     // called from client module
     DevicePtr connect(const ComponentPtr& parent = nullptr, uint16_t protocolVersion = GetLatestConfigProtocolVersion());
-    void reconnect(Bool restoreClientConfigOnReconnect);
+    // onServerTreeApplied runs after the server's tree is applied and before the client configuration is restored
+    void reconnect(Bool restoreClientConfigOnReconnect, const std::function<void()>& onServerTreeApplied = nullptr);
     void disconnectExternalSignals();
     uint16_t getProtocolVersion() const;
 
@@ -431,7 +432,7 @@ void ConfigProtocolClient<TRootDeviceImpl>::enumerateTypes()
 }
 
 template<class TRootDeviceImpl>
-void ConfigProtocolClient<TRootDeviceImpl>::reconnect(Bool restoreClientConfigOnReconnect)
+void ConfigProtocolClient<TRootDeviceImpl>::reconnect(Bool restoreClientConfigOnReconnect, const std::function<void()>& onServerTreeApplied)
 {
     if (!clientComm->getConnected())
         throw ConfigProtocolException("The 'reconnect' called without a prior successful 'connect' call.");
@@ -459,6 +460,9 @@ void ConfigProtocolClient<TRootDeviceImpl>::reconnect(Bool restoreClientConfigOn
 
     auto args = CoreEventArgs(CoreEventId::ComponentUpdateEnd, nullptr, dict);
     rootDevice.asPtr<IConfigClientObject>()->handleRemoteCoreEvent(rootDevice, args);
+
+    if (onServerTreeApplied)
+        onServerTreeApplied();
 
     if (restoreLocalConfig)
     {

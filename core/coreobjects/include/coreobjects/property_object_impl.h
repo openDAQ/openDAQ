@@ -2900,7 +2900,8 @@ ErrCode GenericPropertyObjectImpl<PropObjInterface, Interfaces...>::getUpdatingI
 template <typename PropObjInterface, typename ... Interfaces>
 std::mutex* GenericPropertyObjectImpl<PropObjInterface, Interfaces...>::getLocalMutex()
 {
-    MutexImpl* mutexImpl = dynamic_cast<MutexImpl*>(this->sync.getObject());
+    // MutexImpl is the only IMutex; dynamic_cast fails across shared libraries where typeinfo is compared by address (Android)
+    MutexImpl* mutexImpl = static_cast<MutexImpl*>(this->sync.getObject());
     return &mutexImpl->mutex;
 }
 

@@ -735,6 +735,11 @@ void NativeStreamingClientImpl::initClient(std::string host,
             else if (ec.value() == boost::asio::error::connection_reset)
                 thisPtr->onConnectionFailed(fmt::format("Handshake failed (server reset the connection): {}", ec.message()),
                                             ConnectionResult::ServerUnreachable);
+#if NATIVE_STREAMING_ENABLE_TLS
+            else if (ec == boost::asio::ssl::error::stream_truncated)
+                thisPtr->onConnectionFailed(fmt::format("Handshake failed (server closed the TLS connection): {}", ec.message()),
+                                            ConnectionResult::ServerUnreachable);
+#endif
             // older native streaming servers close the connection without any reply when they reject authentication
             else if (ec == boost::beast::http::error::end_of_stream)
                 thisPtr->onConnectionFailed(fmt::format("Handshake failed (server closed the connection, authentication rejected): {}", ec.message()),

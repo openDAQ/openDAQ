@@ -111,6 +111,8 @@ void NativeStreamingClientModule::SetupProtocolAddresses(const MdnsDiscoveredDev
 
     cap.setConnectionType("TCP/IP");
     cap.setPrefix(protocolPrefix);
+    if (discoveredDevice.servicePort > 0)
+        cap.setPort(discoveredDevice.servicePort);
 }
 
 ListPtr<IDeviceInfo> NativeStreamingClientModule::onGetAvailableDevices()
@@ -798,8 +800,6 @@ DeviceInfoPtr NativeStreamingClientModule::populateDiscoveredStreamingDevice(con
     auto cap = ServerCapability(NativeStreamingDeviceTypeId, "OpenDAQNativeStreaming", ProtocolType::Streaming);
 
     SetupProtocolAddresses(discoveredDevice, cap, "daq.ns");
-    if (discoveredDevice.servicePort > 0)
-        cap.setPort(discoveredDevice.servicePort);
 
     return populateDiscoveredDeviceInfo(DiscoveryClient::populateDiscoveredInfoProperties, discoveredDevice, cap, createPseudoDeviceType());
 }

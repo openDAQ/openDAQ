@@ -100,10 +100,10 @@ bool parseOptions(int argc, const char* argv[], Options& options)
 PropertyObjectPtr createNativeServerConfig(const InstancePtr& instance, const Options& options)
 {
     auto config = instance.getAvailableServerTypes().get("OpenDAQNativeStreaming").createDefaultConfig();
-    config.setPropertyValue("EnablePort", options.native == "both");
-    config.setPropertyValue("EnableTlsPort", true);
-    config.setPropertyValue("CertificateFilePath", options.cert);
-    config.setPropertyValue("KeyFilePath", options.key);
+    config.setPropertyValue("EnablePlainTransport", options.native == "both");
+    config.setPropertyValue("EnableTlsTransport", true);
+    config.setPropertyValue("TlsCertificatePath", options.cert);
+    config.setPropertyValue("TlsPrivateKeyPath", options.key);
     return config;
 }
 

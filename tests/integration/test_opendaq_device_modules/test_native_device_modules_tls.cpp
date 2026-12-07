@@ -264,8 +264,8 @@ TEST_F(NativeTlsTest, AcceptsServerOfAnyAuthority)
 
     // signed by an authority the client has never been told about
     auto serverConfig = secureServerConfig(server);
-    serverConfig.setPropertyValue("CertificateFilePath", OtherCaCert);
-    serverConfig.setPropertyValue("KeyFilePath", OtherCaKey);
+    serverConfig.setPropertyValue("TlsCertificatePath", OtherCaCert);
+    serverConfig.setPropertyValue("TlsPrivateKeyPath", OtherCaKey);
     server.addServer(ServerTypeId, serverConfig);
 
     auto device = createDevice(connectionString("daq.nd", TlsPort), selectTls(deviceConfig(PlainConfigId)));
@@ -319,7 +319,7 @@ TEST_F(NativeTlsTest, ServerRefusesTlsWithoutSecrets)
     addNativeServerModule(instance);
 
     auto config = instance.getAvailableServerTypes().get(ServerTypeId).createDefaultConfig();
-    config.setPropertyValue("EnableTlsPort", True);
+    config.setPropertyValue("EnableTlsTransport", True);
 
     ASSERT_THROW(instance.addServer(ServerTypeId, config), InvalidParameterException);
 }

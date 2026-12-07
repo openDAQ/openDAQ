@@ -37,19 +37,19 @@ static constexpr const char* CONST_NATIVE_TRANSPORT_WSS = "wss";
 static constexpr const char* CONST_NATIVE_SERVICE_NAME = "_opendaq-streaming-native._tcp.local.";
 static constexpr const char* CONST_NATIVE_SERVICE_CAPABILITY = "OPENDAQ_NS";
 
-static constexpr const char* PROPERTY_ENABLE_PORT_SERVER = "EnablePort";
+static constexpr const char* PROPERTY_ENABLE_PLAIN_TRANSPORT_SERVER = "EnablePlainTransport";
 static constexpr const char* PROPERTY_PORT_SERVER = "NativeStreamingPort";
-static constexpr const char* PROPERTY_ENABLE_TLS_PORT_SERVER = "EnableTlsPort";
+static constexpr const char* PROPERTY_ENABLE_TLS_TRANSPORT_SERVER = "EnableTlsTransport";
 static constexpr const char* PROPERTY_TLS_PORT_SERVER = "NativeStreamingTlsPort";
-static constexpr const char* PROPERTY_CERT_FILE_PATH_SERVER = "CertificateFilePath";
-static constexpr const char* PROPERTY_KEY_FILE_PATH_SERVER = "KeyFilePath";
+static constexpr const char* PROPERTY_TLS_CERTIFICATE_PATH_SERVER = "TlsCertificatePath";
+static constexpr const char* PROPERTY_TLS_PRIVATE_KEY_PATH_SERVER = "TlsPrivateKeyPath";
 static constexpr const char* PROPERTY_PATH_SERVER = "Path";
 
-static constexpr bool DEFAULT_ENABLE_PORT = true;
-static constexpr bool DEFAULT_ENABLE_TLS_PORT = false;
+static constexpr bool DEFAULT_ENABLE_PLAIN_TRANSPORT = true;
+static constexpr bool DEFAULT_ENABLE_TLS_TRANSPORT = false;
 static constexpr uint16_t DEFAULT_PORT = 7420;
 static constexpr uint16_t DEFAULT_TLS_PORT = 7422;
-static constexpr const char* DEFAULT_CERT_FILE_PATH = "";
-static constexpr const char* DEFAULT_KEY_FILE_PATH = "";
+static constexpr const char* DEFAULT_TLS_CERTIFICATE_PATH = "";
+static constexpr const char* DEFAULT_TLS_PRIVATE_KEY_PATH = "";
 
 END_NAMESPACE_OPENDAQ_NATIVE_STREAMING_PROTOCOL

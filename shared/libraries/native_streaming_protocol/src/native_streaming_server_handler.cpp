@@ -313,21 +313,21 @@ PropertyObjectPtr NativeStreamingServerHandler::createDefaultConfig()
 
     auto defaultConfig = PropertyObject();
     {
-        defaultConfig.addProperty(BoolProperty(PROPERTY_ENABLE_PORT_SERVER, DEFAULT_ENABLE_PORT));
+        defaultConfig.addProperty(BoolProperty(PROPERTY_ENABLE_PLAIN_TRANSPORT_SERVER, DEFAULT_ENABLE_PLAIN_TRANSPORT));
 
         const auto portProp = IntPropertyBuilder(PROPERTY_PORT_SERVER, DEFAULT_PORT)
                                   .setMinValue(minPortValue)
                                   .setMaxValue(maxPortValue)
-                                  .setVisible(EvalValue(std::string("$") + PROPERTY_ENABLE_PORT_SERVER + " == 1"))
+                                  .setVisible(EvalValue(std::string("$") + PROPERTY_ENABLE_PLAIN_TRANSPORT_SERVER + " == 1"))
                                   .build();
         defaultConfig.addProperty(portProp);
         defaultConfig.addProperty(StringProperty(PROPERTY_PATH_SERVER, "/"));
     }
 #if NATIVE_STREAMING_ENABLE_TLS
     {
-        const std::string tlsEnabled = std::string("$") + PROPERTY_ENABLE_TLS_PORT_SERVER + " == 1";
+        const std::string tlsEnabled = std::string("$") + PROPERTY_ENABLE_TLS_TRANSPORT_SERVER + " == 1";
 
-        defaultConfig.addProperty(BoolProperty(PROPERTY_ENABLE_TLS_PORT_SERVER, DEFAULT_ENABLE_TLS_PORT));
+        defaultConfig.addProperty(BoolProperty(PROPERTY_ENABLE_TLS_TRANSPORT_SERVER, DEFAULT_ENABLE_TLS_TRANSPORT));
 
         const auto tlsPortProp = IntPropertyBuilder(PROPERTY_TLS_PORT_SERVER, DEFAULT_TLS_PORT)
                                      .setMinValue(minPortValue)
@@ -336,14 +336,14 @@ PropertyObjectPtr NativeStreamingServerHandler::createDefaultConfig()
                                      .build();
         defaultConfig.addProperty(tlsPortProp);
 
-        const auto certProp = StringPropertyBuilder(PROPERTY_CERT_FILE_PATH_SERVER, DEFAULT_CERT_FILE_PATH)
-                                  .setDescription("Path to the server certificate chain in PEM format. Required when the TLS port is enabled.")
+        const auto certProp = StringPropertyBuilder(PROPERTY_TLS_CERTIFICATE_PATH_SERVER, DEFAULT_TLS_CERTIFICATE_PATH)
+                                  .setDescription("Path to the server certificate chain in PEM format. Required when the TLS transport is enabled.")
                                   .setVisible(EvalValue(tlsEnabled))
                                   .build();
         defaultConfig.addProperty(certProp);
 
-        const auto keyProp = StringPropertyBuilder(PROPERTY_KEY_FILE_PATH_SERVER, DEFAULT_KEY_FILE_PATH)
-                                 .setDescription("Path to the server private key in PEM format. Required when the TLS port is enabled.")
+        const auto keyProp = StringPropertyBuilder(PROPERTY_TLS_PRIVATE_KEY_PATH_SERVER, DEFAULT_TLS_PRIVATE_KEY_PATH)
+                                 .setDescription("Path to the server private key in PEM format. Required when the TLS transport is enabled.")
                                  .setVisible(EvalValue(tlsEnabled))
                                  .build();
         defaultConfig.addProperty(keyProp);

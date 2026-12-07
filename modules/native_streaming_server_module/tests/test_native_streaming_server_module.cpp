@@ -230,8 +230,8 @@ TEST_F(NativeStreamingServerModuleTest, ServerConfig)
     ASSERT_TRUE(config.hasProperty("ConfigurationRpcWorkerCount"));
     ASSERT_EQ(config.getPropertyValue("ConfigurationRpcWorkerCount"), 1);
 
-    ASSERT_TRUE(config.hasProperty("EnablePort"));
-    ASSERT_EQ(config.getPropertyValue("EnablePort"), True);
+    ASSERT_TRUE(config.hasProperty("EnablePlainTransport"));
+    ASSERT_EQ(config.getPropertyValue("EnablePlainTransport"), True);
 }
 
 TEST_F(NativeStreamingServerModuleTest, TlsServerConfig)
@@ -240,21 +240,21 @@ TEST_F(NativeStreamingServerModuleTest, TlsServerConfig)
     auto config = module.getAvailableServerTypes().get("OpenDAQNativeStreaming").createDefaultConfig();
 
 #if NATIVE_STREAMING_ENABLE_TLS
-    ASSERT_TRUE(config.hasProperty("EnableTlsPort"));
-    ASSERT_EQ(config.getPropertyValue("EnableTlsPort"), False);
+    ASSERT_TRUE(config.hasProperty("EnableTlsTransport"));
+    ASSERT_EQ(config.getPropertyValue("EnableTlsTransport"), False);
 
     ASSERT_TRUE(config.hasProperty("NativeStreamingTlsPort"));
     ASSERT_EQ(config.getPropertyValue("NativeStreamingTlsPort"), 7422);
 
-    ASSERT_TRUE(config.hasProperty("CertificateFilePath"));
-    ASSERT_TRUE(config.hasProperty("KeyFilePath"));
+    ASSERT_TRUE(config.hasProperty("TlsCertificatePath"));
+    ASSERT_TRUE(config.hasProperty("TlsPrivateKeyPath"));
 
 #else
     // without the option the TLS channel does not exist
-    ASSERT_FALSE(config.hasProperty("EnableTlsPort"));
+    ASSERT_FALSE(config.hasProperty("EnableTlsTransport"));
     ASSERT_FALSE(config.hasProperty("NativeStreamingTlsPort"));
-    ASSERT_FALSE(config.hasProperty("CertificateFilePath"));
-    ASSERT_FALSE(config.hasProperty("KeyFilePath"));
+    ASSERT_FALSE(config.hasProperty("TlsCertificatePath"));
+    ASSERT_FALSE(config.hasProperty("TlsPrivateKeyPath"));
 #endif
 }
 
@@ -262,7 +262,7 @@ TEST_F(NativeStreamingServerModuleTest, RefusesConfigurationWithoutAnyListener)
 {
     auto device = CreateTestInstance();
     auto config = CreateServerConfig(device);
-    config.setPropertyValue("EnablePort", False);
+    config.setPropertyValue("EnablePlainTransport", False);
 
     ASSERT_THROW(device.addServer("OpenDAQNativeStreaming", config), InvalidParameterException);
 }
@@ -324,10 +324,10 @@ TEST_F(NativeStreamingServerModuleTest, WithdrawsPlaintextChannelWhenTlsFails)
     auto device = CreateTestInstance();
     auto config = CreateServerConfig(device);
     config.setPropertyValue("NativeStreamingPort", plainPort);
-    config.setPropertyValue("EnableTlsPort", True);
+    config.setPropertyValue("EnableTlsTransport", True);
     config.setPropertyValue("NativeStreamingTlsPort", 0);
-    config.setPropertyValue("CertificateFilePath", "nonexistent/server.crt");
-    config.setPropertyValue("KeyFilePath", "nonexistent/server.key");
+    config.setPropertyValue("TlsCertificatePath", "nonexistent/server.crt");
+    config.setPropertyValue("TlsPrivateKeyPath", "nonexistent/server.key");
 
     ASSERT_THROW(device.addServer("OpenDAQNativeStreaming", config), GeneralErrorException);
     ASSERT_EQ(device.getInfo().getServerCapabilities().getCount(), 0u);

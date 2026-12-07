@@ -48,9 +48,9 @@ NativeStreamingServerImpl::NativeStreamingServerImpl(const DevicePtr& rootDevice
     , tlsChannelEnabled(false)
 
 {
-    plainChannelEnabled = config.getPropertyValue(PROPERTY_ENABLE_PORT_SERVER);
+    plainChannelEnabled = config.getPropertyValue(PROPERTY_ENABLE_PLAIN_TRANSPORT_SERVER);
 #if NATIVE_STREAMING_ENABLE_TLS
-    tlsChannelEnabled = config.getPropertyValue(PROPERTY_ENABLE_TLS_PORT_SERVER);
+    tlsChannelEnabled = config.getPropertyValue(PROPERTY_ENABLE_TLS_TRANSPORT_SERVER);
 #endif
 
     validateChannelConfig(config);
@@ -100,8 +100,8 @@ NativeStreamingServerImpl::NativeStreamingServerImpl(const DevicePtr& rootDevice
 
             // an empty CA file is how the transport is told not to ask clients for a certificate
             serverHandler->startTlsServer(tlsPort,
-                                          readPath(PROPERTY_CERT_FILE_PATH_SERVER),
-                                          readPath(PROPERTY_KEY_FILE_PATH_SERVER),
+                                          readPath(PROPERTY_TLS_CERTIFICATE_PATH_SERVER),
+                                          readPath(PROPERTY_TLS_PRIVATE_KEY_PATH_SERVER),
                                           {});
 
             transportOptions.set(CONST_NATIVE_TRANSPORT_WSS, NativeTransportOption(CONST_NATIVE_TRANSPORT_WSS, tlsPort));
@@ -133,13 +133,13 @@ void NativeStreamingServerImpl::validateChannelConfig(const PropertyObjectPtr& c
 #if NATIVE_STREAMING_ENABLE_TLS
         DAQ_THROW_EXCEPTION(InvalidParameterException,
                             "Neither \"{}\" nor \"{}\" is enabled, so the server would listen nowhere.",
-                            PROPERTY_ENABLE_PORT_SERVER,
-                            PROPERTY_ENABLE_TLS_PORT_SERVER);
+                            PROPERTY_ENABLE_PLAIN_TRANSPORT_SERVER,
+                            PROPERTY_ENABLE_TLS_TRANSPORT_SERVER);
 #else
         DAQ_THROW_EXCEPTION(InvalidParameterException,
                             "\"{}\" is not enabled, and it is the only listener this build has: the TLS channel "
                             "needs OPENDAQ_ENABLE_NATIVE_STREAMING_WITH_TLS.",
-                            PROPERTY_ENABLE_PORT_SERVER);
+                            PROPERTY_ENABLE_PLAIN_TRANSPORT_SERVER);
 #endif
     }
 
@@ -150,12 +150,12 @@ void NativeStreamingServerImpl::validateChannelConfig(const PropertyObjectPtr& c
     const auto isEmpty = [&config](const char* name)
     { return StringPtr(config.getPropertyValue(name)).getLength() == 0; };
 
-    if (isEmpty(PROPERTY_CERT_FILE_PATH_SERVER) || isEmpty(PROPERTY_KEY_FILE_PATH_SERVER))
+    if (isEmpty(PROPERTY_TLS_CERTIFICATE_PATH_SERVER) || isEmpty(PROPERTY_TLS_PRIVATE_KEY_PATH_SERVER))
         DAQ_THROW_EXCEPTION(InvalidParameterException,
                             "\"{}\" and \"{}\" are both required when \"{}\" is on.",
-                            PROPERTY_CERT_FILE_PATH_SERVER,
-                            PROPERTY_KEY_FILE_PATH_SERVER,
-                            PROPERTY_ENABLE_TLS_PORT_SERVER);
+                            PROPERTY_TLS_CERTIFICATE_PATH_SERVER,
+                            PROPERTY_TLS_PRIVATE_KEY_PATH_SERVER,
+                            PROPERTY_ENABLE_TLS_TRANSPORT_SERVER);
 #endif
 }
 

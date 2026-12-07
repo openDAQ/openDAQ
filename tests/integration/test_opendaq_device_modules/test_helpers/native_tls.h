@@ -53,10 +53,10 @@ namespace test_helpers::native_tls
     inline PropertyObjectPtr secureServerConfig(const InstancePtr& serverInstance, bool plainPortEnabled = true)
     {
         auto config = serverInstance.getAvailableServerTypes().get(ServerTypeId).createDefaultConfig();
-        config.setPropertyValue("EnablePort", plainPortEnabled);
-        config.setPropertyValue("EnableTlsPort", True);
-        config.setPropertyValue("CertificateFilePath", ServerCert);
-        config.setPropertyValue("KeyFilePath", ServerKey);
+        config.setPropertyValue("EnablePlainTransport", plainPortEnabled);
+        config.setPropertyValue("EnableTlsTransport", True);
+        config.setPropertyValue("TlsCertificatePath", ServerCert);
+        config.setPropertyValue("TlsPrivateKeyPath", ServerKey);
 
         return config;
     }

@@ -466,3 +466,31 @@ TEST_F(ModulesDeviceDiscoveryTest, ScanOnAddSmartConnectionString)
     addNativeClientModule(client);
     ASSERT_THROW(client.addDevice("daq://openDAQ_scan_on_add"), NotFoundException);
 }
+
+// Both native capabilities of a discovered device report the port the server advertises
+TEST_F(ModulesDeviceDiscoveryTest, DiscoveredNativeCapabilitiesReportThePort)
+{
+    auto deviceInfo = DeviceInfo("testdevice://");
+    deviceInfo.setManufacturer("openDAQ");
+    deviceInfo.setSerialNumber("discovered_port");
+
+    const auto serverInstance = test_helpers::instanceBuilder()
+        .setModulePath("[[none]]")
+        .addDiscoveryServer("mdns")
+        .setDefaultRootDeviceInfo(deviceInfo)
+        .build();
+    addNativeServerModule(serverInstance);
+    serverInstance.addServer("OpenDAQNativeStreaming", nullptr).enableDiscovery();
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+
+    DeviceInfoPtr discovered;
+    for (const auto& info : client.getAvailableDevices())
+        if (info.getConnectionString() == "daq://openDAQ_discovered_port")
+            discovered = info;
+    ASSERT_TRUE(discovered.assigned());
+
+    ASSERT_EQ(discovered.getServerCapability("OpenDAQNativeStreaming").getPort(), 7420);
+    ASSERT_EQ(discovered.getServerCapability("OpenDAQNativeConfiguration").getPort(), 7420);
+}

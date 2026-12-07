@@ -68,6 +68,7 @@
 - [#1410](https://github.com/openDAQ/openDAQ/pull/1410) A component that inherits its lock shares its owner's mutex from construction, and every object that inherits a lock, nested property objects included, switches mutex when a strategy or owner above it changes. All lock getters of an object lock the same mutex, and recursive locking moves into the mutex (`IMutex::lockRecursive`, `IMutex::unlockRecursive`).
 - [#1425](https://github.com/openDAQ/openDAQ/pull/1425) Fix a crash on Android when a module component locks its property object: the object's mutex is cast statically, as a `dynamic_cast` across shared libraries returned null there.
 - [#1425](https://github.com/openDAQ/openDAQ/pull/1425) A device that several client modules discover is visible when any of them reports it visible; the first module's `hidden` flag no longer decides.
+- [#1425](https://github.com/openDAQ/openDAQ/pull/1425) `update()` and `loadConfiguration` call `activeChanged()` and `visibleChanged()` when they change Active or Visible, so a module that overrides these methods is notified. No attribute core events are sent during an update, which ends with `ComponentUpdateEnd`.
 - [#1397](https://github.com/openDAQ/openDAQ/pull/1397) Fix a race between `IInputPort::setListener` and a packet notification running on another thread: the listener is swapped atomically and the previous one is released only once no thread is still reading it.
 
 ## Misc

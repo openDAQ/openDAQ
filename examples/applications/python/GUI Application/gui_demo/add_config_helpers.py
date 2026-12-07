@@ -1,0 +1,384 @@
+from dataclasses import dataclass, field
+
+import opendaq as daq
+
+ADDRESS_TYPES = ['IPv4', 'IPv6']
+STREAMING_MODES = ['MinHops', 'MinConnections']
+NATIVE_TYPE = 'OpenDAQNativeConfiguration'
+HIDDEN_SETTINGS = ['TransportOption', 'Port', 'Username', 'Password']
+
+
+def info_value(info, name, default=''):
+    if info is None:
+        return default
+    try:
+        value = getattr(info, name)
+    except Exception:
+        return default
+    return default if value is None else value
+
+
+def capabilities_of(info):
+    try:
+        return [daq.IServerCapability.cast_from(c) for c in info.server_capabilities] if info is not None else []
+    except Exception:
+        return []
+
+
+def reachable(capability):
+    if capability is None:
+        return None
+    statuses = [a.reachability_status for a in capability.address_info]
+    if any(s == daq.AddressReachabilityStatus.Reachable for s in statuses):
+        return True
+    if statuses and all(s == daq.AddressReachabilityStatus.Unreachable for s in statuses):
+        return False
+    return None
+
+
+def address_of(capability, address_type):
+    infos = list(capability.address_info)
+    for wanted in (address_type, *[t for t in ADDRESS_TYPES if t != address_type]):
+        match = next((a for a in infos if a.type == wanted and a.connection_string), None)
+        if match is not None:
+            return match.connection_string
+    return capability.connection_string
+
+
+def kind_of(device_type):
+    try:
+        kind = device_type.device_kind
+    except Exception:
+        return None
+    return None if kind == daq.DeviceKind.Unspecified else kind
+
+
+@dataclass
+class ConnectRow:
+    device_type: object
+    capability: object = None
+
+    @property
+    def type_id(self):
+        return self.device_type.id
+
+    @property
+    def prefix(self):
+        return self.device_type.connection_string_prefix
+
+    @property
+    def kind(self):
+        kind = kind_of(self.device_type)
+        return kind.name if kind is not None else ''
+
+    @property
+    def adapter(self):
+        return kind_of(self.device_type) == daq.DeviceKind.Adapter
+
+    @property
+    def default_config(self):
+        try:
+            return self.device_type.create_default_config()
+        except Exception:
+            return None
+
+    @property
+    def transports(self):
+        source = self.capability if self.capability is not None else self.device_type
+        return option_ports(transport_options(source))
+
+
+def device_types_of(parent):
+    return {type_id: daq.IDeviceType.cast_from(t) for type_id, t in parent.available_device_types.items()}
+
+
+def connect_rows(parent, info, typed=None):
+    types = [t for t in device_types_of(parent).values() if kind_of(t) != daq.DeviceKind.Root]
+
+    def by_prefix(prefix):
+        return next((t for t in types if t.connection_string_prefix == prefix), None)
+
+    if info is None:
+        device_type = by_prefix((typed or '').split('://')[0])
+        return [ConnectRow(device_type)] if device_type is not None else []
+
+    rows = []
+    for capability in capabilities_of(info):
+        device_type = by_prefix(capability.prefix)
+        if device_type is None or any(r.type_id == device_type.id for r in rows):
+            continue
+        row = ConnectRow(device_type, capability)
+        if capability.protocol_type == daq.ProtocolType.Streaming and not row.adapter:
+            continue
+        rows.append(row)
+    rows.sort(key=lambda r: (r.type_id != NATIVE_TYPE, r.adapter))
+
+    if not rows and info.connection_string:
+        device_type = by_prefix(info.connection_string.split('://')[0])
+        if device_type is not None:
+            rows.append(ConnectRow(device_type))
+    return rows
+
+
+def transport_options(source):
+    try:
+        return list(source.available_transport_options.values()) if source is not None else []
+    except Exception:
+        return []
+
+
+def option_ports(options):
+    return {o.id: int(o.port) for o in options}
+
+
+def selected_option(config):
+    return config.transport_option if transport_options(config) else None
+
+
+def port_of(config):
+    return int(config.port) if transport_options(config) else None
+
+
+def port_override(type_config):
+    if type_config is None or not type_config.has_property('Port'):
+        return None
+    return type_config.get_property_value('Port')
+
+
+def streaming_configs(cfg):
+    options = cfg.streaming_options
+    if options is None:
+        return {}
+    return {type_id: daq.IAddStreamingConfig.cast_from(c) for type_id, c in options.available_streaming_configs.items()}
+
+
+def selected_streaming(cfg):
+    options = cfg.streaming_options
+    if options is None:
+        return None
+    config = options.streaming_config
+    return daq.IAddStreamingConfig.cast_from(config) if config is not None else None
+
+
+def linked(cfg, streaming_config):
+    try:
+        link = streaming_config.streaming_type.linked_device_type
+    except Exception:
+        return False
+    return link is not None and link.id == cfg.device_type.id
+
+
+def offered_methods(auth, capability):
+    if auth is None:
+        return []
+    methods = list(auth.available_authentication_methods.values())
+    listed = [m.lower() for m in capability.authentication_methods] if capability is not None else []
+    if not listed:
+        return methods
+    return [m for m in methods if m.id.lower() in listed]
+
+
+def file_types(field):
+    try:
+        extensions = str(field.metadata['Extensions'])
+    except Exception:
+        extensions = ''
+    patterns = ' '.join(f'*.{e.strip()}' for e in extensions.split(',') if e.strip())
+    return ([(field.name, patterns)] if patterns else []) + [('All files', '*.*')]
+
+
+@dataclass
+class PendingAdd:
+    parent: object
+    info: object = None
+    typed: str = None
+    row: ConnectRow = None
+    cfg: object = None
+    auth: object = None
+    credentials: dict = field(default_factory=dict)
+
+    @property
+    def name(self):
+        return info_value(self.info, 'name') or self.typed
+
+
+def pending(parent, info=None, typed=None, type_id=None):
+    rows = connect_rows(parent, info, typed)
+    p = PendingAdd(parent, info, typed)
+    row = next((r for r in rows if r.type_id == type_id), rows[0] if rows else None)
+    if row is not None:
+        select_row(p, row)
+    return p
+
+
+def select_row(p, row):
+    info = p.info if p.info is not None else daq.DeviceInfoConfig(p.typed, p.typed)
+    p.row = row
+    p.cfg = p.parent.create_add_device_config(info, row.prefix)
+    p.auth = p.cfg.authentication_config
+    p.credentials = {}
+    methods = offered_methods(p.auth, row.capability)
+    if p.auth is not None and methods and all(m.id != p.auth.authentication_method.id for m in methods):
+        p.auth.authentication_method = methods[0].id
+
+
+def login_method(p):
+    return p.auth.authentication_method if p.auth is not None else None
+
+
+def missing_credentials(p):
+    method = login_method(p)
+    if method is None:
+        return []
+    return [f.name for f in method.fields.values() if f.required and not p.credentials.get(f.id)]
+
+
+def connection_string(p):
+    return p.info.connection_string if p.info is not None else p.typed
+
+
+def connects_to(p):
+    if p.cfg is None:
+        return ''
+    if p.row is None or p.row.capability is None:
+        return connection_string(p)
+    address = address_of(p.row.capability, p.cfg.primary_address_type.name)
+    port = port_of(p.cfg)
+    if port is None:
+        typed_port, default_port = port_override(p.cfg.type_config), port_override(p.row.default_config)
+        if typed_port is not None and typed_port != default_port:
+            port = typed_port
+    return with_port(address, port) if port else address
+
+
+def has_user_part(connection_string):
+    head, sep, rest = (connection_string or '').partition('://')
+    return bool(sep) and '@' in rest.split('/')[0]
+
+
+def with_port(connection_string, port):
+    head, sep, rest = connection_string.partition('://')
+    if not sep:
+        return connection_string
+    host, slash, path = rest.partition('/')
+    if host.startswith('['):
+        host = host[:host.index(']') + 1]
+    elif ':' in host:
+        host = host.rsplit(':', 1)[0]
+    return f'{head}://{host}:{port}{slash}{path}'
+
+
+def supply_credential(p):
+    filled = {k: v for k, v in p.credentials.items() if v}
+    if p.auth is None or not filled:
+        return
+    credential = daq.Dict()
+    for key, value in filled.items():
+        credential[key] = value
+    p.auth.supplied_credential = credential
+
+
+def copy_choices(source, target):
+    rows = connect_rows(target.parent, target.info, target.typed)
+    row = next((r for r in rows if r.type_id == source.row.type_id), None)
+    if row is None:
+        return False
+    select_row(target, row)
+    mine, theirs = target.cfg, source.cfg
+    mine.primary_address_type = theirs.primary_address_type
+    mine.scan_on_add = theirs.scan_on_add
+    copy_values(theirs.type_config, mine.type_config)
+    copy_transport(theirs, mine)
+
+    if mine.streaming_options is not None and theirs.streaming_options is not None:
+        mine.streaming_options.streaming_topology = theirs.streaming_options.streaming_topology
+        chosen = selected_streaming(source.cfg)
+        if chosen is not None and chosen.streaming_type.id in streaming_configs(mine):
+            mine.streaming_options.streaming_type = chosen.streaming_type.id
+            copy_values(chosen.type_config, selected_streaming(mine).type_config)
+            copy_transport(chosen, selected_streaming(mine))
+    if source.auth is not None and target.auth is not None:
+        try:
+            target.auth.authentication_method = source.auth.authentication_method.id
+            target.credentials = dict(source.credentials)
+        except Exception:
+            pass
+    return True
+
+
+def copy_transport(source, target):
+    option = selected_option(source)
+    if option is None or option.id not in option_ports(transport_options(target)):
+        return
+    target.transport_option = option.id
+    port = port_of(source)
+    if port != int(option.port):
+        target.port = port
+
+
+def copy_values(source, target):
+    if source is None or target is None:
+        return
+    for prop in source.all_properties:
+        name = prop.name
+        if name == 'TransportOption' or not target.has_property(name):
+            continue
+        value = source.get_property_value(name)
+        try:
+            if daq.IPropertyObject.can_cast_from(value):
+                copy_values(daq.IPropertyObject.cast_from(value), daq.IPropertyObject.cast_from(target.get_property_value(name)))
+            else:
+                target.set_property_value(name, value)
+        except Exception:
+            pass
+
+
+ADD_ERRORS = {
+    0x80000001: 'Invalid parameter',
+    0x80000006: 'Not found',
+    0x8000000A: 'Already added',
+    0x80000012: 'Access denied',
+    0x80000014: 'General error',
+    0x80000041: 'Not supported',
+    0x80060004: 'Authentication failed',
+    0x800F0000: 'Credentials required',
+}
+
+
+def add_error(code):
+    code = int(code) & 0xFFFFFFFF
+    return ADD_ERRORS.get(code, f'Error 0x{code:08X}')
+
+
+def add_all(parent, pendings):
+    added, errors, args, by_string = {}, {}, {}, {}
+    for p in pendings:
+        string = connection_string(p)
+        if string in args:
+            errors[p.name] = f'{string} is in the list twice'
+            continue
+        try:
+            supply_credential(p)
+        except Exception as e:
+            errors[p.name] = str(e)
+            continue
+        args[string] = daq.IPropertyObject.cast_from(p.cfg)
+        by_string[string] = p
+    if not args:
+        return added, errors
+
+    codes = daq.Dict()
+    try:
+        devices = parent.add_devices(args, codes)
+    except Exception as e:
+        devices = {}
+        for string, p in by_string.items():
+            errors[p.name] = add_error(codes[string]) if string in codes else str(e)
+        return added, errors
+    for string, p in by_string.items():
+        device = devices[string] if string in devices else None
+        if device is not None:
+            added[p.name] = device
+        else:
+            errors[p.name] = add_error(codes[string]) if string in codes else 'Not added'
+    return added, errors

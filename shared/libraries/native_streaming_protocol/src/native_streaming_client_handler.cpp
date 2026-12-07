@@ -3,6 +3,10 @@
 #include <native_streaming/client.hpp>
 #include <boost/asio/ip/host_name.hpp>
 #include <boost/beast/http/error.hpp>
+#include <boost/system/system_error.hpp>
+#if NATIVE_STREAMING_ENABLE_TLS
+#include <boost/asio/ssl/error.hpp>
+#endif
 #include <coreobjects/exceptions.h>
 #include <opendaq/security_exceptions.h>
 #include "native_streaming_protocol/streaming_manager.h"
@@ -345,9 +349,8 @@ void NativeStreamingClientImpl::tryReconnect()
         }
     }
 
-    // this runs as a timer handler on the transport thread, where an escaping exception would take
-    // the process down rather than fail the connection. Building the client can throw now that it
-    // may have to read TLS secrets off disk
+    // An exception escaping this timer handler leaves the attempt without a result,
+    // and the reconnection would then wait for it forever.
     try
     {
         if (clientWasReinitialized)
@@ -355,10 +358,19 @@ void NativeStreamingClientImpl::tryReconnect()
 
         client->connect(connectionTimeout);
     }
+    catch (const boost::system::system_error& e)
+    {
+        auto result = ConnectionResult::ServerUnreachable;
+#if NATIVE_STREAMING_ENABLE_TLS
+        if (e.code().category() == boost::asio::error::get_ssl_category())
+            result = ConnectionResult::SecurityRejected;
+#endif
+        onConnectionFailed(fmt::format("Setting the connection up failed: {}", e.what()), result);
+    }
     catch (const std::exception& e)
     {
         onConnectionFailed(fmt::format("Setting the connection up failed: {}", e.what()),
-                           ConnectionResult::SecurityRejected);
+                           ConnectionResult::ServerUnreachable);
     }
 }
 

@@ -172,6 +172,8 @@ Read its values through the `IAddDeviceConfig` getters instead of property names
 + [interface] ISyncInterfaceInternal
 + [enum] SyncMode, SyncSourceStatus, SyncRoleStatus
 + [enum] ServerKind
++ [interface] IConnectionParams
++ [interface] IConnectionParamsBuilder
 ```
 
 ### Removed interfaces

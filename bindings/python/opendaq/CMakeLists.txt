@@ -53,6 +53,8 @@ set(SRC_Cpp
     generated/modulemanager/py_module.cpp
     generated/modulemanager/py_module_manager.cpp
     generated/modulemanager/py_discovery_server.cpp
+    generated/modulemanager/py_connection_params.cpp
+    generated/modulemanager/py_connection_params_builder.cpp
     generated/reader/py_block_reader.cpp
     generated/reader/py_packet_reader.cpp
     generated/reader/py_reader.cpp

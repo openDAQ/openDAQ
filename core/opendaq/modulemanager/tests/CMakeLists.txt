@@ -14,6 +14,7 @@ set(TEST_SOURCES test_app.cpp
                  module_manager_test.cpp
                  test_transport_selection.cpp
                  test_legacy_add_device.cpp
+                 test_connection_params.cpp
 )
 
 opendaq_prepare_test_runner(TEST_APP FOR ${MODULE_NAME}

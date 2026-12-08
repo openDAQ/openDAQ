@@ -148,6 +148,8 @@ extern "C"
 #include <copendaq/modulemanager/module_info.h>
 #include <copendaq/modulemanager/module_manager.h>
 #include <copendaq/modulemanager/module.h>
+#include <copendaq/modulemanager/connection_params.h>
+#include <copendaq/modulemanager/connection_params_builder.h>
 
 #include <copendaq/opendaq/config_provider.h>
 #include <copendaq/opendaq/errors.h>

@@ -414,15 +414,9 @@ ErrCode ComponentImpl<Intf, Intfs...>::setParentActive(Bool parentActive, Bool o
         if (static_cast<bool>(parentActive) == this->parentActive)
             return OPENDAQ_IGNORED;
 
-        bool oldActive = active;
         this->parentActive = parentActive;
-        this->active = this->localActive && this->parentActive;
-
-        if (oldActive != this->active)
-        {
-            auto errCode = daqTry([this] { notifyActiveChanged(true); });
-            OPENDAQ_RETURN_IF_FAILED(errCode);
-        }
+        auto errCode = daqTry([this] { if (updateActive()) notifyActiveChanged(true); });
+        OPENDAQ_RETURN_IF_FAILED(errCode);
 
         return OPENDAQ_SUCCESS;
     }
@@ -1237,23 +1231,25 @@ void ComponentImpl<Intf, Intfs...>::updateObject(const SerializedObjectPtr& obj,
 {
     if (!lockedAttributes.count("Active"))
     {
-        bool oldActive = active;
         if (obj.hasKey("active"))
             localActive = obj.readBool("active");
         else
             localActive = true;
 
-        active = parentActive && localActive;
-        if (oldActive != this->active)
+        if (updateActive())
             notifyActiveChanged(true);
     }
 
     if (!lockedAttributes.count("Visible"))
     {
+        const bool oldVisible = visible;
         if (obj.hasKey("visible"))
             visible = obj.readBool("visible");
         else
             visible = true;
+
+        if (visible != oldVisible)
+            visibleChanged();
     }
 
     if (!lockedAttributes.count("Description"))

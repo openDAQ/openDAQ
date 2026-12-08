@@ -577,6 +577,9 @@ ErrCode ModuleManagerImpl::getAvailableDevices(IList** availableDevices)
                     for (const auto & capability : deviceInfo.getServerCapabilities())
                         if (!value.hasServerCapability(capability.getProtocolId()))
                             valueInternal.addServerCapability(capability);
+                    // A device stays visible when any module reports it visible
+                    if (!deviceInfo.hasProperty("hidden") || !deviceInfo.getPropertyValue("hidden"))
+                        value.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue("hidden", False);
                 }
                 else
                 {

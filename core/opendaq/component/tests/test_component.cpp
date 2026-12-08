@@ -9,6 +9,7 @@
 #include <coreobjects/property_object_class_factory.h>
 #include <opendaq/context_factory.h>
 #include <opendaq/component_factory.h>
+#include <opendaq/folder_factory.h>
 #include <opendaq/component_deserialize_context_factory.h>
 #include <opendaq/component_status_container_private_ptr.h>
 #include <opendaq/component_exceptions.h>
@@ -278,6 +279,67 @@ public:
         this->setComponentStatus(status);
     }
 };
+
+class AttributeHookComponent : public ComponentImpl<IComponent>
+{
+public:
+    AttributeHookComponent(const ContextPtr& context, const ComponentPtr& parent, const StringPtr& localId)
+        : ComponentImpl<IComponent>(context, parent, localId)
+    {
+    }
+
+    int activeChanges = 0;
+    int visibleChanges = 0;
+
+protected:
+    void activeChanged() override
+    {
+        ++activeChanges;
+    }
+
+    void visibleChanged() override
+    {
+        ++visibleChanges;
+    }
+};
+
+// An update that changes Active or Visible calls the component's activeChanged and visibleChanged, as the setters do
+TEST_F(ComponentTest, UpdateCallsAttributeChangedHooks)
+{
+    const auto component = createWithImplementation<IComponent, AttributeHookComponent>(NullContext(), nullptr, "comp");
+    component.asPtr<IComponentPrivate>().unlockAttributes(List<IString>("Visible"));
+    const auto impl = dynamic_cast<AttributeHookComponent*>(component.getObject());
+
+    component.setActive(false);
+    component.setVisible(false);
+    const auto serializer = JsonSerializer();
+    component.serialize(serializer);
+    component.setActive(true);
+    component.setVisible(true);
+    impl->activeChanges = impl->visibleChanges = 0;
+
+    JsonDeserializer().update(component.asPtr<IUpdatable>(), serializer.getOutput());
+    ASSERT_EQ(impl->activeChanges, 1);
+    ASSERT_EQ(impl->visibleChanges, 1);
+}
+
+// A parent that an update activates calls activeChanged on its child
+TEST_F(ComponentTest, ParentUpdateCallsChildActiveChanged)
+{
+    const auto parent = Folder(NullContext(), nullptr, "parent");
+    const auto component = createWithImplementation<IComponent, AttributeHookComponent>(NullContext(), parent, "child");
+    parent.addItem(component);
+    const auto impl = dynamic_cast<AttributeHookComponent*>(component.getObject());
+
+    const auto serializer = JsonSerializer();
+    parent.serialize(serializer);
+    parent.setActive(false);
+    impl->activeChanges = 0;
+
+    JsonDeserializer().update(parent.asPtr<IUpdatable>(), serializer.getOutput());
+    ASSERT_TRUE(component.getActive());
+    ASSERT_EQ(impl->activeChanges, 1);
+}
 
 TEST_F(ComponentTest, SetComponentStatusWithoutInit)
 {

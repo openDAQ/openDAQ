@@ -33,5 +33,6 @@ public:
 
 DEFINE_SECURITY_EXCEPTION(CredentialsRequired, OPENDAQ_ERR_CREDENTIALS_REQUIRED, "No credentials were supplied for an authentication method that requires them")
 DEFINE_SECURITY_EXCEPTION(ProviderCancelled, OPENDAQ_ERR_PROVIDER_CANCELLED, "The credential provider's prompt was user cancelled")
+DEFINE_SECURITY_EXCEPTION(SecureConnectionFailed, OPENDAQ_ERR_SECURE_CONNECTION_FAILED, "The secure connection could not be established")
 
 END_NAMESPACE_OPENDAQ

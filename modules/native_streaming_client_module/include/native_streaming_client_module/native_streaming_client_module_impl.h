@@ -20,8 +20,11 @@
 #include <daq_discovery/daq_discovery_client.h>
 #include <native_streaming_protocol/native_streaming_client_handler.h>
 #include <opendaq/server_capability_config_ptr.h>
+#include <opendaq/transport_option_ptr.h>
 
 #include <boost/asio/io_context.hpp>
+
+#include <optional>
 
 BEGIN_NAMESPACE_OPENDAQ_NATIVE_STREAMING_CLIENT_MODULE
 
@@ -54,6 +57,11 @@ private:
 
     static bool ConnectionStringHasPrefix(const StringPtr& connectionString, const char* prefix);
     static bool ValidateConnectionString(const StringPtr& connectionString);
+    static std::optional<NativeType> ParseNativeType(const StringPtr& connectionString);
+
+#if NATIVE_STREAMING_ENABLE_TLS
+    daq::native_streaming::ClientTlsConfig parseTlsConfig(const PropertyObjectPtr& config);
+#endif
 
     DeviceInfoPtr populateDiscoveredConfigurationDevice(const discovery::MdnsDiscoveredDevice& discoveredDevice);
     DeviceInfoPtr populateDiscoveredStreamingDevice(const discovery::MdnsDiscoveredDevice& discoveredDevice);
@@ -67,10 +75,11 @@ private:
     std::shared_ptr<boost::asio::io_context> addStreamingProcessingContext(const StringPtr& connectionString);
     opendaq_native_streaming_protocol::NativeStreamingClientHandlerPtr createAndConnectTransportClient(
         const StringPtr& host,
-        const StringPtr& port,
+        Int port,
         const StringPtr& path,
         const PropertyObjectPtr& config,
-        const LoginParametersPtr& loginParameters);
+        const LoginParametersPtr& loginParameters,
+        bool secure);
     static DictPtr<IString, IString> GetLoginCredentials(const LoginParametersPtr& loginParameters);
     void copyConfigPropertyValue(const StringPtr& propName, const PropertyObjectPtr& srcObject, PropertyObjectPtr& targetObject);
 
@@ -83,14 +92,15 @@ private:
                                  const StringPtr& connectionString,
                                  const PropertyObjectPtr& config,
                                  const StringPtr& host,
-                                 const StringPtr& port,
+                                 Int port,
                                  const StringPtr& path,
                                  uint16_t& protocolVersion,
-                                 const LoginParametersPtr& loginParameters);
+                                 const LoginParametersPtr& loginParameters,
+                                 const TransportOptionPtr& transportOption);
 
     PropertyObjectPtr createConnectionDefaultConfig(NativeType nativeConfigType);
-    bool acceptsConnectionParameters(const StringPtr& connectionString, const PropertyObjectPtr& config);
-    bool acceptsStreamingConnectionParameters(const StringPtr& connectionString, const PropertyObjectPtr& config);
+    void validateConnectionParameters(const StringPtr& connectionString, const PropertyObjectPtr& config);
+    void validateStreamingConnectionParameters(const StringPtr& connectionString, const PropertyObjectPtr& config);
     void populateDeviceConfigFromContext(PropertyObjectPtr deviceConfig);
     void populateTransportLayerConfigFromContext(PropertyObjectPtr transportLayerConfig);
     PropertyObjectPtr populateDefaultConfig(const PropertyObjectPtr& config, NativeType nativeType);

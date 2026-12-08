@@ -2950,6 +2950,11 @@ TEST_F(NativeDeviceModulesTest, GetConfigurationConnectionInfoIPv4)
     ASSERT_EQ(connectionInfo.getPort(), 7420);
     ASSERT_EQ(connectionInfo.getPrefix(), "daq.nd");
     ASSERT_EQ(connectionInfo.getConnectionString(), "daq.nd://127.0.0.1");
+
+    // only the option the connection uses
+    const DictPtr<IString, ITransportOption> options = connectionInfo.getAvailableTransportOptions();
+    ASSERT_EQ(options.getKeyList(), List<IString>("ws"));
+    ASSERT_EQ(TransportOptionPtr(options.get("ws")).getPort(), 7420);
 }
 
 TEST_F(NativeDeviceModulesTest, GetConfigurationConnectionInfoIPv6)
@@ -3169,10 +3174,11 @@ struct StreamingEndpoint
 {
     std::string type;
     std::string address;
-    uint16_t port;
+    std::string connectionHost;
 };
 
 // Replaces the streaming capability of the device behind the gateway with the given endpoints when it is added.
+// Each endpoint's connection string names its connection host at the native streaming port.
 // The handler is registered on the core event of the client, so it runs before the one of the streaming manager.
 static void replaceNestedStreamingCapability(const InstancePtr& client, const std::vector<StreamingEndpoint>& endpoints)
 {
@@ -3204,7 +3210,7 @@ static void replaceNestedStreamingCapability(const InstancePtr& client, const st
 
         for (const auto& endpoint : endpoints)
         {
-            const auto connectionString = String(fmt::format("daq.ns://{}:{}", endpoint.address, endpoint.port));
+            const auto connectionString = String(fmt::format("daq.ns://{}:7420", endpoint.connectionHost));
             capReplacement.addConnectionString(connectionString);
             capReplacement.addAddress(endpoint.address);
 
@@ -3251,8 +3257,10 @@ TEST_F(NativeDeviceModulesTest, TestLeafDeviceUnreachableIPv4Streaming)
     auto client = test_helpers::createInstance("[[none]]");
     addNativeClientModule(client);
 
-    // the streaming port is fake so the connection fails
-    replaceNestedStreamingCapability(client, {{"IPv4", "127.0.0.1", 7425}, {"IPv6", "[::1]", 7420}});
+    // The IPv4 connection string names a host that never answers (TEST-NET-1, RFC 5737), so the streaming connection
+    // fails. A wrong port would not do: the streaming of a type with transport options connects every address of a
+    // capability at one port.
+    replaceNestedStreamingCapability(client, {{"IPv4", "127.0.0.1", "192.0.2.1"}, {"IPv6", "[::1]", "[::1]"}});
 
     auto config = client.createDefaultAddDeviceConfig();
     PropertyObjectPtr general = config.getPropertyValue("General");
@@ -3301,8 +3309,10 @@ TEST_F(NativeDeviceModulesTest, TestLeafDeviceUnreachableIPv6Streaming)
     auto client = test_helpers::createInstance("[[none]]");
     addNativeClientModule(client);
 
-    // the streaming port is fake so the connection fails
-    replaceNestedStreamingCapability(client, {{"IPv6", "[::1]", 7425}, {"IPv4", "127.0.0.1", 7420}});
+    // The IPv6 connection string names a host that never answers (discard prefix, RFC 6666), so the streaming
+    // connection fails. A wrong port would not do: the streaming of a type with transport options connects every
+    // address of a capability at one port.
+    replaceNestedStreamingCapability(client, {{"IPv6", "[::1]", "[100::1]"}, {"IPv4", "127.0.0.1", "127.0.0.1"}});
 
     auto config = client.createDefaultAddDeviceConfig();
     PropertyObjectPtr general = config.getPropertyValue("General");
@@ -5933,8 +5943,8 @@ TEST_F(NativeDeviceModulesTest, NestedDeviceFallsBackToParentStreaming)
     const auto client = test_helpers::createInstance("[[none]]");
     addNativeClientModule(client);
 
-    // nothing listens on the port, so the connection is refused at once
-    replaceNestedStreamingCapability(client, {{"IPv4", "127.0.0.1", 7425}});
+    // the connection string names a host that never answers (TEST-NET-1, RFC 5737), so the connection fails
+    replaceNestedStreamingCapability(client, {{"IPv4", "127.0.0.1", "192.0.2.1"}});
 
     const NestedDeviceSetup setup(client);
     const auto& dev = setup.dev;

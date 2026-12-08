@@ -55,6 +55,21 @@ DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfigPrivate, IBaseObject)
      * still reads them from the type config.
      */
     virtual ErrCode INTERFACE_FUNC bind(IDict* deviceTypes, IDict* streamingTypes, IAddDeviceConfig** bound) = 0;
+
+    /*!
+     * @brief Marks the config of an add that a remote client makes.
+     * @param remote True for an add triggered by a remote client
+     *
+     * The credential provider is asked for the credentials of such an add only when it supports a remote add (see
+     * `ICredentialProvider::getRemoteAddSupported`). The mark is never serialized; a clone keeps it, a bound config doesn't.
+     */
+    virtual ErrCode INTERFACE_FUNC setRemote(Bool remote) = 0;
+
+    /*!
+     * @brief Gets whether the config is of an add that a remote client makes.
+     * @param[out] remote True for an add triggered by a remote client; false by default
+     */
+    virtual ErrCode INTERFACE_FUNC getRemote(Bool* remote) = 0;
 };
 
 /*!@}*/

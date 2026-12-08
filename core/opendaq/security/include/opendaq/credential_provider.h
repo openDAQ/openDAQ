@@ -48,11 +48,22 @@ DECLARE_OPENDAQ_INTERFACE(ICredentialProvider, IBaseObject)
      * field id (see `ICredentialField::getId`).
      */
     virtual ErrCode INTERFACE_FUNC requestCredentials(ICredentialRequest* request, IDict** credentials) = 0;
+
+    /*!
+     * @brief Gets whether the provider may be asked for the credentials of an add that a remote client made, e.g.
+     * through the native config protocol.
+     * @param[out] supported True if the provider may be asked for them.
+     *
+     * No user is usually present to answer a prompt for such an add, so an interactive provider doesn't support it.
+     * The module manager doesn't ask a provider that doesn't support it - the add then fails with
+     * `OPENDAQ_ERR_CREDENTIALS_REQUIRED` unless the credentials were supplied with it in config object.
+     */
+    virtual ErrCode INTERFACE_FUNC getRemoteAddSupported(Bool* supported) = 0;
 };
 
 /*!
  * @brief Creates a `ICredentialProvider` that prompts the user for credentials via the command line -
- * supporting every `CredentialFieldKind`.
+ * supporting every `CredentialFieldKind`. Doesn't support a remote add (see `ICredentialProvider::getRemoteAddSupported`).
  */
 OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(LIBRARY_FACTORY, CmdLineCredentialProvider, ICredentialProvider)
 
@@ -63,6 +74,7 @@ OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(LIBRARY_FACTORY, CmdLineCredentialP
  * dictionary with one entry per output parameter:
  *   - `"getDescription"`: no input parameters; returns `{"Description": <string>}`.
  *   - `"requestCredentials"`: `{"Request": <ICredentialRequest>}`; returns `{"Credentials": <dict of field id to value>}`.
+ *   - `"getRemoteAddSupported"`: no input parameters; returns `{"Supported": <bool>}`. A result without it means false.
  */
 // [interfaceLibrary(IFunction, "coretypes")]
 OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(LIBRARY_FACTORY, FunctionCredentialProvider, ICredentialProvider, IFunction*, function)

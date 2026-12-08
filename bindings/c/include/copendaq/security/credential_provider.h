@@ -45,6 +45,7 @@ extern "C"
 
     daqErrCode EXPORTED daqCredentialProvider_getDescription(daqCredentialProvider* self, daqString** description);
     daqErrCode EXPORTED daqCredentialProvider_requestCredentials(daqCredentialProvider* self, daqCredentialRequest* request, daqDict** credentials);
+    daqErrCode EXPORTED daqCredentialProvider_getRemoteAddSupported(daqCredentialProvider* self, daqBool* supported);
     daqErrCode EXPORTED daqCredentialProvider_createCmdLineCredentialProvider(daqCredentialProvider** obj);
     daqErrCode EXPORTED daqCredentialProvider_createFunctionCredentialProvider(daqCredentialProvider** obj, daqFunction* function);
 

@@ -5,6 +5,8 @@
 #include <coreobjects/user_factory.h>
 #include <coretypes/filesystem.h>
 #include <coretypes/json_serializer_factory.h>
+#include <credential_demo_module/module_dll.h>
+#include <opendaq/credential_provider_factory.h>
 #include <native_streaming_client_module/module_dll.h>
 #include <native_streaming_server_module/module_dll.h>
 #include <opendaq/client_type.h>
@@ -5570,6 +5572,139 @@ TEST_F(NativeDeviceModulesTest, GatewayAddsDiscoveredDeviceWithAddDeviceConfigAt
     const auto gatewayLeafInfo = gateway.getDevices()[0].getInfo();
     ASSERT_EQ(gatewayLeafInfo.getSerialNumber(), serialNumber);
     ASSERT_EQ(gatewayLeafInfo.getConnectionString().toStdString().rfind("daq.nd://", 0), 0u);
+}
+
+// The supplied credentials are never serialized, so a remote add device sends them next to the add device config.
+// The credential demo device mocks a device that takes credentials; the server has no credential provider for it.
+static constexpr const char* CredentialDemoConnectionString = "daq.credential_demo://credential_demo_device";
+
+static DictPtr<IString, IString> CredentialDemoUserCredentials()
+{
+    return Dict<IString, IString>({{"UserName", "user"}, {"Password", "pass"}});
+}
+
+static void AddCredentialDemoModule(const InstancePtr& instance)
+{
+    ModulePtr credentialDemoModule;
+    createCredentialDemoModule(&credentialDemoModule, instance.getContext());
+    instance.getModuleManager().addModule(credentialDemoModule);
+}
+
+static DevicePtr AddServerDevice(const InstancePtr& client, const StringPtr& connectionString, Int protocolVersion = 0)
+{
+    addNativeClientModule(client);
+    const auto serverConfig = client.createAddDeviceConfig(DeviceInfo(connectionString));
+    if (protocolVersion != 0)
+        serverConfig.getTypeConfig().setPropertyValue("ProtocolVersion", protocolVersion);
+    return client.addDevice(connectionString, serverConfig);
+}
+
+static AddDeviceConfigPtr CreateSuppliedCredentialConfig(const DevicePtr& serverDevice,
+                                                         const StringPtr& connectionString,
+                                                         const StringPtr& authenticationMethodId,
+                                                         const DictPtr<IString, IString>& credential)
+{
+    const auto config = serverDevice.createAddDeviceConfig(DeviceInfo(connectionString));
+    config.getStreamingOptions().setStreamingType(nullptr);
+    const auto authConfig = config.getAuthenticationConfig();
+    authConfig.setAuthenticationMethod(authenticationMethodId);
+    authConfig.setSuppliedCredential(credential);
+    return config;
+}
+
+TEST_F(NativeDeviceModulesTest, RemoteAddDeviceSendsSuppliedCredentials)
+{
+    const auto server = test_helpers::createInstance("[[none]]");
+    AddCredentialDemoModule(server);
+    addNativeServerModule(server);
+    server.addServer("OpenDAQNativeStreaming", nullptr);
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    const auto serverDevice = AddServerDevice(client, "daq.nd://127.0.0.1");
+
+    const auto config = CreateSuppliedCredentialConfig(serverDevice, CredentialDemoConnectionString, "UserNamePassword", CredentialDemoUserCredentials());
+    ASSERT_TRUE(serverDevice.addDevice(CredentialDemoConnectionString, config).assigned());
+
+    ASSERT_EQ(server.getDevices()[0].asPtr<IDevicePrivate>().getDeviceCredentials(), CredentialDemoUserCredentials());
+}
+
+TEST_F(NativeDeviceModulesTest, RemoteAddDeviceWithWrongSuppliedCredentialsThrows)
+{
+    const auto server = test_helpers::createInstance("[[none]]");
+    AddCredentialDemoModule(server);
+    addNativeServerModule(server);
+    server.addServer("OpenDAQNativeStreaming", nullptr);
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    const auto serverDevice = AddServerDevice(client, "daq.nd://127.0.0.1");
+
+    const auto wrongCredentials = Dict<IString, IString>({{"UserName", "user"}, {"Password", "wrong"}});
+    const auto config = CreateSuppliedCredentialConfig(serverDevice, CredentialDemoConnectionString, "UserNamePassword", wrongCredentials);
+    ASSERT_THROW(serverDevice.addDevice(CredentialDemoConnectionString, config), AuthenticationFailedException);
+    ASSERT_EQ(server.getDevices().getCount(), 0u);
+}
+
+// No user is at the server's command line for an add a remote client made - its provider doesn't support it, so it isn't asked
+TEST_F(NativeDeviceModulesTest, RemoteAddDeviceWithoutCredentialsIsDeclinedByCmdLineProvider)
+{
+    const auto server = test_helpers::instanceBuilder().setModulePath("[[none]]").setCredentialProvider(CmdLineCredentialProvider()).build();
+    AddCredentialDemoModule(server);
+    addNativeServerModule(server);
+    server.addServer("OpenDAQNativeStreaming", nullptr);
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    const auto serverDevice = AddServerDevice(client, "daq.nd://127.0.0.1");
+
+    const auto config = CreateSuppliedCredentialConfig(serverDevice, CredentialDemoConnectionString, "UserNamePassword", Dict<IString, IString>());
+    ASSERT_THROW(serverDevice.addDevice(CredentialDemoConnectionString, config), CredentialsRequiredException);
+    ASSERT_EQ(server.getDevices().getCount(), 0u);
+}
+
+// The legacy form of a server below protocol 27 has no place for a supplied PIN, so the add fails instead of connecting anonymously
+TEST_F(NativeDeviceModulesTest, RemoteAddDeviceWithSuppliedPinAtProtocol26Throws)
+{
+    const auto server = test_helpers::createInstance("[[none]]");
+    AddCredentialDemoModule(server);
+    addNativeServerModule(server);
+    server.addServer("OpenDAQNativeStreaming", nullptr);
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    const auto serverDevice = AddServerDevice(client, "daq.nd://127.0.0.1", 26);
+
+    const auto pin = Dict<IString, IString>({{"Pin", "1234"}});
+    const auto config = CreateSuppliedCredentialConfig(serverDevice, CredentialDemoConnectionString, "Pin", pin);
+    ASSERT_THROW(serverDevice.addDevice(CredentialDemoConnectionString, config), NotSupportedException);
+    ASSERT_EQ(server.getDevices().getCount(), 0u);
+}
+
+// A server below protocol 27 takes the config in the legacy form, with the user name and password in the type config
+// of a device type that has them - the native one here, adding a native device that takes no anonymous user
+TEST_F(NativeDeviceModulesTest, RemoteAddDeviceAtProtocol26SendsSuppliedCredentialsInLegacyForm)
+{
+    const auto device = test_helpers::instanceBuilder()
+                            .setModulePath("[[none]]")
+                            .setAuthenticationProvider(StaticAuthenticationProvider(false, List<IUser>(User("user", "pass"))))
+                            .build();
+    addNativeServerModule(device);
+    device.addServer("OpenDAQNativeStreaming", nullptr);
+
+    const auto server = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(server);
+    addNativeServerModule(server);
+    const auto serverConfig = server.getAvailableServerTypes().get("OpenDAQNativeStreaming").createDefaultConfig();
+    serverConfig.setPropertyValue("NativeStreamingPort", 7421);
+    server.addServer("OpenDAQNativeStreaming", serverConfig);
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    const auto serverDevice = AddServerDevice(client, "daq.nd://127.0.0.1:7421", 26);
+
+    const StringPtr deviceConnectionString = "daq.nd://127.0.0.1";
+    const auto wrongCredentials = Dict<IString, IString>({{"UserName", "user"}, {"Password", "wrong"}});
+    const auto config = CreateSuppliedCredentialConfig(serverDevice, deviceConnectionString, "UserNamePassword", wrongCredentials);
+    ASSERT_THROW(serverDevice.addDevice(deviceConnectionString, config), AuthenticationFailedException);
+
+    config.getAuthenticationConfig().setSuppliedCredential(CredentialDemoUserCredentials());
+    ASSERT_TRUE(serverDevice.addDevice(deviceConnectionString, config).assigned());
 }
 
 // Returns whether a write on the server's second device runs while the handler of a write on the first one waits

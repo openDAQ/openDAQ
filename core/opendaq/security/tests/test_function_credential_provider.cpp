@@ -40,6 +40,30 @@ TEST_F(FunctionCredentialProviderTest, GetDescription)
     ASSERT_EQ(calledMethod, "getDescription");
 }
 
+TEST_F(FunctionCredentialProviderTest, GetRemoteAddSupported)
+{
+    StringPtr calledMethod;
+    const auto provider = FunctionCredentialProvider(Function(
+        [&](const StringPtr& methodName, const DictPtr<IString, IBaseObject>& params)
+        {
+            calledMethod = methodName;
+            EXPECT_EQ(params.getCount(), 0u);
+            return Dict<IString, IBaseObject>({{"Supported", True}});
+        }));
+
+    ASSERT_TRUE(provider.getRemoteAddSupported());
+    ASSERT_EQ(calledMethod, "getRemoteAddSupported");
+}
+
+// A function written without the method answers nothing for it
+TEST_F(FunctionCredentialProviderTest, RemoteAddNotSupportedWithoutAnswer)
+{
+    const auto provider = FunctionCredentialProvider(Function(
+        [](const StringPtr&, const DictPtr<IString, IBaseObject>&) { return Dict<IString, IBaseObject>(); }));
+
+    ASSERT_FALSE(provider.getRemoteAddSupported());
+}
+
 TEST_F(FunctionCredentialProviderTest, NullDescription)
 {
     const auto provider = FunctionCredentialProvider(Function(

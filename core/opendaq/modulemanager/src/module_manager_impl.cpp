@@ -851,7 +851,8 @@ ErrCode ModuleManagerImpl::getAvailableDeviceTypes(IDict** deviceTypes)
 
 DictPtr<IString, IString> ModuleManagerImpl::resolveCredentials(const AuthenticationConfigPtr& authenticationConfig,
                                                                 const CredentialRequestPtr& credentialRequest,
-                                                                const DictPtr<IString, IString>& userCredentials) const
+                                                                const DictPtr<IString, IString>& userCredentials,
+                                                                Bool remote) const
 {
     // A field-less method (e.g. "Anonymous") needs no credentials at all - no provider consultation, no
     // supplied-credential check, regardless of whether one is registered.
@@ -873,7 +874,18 @@ DictPtr<IString, IString> ModuleManagerImpl::resolveCredentials(const Authentica
         DAQ_THROW_EXCEPTION(CredentialsRequiredException, "Authentication credentials are required but no credential provider is registered");
     }
 
+    if (remote && !credentialProvider.getRemoteAddSupported())
+    {
+        DAQ_THROW_EXCEPTION(CredentialsRequiredException,
+                            "Authentication credentials are required but the credential provider doesn't support an add a remote client made");
+    }
+
     const DictPtr<IString, IString> credentials = credentialProvider.requestCredentials(credentialRequest);
+    if (!credentials.assigned())
+    {
+        DAQ_THROW_EXCEPTION(CredentialsRequiredException, "Authentication credentials are required but the credential provider declined or hasn't provided them");
+    }
+
     if (!credentialRequest.getAuthenticationMethod().asPtr<IAuthenticationMethodInternal>().acceptsCredentials(credentials))
     {
         DAQ_THROW_EXCEPTION(CredentialsRequiredException, "Credential provider returned credentials missing one or more required fields");
@@ -1008,6 +1020,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     // Binding drops the supplied credentials, so they are taken before. The device credentials are used to connect,
     // the streaming ones are given to the streaming manager of the created device.
     const DictPtr<IString, IString> deviceCredentials = GetSuppliedCredential(unboundAddDeviceConfig);
+    const Bool remote = unboundAddDeviceConfig.asPtr<IAddDeviceConfigPrivate>().getRemote();
     DictPtr<IString, IString> streamingCredentials;
     if (const auto options = unboundAddDeviceConfig.getStreamingOptions(); options.assigned() && options.getStreamingConfig().assigned())
         streamingCredentials = GetSuppliedCredential(options.getStreamingConfig());
@@ -1073,7 +1086,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     const AuthenticationConfigPtr authenticationConfig = addDeviceConfig.getAuthenticationConfig();
 
     const DevicePtr device =
-        connectDevice(connectionStringPtr, parent, deviceType, connectionConfig, authenticationConfig, deviceCredentials);
+        connectDevice(connectionStringPtr, parent, deviceType, connectionConfig, authenticationConfig, deviceCredentials, remote);
     if (device.assigned())
     {
         onCompleteCapabilities(device, discoveredDeviceInfo);
@@ -1090,7 +1103,8 @@ DevicePtr ModuleManagerImpl::connectDevice(const StringPtr& connectionStringPtr,
                                            const DeviceTypePtr& deviceType,
                                            const PropertyObjectPtr& deviceTypeConfig,
                                            const AuthenticationConfigPtr& authenticationConfig,
-                                           const DictPtr<IString, IString>& userCredentials)
+                                           const DictPtr<IString, IString>& userCredentials,
+                                           Bool remote)
 {
     const auto hasDeviceType = [&deviceType](const ModulePtr& module)
     {
@@ -1121,7 +1135,7 @@ DevicePtr ModuleManagerImpl::connectDevice(const StringPtr& connectionStringPtr,
                                                .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
                                                .setComponentType(deviceType)
                                                .build();
-            credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials);
+            credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials, remote);
 
             auto loginParameters = LoginParametersBuilder()
                                        .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
@@ -1851,7 +1865,7 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
                                                    .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
                                                    .setComponentType(streamingType)
                                                    .build();
-                const DictPtr<IString, IString> credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials);
+                const DictPtr<IString, IString> credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials, False);
 
                 const auto loginParameters = LoginParametersBuilder()
                                                  .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())

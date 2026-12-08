@@ -99,6 +99,13 @@ TEST_F(CmdLineCredentialProviderTest, GetDescription)
     ASSERT_EQ(provider.getDescription(), "Prompts for credentials interactively via the command line.");
 }
 
+TEST_F(CmdLineCredentialProviderTest, RemoteAddNotSupported)
+{
+    const auto provider = CmdLineCredentialProvider();
+
+    ASSERT_FALSE(provider.getRemoteAddSupported());
+}
+
 TEST_F(CmdLineCredentialProviderTest, RequestCredentialsReadsEachTextField)
 {
     const auto fields = Dict<IString, ICredentialField>(

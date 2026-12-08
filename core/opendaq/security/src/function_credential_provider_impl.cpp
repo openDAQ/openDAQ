@@ -41,6 +41,19 @@ ErrCode FunctionCredentialProviderImpl::requestCredentials(ICredentialRequest* r
         });
 }
 
+ErrCode FunctionCredentialProviderImpl::getRemoteAddSupported(Bool* supported)
+{
+    OPENDAQ_PARAM_NOT_NULL(supported);
+
+    return daqTry(
+        [&]
+        {
+            // A function that doesn't answer it - doesn't support a remote add
+            const DictPtr<IString, IBaseObject> ret = f("getRemoteAddSupported", Dict<IString, IBaseObject>());
+            *supported = (ret.assigned() && ret.hasKey("Supported")) ? static_cast<Bool>(ret.get("Supported")) : False;
+        });
+}
+
 BaseObjectPtr FunctionCredentialProviderImpl::callFunction(const char* methodName,
                                                            const DictPtr<IString, IBaseObject>& params,
                                                            const char* resultKey)

@@ -29,6 +29,15 @@ ErrCode CmdLineCredentialProviderImpl::getDescription(IString** description)
     return OPENDAQ_SUCCESS;
 }
 
+// No user is usually at this command line for an add a remote client made
+ErrCode CmdLineCredentialProviderImpl::getRemoteAddSupported(Bool* supported)
+{
+    OPENDAQ_PARAM_NOT_NULL(supported);
+
+    *supported = False;
+    return OPENDAQ_SUCCESS;
+}
+
 ErrCode CmdLineCredentialProviderImpl::requestCredentials(ICredentialRequest* request, IDict** credentials)
 {
     OPENDAQ_PARAM_NOT_NULL(credentials);

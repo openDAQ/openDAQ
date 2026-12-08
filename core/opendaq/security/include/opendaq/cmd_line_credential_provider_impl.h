@@ -31,6 +31,7 @@ public:
 
     ErrCode INTERFACE_FUNC getDescription(IString** description) override;
     ErrCode INTERFACE_FUNC requestCredentials(ICredentialRequest* request, IDict** credentials) override;
+    ErrCode INTERFACE_FUNC getRemoteAddSupported(Bool* supported) override;
 
 private:
     static void printRequestDetails(const CredentialRequestPtr& request);

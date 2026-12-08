@@ -1554,7 +1554,7 @@ TEST_F(ConfigProtocolIntegrationTest, AddDeviceMarksConfigRemote)
     ASSERT_TRUE(uploadedConfig.asPtr<IAddDeviceConfigPrivate>().getRemote());
 }
 
-// A file path names a file of the client, so a credential with one is never sent to the server
+// The server rejects a credential with a file path
 TEST_F(ConfigProtocolIntegrationTest, AddDeviceWithFilePathCredentialThrows)
 {
     const auto mock = dynamic_cast<test_utils::MockDevice2Impl*>(serverDevice.getObject());

@@ -22,18 +22,20 @@ static DictPtr<IString, IString> getNonEmptyCredential(const AuthenticationConfi
         return nullptr;
 
     const DictPtr<IString, IString> credential = authenticationConfig.getSuppliedCredential();
-    if (credential.getCount() == 0)
-        return nullptr;
+    return credential.getCount() > 0 ? credential : nullptr;
+}
 
-    // A file path most likely names a file of the client, which the server cannot reach
+// A remote client can't supply a file path: it would name a file of the server, not of the client
+static void resupplyRemoteCredential(const AuthenticationConfigPtr& authenticationConfig, const DictPtr<IString, IString>& credential)
+{
     for (const auto& [fieldId, field] : authenticationConfig.getAuthenticationMethod().getFields())
     {
         if (field.getKind() == CredentialFieldKind::FilePath && credential.hasKey(fieldId) && StringPtr(credential.get(fieldId)).getLength() > 0)
         {
-            DAQ_THROW_EXCEPTION(NotSupportedException, R"(A credential with a file path ("{}") can't be sent to a remote device)", fieldId);
+            DAQ_THROW_EXCEPTION(NotSupportedException, R"(A credential with a file path ("{}") isn't accepted from a remote client)", fieldId);
         }
     }
-    return credential;
+    authenticationConfig.setSuppliedCredential(credential);
 }
 }
 
@@ -74,7 +76,7 @@ void setSuppliedCredentials(const PropertyObjectPtr& config, const DictPtr<IStri
         {
             DAQ_THROW_EXCEPTION(InvalidParameterException, "The add device config takes no device credentials");
         }
-        deviceAuthenticationConfig.setSuppliedCredential(credentials.get(details::Device));
+        details::resupplyRemoteCredential(deviceAuthenticationConfig, credentials.get(details::Device));
     }
 
     if (credentials.hasKey(details::Streaming))
@@ -85,7 +87,7 @@ void setSuppliedCredentials(const PropertyObjectPtr& config, const DictPtr<IStri
         {
             DAQ_THROW_EXCEPTION(InvalidParameterException, "The add device config takes no streaming credentials");
         }
-        streamingConfig.getAuthenticationConfig().setSuppliedCredential(credentials.get(details::Streaming));
+        details::resupplyRemoteCredential(streamingConfig.getAuthenticationConfig(), credentials.get(details::Streaming));
     }
 }
 

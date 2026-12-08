@@ -26,7 +26,6 @@ namespace daq::config_protocol::add_device_utils
  * @param config The add device config. A config of another kind has none.
  * @returns The non-empty credentials, the device's under "Device" and the selected Streaming type's under "Streaming";
  * null if there are none.
- * @throws NotSupportedException when a credential has a value in a `FilePath` field - it names a file of the client.
  */
 DictPtr<IString, IBaseObject> getSuppliedCredentials(const PropertyObjectPtr& config);
 
@@ -34,6 +33,8 @@ DictPtr<IString, IBaseObject> getSuppliedCredentials(const PropertyObjectPtr& co
  * @brief Supplies the credentials obtained by `getSuppliedCredentials` to an add device config.
  * @param config The add device config.
  * @param credentials The credentials; null supplies none.
+ * @throws NotSupportedException when a credential has a value in a `FilePath` field - from a remote client, it would
+ * name a file of the server.
  */
 void setSuppliedCredentials(const PropertyObjectPtr& config, const DictPtr<IString, IBaseObject>& credentials);
 

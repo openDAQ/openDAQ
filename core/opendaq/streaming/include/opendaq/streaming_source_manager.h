@@ -487,16 +487,27 @@ inline AddressInfoPtr StreamingSourceManager::getDeviceConnectionAddress(const D
 
 inline void StreamingSourceManager::completeStreamingConnections(const MirroredDeviceConfigPtr& topDevice)
 {
-    const auto ancestorHasSelectedStreaming = [this](const MirroredDeviceConfigPtr& device)
+    // An ancestor counts when its state is past result
+    const auto ancestorPasses = [this](const MirroredDeviceConfigPtr& device, AttachStreamingResult result)
     {
         const auto ownerDevice = ownerDeviceRef.assigned() ? ownerDeviceRef.getRef() : nullptr;
         if (!ownerDevice.assigned() || device.getGlobalId() == ownerDevice.getGlobalId())
             return false;
 
+        const auto state = [this](const MirroredDeviceConfigPtr& parentDevice)
+        {
+            if (hasStreaming(parentDevice, streamingConfig))
+                return AttachStreamingResult::AlreadyAttached;
+            const auto capabilities = parentDevice.getInfo().getServerCapabilities();
+            return std::any_of(capabilities.begin(), capabilities.end(), isStreamingCapability)
+                       ? AttachStreamingResult::NotAdvertised
+                       : AttachStreamingResult::NoStreamingAdvertised;
+        };
+
         for (auto parent = device.getParent(); parent.assigned(); parent = parent.getParent())
         {
             if (const auto parentDevice = parent.asPtrOrNull<IMirroredDeviceConfig>();
-                parentDevice.assigned() && hasStreaming(parentDevice, streamingConfig))
+                parentDevice.assigned() && state(parentDevice) > result)
                 return true;
             if (parent.getGlobalId() == ownerDevice.getGlobalId())
                 break;
@@ -559,7 +570,7 @@ inline void StreamingSourceManager::completeStreamingConnections(const MirroredD
 
         for (const auto& [device, result] : devicesWithoutStreaming)
         {
-            if (ancestorHasSelectedStreaming(device))
+            if (ancestorPasses(device, AttachStreamingResult::Attached))
             {
                 LOG_I("MinHops fallback: device {} has no streaming connection of its own{}, it streams through its parent",
                       device.getGlobalId(),
@@ -569,10 +580,10 @@ inline void StreamingSourceManager::completeStreamingConnections(const MirroredD
                 warnNoStreaming(device, result);
         }
     }
-    else if (!ancestorHasSelectedStreaming(topDevice))
+    // slight hack: MinConnections fallback is limited to not break existing setups
+    else if (const auto fallbackLimit = AttachStreamingResult::NoStreamingAdvertised; !ancestorPasses(topDevice, fallbackLimit))
     {
-        const auto attachWithFallback = [this, &protocol, &isAttached, &warnNoStreaming](const MirroredDeviceConfigPtr& device,
-                                                                                         const auto& self) -> void
+        const auto attachWithFallback = [&](const MirroredDeviceConfigPtr& device, const auto& self) -> void
         {
             const auto result = attachStreamingToDevice(device);
             if (isAttached(result))
@@ -580,8 +591,7 @@ inline void StreamingSourceManager::completeStreamingConnections(const MirroredD
 
             warnNoStreaming(device, result);
 
-            // slight hack: MinConnections fallback is limited to not break existing setups
-            if (result > AttachStreamingResult::NoStreamingAdvertised)
+            if (result > fallbackLimit)
                 return;
 
             const auto childDevices = device.getDevices();

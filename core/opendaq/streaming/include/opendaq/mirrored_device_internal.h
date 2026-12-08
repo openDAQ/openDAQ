@@ -42,12 +42,13 @@ DECLARE_OPENDAQ_INTERFACE(IMirroredDeviceInternal, IBaseObject)
      *
      * The module manager calls it once, after the device is connected and the add device config is attached to it.
      *
-     * When the attached config selects no Streaming type, nothing is started as a result. Otherwise the streaming manager starts listening
+     * When the attached config selects no Streaming type, nothing is started and `OPENDAQ_IGNORED` is returned. Otherwise the streaming manager starts listening
      * to the core events of the context right away: as the device and its nested devices are added or updated, it
      * connects their streaming sources of the selected type, with the streaming mode and the primary address type of
      * the config. It stops when the device is removed.
      *
-     * @retval OPENDAQ_ERR_INVALIDSTATE when the streaming manager was already started - it is started only once.
+     * @retval OPENDAQ_IGNORED when the attached config selects no Streaming type.
+     * @retval OPENDAQ_ERR_INVALIDSTATE when the streaming manager was already started.
      */
     virtual ErrCode INTERFACE_FUNC startStreamingManager(IDict* streamingCredentials) = 0;
 };

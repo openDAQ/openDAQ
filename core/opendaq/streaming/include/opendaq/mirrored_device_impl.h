@@ -85,8 +85,6 @@ private:
 
     std::vector<StreamingPtr> streamingSources;
     StreamingSourceManagerPtr streamingSourceManager;
-    // Kept after the device is removed, when the manager itself is destroyed - it is started only once
-    bool streamingManagerStarted = false;
     DeviceTypePtr mirroredDeviceType;
 };
 
@@ -335,24 +333,24 @@ void MirroredDeviceBase<Interfaces...>::removedNoLock()
 template <typename... Interfaces>
 ErrCode MirroredDeviceBase<Interfaces...>::startStreamingManager(IDict* streamingCredentials)
 {
-    if (streamingManagerStarted)
-        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDSTATE, "The streaming manager of the device was already started");
-
-    return daqTry([&]
+    return daqTry([&]() -> ErrCode
     {
         const AddDeviceConfigPtr addDeviceConfig =
             this->componentConfig.assigned() ? this->componentConfig.template asPtrOrNull<IAddDeviceConfig>(true) : nullptr;
         if (!addDeviceConfig.assigned())
-            return;
+            return OPENDAQ_IGNORED;
 
         const auto options = addDeviceConfig.getStreamingOptions();
         if (!options.assigned() || !options.getStreamingType().assigned())
-            return;
+            return OPENDAQ_IGNORED;
+
+        if (streamingSourceManager)
+            return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDSTATE, "The streaming manager of the device was already started");
 
         auto deviceSelf = this->template borrowPtr<DevicePtr>();
         streamingSourceManager =
             std::make_shared<StreamingSourceManager>(this->context, deviceSelf, DictPtr<IString, IString>(streamingCredentials));
-        streamingManagerStarted = true;
+        return OPENDAQ_SUCCESS;
     });
 }
 

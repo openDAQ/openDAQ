@@ -3,6 +3,10 @@
 #include <native_streaming/client.hpp>
 #include <boost/asio/ip/host_name.hpp>
 #include <boost/beast/http/error.hpp>
+#include <boost/system/system_error.hpp>
+#if NATIVE_STREAMING_ENABLE_TLS
+#include <boost/asio/ssl/error.hpp>
+#endif
 #include <coreobjects/exceptions.h>
 #include <opendaq/security_exceptions.h>
 #include "native_streaming_protocol/streaming_manager.h"
@@ -33,6 +37,20 @@ NativeStreamingClientImpl::NativeStreamingClientImpl(const ContextPtr& context,
     resetStreamingHandlers();
     resetConfigHandlers();
 }
+
+#if NATIVE_STREAMING_ENABLE_TLS
+
+NativeStreamingClientImpl::NativeStreamingClientImpl(const ContextPtr& context,
+                                                     const PropertyObjectPtr& transportLayerProperties,
+                                                     const DictPtr<IString, IString>& credentials,
+                                                     const ClientTlsConfig& tlsConfig,
+                                                     const std::shared_ptr<boost::asio::io_context>& ioContextPtr)
+    : NativeStreamingClientImpl(context, transportLayerProperties, credentials, ioContextPtr)
+{
+    this->tlsConfig = tlsConfig;
+}
+
+#endif
 
 NativeStreamingClientImpl::~NativeStreamingClientImpl()
 {
@@ -274,6 +292,11 @@ void NativeStreamingClientImpl::checkReconnectionResult(const boost::system::err
             connectionStatusChanged(Enumeration("ConnectionStatusType", "Unrecoverable", this->context.getTypeManager()),
                                     "Reconnection failed – authentication rejected by the server");
         }
+        else if (result == ConnectionResult::SecurityRejected)
+        {
+            connectionStatusChanged(Enumeration("ConnectionStatusType", "Unrecoverable", this->context.getTypeManager()),
+                                    fmt::format("Reconnection failed – {}", connectionFailureMessage));
+        }
         else
         {
             tryReconnect();
@@ -326,10 +349,29 @@ void NativeStreamingClientImpl::tryReconnect()
         }
     }
 
-    if (clientWasReinitialized)
-        initClient(primaryHost, primaryPort, primaryPath);
+    // An exception escaping this timer handler leaves the attempt without a result,
+    // and the reconnection would then wait for it forever.
+    try
+    {
+        if (clientWasReinitialized)
+            initClient(primaryHost, primaryPort, primaryPath);
 
-    client->connect(connectionTimeout);
+        client->connect(connectionTimeout);
+    }
+    catch (const boost::system::system_error& e)
+    {
+        auto result = ConnectionResult::ServerUnreachable;
+#if NATIVE_STREAMING_ENABLE_TLS
+        if (e.code().category() == boost::asio::error::get_ssl_category())
+            result = ConnectionResult::SecurityRejected;
+#endif
+        onConnectionFailed(fmt::format("Setting the connection up failed: {}", e.what()), result);
+    }
+    catch (const std::exception& e)
+    {
+        onConnectionFailed(fmt::format("Setting the connection up failed: {}", e.what()),
+                           ConnectionResult::ServerUnreachable);
+    }
 }
 
 void NativeStreamingClientImpl::connectionStatusChanged(const EnumerationPtr& status, const StringPtr& statusMessage)
@@ -361,7 +403,16 @@ void NativeStreamingClientImpl::connect(std::string host,
                             port,
                             path);
     }
-    DAQ_THROW_EXCEPTION(NotFoundException, "Failed to connect to native streaming server - host {} port {} path {}", host, port, path);
+    if (result == ConnectionResult::SecurityRejected)
+    {
+        DAQ_THROW_EXCEPTION(SecureConnectionFailedException,
+                            "Failed to set up the connection security with native streaming server - host {} port {} path {}: {}",
+                            host,
+                            port,
+                            path,
+                            connectionFailureMessage);
+    }
+    DAQ_THROW_EXCEPTION(NotFoundException,"Failed to connect to native streaming server - host {} port {} path {}", host, port, path);
 }
 
 void NativeStreamingClientImpl::subscribeSignal(const StringPtr& signalStringId)
@@ -621,6 +672,7 @@ Authentication NativeStreamingClientImpl::initClientAuthentication(const DictPtr
 void NativeStreamingClientImpl::onConnectionFailed(const std::string& errorMessage, const ConnectionResult result)
 {
     LOG_E("{}", errorMessage);
+    connectionFailureMessage = errorMessage;
     connectedPromise.set_value(result);
 }
 
@@ -674,9 +726,20 @@ void NativeStreamingClientImpl::initClient(std::string host,
                                                         response->result_int(),
                                                         std::string(response->reason())),
                                             ConnectionResult::AuthenticationFailed);
+            // a TLS port answers a plaintext request with 426 Upgrade Required
+            else if (response && response->result() == boost::beast::http::status::upgrade_required)
+                thisPtr->onConnectionFailed(fmt::format("Handshake failed (the server accepts only TLS connections on this port): {} {}",
+                                                        response->result_int(),
+                                                        std::string(response->reason())),
+                                            ConnectionResult::SecurityRejected);
             else if (ec.value() == boost::asio::error::connection_reset)
                 thisPtr->onConnectionFailed(fmt::format("Handshake failed (server reset the connection): {}", ec.message()),
                                             ConnectionResult::ServerUnreachable);
+#if NATIVE_STREAMING_ENABLE_TLS
+            else if (ec == boost::asio::ssl::error::stream_truncated)
+                thisPtr->onConnectionFailed(fmt::format("Handshake failed (server closed the TLS connection): {}", ec.message()),
+                                            ConnectionResult::ServerUnreachable);
+#endif
             // older native streaming servers close the connection without any reply when they reject authentication
             else if (ec == boost::beast::http::error::end_of_stream)
                 thisPtr->onConnectionFailed(fmt::format("Handshake failed (server closed the connection, authentication rejected): {}", ec.message()),
@@ -694,6 +757,34 @@ void NativeStreamingClientImpl::initClient(std::string host,
                                                 msg,
                                                 static_cast<LogLevel>(level));
     };
+
+#if NATIVE_STREAMING_ENABLE_TLS
+    if (tlsConfig.has_value())
+    {
+        // the connection is not retried against the alternative addresses the way an unreachable server is
+        OnCompleteCallback onTlsHandshakeFailCallback =
+            [thisWeakPtr = this->weak_from_this()](const boost::system::error_code& ec)
+        {
+            if (const auto thisPtr = thisWeakPtr.lock())
+                thisPtr->onConnectionFailed(fmt::format("TLS handshake failed: {}", ec.message()),
+                                            ConnectionResult::SecurityRejected);
+        };
+
+        client = std::make_shared<Client>(host,
+                                          port,
+                                          path,
+                                          clientAuth,
+                                          onNewSessionCallback,
+                                          onResolveFailCallback,
+                                          onConnectFailCallback,
+                                          onHandshakeFailCallback,
+                                          ioContextPtr,
+                                          logCallback,
+                                          *tlsConfig,
+                                          onTlsHandshakeFailCallback);
+        return;
+    }
+#endif
 
     client = std::make_shared<Client>(host,
                                       port,
@@ -752,6 +843,22 @@ NativeStreamingClientHandler::NativeStreamingClientHandler(const ContextPtr& con
 {
     startTransportOperations();
 }
+
+#if NATIVE_STREAMING_ENABLE_TLS
+
+NativeStreamingClientHandler::NativeStreamingClientHandler(const ContextPtr& context,
+                                                           const PropertyObjectPtr& transportLayerProperties,
+                                                           const DictPtr<IString, IString>& credentials,
+                                                           const ClientTlsConfig& tlsConfig)
+    : ioContextPtr(std::make_shared<boost::asio::io_context>())
+    , loggerComponent(context.getLogger().getOrAddComponent("NativeStreamingClientHandler"))
+    , clientHandlerPtr(std::make_shared<NativeStreamingClientImpl>(context, transportLayerProperties, credentials, tlsConfig, ioContextPtr))
+    , toDeviceStreamingEnabled(true)
+{
+    startTransportOperations();
+}
+
+#endif
 
 NativeStreamingClientHandler::~NativeStreamingClientHandler()
 {

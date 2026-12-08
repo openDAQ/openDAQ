@@ -11,6 +11,11 @@
 #include <opendaq/mock/mock_device_module.h>
 #include <opendaq/mock/mock_fb_module.h>
 #include <coreobjects/authentication_provider_factory.h>
+#include <native_streaming_protocol/native_streaming_constants.h>
+
+#include <boost/asio/io_context.hpp>
+#include <boost/asio/ip/tcp.hpp>
+#include <boost/asio/ip/v6_only.hpp>
 
 using NativeStreamingServerModuleTest = testing::Test;
 using namespace daq;
@@ -54,6 +59,56 @@ static PropertyObjectPtr CreateServerConfig(const InstancePtr& instance)
     config.setPropertyValue("NativeStreamingPort", 0);
     return config;
 }
+
+// Holds a port the way another process listening on it would. Both address families are taken, since
+// the server gives up only when it can open neither; the IPv6 one is best effort, as without IPv6 the
+// server cannot open it either. The server binds with reuse_address, which on Windows would let it
+// bind over a holder that did not claim the port exclusively.
+class PortHolder
+{
+public:
+    PortHolder()
+        : v4(ioContext)
+        , v6(ioContext)
+    {
+        using boost::asio::ip::tcp;
+
+        v4.open(tcp::v4());
+        claimExclusively(v4);
+        v4.bind(tcp::endpoint(tcp::v4(), 0));
+        v4.listen();
+        port = v4.local_endpoint().port();
+
+        boost::system::error_code ec;
+        v6.open(tcp::v6(), ec);
+        if (!ec)
+            v6.set_option(boost::asio::ip::v6_only(true), ec);
+        if (!ec)
+            claimExclusively(v6);
+        if (!ec)
+            v6.bind(tcp::endpoint(tcp::v6(), port), ec);
+        if (!ec)
+            v6.listen(boost::asio::socket_base::max_listen_connections, ec);
+    }
+
+    uint16_t getPort() const
+    {
+        return port;
+    }
+
+private:
+    static void claimExclusively([[maybe_unused]] boost::asio::ip::tcp::acceptor& acceptor)
+    {
+#ifdef _WIN32
+        acceptor.set_option(boost::asio::detail::socket_option::boolean<SOL_SOCKET, SO_EXCLUSIVEADDRUSE>(true));
+#endif
+    }
+
+    boost::asio::io_context ioContext;
+    boost::asio::ip::tcp::acceptor v4;
+    boost::asio::ip::tcp::acceptor v6;
+    uint16_t port = 0;
+};
 
 TEST_F(NativeStreamingServerModuleTest, CreateModule)
 {
@@ -104,6 +159,13 @@ TEST_F(NativeStreamingServerModuleTest, GetAvailableComponentTypes)
     ASSERT_EQ(serverTypes.getCount(), 1u);
     ASSERT_TRUE(serverTypes.hasKey("OpenDAQNativeStreaming"));
     ASSERT_EQ(serverTypes.get("OpenDAQNativeStreaming").getId(), "OpenDAQNativeStreaming");
+
+    // the server type lists the options this build can serve, plain first
+    auto expectedIds = List<IString>("ws");
+#if NATIVE_STREAMING_ENABLE_TLS
+    expectedIds.pushBack("wss");
+#endif
+    ASSERT_EQ(serverTypes.get("OpenDAQNativeStreaming").getAvailableTransportOptions().getKeyList(), expectedIds);
 
     // Check module info for module
     ModuleInfoPtr moduleInfo;
@@ -167,7 +229,117 @@ TEST_F(NativeStreamingServerModuleTest, ServerConfig)
 
     ASSERT_TRUE(config.hasProperty("ConfigurationRpcWorkerCount"));
     ASSERT_EQ(config.getPropertyValue("ConfigurationRpcWorkerCount"), 1);
+
+    ASSERT_TRUE(config.hasProperty("EnablePlainTransport"));
+    ASSERT_EQ(config.getPropertyValue("EnablePlainTransport"), True);
 }
+
+TEST_F(NativeStreamingServerModuleTest, TlsServerConfig)
+{
+    auto module = CreateModule();
+    auto config = module.getAvailableServerTypes().get("OpenDAQNativeStreaming").createDefaultConfig();
+
+#if NATIVE_STREAMING_ENABLE_TLS
+    ASSERT_TRUE(config.hasProperty("EnableTlsTransport"));
+    ASSERT_EQ(config.getPropertyValue("EnableTlsTransport"), False);
+
+    ASSERT_TRUE(config.hasProperty("NativeStreamingTlsPort"));
+    ASSERT_EQ(config.getPropertyValue("NativeStreamingTlsPort"), 7422);
+
+    ASSERT_TRUE(config.hasProperty("TlsCertificatePath"));
+    ASSERT_TRUE(config.hasProperty("TlsPrivateKeyPath"));
+
+#else
+    // without the option the TLS channel does not exist
+    ASSERT_FALSE(config.hasProperty("EnableTlsTransport"));
+    ASSERT_FALSE(config.hasProperty("NativeStreamingTlsPort"));
+    ASSERT_FALSE(config.hasProperty("TlsCertificatePath"));
+    ASSERT_FALSE(config.hasProperty("TlsPrivateKeyPath"));
+#endif
+}
+
+TEST_F(NativeStreamingServerModuleTest, RefusesConfigurationWithoutAnyListener)
+{
+    auto device = CreateTestInstance();
+    auto config = CreateServerConfig(device);
+    config.setPropertyValue("EnablePlainTransport", False);
+
+    ASSERT_THROW(device.addServer("OpenDAQNativeStreaming", config), InvalidParameterException);
+}
+
+TEST_F(NativeStreamingServerModuleTest, PlaintextServerPublishesTwoCapabilities)
+{
+    auto device = CreateTestInstance();
+    device.addServer("OpenDAQNativeStreaming", CreateServerConfig(device));
+
+    const auto capabilities = device.getInfo().getServerCapabilities();
+    ASSERT_EQ(capabilities.getCount(), 2u);
+
+    // the plaintext listener is the only option, at the configured port
+    for (const auto& capability : capabilities)
+    {
+        const DictPtr<IString, ITransportOption> options = capability.getAvailableTransportOptions();
+        ASSERT_EQ(options.getKeyList(), List<IString>("ws")) << capability.getProtocolId();
+        ASSERT_EQ(TransportOptionPtr(options.get("ws")).getPort(), 0) << capability.getProtocolId();
+    }
+}
+
+// Opening the listener fails after the server has started its threads. The failure has to reach the
+// caller as an exception, rather than end the process on a still joinable thread, and leave nothing
+// published behind.
+TEST_F(NativeStreamingServerModuleTest, RefusesPortInUse)
+{
+    PortHolder holder;
+
+    auto device = CreateTestInstance();
+    auto config = CreateServerConfig(device);
+    config.setPropertyValue("NativeStreamingPort", holder.getPort());
+
+    ASSERT_THROW(device.addServer("OpenDAQNativeStreaming", config), GeneralErrorException);
+    ASSERT_EQ(device.getInfo().getServerCapabilities().getCount(), 0u);
+
+    // nothing of the failed server is left in the way of one on a port which is free
+    ASSERT_NO_THROW(device.addServer("OpenDAQNativeStreaming", CreateServerConfig(device)));
+    ASSERT_EQ(device.getInfo().getServerCapabilities().getCount(), 2u);
+}
+
+#if NATIVE_STREAMING_ENABLE_TLS
+
+// a port which was free a moment ago, for a test which needs to name the same one twice
+static uint16_t FindFreePort()
+{
+    using boost::asio::ip::tcp;
+
+    boost::asio::io_context ioContext;
+    tcp::acceptor acceptor(ioContext, tcp::endpoint(tcp::v4(), 0));
+    return acceptor.local_endpoint().port();
+}
+
+// The plaintext channel opens and publishes its capabilities before the secure one fails. Both have
+// to be withdrawn: a server which failed to construct must not keep listening or stay advertised.
+TEST_F(NativeStreamingServerModuleTest, WithdrawsPlaintextChannelWhenTlsFails)
+{
+    const auto plainPort = FindFreePort();
+
+    auto device = CreateTestInstance();
+    auto config = CreateServerConfig(device);
+    config.setPropertyValue("NativeStreamingPort", plainPort);
+    config.setPropertyValue("EnableTlsTransport", True);
+    config.setPropertyValue("NativeStreamingTlsPort", 0);
+    config.setPropertyValue("TlsCertificatePath", "nonexistent/server.crt");
+    config.setPropertyValue("TlsPrivateKeyPath", "nonexistent/server.key");
+
+    ASSERT_THROW(device.addServer("OpenDAQNativeStreaming", config), GeneralErrorException);
+    ASSERT_EQ(device.getInfo().getServerCapabilities().getCount(), 0u);
+
+    // the plaintext listener is gone too: a server can open the same port again
+    auto plainOnly = CreateServerConfig(device);
+    plainOnly.setPropertyValue("NativeStreamingPort", plainPort);
+    ASSERT_NO_THROW(device.addServer("OpenDAQNativeStreaming", plainOnly));
+    ASSERT_EQ(device.getInfo().getServerCapabilities().getCount(), 2u);
+}
+
+#endif
 
 TEST_F(NativeStreamingServerModuleTest, CreateServer)
 {

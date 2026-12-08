@@ -109,6 +109,16 @@ inline StringPtr getServerCapabilityPrefix(const ServerCapabilityPtr& capability
 }
 
 /*!
+ * @brief Whether a server capability is of protocol type Streaming or ConfigurationAndStreaming.
+ * @param capability The server capability
+ */
+inline bool isStreamingCapability(const ServerCapabilityPtr& capability)
+{
+    const auto protocolType = capability.getProtocolType();
+    return protocolType == ProtocolType::Streaming || protocolType == ProtocolType::ConfigurationAndStreaming;
+}
+
+/*!
  * @brief Gets the streaming types advertised by streaming capabilities.
  * @param capabilities The server capabilities of a device
  * @param streamingTypes The available streaming types, keyed by ID
@@ -123,8 +133,7 @@ inline DictPtr<IString, IStreamingType> getAdvertisedStreamingTypes(const ListPt
     auto advertisedTypes = Dict<IString, IStreamingType>();
     for (const auto& capability : capabilities)
     {
-        const auto protocolType = capability.getProtocolType();
-        if (protocolType != ProtocolType::Streaming && protocolType != ProtocolType::ConfigurationAndStreaming)
+        if (!isStreamingCapability(capability))
             continue;
 
         for (const auto& [id, streamingType] : streamingTypes)

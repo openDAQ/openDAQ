@@ -104,6 +104,8 @@ private:
                              Bool scanOnAdd);
 
     DeviceTypePtr deviceType;
+    // Marked by the server that receives the config - not a property, so it's never serialized nor compared
+    Bool remote = False;
 };
 
 END_NAMESPACE_OPENDAQ

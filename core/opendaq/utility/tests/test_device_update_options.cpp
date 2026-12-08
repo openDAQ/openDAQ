@@ -117,14 +117,6 @@ public:
         return createWithImplementation<IDevice, UpdateOptionsTestDevice>(this->context, parent, getIdFromConnectionString(connectionString), connectionString);
     }
 
-    DevicePtr onCreateAuthenticatedDevice(const StringPtr& connectionString,
-                                          const ComponentPtr& parent,
-                                          const PropertyObjectPtr&,
-                                          const LoginParametersPtr& /*loginParameters*/) override
-    {
-        return createWithImplementation<IDevice, UpdateOptionsTestDevice>(this->context, parent, getIdFromConnectionString(connectionString), connectionString);
-    }
-
     static std::string getIdFromConnectionString(const std::string& connectionString)
     {
         const auto pos = connectionString.find("://");

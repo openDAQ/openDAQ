@@ -48,6 +48,7 @@ extern "C"
     typedef struct daqServerCapability daqServerCapability;
     typedef struct daqServerCapabilityConfig daqServerCapabilityConfig;
     typedef struct daqLoginParameters daqLoginParameters;
+    typedef struct daqConnectionParams daqConnectionParams;
 
     EXPORTED extern const daqIntfID DAQ_MODULE_INTF_ID;
     void EXPORTED daqModule_getInterfaceId(daqIntfID* intfId);
@@ -69,6 +70,8 @@ extern "C"
     daqErrCode EXPORTED daqModule_createAuthenticatedDevice(daqModule* self, daqDevice** device, daqString* connectionString, daqComponent* parent, daqPropertyObject* config, daqLoginParameters* loginParameters);
     daqErrCode EXPORTED daqModule_createAuthenticatedStreaming(daqModule* self, daqStreaming** streaming, daqString* connectionString, daqPropertyObject* config, daqLoginParameters* loginParameters);
     daqErrCode EXPORTED daqModule_getCanonicalConnectionString(daqModule* self, daqString* connectionString, daqString** canonicalConnectionString);
+    daqErrCode EXPORTED daqModule_createDevice2(daqModule* self, daqDevice** device, daqComponent* parent, daqConnectionParams* params);
+    daqErrCode EXPORTED daqModule_createStreaming2(daqModule* self, daqStreaming** streaming, daqConnectionParams* params);
 
 #ifdef __cplusplus
 }

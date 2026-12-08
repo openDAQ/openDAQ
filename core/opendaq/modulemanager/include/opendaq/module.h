@@ -26,6 +26,7 @@
 #include <opendaq/module_info.h>
 #include <opendaq/authentication_method.h>
 #include <opendaq/login_parameters.h>
+#include <opendaq/connection_params.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -35,6 +36,8 @@ BEGIN_NAMESPACE_OPENDAQ
  * [interfaceSmartPtr(IAuthenticationMethod, AuthenticationMethodPtr, "<opendaq/authentication_method_ptr.h>")]
  * [interfaceLibrary(ILoginParameters, "opendaq")]
  * [interfaceSmartPtr(ILoginParameters, LoginParametersPtr, "<opendaq/login_parameters_ptr.h>")]
+ * [interfaceLibrary(IConnectionParams, "opendaq")]
+ * [interfaceSmartPtr(IConnectionParams, ConnectionParamsPtr, "<opendaq/connection_params_ptr.h>")]
  */
 
 /*!
@@ -216,6 +219,24 @@ DECLARE_OPENDAQ_INTERFACE(IModule, IBaseObject)
      * support authentication (and so has no need for a caching identifier) doesn't need to override it.
      */
     virtual ErrCode INTERFACE_FUNC getCanonicalConnectionString(IString* connectionString, IString** canonicalConnectionString) = 0;
+
+    /*!
+     * @brief Creates a device object that connects to the device the connection parameters describe.
+     * @param[out] device The created device
+     * @param parent The parent component of the device
+     * @param params The connection parameters
+     *
+     * The device is not added as a sub-device of the parent, only returned.
+     */
+    virtual ErrCode INTERFACE_FUNC createDevice2(IDevice** device, IComponent* parent, IConnectionParams* params) = 0;
+
+    /*!
+     * @brief Creates a streaming object that connects to the streaming the connection parameters describe.
+     * @param[out] streaming The created streaming
+     * @param params The connection parameters
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when no streaming type matches the connection string.
+     */
+    virtual ErrCode INTERFACE_FUNC createStreaming2(IStreaming** streaming, IConnectionParams* params) = 0;
 };
 /*!@}*/
 

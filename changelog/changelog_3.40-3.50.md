@@ -229,6 +229,12 @@ Read its values through the `IAddDeviceConfig` getters instead of property names
 + IServerCapabilityConfig::setProtocolSecurityLevel(IInteger* securityLevel);
 ```
 
+#### `IModule`
+```diff
++ IModule::createDevice2(IDevice** device, IComponent* parent, IConnectionParams* params);
++ IModule::createStreaming2(IStreaming** streaming, IConnectionParams* params);
+```
+
 #### `IStreaming`
 ```diff
 + IStreaming::getProtocolGroupId(IString** protocolGroupId);

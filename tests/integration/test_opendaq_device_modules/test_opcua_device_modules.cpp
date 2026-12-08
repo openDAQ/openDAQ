@@ -1734,6 +1734,14 @@ public:
     {
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);
     }
+    daq::ErrCode INTERFACE_FUNC createDevice2(daq::IDevice**, daq::IComponent*, daq::IConnectionParams*) override
+    {
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);
+    }
+    daq::ErrCode INTERFACE_FUNC createStreaming2(daq::IStreaming**, daq::IConnectionParams*) override
+    {
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);
+    }
     daq::ErrCode INTERFACE_FUNC getAvailableStreamingTypes(daq::IDict**) override
     {
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);

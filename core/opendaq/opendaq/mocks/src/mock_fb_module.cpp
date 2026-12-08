@@ -145,6 +145,16 @@ ErrCode MockFunctionBlockModuleImpl::createAuthenticatedStreaming(IStreaming** /
     return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);
 }
 
+ErrCode MockFunctionBlockModuleImpl::createDevice2(IDevice** /*device*/, IComponent* /*parent*/, IConnectionParams* /*params*/)
+{
+    return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);
+}
+
+ErrCode MockFunctionBlockModuleImpl::createStreaming2(IStreaming** /*streaming*/, IConnectionParams* /*params*/)
+{
+    return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);
+}
+
 ErrCode MockFunctionBlockModuleImpl::completeServerCapability(daq::Bool* /*succeeded*/, daq::IServerCapability* /*source*/, daq::IServerCapabilityConfig* /*target*/)
 {
     return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);

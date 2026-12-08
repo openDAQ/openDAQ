@@ -38,6 +38,7 @@
 #include <coretypes/dictobject_factory.h>
 #include <opendaq/authentication_method_ptr.h>
 #include <opendaq/login_parameters_ptr.h>
+#include <opendaq/connection_params_factory.h>
 #include <coreobjects/exceptions.h>
 #include <opendaq/component_type_ptr.h>
 #include <coreobjects/property_factory.h>
@@ -123,14 +124,39 @@ public:
         OPENDAQ_PARAM_NOT_NULL(connectionString);
         OPENDAQ_PARAM_NOT_NULL(device);
 
+        ConnectionParamsPtr params;
+        const ErrCode errCode = wrapHandlerReturn(this, &Module::createConnectionParams, params, connectionString, config);
+        OPENDAQ_RETURN_IF_FAILED(errCode);
+
+        return createDevice2(device, parent, params);
+    }
+
+    /*!
+     * @brief Creates a device object that connects to the device the connection parameters describe.
+     * The device object is not automatically added as a sub-device of the caller, but only returned by reference.
+     * @param[out] device The created device
+     * @param parent The parent component of the device
+     * @param params The connection parameters
+     */
+    ErrCode INTERFACE_FUNC createDevice2(IDevice** device, IComponent* parent, IConnectionParams* params) override
+    {
+        OPENDAQ_PARAM_NOT_NULL(device);
+        OPENDAQ_PARAM_NOT_NULL(params);
+
+        const auto paramsPtr = ConnectionParamsPtr::Borrow(params);
+
         DictPtr<IString, IDeviceType> types;
         ErrCode errCode = wrapHandlerReturn(this, &Module::onGetAvailableDeviceTypes, types);
         OPENDAQ_RETURN_IF_FAILED_EXCEPT(errCode, OPENDAQ_ERR_NOTIMPLEMENTED);
 
-        ComponentTypePtr deviceType = findTypeByConnectionStringPrefix(connectionString, types);
+        const ComponentTypePtr deviceType = findTypeByConnectionStringPrefix(paramsPtr.getConnectionString(), types);
+
+        ConnectionParamsPtr mergedParams;
+        errCode = wrapHandlerReturn(this, &Module::mergeConnectionParamsConfig, mergedParams, paramsPtr, deviceType);
+        OPENDAQ_RETURN_IF_FAILED(errCode);
 
         DevicePtr createdDevice;
-        errCode = wrapHandlerReturn(this, &Module::onCreateDevice, createdDevice, connectionString, parent, mergeConfig(config, deviceType));
+        errCode = wrapHandlerReturn(this, &Module::onCreateDevice2, createdDevice, parent, mergedParams);
         OPENDAQ_RETURN_IF_FAILED(errCode);
 
         // trigger device info initialization
@@ -330,17 +356,40 @@ public:
         OPENDAQ_PARAM_NOT_NULL(streaming);
         OPENDAQ_PARAM_NOT_NULL(connectionString);
 
+        ConnectionParamsPtr params;
+        const ErrCode errCode = wrapHandlerReturn(this, &Module::createConnectionParams, params, connectionString, config);
+        OPENDAQ_RETURN_IF_FAILED(errCode);
+
+        return createStreaming2(streaming, params);
+    }
+
+    /*!
+     * @brief Creates a streaming object that connects to the streaming the connection parameters describe.
+     * @param[out] streaming The created streaming
+     * @param params The connection parameters
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when no streaming type matches the connection string.
+     */
+    ErrCode INTERFACE_FUNC createStreaming2(IStreaming** streaming, IConnectionParams* params) override
+    {
+        OPENDAQ_PARAM_NOT_NULL(streaming);
+        OPENDAQ_PARAM_NOT_NULL(params);
+
+        const auto paramsPtr = ConnectionParamsPtr::Borrow(params);
+
         DictPtr<IString, IStreamingType> types;
         ErrCode errCode = wrapHandlerReturn(this, &Module::onGetAvailableStreamingTypes, types);
         OPENDAQ_RETURN_IF_FAILED_EXCEPT(errCode, OPENDAQ_ERR_NOTIMPLEMENTED);
 
-        const ComponentTypePtr streamingType = findTypeByConnectionStringPrefix(connectionString, types);
+        const ComponentTypePtr streamingType = findTypeByConnectionStringPrefix(paramsPtr.getConnectionString(), types);
         if (!streamingType.assigned())
             return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDPARAMETER, "No streaming type matching connection string was found");
 
+        ConnectionParamsPtr mergedParams;
+        errCode = wrapHandlerReturn(this, &Module::mergeConnectionParamsConfig, mergedParams, paramsPtr, streamingType);
+        OPENDAQ_RETURN_IF_FAILED(errCode);
+
         StreamingPtr createdStreaming;
-        errCode = wrapHandlerReturn(
-            this, &Module::onCreateStreaming, createdStreaming, connectionString, mergeConfig(config, streamingType));
+        errCode = wrapHandlerReturn(this, &Module::onCreateStreaming2, createdStreaming, mergedParams);
         OPENDAQ_RETURN_IF_FAILED(errCode);
 
         *streaming = createdStreaming.detach();
@@ -455,6 +504,19 @@ public:
     }
 
     /*!
+     * @brief Creates a device object that connects to the device the connection parameters describe.
+     * @param parent The parent component of the device
+     * @param params The connection parameters, with the type config merged into the type's defaults
+     * @returns The created device
+     *
+     * Calls `onCreateDevice` unless overridden.
+     */
+    virtual DevicePtr onCreateDevice2(const ComponentPtr& parent, const ConnectionParamsPtr& params)
+    {
+        return onCreateDevice(params.getConnectionString(), parent, params.getConfig());
+    }
+
+    /*!
      * @brief Returns the canonical form of `connectionString` - the module's own connection-string prefix
      * trimmed off, and every connection parameter (port, path, etc.) made explicit, even ones the original
      * string left unspecified and the module fell back to a default for. Meant to be used as a stable
@@ -539,6 +601,18 @@ public:
     virtual StreamingPtr onCreateStreaming(const StringPtr& connectionString, const PropertyObjectPtr& config)
     {
         return nullptr;
+    }
+
+    /*!
+     * @brief Creates a streaming object that connects to the streaming the connection parameters describe.
+     * @param params The connection parameters, with the type config merged into the type's defaults
+     * @returns The created streaming
+     *
+     * Calls `onCreateStreaming` unless overridden.
+     */
+    virtual StreamingPtr onCreateStreaming2(const ConnectionParamsPtr& params)
+    {
+        return onCreateStreaming(params.getConnectionString(), params.getConfig());
     }
 
     /*!
@@ -729,6 +803,21 @@ private:
         }
 
         return configOut;
+    }
+
+    ConnectionParamsPtr createConnectionParams(const StringPtr& connectionString, const PropertyObjectPtr& config) const
+    {
+        return ConnectionParamsBuilder().setConnectionString(connectionString).setConfig(config).build();
+    }
+
+    ConnectionParamsPtr mergeConnectionParamsConfig(const ConnectionParamsPtr& params, const ComponentTypePtr& type) const
+    {
+        return ConnectionParamsBuilder()
+            .setConnectionString(params.getConnectionString())
+            .setConfig(mergeConfig(params.getConfig(), type))
+            .setTransportOption(params.getTransportOption())
+            .setLoginParameters(params.getLoginParameters())
+            .build();
     }
 };
 

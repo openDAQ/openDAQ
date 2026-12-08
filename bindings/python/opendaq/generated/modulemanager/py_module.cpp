@@ -192,4 +192,22 @@ void defineIModule(pybind11::module_ m, PyDaqIntf<daq::IModule, daq::IBaseObject
         },
         py::arg("connection_string"),
         "Returns the canonical form of `connectionString` - the module's own connection-string prefix trimmed off, and every connection parameter (port, path, etc.) made explicit, even ones the original string left unspecified and the module fell back to a default for. Used by the module manager as a stable identifier for caching authentication credentials against a specific connection within a credential provider - two connection strings that differ only in how much they left implicit still resolve to the exact same canonical string, and so the same cache entry.");
+    cls.def("create_device2",
+        [](daq::IModule *object, daq::IComponent* parent, daq::IConnectionParams* params)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::ModulePtr::Borrow(object);
+            return objectPtr.createDevice2(parent, params).detach();
+        },
+        py::arg("parent"), py::arg("params"),
+        "Creates a device object that connects to the device the connection parameters describe.");
+    cls.def("create_streaming2",
+        [](daq::IModule *object, daq::IConnectionParams* params)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::ModulePtr::Borrow(object);
+            return objectPtr.createStreaming2(params).detach();
+        },
+        py::arg("params"),
+        "Creates a streaming object that connects to the streaming the connection parameters describe.");
 }

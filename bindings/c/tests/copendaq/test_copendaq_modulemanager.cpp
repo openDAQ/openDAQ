@@ -120,3 +120,24 @@ TEST_F(COpendaqModuleManagerTest, ConnectionParams)
     daqConnectionParams_getLoginParameters(params, &paramsLoginParameters);
     ASSERT_EQ(daq::LoginParametersPtr::Adopt((daq::ILoginParameters*) paramsLoginParameters), loginParameters);
 }
+
+TEST_F(COpendaqModuleManagerTest, CreateDevice2AndCreateStreaming2)
+{
+    const auto instance = daq::Instance();
+    daq::ModulePtr refModule;
+    for (const auto& module : instance.getModuleManager().getModules())
+        if (module.getModuleInfo().getId() == "ReferenceDevice")
+            refModule = module;
+    ASSERT_TRUE(refModule.assigned());
+
+    const auto params = daq::ConnectionParamsBuilder().setConnectionString("daqref://device0").build();
+    auto* module = (daqModule*) refModule.getObject();
+
+    daqDevice* device = nullptr;
+    ASSERT_EQ(daqModule_createDevice2(module, &device, nullptr, (daqConnectionParams*) params.getObject()), DAQ_SUCCESS);
+    ASSERT_TRUE(daq::DevicePtr::Adopt((daq::IDevice*) device).assigned());
+
+    daqStreaming* streaming = nullptr;
+    ASSERT_EQ(daqModule_createStreaming2(module, &streaming, (daqConnectionParams*) params.getObject()), DAQ_ERR_INVALIDPARAMETER);
+    daqClearErrorInfo();
+}

@@ -8,6 +8,7 @@
 #include <opendaq/instance_factory.h>
 #include <opendaq/device_type_factory.h>
 #include <opendaq/module_info_factory.h>
+#include <opendaq/connection_params_ptr.h>
 #include <coreobjects/callable_info_factory.h>
 #include <coreobjects/argument_info_factory.h>
 
@@ -93,15 +94,14 @@ ErrCode MockDeviceModuleImpl::getCanonicalConnectionString(IString* connectionSt
     return OPENDAQ_SUCCESS;
 }
 
-ErrCode MockDeviceModuleImpl::createDevice(IDevice** device,
-                                           IString* connectionString,
-                                           IComponent* parent,
-                                           IPropertyObject* config)
+ErrCode MockDeviceModuleImpl::createDevice2(IDevice** device, IComponent* parent, IConnectionParams* params)
 {
     OPENDAQ_PARAM_NOT_NULL(device);
-    OPENDAQ_PARAM_NOT_NULL(connectionString);
+    OPENDAQ_PARAM_NOT_NULL(params);
 
-    StringPtr connStr = connectionString;
+    const auto paramsPtr = ConnectionParamsPtr::Borrow(params);
+    const StringPtr connStr = paramsPtr.getConnectionString();
+    const PropertyObjectPtr config = paramsPtr.getConfig();
     DevicePtr devicePtr;
     if (connStr == "daq.root://default_client")
     {
@@ -180,7 +180,10 @@ ErrCode MockDeviceModuleImpl::createAuthenticatedStreaming(IStreaming** /*stream
     return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);
 }
 
-ErrCode MockDeviceModuleImpl::createDevice2(IDevice** /*device*/, IComponent* /*parent*/, IConnectionParams* /*params*/)
+ErrCode MockDeviceModuleImpl::createDevice(IDevice** /*device*/,
+                                           IString* /*connectionString*/,
+                                           IComponent* /*parent*/,
+                                           IPropertyObject* /*config*/)
 {
     return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);
 }

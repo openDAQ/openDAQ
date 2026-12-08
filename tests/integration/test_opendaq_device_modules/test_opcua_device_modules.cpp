@@ -6,6 +6,7 @@
 #include <coreobjects/authentication_provider_factory.h>
 #include <coreobjects/user_factory.h>
 #include <opendaq/device_impl.h>
+#include <opendaq/connection_params_ptr.h>
 #include <opendaq/module_info_factory.h>
 #include <opendaq/device_type_factory.h>
 #include <opendaq/sdk_package_version.h>
@@ -1685,15 +1686,15 @@ public:
         return OPENDAQ_SUCCESS;
     }
 
-    daq::ErrCode INTERFACE_FUNC createDevice(daq::IDevice** device, daq::IString* connectionString, daq::IComponent* parent, daq::IPropertyObject* config) override
+    daq::ErrCode INTERFACE_FUNC createDevice2(daq::IDevice** device, daq::IComponent* parent, daq::IConnectionParams* params) override
     {
         OPENDAQ_PARAM_NOT_NULL(device);
-        OPENDAQ_PARAM_NOT_NULL(connectionString);
+        OPENDAQ_PARAM_NOT_NULL(params);
 
-        StringPtr connStr = connectionString;
-        if (connStr == "daqtest://test_device")
+        const auto paramsPtr = daq::ConnectionParamsPtr::Borrow(params);
+        if (paramsPtr.getConnectionString() == "daqtest://test_device")
         {
-            *device = daq::createWithImplementation<daq::IDevice, TestDevice>(ctx, parent, config).detach();
+            *device = daq::createWithImplementation<daq::IDevice, TestDevice>(ctx, parent, paramsPtr.getConfig()).detach();
             return OPENDAQ_SUCCESS;
         }
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDPARAMETER);
@@ -1734,7 +1735,7 @@ public:
     {
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);
     }
-    daq::ErrCode INTERFACE_FUNC createDevice2(daq::IDevice**, daq::IComponent*, daq::IConnectionParams*) override
+    daq::ErrCode INTERFACE_FUNC createDevice(daq::IDevice**, daq::IString*, daq::IComponent*, daq::IPropertyObject*) override
     {
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);
     }

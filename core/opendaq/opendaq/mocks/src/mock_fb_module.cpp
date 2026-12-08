@@ -56,10 +56,7 @@ ErrCode MockFunctionBlockModuleImpl::getCanonicalConnectionString(IString* conne
     return OPENDAQ_SUCCESS;
 }
 
-ErrCode MockFunctionBlockModuleImpl::createDevice(IDevice** device,
-                                                  IString* /*connectionString*/,
-                                                  IComponent* /*parent*/,
-                                                  IPropertyObject* /*config*/)
+ErrCode MockFunctionBlockModuleImpl::createDevice2(IDevice** device, IComponent* /*parent*/, IConnectionParams* /*params*/)
 {
     *device = nullptr;
     return OPENDAQ_SUCCESS;
@@ -145,7 +142,10 @@ ErrCode MockFunctionBlockModuleImpl::createAuthenticatedStreaming(IStreaming** /
     return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);
 }
 
-ErrCode MockFunctionBlockModuleImpl::createDevice2(IDevice** /*device*/, IComponent* /*parent*/, IConnectionParams* /*params*/)
+ErrCode MockFunctionBlockModuleImpl::createDevice(IDevice** /*device*/,
+                                                  IString* /*connectionString*/,
+                                                  IComponent* /*parent*/,
+                                                  IPropertyObject* /*config*/)
 {
     return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);
 }

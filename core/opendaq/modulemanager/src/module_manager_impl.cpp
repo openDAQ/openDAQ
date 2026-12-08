@@ -53,6 +53,7 @@
 #include <opendaq/credential_provider_ptr.h>
 #include <opendaq/credential_request_factory.h>
 #include <opendaq/login_parameters_factory.h>
+#include <opendaq/connection_params_factory.h>
 #include <opendaq/module_impl.h>
 #include <coretypes/dictobject_factory.h>
 
@@ -1123,11 +1124,8 @@ DevicePtr ModuleManagerImpl::connectDevice(const StringPtr& connectionStringPtr,
         if (!hasDeviceType(library.module))
             continue;
 
-        DevicePtr device;
         DictPtr<IString, IString> credentials;
-        ErrCode err;
-        // Any supported authentication method - field-less (e.g. "Anonymous") included - goes through
-        // `createAuthenticatedDevice`; `createDevice` is only for a type with none supported at all.
+        const auto paramsBuilder = ConnectionParamsBuilder().setConnectionString(connectionStringPtr).setConfig(deviceTypeConfig);
         if (authenticationConfig.assigned())
         {
             const auto credentialRequest = CredentialRequestBuilder()
@@ -1137,18 +1135,14 @@ DevicePtr ModuleManagerImpl::connectDevice(const StringPtr& connectionStringPtr,
                                                .build();
             credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials, remote);
 
-            auto loginParameters = LoginParametersBuilder()
-                                       .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
-                                       .setCredentials(credentials)
-                                       .build();
-            err = library.module->createAuthenticatedDevice(&device, connectionStringPtr, parent, deviceTypeConfig, loginParameters);
-        }
-        else
-        {
-            err = library.module->createDevice(&device, connectionStringPtr, parent, deviceTypeConfig);
+            paramsBuilder.setLoginParameters(LoginParametersBuilder()
+                                                 .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
+                                                 .setCredentials(credentials)
+                                                 .build());
         }
 
-        checkErrorInfo(err);
+        DevicePtr device;
+        checkErrorInfo(library.module->createDevice2(&device, parent, paramsBuilder.build()));
 
         if (device.assigned())
         {
@@ -1838,10 +1832,10 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
 
         const StreamingTypePtr streamingType = types.get(configType.getId());
 
-        // Any supported authentication method - field-less (e.g. "Anonymous") included - goes through
-        // `createAuthenticatedStreaming`; `createStreaming` is only for a type with none supported at all.
         try
         {
+            const auto paramsBuilder =
+                ConnectionParamsBuilder().setConnectionString(streamingConnectionString).setConfig(streamingTypeConfig);
             if (authenticationConfig.assigned())
             {
                 StringPtr manufacturer, serialNumber, model, displayName;
@@ -1867,18 +1861,15 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
                                                    .build();
                 const DictPtr<IString, IString> credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials, False);
 
-                const auto loginParameters = LoginParametersBuilder()
-                                                 .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
-                                                 .setCredentials(credentials)
-                                                 .build();
-                streaming = module.createAuthenticatedStreaming(streamingConnectionString, streamingTypeConfig, loginParameters);
+                paramsBuilder.setLoginParameters(LoginParametersBuilder()
+                                                     .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
+                                                     .setCredentials(credentials)
+                                                     .build());
 
                 // TODO: cache `credentials` keyed by `credentialRequest` here when a caching mechanism (e.g. a vault) is ready.
             }
-            else
-            {
-                streaming = module.createStreaming(streamingConnectionString, streamingTypeConfig);
-            }
+
+            streaming = module.createStreaming2(paramsBuilder.build());
         }
         catch ([[maybe_unused]] const std::exception& e)
         {

@@ -3,6 +3,7 @@
 #include <opendaq/module_manager_factory.h>
 #include <opendaq/module_manager_utils_ptr.h>
 #include <opendaq/context_factory.h>
+#include <opendaq/connection_params_ptr.h>
 #include <opendaq/component_factory.h>
 #include <opendaq/component_type_builder_factory.h>
 #include <opendaq/device_info_factory.h>
@@ -101,10 +102,11 @@ public:
         return OPENDAQ_SUCCESS;
     }
 
-    ErrCode INTERFACE_FUNC createDevice(IDevice** device, IString* connectionString, IComponent* /*parent*/, IPropertyObject* config) override
+    ErrCode INTERFACE_FUNC createDevice2(IDevice** device, IComponent* /*parent*/, IConnectionParams* params) override
     {
-        connectionStrings.pushBack(connectionString);
-        typeConfigs.pushBack(config);
+        const auto paramsPtr = ConnectionParamsPtr::Borrow(params);
+        connectionStrings.pushBack(paramsPtr.getConnectionString());
+        typeConfigs.pushBack(paramsPtr.getConfig());
 
         // A context of its own keeps the device out of the module manager's ownership cycle
         *device = createWithImplementation<IDevice, TransportTestDevice>(NullContext(), nullptr, String("dev")).detach();
@@ -112,10 +114,11 @@ public:
     }
 
     // Records the config and fails: the tests only look at what the module is given
-    ErrCode INTERFACE_FUNC createStreaming(IStreaming** /*streaming*/, IString* connectionString, IPropertyObject* config) override
+    ErrCode INTERFACE_FUNC createStreaming2(IStreaming** /*streaming*/, IConnectionParams* params) override
     {
-        streamingConnectionStrings.pushBack(connectionString);
-        streamingTypeConfigs.pushBack(config);
+        const auto paramsPtr = ConnectionParamsPtr::Borrow(params);
+        streamingConnectionStrings.pushBack(paramsPtr.getConnectionString());
+        streamingTypeConfigs.pushBack(paramsPtr.getConfig());
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_GENERALERROR, "No streaming in the transport tests");
     }
 

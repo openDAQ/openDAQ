@@ -635,6 +635,8 @@ inline ErrCode ServerCapabilityConfigImpl::setAvailableTransportOptions(IDict* t
 inline ErrCode ServerCapabilityConfigImpl::addAvailableTransportOption(ITransportOption* transportOption)
 {
     OPENDAQ_PARAM_NOT_NULL(transportOption);
+    if (this->isFrozen())
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_FROZEN);
 
     return daqTry([&]
     {

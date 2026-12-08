@@ -843,6 +843,12 @@ ErrCode ModuleManagerImpl::getAvailableDevices(IList** availableDevices)
 
     for (const auto& dev : availableDevicesPtr)
     {
+        for (const auto& capability : dev.getServerCapabilities())
+        {
+            if (!capability.isFrozen())
+                capability.freeze();
+        }
+
         if (!dev.isFrozen())
             dev.freeze();
     }

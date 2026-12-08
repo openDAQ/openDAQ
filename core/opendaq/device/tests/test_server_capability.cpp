@@ -178,6 +178,12 @@ TEST_F(ServerCapabilityTest, TransportOptionsReadOnly)
     frozen.freeze();
     ASSERT_THROW(frozen.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("plain", 7420)})), FrozenException);
     ASSERT_THROW(frozen.addAvailableTransportOption(TestTransportOption("plain", 7420)), FrozenException);
+
+    ServerCapabilityConfigPtr frozenWithOption = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming);
+    frozenWithOption.addAvailableTransportOption(TestTransportOption("plain", 7420));
+    frozenWithOption.freeze();
+    ASSERT_THROW(frozenWithOption.addAvailableTransportOption(TestTransportOption("tls", 7421)), FrozenException);
+    ASSERT_EQ(frozenWithOption.getAvailableTransportOptions().getKeyList(), List<IString>("plain"));
 }
 
 TEST_F(ServerCapabilityTest, SerializeAndCloneTransportOptions)

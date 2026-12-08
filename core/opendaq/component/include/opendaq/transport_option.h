@@ -34,8 +34,12 @@ BEGIN_NAMESPACE_OPENDAQ
 enum class SecurityMode : EnumType
 {
     None = 0,  ///< Nothing is protected.
-    Signed,    ///< The data cannot be altered on the way, but can be read.
-    Encrypted  ///< The data cannot be altered and cannot be read. Encrypted or fails, never a fallback to plain.
+    /// The data cannot be altered on the way, but can be read.
+    /// The server is not guaranteed to be verified.
+    Signed,
+    /// The data cannot be altered and cannot be read. Encrypted or fails, never a fallback to plain.
+    /// The server is not guaranteed to be verified.
+    Encrypted
 };
 
 /*!

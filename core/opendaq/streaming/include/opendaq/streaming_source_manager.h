@@ -579,6 +579,11 @@ inline void StreamingSourceManager::completeStreamingConnections(const MirroredD
                 return;
 
             warnNoStreaming(device, result);
+
+            // slight hack: MinConnections fallback is limited to not break existing setups
+            if (result > AttachStreamingResult::NoStreamingAdvertised)
+                return;
+
             const auto childDevices = device.getDevices();
             if (childDevices.getCount() == 0)
                 return;

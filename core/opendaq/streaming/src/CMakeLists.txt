@@ -77,6 +77,7 @@ function(create_component_source_groups_${BASE_NAME})
     source_group("streaming//mirrored_device" FILES 
         ${SDK_HEADERS_DIR}/mirrored_device.h
         ${SDK_HEADERS_DIR}/mirrored_device_config.h
+        ${SDK_HEADERS_DIR}/mirrored_device_internal.h
         ${SDK_HEADERS_DIR}/mirrored_device_impl.h
         ${SDK_HEADERS_DIR}/streaming_source_manager.h
     )
@@ -109,6 +110,7 @@ set(SRC_PublicHeaders_Component
     subscription_event_args_factory.h
     mirrored_device.h
     mirrored_device_config.h
+    mirrored_device_internal.h
     mirrored_device_impl.h
     streaming_type.h
     streaming_type_factory.h

@@ -16,7 +16,7 @@
 #include <opendaq/device_info_internal_ptr.h>
 #include <coretypes/ctutils.h>
 #include <coretypes/validation.h>
-#include <opendaq/device_private_ptr.h>
+#include <opendaq/mirrored_device_internal.h>
 #include <opendaq/add_streaming_config_private_ptr.h>
 #include <string>
 #include <future>
@@ -1006,7 +1006,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     const AddDeviceConfigPtr unboundAddDeviceConfig = toAddDeviceConfig();
 
     // Binding drops the supplied credentials, so they are taken before. The device credentials are used to connect,
-    // the streaming ones are kept by the created device.
+    // the streaming ones are given to the streaming manager of the created device.
     const DictPtr<IString, IString> deviceCredentials = GetSuppliedCredential(unboundAddDeviceConfig);
     DictPtr<IString, IString> streamingCredentials;
     if (const auto options = unboundAddDeviceConfig.getStreamingOptions(); options.assigned() && options.getStreamingConfig().assigned())
@@ -1077,10 +1077,10 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     if (device.assigned())
     {
         onCompleteCapabilities(device, discoveredDeviceInfo);
-        if (const auto devicePrivate = device.asPtrOrNull<IDevicePrivate>(true); devicePrivate.assigned())
-            devicePrivate.setStreamingCredentials(streamingCredentials);
         if (const auto& componentPrivate = device.asPtrOrNull<IComponentPrivate>(true); componentPrivate.assigned())
             componentPrivate.setComponentConfig(addDeviceConfig);
+        if (const auto mirroredDevice = device.asPtrOrNull<IMirroredDeviceInternal>(true); mirroredDevice.assigned())
+            checkErrorInfo(mirroredDevice->startStreamingManager(streamingCredentials));
     }
     return device;
 }
@@ -1147,11 +1147,6 @@ DevicePtr ModuleManagerImpl::connectDevice(const StringPtr& connectionStringPtr,
                 if (deviceInfoType.assigned())
                     deviceInfoType.asPtr<IComponentTypePrivate>().setModuleInfo(moduleInfo);
             }
-
-            // The credentials used to connect - supplied or obtained from the credential provider - are kept by the device
-            const auto devicePrivate = device.asPtrOrNull<IDevicePrivate>(true);
-            if (devicePrivate.assigned() && credentials.assigned() && credentials.getCount() > 0)
-                devicePrivate.setDeviceCredentials(credentials);
 
             // TODO: cache `credentials` with the device's own resolved manufacturer/serial number/model here when a caching
             // mechanism (e.g. a vault) is ready.

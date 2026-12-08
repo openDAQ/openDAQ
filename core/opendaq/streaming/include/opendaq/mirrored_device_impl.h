@@ -17,6 +17,7 @@
 #pragma once
 
 #include <opendaq/mirrored_device_config_ptr.h>
+#include <opendaq/mirrored_device_internal.h>
 #include <opendaq/add_component_config_factory.h>
 #include <opendaq/add_device_config_ptr.h>
 #include <opendaq/device_impl.h>
@@ -33,10 +34,10 @@ class MirroredDeviceBase;
 using MirroredDevice = MirroredDeviceBase<>;
 
 template <typename... Interfaces>
-class MirroredDeviceBase : public DeviceBase<IMirroredDeviceConfig, Interfaces...>
+class MirroredDeviceBase : public DeviceBase<IMirroredDeviceConfig, IMirroredDeviceInternal, Interfaces...>
 {
 public:
-    using Super = DeviceBase<IMirroredDeviceConfig, Interfaces...>;
+    using Super = DeviceBase<IMirroredDeviceConfig, IMirroredDeviceInternal, Interfaces...>;
     using Self = MirroredDeviceBase<Interfaces...>;
 
     explicit MirroredDeviceBase(const ContextPtr& ctx,
@@ -59,8 +60,8 @@ public:
     ErrCode INTERFACE_FUNC removeStreamingSource(IString* streamingConnectionString) override;
     ErrCode INTERFACE_FUNC setMirroredDeviceType(IDeviceType* type) override;
 
-    // IComponentPrivate
-    ErrCode INTERFACE_FUNC setComponentConfig(IPropertyObject* config) override;
+    // IMirroredDeviceInternal
+    ErrCode INTERFACE_FUNC startStreamingManager(IDict* streamingCredentials) override;
 
 protected:
     void serializeCustomObjectValues(const SerializerPtr& serializer, bool forUpdate) override;
@@ -330,23 +331,27 @@ void MirroredDeviceBase<Interfaces...>::removedNoLock()
 }
 
 template <typename... Interfaces>
-ErrCode MirroredDeviceBase<Interfaces...>::setComponentConfig(IPropertyObject* config)
+ErrCode MirroredDeviceBase<Interfaces...>::startStreamingManager(IDict* streamingCredentials)
 {
-    OPENDAQ_RETURN_IF_FAILED(Super::setComponentConfig(config));
+    return daqTry([&]() -> ErrCode
+    {
+        const AddDeviceConfigPtr addDeviceConfig =
+            this->componentConfig.assigned() ? this->componentConfig.template asPtrOrNull<IAddDeviceConfig>(true) : nullptr;
+        if (!addDeviceConfig.assigned())
+            return OPENDAQ_IGNORED;
 
-    const AddDeviceConfigPtr addDeviceConfig =
-        this->componentConfig.assigned() ? this->componentConfig.template asPtrOrNull<IAddDeviceConfig>(true) : nullptr;
-    if (!addDeviceConfig.assigned())
+        const auto options = addDeviceConfig.getStreamingOptions();
+        if (!options.assigned() || !options.getStreamingType().assigned())
+            return OPENDAQ_IGNORED;
+
+        if (streamingSourceManager)
+            return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDSTATE, "The streaming manager of the device was already started");
+
+        auto deviceSelf = this->template borrowPtr<DevicePtr>();
+        streamingSourceManager =
+            std::make_shared<StreamingSourceManager>(this->context, deviceSelf, DictPtr<IString, IString>(streamingCredentials));
         return OPENDAQ_SUCCESS;
-
-    const auto options = addDeviceConfig.getStreamingOptions();
-    if (!options.assigned() || !options.getStreamingType().assigned())
-        return OPENDAQ_SUCCESS;
-
-    auto deviceSelf = this->template borrowPtr<DevicePtr>();
-    streamingSourceManager = std::make_shared<StreamingSourceManager>(this->context, deviceSelf, addDeviceConfig);
-
-    return OPENDAQ_SUCCESS;
+    });
 }
 
 template <typename... Interfaces>

@@ -38,7 +38,8 @@ DictPtr<IString, IBaseObject> getSuppliedCredentials(const PropertyObjectPtr& co
 void setSuppliedCredentials(const PropertyObjectPtr& config, const DictPtr<IString, IBaseObject>& credentials);
 
 /*!
- * @brief Marks the add device config of an add a remote client made, so its credential requests tell the provider so.
+ * @brief Marks the add device config of an add a remote client made, so the credential provider is asked for its
+ * credentials only when it supports a remote add.
  * @param config The add device config. A config of another kind is left as it is.
  */
 void markRemoteAdd(const PropertyObjectPtr& config);

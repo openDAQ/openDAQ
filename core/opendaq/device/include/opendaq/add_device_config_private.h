@@ -60,8 +60,8 @@ DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfigPrivate, IBaseObject)
      * @brief Marks the config of an add that a remote client makes.
      * @param remote True for an add triggered by a remote client
      *
-     * The credential requests of such an add tell the credential provider that the add is remote (see
-     * `ICredentialRequest::getRemote`). The mark is never serialized; a clone keeps it, a bound config doesn't.
+     * The credential provider is asked for the credentials of such an add only when it supports a remote add (see
+     * `ICredentialProvider::getRemoteAddSupported`). The mark is never serialized; a clone keeps it, a bound config doesn't.
      */
     virtual ErrCode INTERFACE_FUNC setRemote(Bool remote) = 0;
 

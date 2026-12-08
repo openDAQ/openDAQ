@@ -326,7 +326,7 @@ public:
         return instance;
     }
 
-    InstancePtr CreateGatewayInstance(bool withClientStreamingServer = true)
+    InstancePtr CreateGatewayInstance(bool withStreamingServers = true)
     {
         auto logger = Logger();
         auto scheduler = Scheduler(logger);
@@ -350,10 +350,10 @@ public:
 
         ConnectLeafDeviceToGateway(instance, 1u);
 
-        const auto gatewayStreamingType = std::get<2>(GetParam());
-        if (withClientStreamingServer || gatewayStreamingType != StreamingProtocolType::WebsocketStreaming)
+        if (withStreamingServers)
             addLtServer(instance, WEBSOCKET_STREAMING_PORT, WEBSOCKET_CONTROL_PORT);
-        if (withClientStreamingServer || gatewayStreamingType != StreamingProtocolType::NativeStreaming)
+        // A native-structure gateway needs its native server for the configuration connection
+        if (withStreamingServers || std::get<0>(GetParam()) == StructureProtocolType::Native)
             addNativeServer(instance, NATIVE_PORT);
         if (std::get<0>(GetParam()) == StructureProtocolType::OpcUa)
             addOpcuaServer(instance, OPCUA_PORT);
@@ -406,7 +406,7 @@ public:
         return secondLeafDevice;
     }
 
-    InstancePtr CreateClientInstance(uint16_t heuristicValue)
+    InstancePtr CreateClientInstance(uint16_t heuristicValue, bool expectStreaming = true)
     {
         auto logger = Logger();
         auto scheduler = Scheduler(logger);
@@ -437,7 +437,8 @@ public:
                 expectedInputPortStreamingCnt = 1;
         }
 
-        EXPECT_TRUE(waitForStreamingSources(gatewayDevice, minHops ? 2 : 1, expectedInputPortStreamingCnt)) << "gateway device";
+        if (expectStreaming)
+            EXPECT_TRUE(waitForStreamingSources(gatewayDevice, minHops ? 2 : 1, expectedInputPortStreamingCnt)) << "gateway device";
         return instance;
     }
 };
@@ -765,20 +766,22 @@ class SubDevicesGatewayWithoutStreamingTest : public SubDevicesTest
 {
 };
 
-TEST_P(SubDevicesGatewayWithoutStreamingTest, LeafStreamingToClientWithMinConnections)
+TEST_P(SubDevicesGatewayWithoutStreamingTest, MinConnectionsFallsBackOnlyForGatewayWithNoAdvertisedStreaming)
 {
     SKIP_TEST_MAC_CI;
+    // A native-structure gateway advertises streaming with its configuration, so its nested devices don't fall back
+    const bool nativeStructure = std::get<0>(GetParam()) == StructureProtocolType::Native;
     auto firstLeafDevice = CreateLeafDeviceInstance(1u);
     auto gateway = CreateGatewayInstance(false);
-    auto client = CreateClientInstance(MIN_CONNECTIONS);
+    auto client = CreateClientInstance(MIN_CONNECTIONS, !nativeStructure);
 
     bool success{false};
     InstancePtr secondLeafDevice = addSecondLeafDevice(gateway, client, success);
     ASSERT_TRUE(success);
 
-    const bool nativeStructure = std::get<0>(GetParam()) == StructureProtocolType::Native;
     const bool nativeStreaming = std::get<2>(GetParam()) == StreamingProtocolType::NativeStreaming;
-    ASSERT_TRUE(waitForStreamingSources(client, 1, nativeStreaming ? 1 : 0));
+    if (!nativeStructure)
+        ASSERT_TRUE(waitForStreamingSources(client, 1, nativeStreaming ? 1 : 0));
 
     const MirroredDeviceConfigPtr clientGateway = client.getDevices()[0];
     ASSERT_EQ(clientGateway.getStreamingSources().getCount(), 0u);
@@ -787,6 +790,12 @@ TEST_P(SubDevicesGatewayWithoutStreamingTest, LeafStreamingToClientWithMinConnec
     ASSERT_EQ(clientLeaves.getCount(), nativeStructure ? 2u : 1u);
     for (const MirroredDeviceConfigPtr& clientLeaf : clientLeaves)
     {
+        if (nativeStructure)
+        {
+            ASSERT_EQ(clientLeaf.getStreamingSources().getCount(), 0u) << clientLeaf.getGlobalId();
+            continue;
+        }
+
         ASSERT_EQ(clientLeaf.getStreamingSources().getCount(), 1u) << clientLeaf.getGlobalId();
         const auto leafStreaming = clientLeaf.getStreamingSources()[0].getConnectionString();
         for (const MirroredSignalConfigPtr& signal : clientLeaf.getSignals(search::Recursive(search::Visible())))

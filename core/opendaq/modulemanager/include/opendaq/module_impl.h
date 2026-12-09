@@ -38,6 +38,7 @@
 #include <coretypes/dictobject_factory.h>
 #include <opendaq/authentication_method_ptr.h>
 #include <opendaq/login_parameters_ptr.h>
+#include <opendaq/transport_selection_utils.h>
 #include <opendaq/connection_params_factory.h>
 #include <coreobjects/exceptions.h>
 #include <opendaq/component_type_ptr.h>
@@ -418,9 +419,12 @@ public:
      * @returns The created device
      *
      * Calls `onCreateDevice` unless overridden.
+     * Throws NotSupportedException when the parameters carry login parameters.
+     * Throws NotSupportedException when they carry a transport option and the config has no TransportOption property.
      */
     virtual DevicePtr onCreateDevice2(const ComponentPtr& parent, const ConnectionParamsPtr& params)
     {
+        checkLegacyConnectionParams(params);
         return onCreateDevice(params.getConnectionString(), parent, params.getConfig());
     }
 
@@ -498,9 +502,12 @@ public:
      * @returns The created streaming
      *
      * Calls `onCreateStreaming` unless overridden.
+     * Throws NotSupportedException when the parameters carry login parameters.
+     * Throws NotSupportedException when they carry a transport option and the config has no TransportOption property.
      */
     virtual StreamingPtr onCreateStreaming2(const ConnectionParamsPtr& params)
     {
+        checkLegacyConnectionParams(params);
         return onCreateStreaming(params.getConnectionString(), params.getConfig());
     }
 
@@ -675,6 +682,18 @@ private:
         }
 
         return configOut;
+    }
+
+    static void checkLegacyConnectionParams(const ConnectionParamsPtr& params)
+    {
+        if (params.getLoginParameters().assigned())
+        {
+            DAQ_THROW_EXCEPTION(NotSupportedException, "The module does not support login parameters");
+        }
+        if (params.getTransportOption().assigned() && !transport_selection::HasTransportOptionProperty(params.getConfig()))
+        {
+            DAQ_THROW_EXCEPTION(NotSupportedException, "The module does not support transport options");
+        }
     }
 
     ConnectionParamsPtr createConnectionParams(const StringPtr& connectionString, const PropertyObjectPtr& config) const

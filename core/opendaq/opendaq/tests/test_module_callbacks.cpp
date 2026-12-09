@@ -224,6 +224,25 @@ TEST_F(ModuleCallbacksTest, CreateDevice2AndCreateStreaming2PassParams)
     }
 }
 
+TEST_F(ModuleCallbacksTest, LegacyCreateRejectsLoginParametersAndTransportOption)
+{
+    const auto _module = createWithImplementation<IModule, TestModuleImpl>();
+
+    const auto withLoginParameters =
+        ConnectionParamsBuilder()
+            .setConnectionString("daqtest://dev")
+            .setLoginParameters(LoginParametersBuilder().setAuthenticationMethod(StandardAnonymousAuthenticationMethod()).build())
+            .build();
+    const auto withTransportOption =
+        ConnectionParamsBuilder().setConnectionString("daqtest://dev").setTransportOption(TransportOptionBuilder("tls").build()).build();
+
+    for (const auto& params : {withLoginParameters, withTransportOption})
+    {
+        ASSERT_THROW(_module.createDevice2(nullptr, params), NotSupportedException);
+        ASSERT_THROW(_module.createStreaming2(params), NotSupportedException);
+    }
+}
+
 TEST_F(ModuleCallbacksTest, CreateDeviceAndCreateStreamingReachCreate2)
 {
     const auto _module = createWithImplementation<IModule, TestConnectionParamsModuleImpl>();

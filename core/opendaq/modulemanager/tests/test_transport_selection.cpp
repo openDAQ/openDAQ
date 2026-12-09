@@ -107,6 +107,7 @@ public:
         const auto paramsPtr = ConnectionParamsPtr::Borrow(params);
         connectionStrings.pushBack(paramsPtr.getConnectionString());
         typeConfigs.pushBack(paramsPtr.getConfig());
+        transportOption = paramsPtr.getTransportOption();
 
         // A context of its own keeps the device out of the module manager's ownership cycle
         *device = createWithImplementation<IDevice, TransportTestDevice>(NullContext(), nullptr, String("dev")).detach();
@@ -119,6 +120,7 @@ public:
         const auto paramsPtr = ConnectionParamsPtr::Borrow(params);
         streamingConnectionStrings.pushBack(paramsPtr.getConnectionString());
         streamingTypeConfigs.pushBack(paramsPtr.getConfig());
+        streamingTransportOption = paramsPtr.getTransportOption();
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_GENERALERROR, "No streaming in the transport tests");
     }
 
@@ -127,8 +129,10 @@ public:
     ListPtr<IDeviceInfo> availableDevices = List<IDeviceInfo>();
     ListPtr<IString> connectionStrings = List<IString>();
     ListPtr<IPropertyObject> typeConfigs = List<IPropertyObject>();
+    TransportOptionPtr transportOption;
     ListPtr<IString> streamingConnectionStrings = List<IString>();
     ListPtr<IPropertyObject> streamingTypeConfigs = List<IPropertyObject>();
+    TransportOptionPtr streamingTransportOption;
 };
 
 ServerCapabilityConfigPtr Capability(const StringPtr& id,
@@ -244,6 +248,9 @@ protected:
         ASSERT_EQ(lastConnectionString(), connectionString);
         ASSERT_EQ(lastTypeConfig().getPropertyValue(TransportOptionConfigProperty), option);
         ASSERT_EQ(lastTypeConfig().getPropertyValue(PortConfigProperty), port);
+        ASSERT_TRUE(module->transportOption.assigned());
+        ASSERT_EQ(module->transportOption.getId(), option);
+        ASSERT_EQ(module->transportOption.getPort(), port);
     }
 
     // The test module fails every streaming after it records what it is given
@@ -260,6 +267,9 @@ protected:
         ASSERT_EQ(module->streamingConnectionStrings[count - 1], connectionString);
         ASSERT_EQ(typeConfig.getPropertyValue(TransportOptionConfigProperty), option);
         ASSERT_EQ(typeConfig.getPropertyValue(PortConfigProperty), port);
+        ASSERT_TRUE(module->streamingTransportOption.assigned());
+        ASSERT_EQ(module->streamingTransportOption.getId(), option);
+        ASSERT_EQ(module->streamingTransportOption.getPort(), port);
     }
 
     AddStreamingConfigPtr streamingConfig() const
@@ -400,6 +410,7 @@ TEST_F(TransportSelectionTest, TypeWithoutOptionsKeepsString)
 {
     ASSERT_EQ(create("legacy://host:9000", configFor("legacy://host")), OPENDAQ_SUCCESS);
     ASSERT_EQ(lastConnectionString(), "legacy://host:9000");
+    ASSERT_FALSE(module->transportOption.assigned());
 }
 
 TEST_F(TransportSelectionTest, ConnectionStringSelectsTransport)

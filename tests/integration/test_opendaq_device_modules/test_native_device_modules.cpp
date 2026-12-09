@@ -5990,7 +5990,6 @@ TEST_F(NativeDeviceModulesTest, UpdateKeepsExistingStreaming)
     auto server = CreateServerInstance();
     for (const std::string streamingType : {"Auto", "OpenDAQNativeStreaming"})
     {
-        SCOPED_TRACE(streamingType);
         const auto client = test_helpers::createInstance("[[none]]");
         addNativeClientModule(client);
 
@@ -5998,15 +5997,15 @@ TEST_F(NativeDeviceModulesTest, UpdateKeepsExistingStreaming)
         const auto config = client.createAddDeviceConfig(DeviceInfo(connectionString));
         config.getStreamingOptions().setStreamingType(streamingType);
         const MirroredDeviceConfigPtr dev = client.addDevice(connectionString, config);
-        ASSERT_EQ(dev.getStreamingSources().getCount(), 1u);
+        ASSERT_EQ(dev.getStreamingSources().getCount(), 1u) << streamingType;
         dev.removeStreamingSource(dev.getStreamingSources()[0].getConnectionString());
         dev.addStreaming("daq.ns://[::1]:7420");
 
         triggerUpdateEnd(client, dev).get();
 
         const auto sources = dev.getStreamingSources();
-        ASSERT_EQ(sources.getCount(), 1u);
-        ASSERT_EQ(sources[0].getConnectionString(), "daq.ns://[::1]:7420");
+        ASSERT_EQ(sources.getCount(), 1u) << streamingType;
+        ASSERT_EQ(sources[0].getConnectionString(), "daq.ns://[::1]:7420") << streamingType;
     }
 }
 

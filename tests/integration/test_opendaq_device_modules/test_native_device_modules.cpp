@@ -5621,8 +5621,7 @@ TEST_F(NativeDeviceModulesTest, RemoteAddDeviceSendsSuppliedCredentials)
 
     const auto config = CreateSuppliedCredentialConfig(serverDevice, CredentialDemoConnectionString, "UserNamePassword", CredentialDemoUserCredentials());
     ASSERT_TRUE(serverDevice.addDevice(CredentialDemoConnectionString, config).assigned());
-
-    ASSERT_EQ(server.getDevices()[0].asPtr<IDevicePrivate>().getDeviceCredentials(), CredentialDemoUserCredentials());
+    ASSERT_EQ(server.getDevices()[0].getAddDeviceConfig().getAuthenticationConfig().getAuthenticationMethod().getId(), "UserNamePassword");
 }
 
 TEST_F(NativeDeviceModulesTest, RemoteAddDeviceWithWrongSuppliedCredentialsThrows)

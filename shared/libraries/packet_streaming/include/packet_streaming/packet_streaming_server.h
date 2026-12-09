@@ -74,7 +74,7 @@ private:
     std::unordered_map<size_t, CacheableBuffersGroup> cacheableBuffersGroups;
     size_t currentCacheablePacketGroupId;
 
-    std::unordered_map<uint32_t, DataDescriptorPtr> dataDescriptors;
+    std::unordered_set<uint32_t> signalsWithKnownDescriptor;
     PacketCollectionPtr packetCollection;
     size_t releaseThreshold;
     const bool attachTimestampToPacketBuffer;

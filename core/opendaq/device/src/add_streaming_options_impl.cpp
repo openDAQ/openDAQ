@@ -10,28 +10,28 @@ BEGIN_NAMESPACE_OPENDAQ
 namespace add_streaming_options
 {
 static const char* StreamingType = "StreamingType";
-static const char* StreamingMode = "StreamingMode";
+static const char* StreamingTopology = "StreamingTopology";
 
 static const char* PropValuesKey = "propValues";
 
-StringPtr toString(daq::StreamingMode mode)
+StringPtr toString(daq::StreamingTopology topology)
 {
-    switch (mode)
+    switch (topology)
     {
-        case daq::StreamingMode::MinHops:
+        case daq::StreamingTopology::MinHops:
             return "MinHops";
-        case daq::StreamingMode::MinConnections:
+        case daq::StreamingTopology::MinConnections:
             return "MinConnections";
     }
 
-    DAQ_THROW_EXCEPTION(InvalidParameterException, "Unknown streaming mode {}", static_cast<Int>(mode));
+    DAQ_THROW_EXCEPTION(InvalidParameterException, "Unknown streaming topology {}", static_cast<Int>(topology));
 }
 
-DictPtr<Int, IString> streamingModeNames()
+DictPtr<Int, IString> streamingTopologyNames()
 {
     auto names = Dict<Int, IString>();
-    for (const auto mode : {daq::StreamingMode::MinHops, daq::StreamingMode::MinConnections})
-        names.set(static_cast<Int>(mode), toString(mode));
+    for (const auto topology : {daq::StreamingTopology::MinHops, daq::StreamingTopology::MinConnections})
+        names.set(static_cast<Int>(topology), toString(topology));
     return names;
 }
 }
@@ -59,8 +59,9 @@ AddStreamingOptionsImpl::AddStreamingOptionsImpl(const DictPtr<IString, IStreami
     Super::addProperty(StringPropertyBuilder(add_streaming_options::StreamingType, DefaultStreamingType)
                            .setSelectionValues(selectionValues)
                            .build());
-    addOptionsProperty(SparseSelectionPropertyBuilder(
-        add_streaming_options::StreamingMode, add_streaming_options::streamingModeNames(), static_cast<Int>(StreamingMode::MinHops)));
+    addOptionsProperty(SparseSelectionPropertyBuilder(add_streaming_options::StreamingTopology,
+                                                      add_streaming_options::streamingTopologyNames(),
+                                                      static_cast<Int>(DefaultStreamingTopology)));
 
     for (const auto& [typeId, streamingType] : listedTypes)
     {
@@ -120,20 +121,20 @@ ErrCode AddStreamingOptionsImpl::getStreamingConfig(IAddStreamingConfig** config
     });
 }
 
-ErrCode AddStreamingOptionsImpl::getStreamingMode(StreamingMode* mode)
+ErrCode AddStreamingOptionsImpl::getStreamingTopology(StreamingTopology* topology)
 {
-    OPENDAQ_PARAM_NOT_NULL(mode);
+    OPENDAQ_PARAM_NOT_NULL(topology);
 
     return daqTry([&]
     {
-        const Int value = objPtr.getPropertyValue(add_streaming_options::StreamingMode);
-        *mode = static_cast<StreamingMode>(value);
+        const Int value = objPtr.getPropertyValue(add_streaming_options::StreamingTopology);
+        *topology = static_cast<StreamingTopology>(value);
     });
 }
 
-ErrCode AddStreamingOptionsImpl::setStreamingMode(StreamingMode mode)
+ErrCode AddStreamingOptionsImpl::setStreamingTopology(StreamingTopology topology)
 {
-    return Super::setPropertyValue(String(add_streaming_options::StreamingMode), Integer(static_cast<Int>(mode)));
+    return Super::setPropertyValue(String(add_streaming_options::StreamingTopology), Integer(static_cast<Int>(topology)));
 }
 
 ErrCode AddStreamingOptionsImpl::clone(IPropertyObject** cloned)
@@ -164,7 +165,7 @@ ErrCode AddStreamingOptionsImpl::updateInternal(ISerializedObject* obj, IBaseObj
         if (!saved.hasKey(add_streaming_options::PropValuesKey))
         {
             checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::StreamingType)));
-            checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::StreamingMode)));
+            checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::StreamingTopology)));
             return;
         }
 
@@ -173,10 +174,10 @@ ErrCode AddStreamingOptionsImpl::updateInternal(ISerializedObject* obj, IBaseObj
         const auto selected = SavedStreamingType(saved);
         checkErrorInfo(setStreamingType(isSelectable(selected) ? selected : nullptr));
 
-        if (values.hasKey(add_streaming_options::StreamingMode))
-            checkErrorInfo(setStreamingMode(static_cast<StreamingMode>(values.readInt(add_streaming_options::StreamingMode))));
+        if (values.hasKey(add_streaming_options::StreamingTopology))
+            checkErrorInfo(setStreamingTopology(static_cast<StreamingTopology>(values.readInt(add_streaming_options::StreamingTopology))));
         else
-            checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::StreamingMode)));
+            checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::StreamingTopology)));
 
         for (const auto& typeId : offeredTypeIds(true))
         {

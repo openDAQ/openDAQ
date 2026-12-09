@@ -326,7 +326,7 @@ public:
         return instance;
     }
 
-    InstancePtr CreateGatewayInstance()
+    InstancePtr CreateGatewayInstance(bool withStreamingServers = true)
     {
         auto logger = Logger();
         auto scheduler = Scheduler(logger);
@@ -350,9 +350,11 @@ public:
 
         ConnectLeafDeviceToGateway(instance, 1u);
 
-        addLtServer(instance, WEBSOCKET_STREAMING_PORT, WEBSOCKET_CONTROL_PORT);
-
-        addNativeServer(instance, NATIVE_PORT);
+        if (withStreamingServers)
+            addLtServer(instance, WEBSOCKET_STREAMING_PORT, WEBSOCKET_CONTROL_PORT);
+        // A native-structure gateway needs its native server for the configuration connection
+        if (withStreamingServers || std::get<0>(GetParam()) == StructureProtocolType::Native)
+            addNativeServer(instance, NATIVE_PORT);
         if (std::get<0>(GetParam()) == StructureProtocolType::OpcUa)
             addOpcuaServer(instance, OPCUA_PORT);
 
@@ -404,7 +406,7 @@ public:
         return secondLeafDevice;
     }
 
-    InstancePtr CreateClientInstance(uint16_t heuristicValue)
+    InstancePtr CreateClientInstance(uint16_t heuristicValue, bool expectStreaming = true)
     {
         auto logger = Logger();
         auto scheduler = Scheduler(logger);
@@ -435,7 +437,8 @@ public:
                 expectedInputPortStreamingCnt = 1;
         }
 
-        EXPECT_TRUE(waitForStreamingSources(gatewayDevice, minHops ? 2 : 1, expectedInputPortStreamingCnt)) << "gateway device";
+        if (expectStreaming)
+            EXPECT_TRUE(waitForStreamingSources(gatewayDevice, minHops ? 2 : 1, expectedInputPortStreamingCnt)) << "gateway device";
         return instance;
     }
 };
@@ -607,7 +610,7 @@ INSTANTIATE_TEST_SUITE_P(SubDevicesReconnectionTestGroup,
                                                          StreamingProtocolType::NativeStreaming,
                                                          StreamingProtocolType::NativeStreaming)));
 
-// The client adds a gateway over OPC UA under MinHops, with a leaf behind it that advertises LT streaming.
+// The client adds a gateway over OPC UA, by default under MinHops, with a leaf behind it that advertises LT streaming.
 // The leaf accepts only authenticated users, LT streaming excepted.
 class SubDevicesStreamingTypeTest : public SubDevicesTest
 {
@@ -675,7 +678,7 @@ public:
         addOpcuaServer(gateway, OPCUA_PORT);
     }
 
-    void addGateway(const StringPtr& streamingType)
+    void addGateway(const StringPtr& streamingType, StreamingTopology topology = StreamingTopology::MinHops)
     {
         client = test_helpers::createInstance("[[none]]", "client");
         addOpcuaClientModule(client);
@@ -685,7 +688,7 @@ public:
         const auto connectionString = opcuaConnectionString(OPCUA_PORT);
         const auto config = client.createAddDeviceConfig(DeviceInfo(connectionString));
         config.getStreamingOptions().setStreamingType(streamingType);
-        config.getStreamingOptions().setStreamingMode(StreamingMode::MinHops);
+        config.getStreamingOptions().setStreamingTopology(topology);
         gatewayDevice = client.addDevice(connectionString, config);
         leafDevice = gatewayDevice.getDevices()[0];
 
@@ -743,3 +746,68 @@ TEST_F(SubDevicesStreamingTypeTest, AutoTriesTheNextTypeBelowGatewayWithoutStrea
     assertProtocol(leafSources[0], "daq.lt");
     ASSERT_EQ(leafSignal.getActiveStreamingSource(), leafSources[0].getConnectionString());
 }
+
+TEST_F(SubDevicesStreamingTypeTest, AutoFallsBackToNestedDevicesWithMinConnections)
+{
+    SKIP_TEST_MAC_CI;
+    createLeaf(true);
+    createGateway(false);
+    addGateway("Auto", StreamingTopology::MinConnections);
+
+    ASSERT_EQ(gatewayDevice.getStreamingSources().getCount(), 0u);
+
+    const auto leafSources = leafDevice.getStreamingSources();
+    ASSERT_EQ(leafSources.getCount(), 1u);
+    assertProtocol(leafSources[0], "daq.lt");
+    ASSERT_EQ(leafSignal.getActiveStreamingSource(), leafSources[0].getConnectionString());
+}
+
+class SubDevicesGatewayWithoutStreamingTest : public SubDevicesTest
+{
+};
+
+TEST_P(SubDevicesGatewayWithoutStreamingTest, MinConnectionsFallsBackOnlyForGatewayWithNoAdvertisedStreaming)
+{
+    SKIP_TEST_MAC_CI;
+    // A native-structure gateway advertises streaming with its configuration, so its nested devices don't fall back
+    const bool nativeStructure = std::get<0>(GetParam()) == StructureProtocolType::Native;
+    auto firstLeafDevice = CreateLeafDeviceInstance(1u);
+    auto gateway = CreateGatewayInstance(false);
+    auto client = CreateClientInstance(MIN_CONNECTIONS, !nativeStructure);
+
+    bool success{false};
+    InstancePtr secondLeafDevice = addSecondLeafDevice(gateway, client, success);
+    ASSERT_TRUE(success);
+
+    const bool nativeStreaming = std::get<2>(GetParam()) == StreamingProtocolType::NativeStreaming;
+    if (!nativeStructure)
+        ASSERT_TRUE(waitForStreamingSources(client, 1, nativeStreaming ? 1 : 0));
+
+    const MirroredDeviceConfigPtr clientGateway = client.getDevices()[0];
+    ASSERT_EQ(clientGateway.getStreamingSources().getCount(), 0u);
+
+    const auto clientLeaves = clientGateway.getDevices();
+    ASSERT_EQ(clientLeaves.getCount(), nativeStructure ? 2u : 1u);
+    for (const MirroredDeviceConfigPtr& clientLeaf : clientLeaves)
+    {
+        if (nativeStructure)
+        {
+            ASSERT_EQ(clientLeaf.getStreamingSources().getCount(), 0u) << clientLeaf.getGlobalId();
+            continue;
+        }
+
+        ASSERT_EQ(clientLeaf.getStreamingSources().getCount(), 1u) << clientLeaf.getGlobalId();
+        const auto leafStreaming = clientLeaf.getStreamingSources()[0].getConnectionString();
+        for (const MirroredSignalConfigPtr& signal : clientLeaf.getSignals(search::Recursive(search::Visible())))
+            ASSERT_EQ(signal.getActiveStreamingSource(), leafStreaming) << signal.getGlobalId();
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(SubDevicesGatewayWithoutStreamingTestGroup,
+                         SubDevicesGatewayWithoutStreamingTest,
+                         testing::Values(std::make_tuple(StructureProtocolType::OpcUa,
+                                                         StreamingProtocolType::NativeStreaming,
+                                                         StreamingProtocolType::NativeStreaming),
+                                         std::make_tuple(StructureProtocolType::Native,
+                                                         StreamingProtocolType::WebsocketStreaming,
+                                                         StreamingProtocolType::WebsocketStreaming)));

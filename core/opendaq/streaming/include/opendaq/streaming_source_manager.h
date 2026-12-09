@@ -23,10 +23,11 @@
 #include <coreobjects/property_object_internal_ptr.h>
 #include <opendaq/mirrored_device_config_ptr.h>
 #include <opendaq/streaming_type_utils.h>
+#include <algorithm>
 #include <atomic>
-#include <fmt/ranges.h>
 #include <map>
 #include <optional>
+#include <utility>
 #include <unordered_set>
 #include <opendaq/ids_parser.h>
 #include <opendaq/custom_log.h>
@@ -61,6 +62,18 @@ public:
     void stop();
 
 private:
+    // Failures are ordered by how far an attempt got, so the furthest of several attempts is the result.
+    // The attached results come last.
+    enum class AttachStreamingResult
+    {
+        NoStreamingAdvertised,
+        NotAdvertised,
+        NoTransportOption,
+        ConnectionFailed,
+        Attached,
+        AlreadyAttached
+    };
+
     void coreEventCallback(ComponentPtr& sender, CoreEventArgsPtr& eventArgs);
 
     void componentAdded(const ComponentPtr& sender, const CoreEventArgsPtr& eventArgs);
@@ -71,15 +84,17 @@ private:
 
     static ListPtr<IMirroredDeviceConfig> getAllDevicesRecursively(const MirroredDeviceConfigPtr& device);
 
-    ListPtr<IAddressInfo> getSuitableAddressesInfo(const ListPtr<IAddressInfo>& availableAddressesInfo,
-                                                   const AddressInfoPtr& deviceConnectionAddress);
+    std::vector<AddressInfoPtr> getSuitableAddressesInfo(const ListPtr<IAddressInfo>& availableAddressesInfo,
+                                                         const AddressInfoPtr& deviceConnectionAddress);
     static AddressInfoPtr getDeviceConnectionAddress(const DevicePtr& device);
     void completeStreamingConnections(const MirroredDeviceConfigPtr& topDevice);
-    void attachStreamingToDevice(const MirroredDeviceConfigPtr& device);
-    StreamingPtr connectStreaming(const MirroredDeviceConfigPtr& device,
-                                  const AddStreamingConfigPtr& streamingConfig,
-                                  const AddressInfoPtr& deviceConnectionAddress,
-                                  const std::unordered_map<std::string, ListPtr<IAddressInfo>>& discoveredAddrsByProtocol);
+    static bool hasStreaming(const MirroredDeviceConfigPtr& device, const AddStreamingConfigPtr& config);
+    AttachStreamingResult attachStreamingToDevice(const MirroredDeviceConfigPtr& device);
+    std::pair<AttachStreamingResult, StreamingPtr> connectStreaming(
+        const MirroredDeviceConfigPtr& device,
+        const AddStreamingConfigPtr& streamingConfig,
+        const AddressInfoPtr& deviceConnectionAddress,
+        const std::unordered_map<std::string, ListPtr<IAddressInfo>>& discoveredAddrsByProtocol);
     std::unordered_map<std::string, ListPtr<IAddressInfo>> buildDiscoveredStreamingAddrsByProtocol(const MirroredDeviceConfigPtr& device);
     static AddStreamingConfigPtr StreamingConfigWithCredentials(const AddDeviceConfigPtr& deviceConfig,
                                                                 const DictPtr<IString, IString>& streamingCredentials);
@@ -89,7 +104,7 @@ private:
     AddStreamingConfigPtr streamingConfig;
     LoggerComponentPtr loggerComponent;
 
-    StreamingMode streamingMode;
+    StreamingTopology streamingTopology;
     AddressType primaryAddressType;
     std::atomic<bool> stopped{false};
 };
@@ -112,7 +127,7 @@ inline StreamingSourceManager::StreamingSourceManager(const ContextPtr& context,
     , ownerDeviceRef(ownerDevice)
     , streamingConfig(StreamingConfigWithCredentials(ownerDevice.getAddDeviceConfig(), streamingCredentials))
     , loggerComponent(context.getLogger().getOrAddComponent(fmt::format("StreamingSourceManager({})", ownerDevice.getGlobalId())))
-    , streamingMode(ownerDevice.getAddDeviceConfig().getStreamingOptions().getStreamingMode())
+    , streamingTopology(ownerDevice.getAddDeviceConfig().getStreamingOptions().getStreamingTopology())
     , primaryAddressType(ownerDevice.getAddDeviceConfig().getPrimaryAddressType())
 {
     this->context.getOnCoreEvent() += event(this, &StreamingSourceManager::coreEventCallback);
@@ -164,20 +179,13 @@ inline void StreamingSourceManager::componentAdded(const ComponentPtr& sender, c
 
     if (auto topAddedDevice = addedComponent.asPtrOrNull<IMirroredDeviceConfig>(); topAddedDevice.assigned())
     {
-        if (addedComponentGlobalId == ownerDeviceGlobalId || streamingMode == StreamingMode::MinHops)
-            completeStreamingConnections(topAddedDevice);
+        completeStreamingConnections(topAddedDevice);
 
-        if (streamingMode == StreamingMode::MinHops)
-        {
-            // enable streaming separately for top added and each of the nested devices - from bottom to top
-            const auto allDevicesInTree = getAllDevicesRecursively(topAddedDevice);
-            for (const auto& device : allDevicesInTree)
+        // enable streaming separately for top added and each nested device with its own streaming sources - from bottom to top
+        const auto allDevicesInTree = getAllDevicesRecursively(topAddedDevice);
+        for (const auto& device : allDevicesInTree)
+            if (device == topAddedDevice || device.getStreamingSources().getCount() > 0)
                 enableStreamingForAddedComponent(device);
-        }
-        else
-        {
-            enableStreamingForAddedComponent(topAddedDevice);
-        }
     }
     else
     {
@@ -210,8 +218,7 @@ inline void StreamingSourceManager::componentUpdated(const ComponentPtr& sender,
         }
         else
         {
-            if (auto updatedDevice = updatedComponent.asPtrOrNull<IMirroredSignalConfig>();
-                updatedDevice.assigned() && streamingMode == StreamingMode::MinHops)
+            if (auto updatedDevice = updatedComponent.asPtrOrNull<IMirroredDeviceConfig>(); updatedDevice.assigned())
                 completeStreamingConnections(updatedDevice);
             enableStreamingForUpdatedComponent(updatedComponent);
         }
@@ -231,9 +238,7 @@ inline void StreamingSourceManager::enableStreamingForAddedComponent(const Compo
             return IdsParser::isNestedComponentId(comp.getGlobalId(), addedComponentId) || comp.getGlobalId() == addedComponentId;
         }
     );
-    auto ancestorDevices = List<IDevice>();
-    if (streamingMode == StreamingMode::MinHops) // skip nested devices' streamings if MinHops disabled
-        ancestorDevices = ownerDevice.getDevices(search::Recursive(search::Custom(isAncestorOrAddedComponent)));
+    auto ancestorDevices = ownerDevice.getDevices(search::Recursive(search::Custom(isAncestorOrAddedComponent)));
     ancestorDevices.pushFront(ownerDevice);
 
     // collect all relevant streaming sources for the added component by retrieving sources from itself (if it is device)
@@ -436,8 +441,8 @@ inline ListPtr<IMirroredDeviceConfig> StreamingSourceManager::getAllDevicesRecur
     return result;
 }
 
-inline ListPtr<IAddressInfo> StreamingSourceManager::getSuitableAddressesInfo(const ListPtr<IAddressInfo>& availableAddressesInfo,
-                                                                              const AddressInfoPtr& deviceConnectionAddress)
+inline std::vector<AddressInfoPtr> StreamingSourceManager::getSuitableAddressesInfo(const ListPtr<IAddressInfo>& availableAddressesInfo,
+                                                                                    const AddressInfoPtr& deviceConnectionAddress)
 {
     auto sorted = sortAddressInfos(availableAddressesInfo, primaryAddressType);
     if (deviceConnectionAddress.assigned())
@@ -449,10 +454,7 @@ inline ListPtr<IAddressInfo> StreamingSourceManager::getSuitableAddressesInfo(co
         std::stable_partition(sorted.begin(), sorted.end(), isConnectionAddress);
     }
 
-    auto result = List<IAddressInfo>();
-    for (const auto& addressInfo : sorted)
-        result.pushBack(addressInfo);
-    return result;
+    return sorted;
 }
 
 inline AddressInfoPtr StreamingSourceManager::getDeviceConnectionAddress(const DevicePtr& device)
@@ -479,25 +481,181 @@ inline AddressInfoPtr StreamingSourceManager::getDeviceConnectionAddress(const D
 
 inline void StreamingSourceManager::completeStreamingConnections(const MirroredDeviceConfigPtr& topDevice)
 {
-    if (streamingMode == StreamingMode::MinHops)
+    // An ancestor counts when its state is past result
+    const auto ancestorPasses = [this](const MirroredDeviceConfigPtr& device, AttachStreamingResult result)
+    {
+        const auto ownerDevice = ownerDeviceRef.assigned() ? ownerDeviceRef.getRef() : nullptr;
+        if (!ownerDevice.assigned() || device.getGlobalId() == ownerDevice.getGlobalId())
+            return false;
+
+        const auto state = [this](const MirroredDeviceConfigPtr& parentDevice)
+        {
+            if (hasStreaming(parentDevice, streamingConfig))
+                return AttachStreamingResult::AlreadyAttached;
+            const auto capabilities = parentDevice.getInfo().getServerCapabilities();
+            return std::any_of(capabilities.begin(), capabilities.end(), isStreamingCapability)
+                       ? AttachStreamingResult::NotAdvertised
+                       : AttachStreamingResult::NoStreamingAdvertised;
+        };
+
+        for (auto parent = device.getParent(); parent.assigned(); parent = parent.getParent())
+        {
+            if (const auto parentDevice = parent.asPtrOrNull<IMirroredDeviceConfig>();
+                parentDevice.assigned() && state(parentDevice) > result)
+                return true;
+            if (parent.getGlobalId() == ownerDevice.getGlobalId())
+                break;
+        }
+        return false;
+    };
+
+    const auto protocol = [this]() -> std::string
+    {
+        return streamingConfig.assigned() ? fmt::format(" for {} protocol", streamingConfig.getStreamingType().getConnectionStringPrefix())
+                                          : "";
+    };
+
+    const auto isAttached = [](AttachStreamingResult result) { return result >= AttachStreamingResult::Attached; };
+
+    const auto warnNoStreaming = [this, &protocol, &isAttached](const MirroredDeviceConfigPtr& device, AttachStreamingResult result)
+    {
+        if (isAttached(result))
+            return;
+
+        if (result == AttachStreamingResult::NoStreamingAdvertised && !streamingConfig.assigned())
+        {
+            LOG_D("Device {} advertises no streaming", device.getGlobalId());
+            return;
+        }
+
+        const auto reason = [this, result]() -> std::string
+        {
+            switch (result)
+            {
+                case AttachStreamingResult::NoStreamingAdvertised:
+                    return "the device advertises no streaming";
+                case AttachStreamingResult::NotAdvertised:
+                    return streamingConfig.assigned() ? "the device does not advertise it"
+                                                      : "the device advertises no loaded streaming protocol";
+                case AttachStreamingResult::NoTransportOption:
+                    return "no capability announces the selected transport option";
+                case AttachStreamingResult::ConnectionFailed:
+                    return "no advertised address connected";
+                case AttachStreamingResult::Attached:
+                case AttachStreamingResult::AlreadyAttached:
+                    break;
+            }
+            return "";
+        };
+
+        LOG_W("Device {} failed to automatically add streaming connection{}: {}", device.getGlobalId(), protocol(), reason());
+    };
+
+    if (streamingTopology == StreamingTopology::MinHops)
     {
         // The order of handling nested devices is important since we need to establish streaming connections
         // for the leaf devices first. The custom function is used to get the list of sub-devices
         // recursively, because using the recursive search filter does not guarantee the required order
         const auto allDevicesInTree = getAllDevicesRecursively(topDevice);
+        std::vector<std::pair<MirroredDeviceConfigPtr, AttachStreamingResult>> devicesWithoutStreaming;
         for (const auto& device : allDevicesInTree)
+            if (const auto result = attachStreamingToDevice(device); !isAttached(result))
+                devicesWithoutStreaming.emplace_back(device, result);
+
+        for (const auto& [device, result] : devicesWithoutStreaming)
         {
-            attachStreamingToDevice(device);
+            if (ancestorPasses(device, AttachStreamingResult::Attached))
+            {
+                LOG_I("MinHops fallback: device {} has no streaming connection of its own{}, it streams through its parent",
+                      device.getGlobalId(),
+                      protocol());
+            }
+            else
+                warnNoStreaming(device, result);
         }
     }
-    else
+    // slight hack: MinConnections fallback is limited to not break existing setups
+    else if (const auto fallbackLimit = AttachStreamingResult::NoStreamingAdvertised; !ancestorPasses(topDevice, fallbackLimit))
     {
-        attachStreamingToDevice(topDevice);
+        const auto attachWithFallback = [&](const MirroredDeviceConfigPtr& device, const auto& self) -> void
+        {
+            const auto result = attachStreamingToDevice(device);
+            if (isAttached(result))
+                return;
+
+            warnNoStreaming(device, result);
+
+            if (result > fallbackLimit)
+                return;
+
+            const auto childDevices = device.getDevices();
+            if (childDevices.getCount() == 0)
+                return;
+
+            LOG_I("MinConnections fallback: device {} has no streaming connection{}, its nested devices connect their own",
+                  device.getGlobalId(),
+                  protocol());
+            for (const auto& childDevice : childDevices)
+                self(childDevice, self);
+        };
+        attachWithFallback(topDevice, attachWithFallback);
     }
 }
 
-inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDeviceConfigPtr& device)
+inline bool StreamingSourceManager::hasStreaming(const MirroredDeviceConfigPtr& device, const AddStreamingConfigPtr& config)
 {
+    const auto getPrefix = [](const std::string& connectionString)
+    {
+        const auto end = connectionString.find("://");
+        return connectionString.substr(0, end);
+    };
+
+    const auto sources = device.getStreamingSources();
+
+    // Without a selected config, any streaming source counts
+    if (!config.assigned())
+        return sources.getCount() > 0;
+
+    const std::string selectedPrefix = config.getStreamingType().getConnectionStringPrefix();
+    for (const auto& source : sources)
+        if (getPrefix(source.getConnectionString()) == selectedPrefix)
+            return true;
+    return false;
+}
+
+inline StreamingSourceManager::AttachStreamingResult StreamingSourceManager::attachStreamingToDevice(const MirroredDeviceConfigPtr& device)
+{
+    if (hasStreaming(device, streamingConfig))
+        return AttachStreamingResult::AlreadyAttached;
+
+    const auto capabilities = device.getInfo().getServerCapabilities();
+    if (std::none_of(capabilities.begin(), capabilities.end(), isStreamingCapability))
+        return AttachStreamingResult::NoStreamingAdvertised;
+
+    // Without a selected config, the loaded types the device advertises are tried in the order of `orderStreamingTypes`,
+    // each with its default config.
+    const auto getConfigsToTry = [this, &device]()
+    {
+        std::vector<AddStreamingConfigPtr> configs;
+        if (streamingConfig.assigned())
+        {
+            configs.push_back(streamingConfig);
+            return configs;
+        }
+
+        const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
+        const auto loadedTypes = getListableStreamingTypes(managerUtils.getAvailableStreamingTypes(), loggerComponent);
+        const auto advertisedTypes = getAdvertisedStreamingTypes(device.getInfo().getServerCapabilities(), loadedTypes);
+        for (const auto& streamingType : orderStreamingTypes(advertisedTypes, device.getMirroredDeviceType()))
+            configs.push_back(AddStreamingConfig(streamingType));
+
+        return configs;
+    };
+
+    const auto configsToTry = getConfigsToTry();
+    if (configsToTry.empty())
+        return AttachStreamingResult::NotAdvertised;
+
     // Get the full address information used for device configuration connection
     const auto deviceConnectionAddress = getDeviceConnectionAddress(device);
 
@@ -505,59 +663,35 @@ inline void StreamingSourceManager::attachStreamingToDevice(const MirroredDevice
     const auto discoveredAddrsByProtocol = buildDiscoveredStreamingAddrsByProtocol(device);
 
     // add the first streaming that connects as the only streaming source
-    std::vector<std::string> triedPrefixes;
-    const auto tryConnect = [&](const AddStreamingConfigPtr& config)
+    auto result = AttachStreamingResult::NotAdvertised;
+    for (const auto& config : configsToTry)
     {
-        triedPrefixes.push_back(config.getStreamingType().getConnectionStringPrefix());
-
-        const auto streaming = connectStreaming(device, config, deviceConnectionAddress, discoveredAddrsByProtocol);
-        if (!streaming.assigned())
-            return false;
-
-        streaming.setActive(true);
-        device.addStreamingSource(streaming);
-        LOG_I("Device {} has automatically added streaming connection {}", device.getGlobalId(), streaming.getConnectionString());
-        return true;
-    };
-
-    if (streamingConfig.assigned())
-    {
-        if (tryConnect(streamingConfig))
-            return;
-    }
-    else
-    {
-        // Without a selected config, the loaded types the device advertises are tried in the order of `orderStreamingTypes`,
-        // each with its default config.
-        const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
-        const auto loadedTypes = getListableStreamingTypes(managerUtils.getAvailableStreamingTypes(), loggerComponent);
-        const auto advertisedTypes = getAdvertisedStreamingTypes(device.getInfo().getServerCapabilities(), loadedTypes);
-        for (const auto& streamingType : orderStreamingTypes(advertisedTypes, device.getMirroredDeviceType()))
-            if (tryConnect(AddStreamingConfig(streamingType)))
-                return;
+        const auto [configResult, streaming] = connectStreaming(device, config, deviceConnectionAddress, discoveredAddrsByProtocol);
+        result = std::max(result, configResult);
+        if (streaming.assigned())
+        {
+            streaming.setActive(true);
+            device.addStreamingSource(streaming);
+            LOG_I("Device {} has automatically added streaming connection {}", device.getGlobalId(), streaming.getConnectionString());
+            return AttachStreamingResult::Attached;
+        }
     }
 
-    if (triedPrefixes.empty())
-        return;
-
-    LOG_W("Device {} failed to automatically add streaming connection for {} {}",
-          device.getGlobalId(),
-          fmt::join(triedPrefixes, ", "),
-          (triedPrefixes.size() == 1) ? "protocol" : "protocols");
+    return result;
 }
 
-inline StreamingPtr StreamingSourceManager::connectStreaming(const MirroredDeviceConfigPtr& device,
-                                                             const AddStreamingConfigPtr& streamingConfig,
-                                                             const AddressInfoPtr& deviceConnectionAddress,
-                                                             const std::unordered_map<std::string, ListPtr<IAddressInfo>>& discoveredAddrsByProtocol)
+inline std::pair<StreamingSourceManager::AttachStreamingResult, StreamingPtr> StreamingSourceManager::connectStreaming(
+    const MirroredDeviceConfigPtr& device,
+    const AddStreamingConfigPtr& streamingConfig,
+    const AddressInfoPtr& deviceConnectionAddress,
+    const std::unordered_map<std::string, ListPtr<IAddressInfo>>& discoveredAddrsByProtocol)
 {
-    // None streaming sources are expected at this stage
-    const auto addedStreamingSources = device.getStreamingSources();
+    auto result = AttachStreamingResult::NotAdvertised;
 
     const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
     const auto requiredStreamingPrefix = streamingConfig.getStreamingType().getConnectionStringPrefix();
 
-    // connect via all allowed streaming capabilities which are not connected yet
+    // connect via all allowed streaming capabilities of the config's type
     for (const auto& cap : device.getInfo().getServerCapabilities())
     {
         if (cap.getProtocolType() != ProtocolType::Streaming)
@@ -578,6 +712,7 @@ inline StreamingPtr StreamingSourceManager::connectStreaming(const MirroredDevic
         if (selected.assigned() && !transport_selection::AnnouncesTransportOption(cap, selected.getId()))
         {
             LOG_D("Device {}: capability {} does not announce the selected transport option", device.getGlobalId(), capabilityProtocolId);
+            result = std::max(result, AttachStreamingResult::NoTransportOption);
             continue;
         }
 
@@ -609,15 +744,11 @@ inline StreamingPtr StreamingSourceManager::connectStreaming(const MirroredDevic
             streamingConnectionStrings.pushBack(withStreamingPort(cap.getConnectionString()));
 
         // try all suitable addresses until the first successful streaming connection
+        result = AttachStreamingResult::ConnectionFailed;
         for (const auto& connectionString : streamingConnectionStrings)
         {
             if (!connectionString.assigned())
                 continue;
-
-            if (std::any_of(addedStreamingSources.begin(),
-                            addedStreamingSources.end(),
-                            [&connectionString](const StreamingPtr& source) { return connectionString == source.getConnectionString(); }))
-                break;
 
             StreamingPtr streaming;
             auto errCode = daqTry(
@@ -629,11 +760,11 @@ inline StreamingPtr StreamingSourceManager::connectStreaming(const MirroredDevic
             if (OPENDAQ_FAILED(errCode))
                 daqClearErrorInfo();
             if (streaming.assigned())
-                return streaming;
+                return {AttachStreamingResult::Attached, streaming};
         }
     }
 
-    return nullptr;
+    return {result, nullptr};
 }
 
 inline std::unordered_map<std::string, ListPtr<IAddressInfo>>

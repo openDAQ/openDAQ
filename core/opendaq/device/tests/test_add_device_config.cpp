@@ -2,6 +2,7 @@
 #include <opendaq/add_component_config_factory.h>
 #include <opendaq/add_device_config_private_ptr.h>
 #include <opendaq/add_streaming_config_private_ptr.h>
+#include <opendaq/add_streaming_options_impl.h>
 #include <opendaq/authentication_method_factory.h>
 #include <opendaq/add_device_config_legacy.h>
 #include <opendaq/address_info_factory.h>
@@ -19,6 +20,10 @@ BEGIN_NAMESPACE_OPENDAQ
 class AddDeviceConfigTest : public testing::Test
 {
 protected:
+    static constexpr StreamingTopology NonDefaultTopology =
+        (AddStreamingOptionsImpl::DefaultStreamingTopology == StreamingTopology::MinHops) ? StreamingTopology::MinConnections
+                                                                                          : StreamingTopology::MinHops;
+
     static DeviceTypePtr createDeviceType(DeviceKind kind, Int port = 7420)
     {
         auto defaultConfig = PropertyObject();
@@ -143,7 +148,7 @@ TEST_F(AddDeviceConfigTest, StreamingDefaults)
     const auto config = createMirroredConfig();
     const auto options = config.getStreamingOptions();
 
-    ASSERT_EQ(options.getStreamingMode(), StreamingMode::MinHops);
+    ASSERT_EQ(options.getStreamingTopology(), StreamingTopology::MinConnections);
     ASSERT_FALSE(options.getStreamingConfig().assigned());
     ASSERT_EQ(options.asPtr<IPropertyObject>().getPropertyValue("StreamingType"), "Auto");
     ASSERT_EQ(options.asPtr<IPropertyObject>().getProperty("StreamingType").getSelectionValues(), List<IString>("None", "Auto", "b", "a"));
@@ -205,8 +210,8 @@ TEST_F(AddDeviceConfigTest, PropertyViewMatchesTypedGetters)
     ASSERT_EQ(configObject.getPropertyValue("PrimaryAddressType"), static_cast<Int>(AddressType::IPv6));
     configObject.setPropertyValue("ScanOnAdd", false);
     ASSERT_FALSE(config.getScanOnAdd());
-    optionsObject.setPropertyValue("StreamingMode", static_cast<Int>(StreamingMode::MinConnections));
-    ASSERT_EQ(options.getStreamingMode(), StreamingMode::MinConnections);
+    optionsObject.setPropertyValue("StreamingTopology", static_cast<Int>(NonDefaultTopology));
+    ASSERT_EQ(options.getStreamingTopology(), NonDefaultTopology);
 }
 
 TEST_F(AddDeviceConfigTest, EnumSelectionValues)
@@ -216,7 +221,7 @@ TEST_F(AddDeviceConfigTest, EnumSelectionValues)
     const DictPtr<Int, IString> addressTypes = config.asPtr<IPropertyObject>().getProperty("PrimaryAddressType").getSelectionValues();
     ASSERT_EQ(addressTypes.getKeyList(), List<Int>(0, 1));
     ASSERT_EQ(addressTypes.getValueList(), List<IString>("IPv4", "IPv6"));
-    const DictPtr<Int, IString> modes = options.asPtr<IPropertyObject>().getProperty("StreamingMode").getSelectionValues();
+    const DictPtr<Int, IString> modes = options.asPtr<IPropertyObject>().getProperty("StreamingTopology").getSelectionValues();
     ASSERT_EQ(modes.getKeyList(), List<Int>(0, 1));
     ASSERT_EQ(modes.getValueList(), List<IString>("MinHops", "MinConnections"));
 
@@ -226,16 +231,16 @@ TEST_F(AddDeviceConfigTest, EnumSelectionValues)
         ASSERT_EQ(config.getPrimaryAddressType(), type);
     }
 
-    for (const auto mode : {StreamingMode::MinHops, StreamingMode::MinConnections})
+    for (const auto mode : {StreamingTopology::MinHops, StreamingTopology::MinConnections})
     {
-        options.setStreamingMode(mode);
-        ASSERT_EQ(options.getStreamingMode(), mode);
+        options.setStreamingTopology(mode);
+        ASSERT_EQ(options.getStreamingTopology(), mode);
     }
 }
 
 TEST_F(AddDeviceConfigTest, ReservedStreamingTypeIdRejected)
 {
-    for (const auto& id : {"", "a.b", "a'b", "StreamingType", "StreamingMode", "None", "Auto"})
+    for (const auto& id : {"", "a.b", "a'b", "StreamingType", "StreamingTopology", "None", "Auto"})
     {
         const auto streamingTypes = Dict<IString, IStreamingType>({{"a", createStreamingType("a")}, {id, createStreamingType("a")}});
         ASSERT_THROW(AddDeviceConfig(createDeviceType(DeviceKind::Mirrored), streamingTypes, nullptr, true), InvalidParameterException)
@@ -255,16 +260,16 @@ TEST_F(AddDeviceConfigTest, StreamingOptionsVisibleOnlyForSelectedType)
         return names;
     };
 
-    ASSERT_EQ(visibleNames(), (std::vector<std::string>{"StreamingType", "StreamingMode"}));
+    ASSERT_EQ(visibleNames(), (std::vector<std::string>{"StreamingType", "StreamingTopology"}));
 
     options.setStreamingType(nullptr);
     ASSERT_EQ(visibleNames(), (std::vector<std::string>{"StreamingType"}));
 
     options.setStreamingType("a");
-    ASSERT_EQ(visibleNames(), (std::vector<std::string>{"StreamingType", "StreamingMode", "a"}));
+    ASSERT_EQ(visibleNames(), (std::vector<std::string>{"StreamingType", "StreamingTopology", "a"}));
 
     options.setStreamingType("Auto");
-    ASSERT_EQ(visibleNames(), (std::vector<std::string>{"StreamingType", "StreamingMode"}));
+    ASSERT_EQ(visibleNames(), (std::vector<std::string>{"StreamingType", "StreamingTopology"}));
 }
 
 TEST_F(AddDeviceConfigTest, StreamingSelection)
@@ -343,7 +348,7 @@ TEST_F(AddDeviceConfigTest, WireFormRoundTrip)
     config.setScanOnAdd(false);
     const auto options = config.getStreamingOptions();
     options.setStreamingType("other");
-    options.setStreamingMode(StreamingMode::MinConnections);
+    options.setStreamingTopology(NonDefaultTopology);
     options.getStreamingConfig().getTypeConfig().setPropertyValue("Id", "changed");
 
     const AddDeviceConfigPtr deserialized = roundTrip(config).asPtr<IAddDeviceConfig>();
@@ -453,7 +458,7 @@ TEST_F(AddDeviceConfigTest, BindSaveForm)
     config.setScanOnAdd(false);
     const auto options = config.getStreamingOptions();
     options.setStreamingType("a");
-    options.setStreamingMode(StreamingMode::MinConnections);
+    options.setStreamingTopology(NonDefaultTopology);
     options.getStreamingConfig().getTypeConfig().setPropertyValue("Id", "changed");
 
     const auto deviceType = createDeviceType(DeviceKind::Mirrored, 7000);
@@ -469,7 +474,7 @@ TEST_F(AddDeviceConfigTest, BindSaveForm)
     ASSERT_EQ(bound.asPtr<IPropertyObject>().getProperty("ScanOnAdd").getDefaultValue(), true);
 
     const auto boundOptions = bound.getStreamingOptions();
-    ASSERT_EQ(boundOptions.getStreamingMode(), StreamingMode::MinConnections);
+    ASSERT_EQ(boundOptions.getStreamingTopology(), NonDefaultTopology);
     ASSERT_EQ(boundOptions.getAvailableStreamingConfigs().getKeyList(), List<IString>("a"));
     ASSERT_EQ(boundOptions.getStreamingConfig().getStreamingType().getObject(), streamingTypes.get("a").getObject());
     ASSERT_EQ(boundOptions.getStreamingConfig().getTypeConfig().getPropertyValue("Id"), "changed");
@@ -497,7 +502,7 @@ TEST_F(AddDeviceConfigTest, BindDefaultStreamingOptions)
 
     const auto boundOptions = bindSaved(serializeForUpdate(config), deviceTypes, streamingTypes).getStreamingOptions();
     ASSERT_EQ(boundOptions.getStreamingType(), "Auto");
-    ASSERT_EQ(boundOptions.getStreamingMode(), StreamingMode::MinHops);
+    ASSERT_EQ(boundOptions.getStreamingTopology(), AddStreamingOptionsImpl::DefaultStreamingTopology);
 }
 
 TEST_F(AddDeviceConfigTest, BindSaveFormTakesUnsetScanOnAddFromCaller)
@@ -565,7 +570,7 @@ TEST_F(AddDeviceConfigTest, BindMalformedSaveForm)
     const auto streamingTypes = Dict<IString, IStreamingType>({{"a", createStreamingType("a")}});
     const auto config = createMirroredConfig();
     config.getStreamingOptions().setStreamingType("a");
-    config.getStreamingOptions().setStreamingMode(StreamingMode::MinConnections);
+    config.getStreamingOptions().setStreamingTopology(NonDefaultTopology);
     const auto valid = serializeForUpdate(config);
 
     const auto replaced = [&valid](const std::string& from, const std::string& to)
@@ -577,7 +582,9 @@ TEST_F(AddDeviceConfigTest, BindMalformedSaveForm)
     };
 
     ASSERT_NO_THROW(bindSaved(valid, deviceTypes, streamingTypes));
-    ASSERT_THROW(bindSaved(replaced(R"("StreamingMode":1)", R"("StreamingMode":99)"), deviceTypes, streamingTypes), InvalidValueException);
+    const auto savedTopology = R"("StreamingTopology":)" + std::to_string(static_cast<Int>(NonDefaultTopology));
+    ASSERT_THROW(bindSaved(replaced(savedTopology, R"("StreamingTopology":99)"), deviceTypes, streamingTypes),
+                 InvalidValueException);
 }
 
 TEST_F(AddDeviceConfigTest, BindDropsUnknownStreamingType)

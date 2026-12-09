@@ -779,7 +779,7 @@ TEST_F(ModuleManagerTypesTest, ReservedStreamingTypeIdLogsWarning)
 
     auto lib = makeModule();
     lib.impl->addDeviceType("mockdev", nullptr, DeviceKind::Mirrored);
-    lib.impl->addStreamingType("StreamingMode", "mockdev", nullptr);
+    lib.impl->addStreamingType("StreamingTopology", "mockdev", nullptr);
     lib.impl->addStreamingType("mockstr", "mockdev", nullptr);
     ASSERT_EQ(tryAdd(lib.module), "");
 
@@ -789,7 +789,8 @@ TEST_F(ModuleManagerTypesTest, ReservedStreamingTypeIdLogsWarning)
 
     bool logged = false;
     while (!logged && lastMessage.waitForMessage(1000))
-        logged = lastMessage.getLastMessage().toStdString().find(R"(Streaming type ID "StreamingMode" is reserved)") != std::string::npos;
+        logged =
+            lastMessage.getLastMessage().toStdString().find(R"(Streaming type ID "StreamingTopology" is reserved)") != std::string::npos;
     ASSERT_TRUE(logged);
 }
 

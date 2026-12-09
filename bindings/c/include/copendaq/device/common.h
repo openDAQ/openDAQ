@@ -42,11 +42,11 @@ extern "C"
         daqAddressTypeIPv6
     } daqAddressType;
 
-    typedef enum daqStreamingMode
+    typedef enum daqStreamingTopology
     {
-        daqStreamingModeMinHops = 0,
-        daqStreamingModeMinConnections
-    } daqStreamingMode;
+        daqStreamingTopologyMinHops = 0,
+        daqStreamingTopologyMinConnections
+    } daqStreamingTopology;
 
     typedef enum daqDeviceKind
     {

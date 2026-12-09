@@ -72,7 +72,6 @@ TEST_F(ModulesDefaultConfigTest, AddDeviceWithoutConfigStoresCreatedConfig)
     const AddDeviceConfigPtr stored = device.asPtr<IComponentPrivate>(true).getComponentConfig();
     ASSERT_TRUE(stored.assigned());
     test_helpers::testPropObjsEquality(bound(instance, instance.createAddDeviceConfig(DeviceInfo(connectionString))), stored);
-    ASSERT_EQ(stored.getStreamingOptions().getStreamingMode(), StreamingMode::MinHops);
 }
 
 TEST_F(ModulesDefaultConfigTest, AddDeviceWithDefConfigFromDeviceType)

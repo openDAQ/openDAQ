@@ -26,12 +26,13 @@ BEGIN_NAMESPACE_OPENDAQ
  */
 
 /*!
- * @brief How nested devices of an added device stream.
+ * @brief The topology of streaming connections to nested devices.
  *
- * MinHops serves every nested device that lists the selected Streaming type with its own streaming connection.
- * MinConnections streams every nested device through its parent's connection.
+ * MinHops connects each device with a streaming connection of its own.
+ * MinConnections streams all nested devices through the added device's connection.
+ * The topology is a preference: a device that can't stream as it prefers falls back to the other topology.
  */
-enum class StreamingMode : EnumType
+enum class StreamingTopology : EnumType
 {
     MinHops = 0,
     MinConnections
@@ -48,7 +49,7 @@ enum class StreamingMode : EnumType
  *
  * Lists one streaming config per offered Streaming type as a child object named by the Streaming type ID.
  * Only the selected config is visible.
- * `StreamingMode` is visible only while `None` is not selected.
+ * `StreamingTopology` is visible only while `None` is not selected.
  * The `StreamingType` selection holds `None` and `Auto` followed by the IDs of the listed Streaming types.
  * `Auto` is selected by default, and selects the Streaming type automatically at connection time.
  * A device is added without streaming while `None` is selected.
@@ -93,18 +94,18 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingOptions, IBaseObject)
     virtual ErrCode INTERFACE_FUNC getStreamingConfig(IAddStreamingConfig** config) = 0;
 
     /*!
-     * @brief Gets the streaming mode.
-     * @param[out] mode The streaming mode
+     * @brief Gets the streaming topology.
+     * @param[out] topology The streaming topology
      *
-     * MinHops by default.
+     * MinConnections by default.
      */
-    virtual ErrCode INTERFACE_FUNC getStreamingMode(StreamingMode* mode) = 0;
+    virtual ErrCode INTERFACE_FUNC getStreamingTopology(StreamingTopology* topology) = 0;
 
     /*!
-     * @brief Sets the streaming mode.
-     * @param mode The streaming mode
+     * @brief Sets the streaming topology.
+     * @param topology The streaming topology
      */
-    virtual ErrCode INTERFACE_FUNC setStreamingMode(StreamingMode mode) = 0;
+    virtual ErrCode INTERFACE_FUNC setStreamingTopology(StreamingTopology topology) = 0;
 };
 
 /*!@}*/

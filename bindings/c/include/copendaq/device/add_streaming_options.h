@@ -46,8 +46,8 @@ extern "C"
     daqErrCode EXPORTED daqAddStreamingOptions_getStreamingType(daqAddStreamingOptions* self, daqString** typeId);
     daqErrCode EXPORTED daqAddStreamingOptions_setStreamingType(daqAddStreamingOptions* self, daqString* typeId);
     daqErrCode EXPORTED daqAddStreamingOptions_getStreamingConfig(daqAddStreamingOptions* self, daqAddStreamingConfig** config);
-    daqErrCode EXPORTED daqAddStreamingOptions_getStreamingMode(daqAddStreamingOptions* self, daqStreamingMode* mode);
-    daqErrCode EXPORTED daqAddStreamingOptions_setStreamingMode(daqAddStreamingOptions* self, daqStreamingMode mode);
+    daqErrCode EXPORTED daqAddStreamingOptions_getStreamingTopology(daqAddStreamingOptions* self, daqStreamingTopology* topology);
+    daqErrCode EXPORTED daqAddStreamingOptions_setStreamingTopology(daqAddStreamingOptions* self, daqStreamingTopology topology);
 
 #ifdef __cplusplus
 }

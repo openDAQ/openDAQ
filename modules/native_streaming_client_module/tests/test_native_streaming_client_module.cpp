@@ -8,6 +8,7 @@
 #include <opendaq/module_ptr.h>
 #include <opendaq/login_parameters_factory.h>
 #include <opendaq/authentication_method_factory.h>
+#include <opendaq/connection_params_factory.h>
 #include <coretypes/common.h>
 
 #include <opendaq/context_factory.h>
@@ -75,9 +76,10 @@ TEST_F(NativeStreamingClientModuleTest, EnumerateDevices)
     ASSERT_NO_THROW(deviceInfo = module.getAvailableDevices());
 }
 
-static LoginParametersPtr anonymousLogin()
+static ConnectionParamsPtr anonymousParams(const StringPtr& connectionString)
 {
-    return LoginParametersBuilder().setAuthenticationMethod(StandardAnonymousAuthenticationMethod()).build();
+    const auto loginParameters = LoginParametersBuilder().setAuthenticationMethod(StandardAnonymousAuthenticationMethod()).build();
+    return ConnectionParamsBuilder().setConnectionString(connectionString).setLoginParameters(loginParameters).build();
 }
 
 TEST_F(NativeStreamingClientModuleTest, CreateDeviceConnectionStringNull)
@@ -92,8 +94,8 @@ TEST_F(NativeStreamingClientModuleTest, CreateDeviceConnectionFailed)
 {
     auto module = CreateModule();
 
-    ASSERT_THROW(module.createAuthenticatedDevice("daq.ns://127.0.0.1", nullptr, nullptr, anonymousLogin()), NotFoundException);
-    ASSERT_THROW(module.createAuthenticatedDevice("daq.nd://127.0.0.1", nullptr, nullptr, anonymousLogin()), NotFoundException);
+    ASSERT_THROW(module.createDevice2(nullptr, anonymousParams("daq.ns://127.0.0.1")), NotFoundException);
+    ASSERT_THROW(module.createDevice2(nullptr, anonymousParams("daq.nd://127.0.0.1")), NotFoundException);
 }
 
 TEST_F(NativeStreamingClientModuleTest, PlainCreateNotImplemented)
@@ -403,7 +405,7 @@ TEST_P(ConnectionStringTest, CreateDeviceWrongConnectionString)
 
     StringPtr connectionString = GetParam();
 
-    ASSERT_THROW(module.createAuthenticatedDevice(connectionString, nullptr, nullptr, anonymousLogin()), InvalidParameterException);
+    ASSERT_THROW(module.createDevice2(nullptr, anonymousParams(connectionString)), InvalidParameterException);
 }
 
 TEST_P(ConnectionStringTest, CreateStreamingWrongConnectionString)
@@ -412,7 +414,7 @@ TEST_P(ConnectionStringTest, CreateStreamingWrongConnectionString)
 
     StringPtr connectionString = GetParam();
 
-    ASSERT_THROW(module.createAuthenticatedStreaming(connectionString, nullptr, anonymousLogin()), InvalidParameterException);
+    ASSERT_THROW(module.createStreaming2(anonymousParams(connectionString)), InvalidParameterException);
 }
 
 INSTANTIATE_TEST_SUITE_P(

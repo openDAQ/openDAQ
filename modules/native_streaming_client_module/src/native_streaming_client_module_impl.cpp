@@ -388,7 +388,7 @@ DevicePtr NativeStreamingClientModule::onCreateDevice(const StringPtr& /*connect
                                                       const ComponentPtr& /*parent*/,
                                                       const PropertyObjectPtr& /*config*/)
 {
-    DAQ_THROW_EXCEPTION(NotImplementedException, "Native devices are created through createAuthenticatedDevice");
+    DAQ_THROW_EXCEPTION(NotImplementedException, "Native devices are created only with login parameters");
 }
 
 DevicePtr NativeStreamingClientModule::onCreateDevice2(const ComponentPtr& parent, const ConnectionParamsPtr& params)
@@ -704,7 +704,7 @@ StreamingPtr NativeStreamingClientModule::createNativeStreaming(const StringPtr&
 
 StreamingPtr NativeStreamingClientModule::onCreateStreaming(const StringPtr& /*connectionString*/, const PropertyObjectPtr& /*config*/)
 {
-    DAQ_THROW_EXCEPTION(NotImplementedException, "Native streaming is created through createAuthenticatedStreaming");
+    DAQ_THROW_EXCEPTION(NotImplementedException, "Native streaming is created only with login parameters");
 }
 
 StreamingPtr NativeStreamingClientModule::onCreateStreaming2(const ConnectionParamsPtr& params)

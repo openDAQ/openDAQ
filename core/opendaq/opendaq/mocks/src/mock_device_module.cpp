@@ -77,15 +77,6 @@ ErrCode MockDeviceModuleImpl::getAvailableDeviceTypes(IDict** deviceTypes)
     return OPENDAQ_SUCCESS;
 }
 
-ErrCode MockDeviceModuleImpl::createAuthenticatedDevice(IDevice** /*device*/,
-                                                        IString* /*connectionString*/,
-                                                        IComponent* /*parent*/,
-                                                        IPropertyObject* /*config*/,
-                                                        ILoginParameters* /*loginParameters*/)
-{
-    return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);
-}
-
 ErrCode MockDeviceModuleImpl::getCanonicalConnectionString(IString* connectionString, IString** canonicalConnectionString)
 {
     OPENDAQ_PARAM_NOT_NULL(canonicalConnectionString);
@@ -168,14 +159,6 @@ ErrCode MockDeviceModuleImpl::getModuleInfo(daq::IModuleInfo** info)
 }
 
 ErrCode MockDeviceModuleImpl::createStreaming(IStreaming** /*streaming*/, IString* /*connectionString*/, IPropertyObject* /*config*/)
-{
-    return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);
-}
-
-ErrCode MockDeviceModuleImpl::createAuthenticatedStreaming(IStreaming** /*streaming*/,
-                                                           IString* /*connectionString*/,
-                                                           IPropertyObject* /*config*/,
-                                                           ILoginParameters* /*loginParameters*/)
 {
     return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);
 }

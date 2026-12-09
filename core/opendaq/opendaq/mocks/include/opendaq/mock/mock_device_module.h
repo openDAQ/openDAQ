@@ -29,11 +29,6 @@ public:
     daq::ErrCode INTERFACE_FUNC getAvailableDevices(daq::IList** availableDevices) override;
     daq::ErrCode INTERFACE_FUNC getAvailableDeviceTypes(daq::IDict** deviceTypes) override;
     daq::ErrCode INTERFACE_FUNC createDevice(daq::IDevice** device, daq::IString* connectionString, daq::IComponent* parent, daq::IPropertyObject* config) override;
-    daq::ErrCode INTERFACE_FUNC createAuthenticatedDevice(daq::IDevice** device,
-                                                          daq::IString* connectionString,
-                                                          daq::IComponent* parent,
-                                                          daq::IPropertyObject* config,
-                                                          daq::ILoginParameters* loginParameters) override;
     daq::ErrCode INTERFACE_FUNC getCanonicalConnectionString(daq::IString* connectionString, daq::IString** canonicalConnectionString) override;
 
     daq::ErrCode INTERFACE_FUNC getAvailableFunctionBlockTypes(daq::IDict** functionBlockTypes) override;
@@ -43,10 +38,6 @@ public:
     daq::ErrCode INTERFACE_FUNC createServer(daq::IServer** server, daq::IString* serverType, daq::IDevice* rootDevice, daq::IPropertyObject* config) override;
 
     daq::ErrCode INTERFACE_FUNC createStreaming(daq::IStreaming** streaming, daq::IString* connectionString, daq::IPropertyObject* config) override;
-    daq::ErrCode INTERFACE_FUNC createAuthenticatedStreaming(daq::IStreaming** streaming,
-                                                             daq::IString* connectionString,
-                                                             daq::IPropertyObject* config,
-                                                             daq::ILoginParameters* loginParameters) override;
     daq::ErrCode INTERFACE_FUNC createDevice2(daq::IDevice** device, daq::IComponent* parent, daq::IConnectionParams* params) override;
     daq::ErrCode INTERFACE_FUNC createStreaming2(daq::IStreaming** streaming, daq::IConnectionParams* params) override;
     daq::ErrCode INTERFACE_FUNC getAvailableStreamingTypes(daq::IDict** streamingTypes) override;

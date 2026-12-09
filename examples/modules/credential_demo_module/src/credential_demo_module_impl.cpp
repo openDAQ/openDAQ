@@ -38,8 +38,8 @@ DevicePtr CredentialDemoModule::onCreateDevice(const StringPtr& /*connectionStri
                                                const PropertyObjectPtr& /*config*/)
 {
     // Deliberately not implemented - this module's device type always adds authentication methods
-    // ("Anonymous" first), so `ModuleManagerImpl` only ever calls `createAuthenticatedDevice` for it, never
-    // this plain entry point (see onCreateDevice2 for how an "Anonymous" connection is handled).
+    // ("Anonymous" first), so `ModuleManagerImpl` always passes login parameters to `createDevice2` for it,
+    // and onCreateDevice2 only falls back to this plain entry point without them.
     DAQ_THROW_EXCEPTION(NotImplementedException, "CredentialDemoDevice only connects through the authenticated path");
 }
 
@@ -89,9 +89,8 @@ DictPtr<IString, IStreamingType> CredentialDemoModule::onGetAvailableStreamingTy
 StreamingPtr CredentialDemoModule::onCreateStreaming(const StringPtr& /*connectionString*/, const PropertyObjectPtr& /*config*/)
 {
     // Deliberately not implemented - this streaming type's methods are inherited from the device type above
-    // (which always adds "Anonymous" first), so `ModuleManagerImpl` only ever calls
-    // `createAuthenticatedStreaming` for it, never this plain entry point (see onCreateStreaming2 for how an
-    // "Anonymous" streaming attach is handled).
+    // (which always adds "Anonymous" first), so `ModuleManagerImpl` always passes login parameters to
+    // `createStreaming2` for it, and onCreateStreaming2 only falls back to this plain entry point without them.
     DAQ_THROW_EXCEPTION(NotImplementedException, "CredentialDemoStreaming only connects through the authenticated path");
 }
 

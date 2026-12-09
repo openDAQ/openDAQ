@@ -125,7 +125,7 @@ public:
         OPENDAQ_PARAM_NOT_NULL(device);
 
         ConnectionParamsPtr params;
-        const ErrCode errCode = wrapHandlerReturn(this, &Module::createConnectionParams, params, connectionString, config, nullptr);
+        const ErrCode errCode = wrapHandlerReturn(this, &Module::createConnectionParams, params, connectionString, config);
         OPENDAQ_RETURN_IF_FAILED(errCode);
 
         return createDevice2(device, parent, params);
@@ -165,36 +165,6 @@ public:
 
         *device = createdDevice.detach();
         return errCode;
-    }
-
-    /*!
-     * @brief Creates a device object that can communicate with the device described in the specified connection
-     * string, authenticating the connection with the method and credentials carried by `loginParameters`.
-     * The device object is not automatically added as a sub-device of the caller, but only returned by reference.
-     * @param connectionString Describes the connection info of the device to connect to.
-     * @param parent The parent component/device to which the device attaches.
-     * @param config A configuration object that contains parameters used to configure a connection and/or device.
-     * @param loginParameters The authentication method and resolved credentials to authenticate the connection with - the
-     * module manager has already obtained this (via `requestCredentials`, from a supplied credential or a
-     * credential provider) before calling this method, so the implementation only needs to verify it, never to
-     * resolve it itself.
-     * @param[out] device The device object created to communicate with and control the device.
-     */
-    ErrCode INTERFACE_FUNC createAuthenticatedDevice(IDevice** device,
-                                                     IString* connectionString,
-                                                     IComponent* parent,
-                                                     IPropertyObject* config,
-                                                     ILoginParameters* loginParameters) override
-    {
-        OPENDAQ_PARAM_NOT_NULL(connectionString);
-        OPENDAQ_PARAM_NOT_NULL(device);
-        OPENDAQ_PARAM_NOT_NULL(loginParameters);
-
-        ConnectionParamsPtr params;
-        const ErrCode errCode = wrapHandlerReturn(this, &Module::createConnectionParams, params, connectionString, config, loginParameters);
-        OPENDAQ_RETURN_IF_FAILED(errCode);
-
-        return createDevice2(device, parent, params);
     }
 
     /*!
@@ -325,7 +295,7 @@ public:
 
     /*!
      * @brief Creates and returns a streaming object using the specified connection string and config object.
-     * Only valid for a streaming type with no supported authentication method - use `createAuthenticatedStreaming`
+     * Only valid for a streaming type with no supported authentication method - use `createStreaming2`
      * for one that has at least one.
      * @param connectionString Typically a connection string usually has a well known prefix, such as `daq.lt//`.
      * @param config A config object that contains parameters used to configure a streaming connection.
@@ -338,7 +308,7 @@ public:
         OPENDAQ_PARAM_NOT_NULL(connectionString);
 
         ConnectionParamsPtr params;
-        const ErrCode errCode = wrapHandlerReturn(this, &Module::createConnectionParams, params, connectionString, config, nullptr);
+        const ErrCode errCode = wrapHandlerReturn(this, &Module::createConnectionParams, params, connectionString, config);
         OPENDAQ_RETURN_IF_FAILED(errCode);
 
         return createStreaming2(streaming, params);
@@ -375,33 +345,6 @@ public:
 
         *streaming = createdStreaming.detach();
         return errCode;
-    }
-
-    /*!
-     * @brief Creates and returns a streaming object using the specified connection string and config object,
-     * authenticating the connection with the method and credentials carried by `loginParameters`.
-     * @param connectionString Typically a connection string usually has a well known prefix, such as `daq.lt//`.
-     * @param config A config object that contains parameters used to configure a streaming connection.
-     * @param loginParameters The authentication method and resolved credentials to authenticate the connection with - the
-     * module manager has already obtained this (via `requestCredentials`, from a supplied credential or a
-     * credential provider) before calling this method, so the implementation only needs to verify it, never to
-     * resolve it itself.
-     * @param[out] streaming The created streaming object.
-     */
-    ErrCode INTERFACE_FUNC createAuthenticatedStreaming(IStreaming** streaming,
-                                                        IString* connectionString,
-                                                        IPropertyObject* config,
-                                                        ILoginParameters* loginParameters) override
-    {
-        OPENDAQ_PARAM_NOT_NULL(streaming);
-        OPENDAQ_PARAM_NOT_NULL(connectionString);
-        OPENDAQ_PARAM_NOT_NULL(loginParameters);
-
-        ConnectionParamsPtr params;
-        const ErrCode errCode = wrapHandlerReturn(this, &Module::createConnectionParams, params, connectionString, config, loginParameters);
-        OPENDAQ_RETURN_IF_FAILED(errCode);
-
-        return createStreaming2(streaming, params);
     }
 
     ErrCode INTERFACE_FUNC completeServerCapability(Bool* succeeded, IServerCapability* source, IServerCapabilityConfig* target) override
@@ -734,15 +677,9 @@ private:
         return configOut;
     }
 
-    ConnectionParamsPtr createConnectionParams(const StringPtr& connectionString,
-                                               const PropertyObjectPtr& config,
-                                               const LoginParametersPtr& loginParameters) const
+    ConnectionParamsPtr createConnectionParams(const StringPtr& connectionString, const PropertyObjectPtr& config) const
     {
-        return ConnectionParamsBuilder()
-            .setConnectionString(connectionString)
-            .setConfig(config)
-            .setLoginParameters(loginParameters)
-            .build();
+        return ConnectionParamsBuilder().setConnectionString(connectionString).setConfig(config).build();
     }
 
     ConnectionParamsPtr mergeConnectionParamsConfig(const ConnectionParamsPtr& params, const ComponentTypePtr& type) const

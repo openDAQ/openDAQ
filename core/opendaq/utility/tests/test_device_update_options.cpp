@@ -112,8 +112,14 @@ public:
         return result;
     }
 
-    DevicePtr onCreateDevice(const StringPtr& connectionString, const ComponentPtr& parent, const PropertyObjectPtr&) override
+    DevicePtr onCreateDevice2(const ComponentPtr& parent, const ConnectionParamsPtr& params) override
     {
+        const StringPtr connectionString = params.getConnectionString();
+        if (connectionString.toStdString().rfind("daqtestauth://", 0) == 0 && !params.getLoginParameters().assigned())
+        {
+            DAQ_THROW_EXCEPTION(CredentialsRequiredException);
+        }
+
         return createWithImplementation<IDevice, UpdateOptionsTestDevice>(this->context, parent, getIdFromConnectionString(connectionString), connectionString);
     }
 

@@ -126,8 +126,11 @@ TEST_F(COpendaqModuleManagerTest, CreateDevice2AndCreateStreaming2)
     const auto instance = daq::Instance();
     daq::ModulePtr refModule;
     for (const auto& module : instance.getModuleManager().getModules())
-        if (module.getModuleInfo().getId() == "ReferenceDevice")
+    {
+        const auto id = module.getModuleInfo().getId();
+        if (id.assigned() && id == "ReferenceDevice")
             refModule = module;
+    }
     ASSERT_TRUE(refModule.assigned());
 
     const auto params = daq::ConnectionParamsBuilder().setConnectionString("daqref://device0").build();

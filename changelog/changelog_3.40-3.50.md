@@ -71,6 +71,7 @@
 - [#1425](https://github.com/openDAQ/openDAQ/pull/1425) A device that several client modules discover is visible when any of them reports it visible; the first module's `hidden` flag no longer decides.
 - [#1425](https://github.com/openDAQ/openDAQ/pull/1425) `update()` and `loadConfiguration` call `activeChanged()` and `visibleChanged()` when they change Active or Visible, so a module that overrides these methods is notified. No attribute core events are sent during an update, which ends with `ComponentUpdateEnd`.
 - [#1397](https://github.com/openDAQ/openDAQ/pull/1397) Fix a race between `IInputPort::setListener` and a packet notification running on another thread: the listener is swapped atomically and the previous one is released only once no thread is still reading it.
+- [#1434](https://github.com/openDAQ/openDAQ/pull/1434) Fix server memory growth on component update in native streaming
 
 ## Misc
 

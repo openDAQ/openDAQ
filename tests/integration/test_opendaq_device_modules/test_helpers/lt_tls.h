@@ -16,7 +16,7 @@
 
 #pragma once
 
-// Helpers for connecting the LT streaming modules over the secure (TLS) channel
+// Helpers for connecting the LT streaming modules over the TLS channel, the "wss" transport option of the LT protocol
 // The channel is absent from a build with OPENDAQ_ENABLE_WEBSOCKET_STREAMING_WITH_TLS off, and from
 // the legacy LT streaming modules, which have no TLS support at all
 #ifdef OPENDAQ_ENABLE_WEBSOCKET_STREAMING_WITH_TLS
@@ -27,58 +27,59 @@ BEGIN_NAMESPACE_OPENDAQ
 
 namespace test_helpers::lt_tls
 {
-    inline constexpr const char* ServerTypeId = "OpenDAQLTStreaming";
-    inline constexpr const char* PlainProtocolId = "OpenDAQLTStreaming";
-    inline constexpr const char* SecureProtocolId = "OpenDAQLTStreamingSecure";
-    // the secure device and streaming types share the protocol ID
-    inline constexpr const char* SecureDeviceTypeId = SecureProtocolId;
-    inline constexpr const char* SecureStreamingTypeId = SecureProtocolId;
+    // the server, device and streaming types share the protocol ID
+    inline constexpr const char* ProtocolId = "OpenDAQLTStreaming";
 
-    inline constexpr const char* CaCert = "secrets/ca.crt";
+    inline constexpr const char* WssOption = "wss";
+
+    inline constexpr Int PlainPort = 7414;
+    inline constexpr Int TlsPort = 7415;
+
     inline constexpr const char* ServerCert = "secrets/server.crt";
     inline constexpr const char* ServerKey = "secrets/server.key";
-    inline constexpr const char* ClientCert = "secrets/client.crt";
-    inline constexpr const char* ClientKey = "secrets/client.key";
 
+    /// @brief server configuration with the TLS listener on, next to the plaintext one
     [[maybe_unused]]
     inline PropertyObjectPtr secureServerConfig(const InstancePtr& serverInstance)
     {
-        auto config = serverInstance.getAvailableServerTypes().get(ServerTypeId).createDefaultConfig();
-        config.setPropertyValue("EnableTlsStreamingPort", true);
-        config.setPropertyValue("EnableMutualTls", true);
-        config.setPropertyValue("CertificateFilePath", ServerCert);
-        config.setPropertyValue("KeyFilePath", ServerKey);
-        config.setPropertyValue("CaCertificateFilePath", CaCert);
+        auto config = serverInstance.getAvailableServerTypes().get(ProtocolId).createDefaultConfig();
+        config.setPropertyValue("EnableTlsTransport", true);
+        config.setPropertyValue("TlsCertificatePath", ServerCert);
+        config.setPropertyValue("TlsPrivateKeyPath", ServerKey);
+        return config;
+    }
+
+    /// @brief selects the TLS option at the given port in the config of the LT device or streaming type
+    [[maybe_unused]]
+    inline PropertyObjectPtr selectTls(const PropertyObjectPtr& config, Int port = TlsPort)
+    {
+        config.setPropertyValue("TransportOption", WssOption);
+        config.setPropertyValue("Port", port);
         return config;
     }
 
     [[maybe_unused]]
     inline PropertyObjectPtr secureDeviceConfig(const InstancePtr& clientInstance)
     {
-        auto config = clientInstance.getAvailableDeviceTypes().get(SecureDeviceTypeId).createDefaultConfig();
-        config.setPropertyValue("EnableMutualTls", true);
-        config.setPropertyValue("CertificateFilePath", ClientCert);
-        config.setPropertyValue("KeyFilePath", ClientKey);
-        config.setPropertyValue("CaCertificateFilePath", CaCert);
-        return config;
+        return selectTls(clientInstance.getAvailableDeviceTypes().get(ProtocolId).createDefaultConfig());
     }
 
-    // The same values as secureDeviceConfig(), applied to the secure sections of a general add-device
-    // configuration (the object returned by createDefaultAddDeviceConfig())
-    // The device type section is used by a direct daq.lts:// connection, the streaming type section by a
-    // streaming connection established from a server capability behind a config channel
-    // (daq.nd:// / daq.opcua://)
+    // Selects the TLS option in an add-device config:
+    // - of a direct daq.lt:// connection, at the given port;
+    // - of the LT streaming of a device behind a config channel (daq.nd:// / daq.opcua://). Its port follows the
+    //   option the server capability announces.
     [[maybe_unused]]
-    inline void applySecureClientConfig(const PropertyObjectPtr& addDeviceConfig)
+    inline void applySecureClientConfig(const AddDeviceConfigPtr& config, Int devicePort = TlsPort)
     {
-        for (const auto& prefix : {std::string("Device.") + SecureDeviceTypeId + ".",
-                                   std::string("Streaming.") + SecureStreamingTypeId + "."})
+        if (config.getDeviceType().getId() == ProtocolId)
         {
-            addDeviceConfig.setPropertyValue(prefix + "EnableMutualTls", true);
-            addDeviceConfig.setPropertyValue(prefix + "CertificateFilePath", ClientCert);
-            addDeviceConfig.setPropertyValue(prefix + "KeyFilePath", ClientKey);
-            addDeviceConfig.setPropertyValue(prefix + "CaCertificateFilePath", CaCert);
+            config.setTransportOption(WssOption);
+            config.setPort(devicePort);
+            return;
         }
+
+        const AddStreamingConfigPtr streamingConfig = config.getStreamingOptions().getAvailableStreamingConfigs().get(ProtocolId);
+        streamingConfig.setTransportOption(WssOption);
     }
 }
 

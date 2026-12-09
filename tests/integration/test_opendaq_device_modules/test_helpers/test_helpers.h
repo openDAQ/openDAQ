@@ -429,7 +429,7 @@ namespace test_helpers
 
         // A plain array, not a static map: the debug memcheck listener would report a map built on first use as a leak
         constexpr std::pair<const char*, uint16_t> defaultPorts[]{
-            {"daq.nd", 7420}, {"daq.ns", 7420}, {"daq.lt", 7414}, {"daq.lts", 7415}, {"daq.opcua", 4840}};
+            {"daq.nd", 7420}, {"daq.ns", 7420}, {"daq.lt", 7414}, {"daq.opcua", 4840}};
 
         const auto schemeEnd = connectionString.find("://");
         if (schemeEnd == std::string::npos)

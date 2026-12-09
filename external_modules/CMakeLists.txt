@@ -40,10 +40,11 @@ if (OPENDAQ_ENABLE_WEBSOCKET_STREAMING AND (DAQMODULES_OPENDAQ_CLIENT_MODULE OR 
 
         opendaq_get_custom_fetch_content_params(LtStreamingModulesModern FC_PARAMS)
         
+        # The head of https://github.com/openDAQ/LTStreamingModulesModern/pull/40 until it is merged
         FetchContent_Declare(
             LtStreamingModulesModern
             GIT_REPOSITORY https://github.com/openDAQ/LTStreamingModulesModern.git
-            GIT_TAG        7d9e506f67f070211d20a13503ce79efd3c8369d
+            GIT_TAG        7cc2ead2f93da9937906f367ed2a10e5c625c606
             GIT_PROGRESS   ON
             GIT_SHALLOW    OFF
             SOURCE_SUBDIR  "INVALID"

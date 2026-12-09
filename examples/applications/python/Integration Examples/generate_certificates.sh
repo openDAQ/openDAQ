@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
 #
-# Creates a self-signed set of TLS secrets for the "lt_tls_server.py" and "lt_tls_client.py"
-# examples:
+# Creates a self-signed set of TLS secrets for the "lt_tls_server.py" example:
 #
-#   ca.crt / ca.key            the authority signing both certificates below
+#   ca.crt / ca.key            the authority signing the server certificate
 #   server.crt / server.key    the server identity, valid for localhost, 127.0.0.1 and ::1
-#   client.crt / client.key    the client identity, presented when mutual TLS is enabled
-#   other-ca.crt / other-ca.key    an unrelated authority, used by "lt_tls_client.py --demo-negative"
 #
 # These are throwaway development certificates. Never use them for anything but running the
 # examples.
@@ -47,17 +44,10 @@ fi
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
-# The certificate authority signing the server and the client
+# The certificate authority signing the server
 openssl req -x509 -newkey rsa:2048 -nodes -days "$DAYS" \
     -keyout "$OUT_DIR/ca.key" -out "$OUT_DIR/ca.crt" \
     -subj "/O=openDAQ LT TLS example/CN=openDAQ LT TLS example CA" \
-    -addext "basicConstraints=critical,CA:TRUE" \
-    -addext "keyUsage=critical,keyCertSign,cRLSign" 2>/dev/null
-
-# An unrelated authority, so that the negative demo has a certificate the server does not trust
-openssl req -x509 -newkey rsa:2048 -nodes -days "$DAYS" \
-    -keyout "$OUT_DIR/other-ca.key" -out "$OUT_DIR/other-ca.crt" \
-    -subj "/O=openDAQ LT TLS example/CN=openDAQ LT TLS example untrusted CA" \
     -addext "basicConstraints=critical,CA:TRUE" \
     -addext "keyUsage=critical,keyCertSign,cRLSign" 2>/dev/null
 
@@ -76,20 +66,12 @@ sign() {
         -extfile "$WORK_DIR/$name.ext" 2>/dev/null
 }
 
-# The server certificate must cover every address a client may use to reach it, otherwise the
-# hostname check fails even though the certificate itself is trusted
+# Covers every address a client may use to reach the server, for a client which checks the host name
 sign server localhost "$(cat <<'EXT'
 basicConstraints=critical,CA:FALSE
 keyUsage=critical,digitalSignature,keyEncipherment
 extendedKeyUsage=serverAuth
 subjectAltName=DNS:localhost,IP:127.0.0.1,IP:0:0:0:0:0:0:0:1
-EXT
-)"
-
-sign client "openDAQ LT TLS example client" "$(cat <<'EXT'
-basicConstraints=critical,CA:FALSE
-keyUsage=critical,digitalSignature,keyEncipherment
-extendedKeyUsage=clientAuth
 EXT
 )"
 

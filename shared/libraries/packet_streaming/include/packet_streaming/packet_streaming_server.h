@@ -48,6 +48,7 @@ public:
 
     void addDaqPacket(const uint32_t signalId, const PacketPtr& packet);
     void addDaqPacket(const uint32_t signalId, PacketPtr&& packet);
+    void removeSignal(uint32_t signalId);
     PacketBufferPtr getNextPacketBuffer();
     PacketBufferPtr peekNextPacketBuffer();
     size_t getAvailableBuffersCount() const;

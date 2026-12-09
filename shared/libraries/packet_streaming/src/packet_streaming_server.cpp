@@ -60,6 +60,11 @@ void PacketStreamingServer::addDaqPacket(const uint32_t signalId, PacketPtr&& pa
     checkAndSendReleasePacket(false);
 }
 
+void PacketStreamingServer::removeSignal(const uint32_t signalId)
+{
+    dataDescriptors.erase(signalId);
+}
+
 PacketBufferPtr PacketStreamingServer::getNextPacketBuffer()
 {
     if (!queue.empty())

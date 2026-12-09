@@ -139,6 +139,8 @@ PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyO
  * @brief Translates an Add device config into a legacy config with `Device`, `Streaming` and `General` sections.
  * @param config The Add device config
  * @returns The legacy config
+ * @throws NotSupportedException when a credential is supplied for another method, or the type config lacks `Username`
+ * or `Password` - the legacy config has no other place for it.
  *
  * The `Device` section holds a copy of the type config, keyed by the Device type ID.
  * The `Streaming` section holds a copy of each listed streaming config.

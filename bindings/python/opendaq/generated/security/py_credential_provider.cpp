@@ -60,4 +60,12 @@ void defineICredentialProvider(pybind11::module_ m, PyDaqIntf<daq::ICredentialPr
         },
         py::arg("request"),
         "Requests credentials for the given request, in the shape described by its authentication method's nested credential fields.");
+    cls.def_property_readonly("remote_add_supported",
+        [](daq::ICredentialProvider *object)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::CredentialProviderPtr::Borrow(object);
+            return objectPtr.getRemoteAddSupported();
+        },
+        "Gets whether the provider may be asked for the credentials of an add that a remote client made, e.g. through the native config protocol.");
 }

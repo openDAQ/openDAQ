@@ -20,7 +20,6 @@
 #include <opendaq/address_info_utils.h>
 #include <opendaq/add_component_config_factory.h>
 #include <opendaq/add_streaming_config_ptr.h>
-#include <opendaq/device_private_ptr.h>
 #include <coreobjects/property_object_internal_ptr.h>
 #include <opendaq/mirrored_device_config_ptr.h>
 #include <opendaq/streaming_type_utils.h>
@@ -49,9 +48,11 @@ using StreamingSourceManagerPtr = std::shared_ptr<StreamingSourceManager>;
 class StreamingSourceManager
 {
 public:
+    // Uses the add device config attached to `ownerDevice`. `streamingCredentials` - the credential supplied for the
+    // selected Streaming type, which the attached config doesn't contain; can be null.
     explicit StreamingSourceManager(const ContextPtr& context,
                                     const DevicePtr& ownerDevice,
-                                    const AddDeviceConfigPtr& deviceConfig);
+                                    const DictPtr<IString, IString>& streamingCredentials);
 
     ~StreamingSourceManager();
 
@@ -94,8 +95,9 @@ private:
         const AddStreamingConfigPtr& streamingConfig,
         const AddressInfoPtr& deviceConnectionAddress,
         const std::unordered_map<std::string, ListPtr<IAddressInfo>>& discoveredAddrsByProtocol);
-    static AddStreamingConfigPtr StreamingConfigWithCredentials(const AddDeviceConfigPtr& deviceConfig, const DevicePtr& ownerDevice);
     std::unordered_map<std::string, ListPtr<IAddressInfo>> buildDiscoveredStreamingAddrsByProtocol(const MirroredDeviceConfigPtr& device);
+    static AddStreamingConfigPtr StreamingConfigWithCredentials(const AddDeviceConfigPtr& deviceConfig,
+                                                                const DictPtr<IString, IString>& streamingCredentials);
 
     ContextPtr context;
     WeakRefPtr<IDevice> ownerDeviceRef;
@@ -107,34 +109,26 @@ private:
     std::atomic<bool> stopped{false};
 };
 
-// The attached add-device config does not contain the credentials supplied for the streaming - the owner device keeps
-// them, so they are restored on a copy of the streaming config.
+// The attached add device config doesn't contain the credentials supplied for the streaming, so they are set on the
+// device's copy of it.
 inline AddStreamingConfigPtr StreamingSourceManager::StreamingConfigWithCredentials(const AddDeviceConfigPtr& deviceConfig,
-                                                                                    const DevicePtr& ownerDevice)
+                                                                                    const DictPtr<IString, IString>& streamingCredentials)
 {
     const AddStreamingConfigPtr streamingConfig = deviceConfig.getStreamingOptions().getStreamingConfig();
-    if (!streamingConfig.assigned())
-        return nullptr;
-
-    const auto devicePrivate = ownerDevice.asPtr<IDevicePrivate>(true);
-    const DictPtr<IString, IString> credentials = devicePrivate.getStreamingCredentials();
-    if (!credentials.assigned())
-        return streamingConfig;
-
-    const AddStreamingConfigPtr config = streamingConfig.asPtr<IPropertyObjectInternal>().clone();
-    config.getAuthenticationConfig().setSuppliedCredential(credentials);
-    return config;
+    if (streamingConfig.assigned() && streamingCredentials.assigned())
+        streamingConfig.getAuthenticationConfig().setSuppliedCredential(streamingCredentials);
+    return streamingConfig;
 }
 
 inline StreamingSourceManager::StreamingSourceManager(const ContextPtr& context,
                                                       const DevicePtr& ownerDevice,
-                                                      const AddDeviceConfigPtr& deviceConfig)
+                                                      const DictPtr<IString, IString>& streamingCredentials)
     : context(context)
     , ownerDeviceRef(ownerDevice)
-    , streamingConfig(StreamingConfigWithCredentials(deviceConfig, ownerDevice))
+    , streamingConfig(StreamingConfigWithCredentials(ownerDevice.getAddDeviceConfig(), streamingCredentials))
     , loggerComponent(context.getLogger().getOrAddComponent(fmt::format("StreamingSourceManager({})", ownerDevice.getGlobalId())))
-    , streamingTopology(deviceConfig.getStreamingOptions().getStreamingTopology())
-    , primaryAddressType(deviceConfig.getPrimaryAddressType())
+    , streamingTopology(ownerDevice.getAddDeviceConfig().getStreamingOptions().getStreamingTopology())
+    , primaryAddressType(ownerDevice.getAddDeviceConfig().getPrimaryAddressType())
 {
     this->context.getOnCoreEvent() += event(this, &StreamingSourceManager::coreEventCallback);
 }

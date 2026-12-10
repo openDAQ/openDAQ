@@ -20,6 +20,14 @@
 
 BEGIN_NAMESPACE_DISCOVERY
 
+struct MdnsDiscoveredServiceGroup
+{
+    // manufacturer_serialNumber; empty for a service without both, which never shares its group
+    std::string id;
+    std::string canonicalName;
+    std::vector<MdnsDiscoveredDevice> services;
+};
+
 class DiscoveryClient final
 {
 public:
@@ -27,6 +35,9 @@ public:
     
     void initMdnsClient(const ListPtr<IString>& serviceNames, std::chrono::milliseconds discoveryDuration = 500ms);
     std::vector<MdnsDiscoveredDevice> discoverMdnsDevices() const;
+    std::vector<MdnsDiscoveredServiceGroup> discoverMdnsServiceGroups() const;
+
+    static std::vector<MdnsDiscoveredServiceGroup> groupMdnsServices(std::vector<MdnsDiscoveredDevice> services);
 
     static void populateDiscoveredInfoProperties(PropertyObjectPtr& info,
                                                  const MdnsDiscoveredDevice& device,

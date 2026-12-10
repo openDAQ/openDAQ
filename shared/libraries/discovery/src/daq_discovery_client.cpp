@@ -38,6 +38,35 @@ std::vector<MdnsDiscoveredDevice> DiscoveryClient::discoverMdnsDevices() const
     return discovered;
 }
 
+std::vector<MdnsDiscoveredServiceGroup> DiscoveryClient::discoverMdnsServiceGroups() const
+{
+    return groupMdnsServices(discoverMdnsDevices());
+}
+
+std::vector<MdnsDiscoveredServiceGroup> DiscoveryClient::groupMdnsServices(std::vector<MdnsDiscoveredDevice> services)
+{
+    std::vector<MdnsDiscoveredServiceGroup> groups;
+    std::map<std::pair<std::string, std::string>, size_t> groupIndexByIdentity;
+
+    for (auto& service : services)
+    {
+        const auto manufacturer = service.getPropertyOrDefault("manufacturer");
+        const auto serialNumber = service.getPropertyOrDefault("serialNumber");
+        if (manufacturer.empty() || serialNumber.empty())
+        {
+            groups.push_back({"", service.canonicalName, {std::move(service)}});
+            continue;
+        }
+
+        const auto [it, inserted] = groupIndexByIdentity.emplace(std::make_pair(manufacturer, serialNumber), groups.size());
+        if (inserted)
+            groups.push_back({manufacturer + "_" + serialNumber, service.canonicalName, {}});
+        groups[it->second].services.push_back(std::move(service));
+    }
+
+    return groups;
+}
+
 template <typename T>
 void addInfoProperty(PropertyObjectPtr& info, std::string propName, T propValue)
 {

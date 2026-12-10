@@ -119,49 +119,6 @@ TypePtr FindTypeByPrefix(const Types& types, const StringPtr& prefix)
     return nullptr;
 }
 
-// The module's capabilities list the transport options its types list, in the order of the types
-inline void OrderTransportOptionsByModuleTypes(const ModulePtr& module, const ListPtr<IDeviceInfo>& devices)
-{
-    DictPtr<IString, IDeviceType> deviceTypes;
-    DictPtr<IString, IStreamingType> streamingTypes;
-    try
-    {
-        deviceTypes = module.getAvailableDeviceTypes();
-    }
-    catch (const std::exception&)
-    {
-        deviceTypes = Dict<IString, IDeviceType>();
-    }
-    try
-    {
-        streamingTypes = module.getAvailableStreamingTypes();
-    }
-    catch (const std::exception&)
-    {
-        streamingTypes = Dict<IString, IStreamingType>();
-    }
-
-    for (const auto& device : devices)
-    {
-        for (const auto& capability : device.getServerCapabilities())
-        {
-            const auto announced = capability.getAvailableTransportOptions();
-            if (!announced.assigned() || announced.getCount() == 0)
-                continue;
-
-            const auto prefix = getServerCapabilityPrefix(capability);
-            ComponentTypePtr type = FindTypeByPrefix<DeviceTypePtr>(deviceTypes, prefix);
-            if (!type.assigned())
-                type = FindTypeByPrefix<StreamingTypePtr>(streamingTypes, prefix);
-            if (!type.assigned())
-                continue;
-
-            capability.asPtr<IServerCapabilityConfig>(true).setAvailableTransportOptions(
-                transport_selection::KnownTransportOptions(announced, type.getAvailableTransportOptions()));
-        }
-    }
-}
-
 // Only for a connection string of the user: the string of a server capability changes its port without a warning
 inline void WarnIfConnectionStringPortReplaced(const StringPtr& connectionString, Int port, const LoggerComponentPtr& loggerComponent)
 {
@@ -769,15 +726,6 @@ ErrCode ModuleManagerImpl::getAvailableDevices(IList** availableDevices)
 
         if (!moduleAvailableDevices.assigned())
             continue;
-
-        try
-        {
-            OrderTransportOptionsByModuleTypes(module, moduleAvailableDevices);
-        }
-        catch (const std::exception& e)
-        {
-            LOG_W("{}: Ordering the transport options of the available devices failed: {}", module.getModuleInfo().getName(), e.what())
-        }
 
         for (const auto& deviceInfo : moduleAvailableDevices)
         {

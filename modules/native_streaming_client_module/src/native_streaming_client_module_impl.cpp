@@ -19,8 +19,6 @@
 #include <opendaq/thread_name.h>
 #include <native_streaming_protocol/native_streaming_transport_options.h>
 #include <native_streaming_protocol/async_exception_guard.h>
-#include <algorithm>
-#include <map>
 
 BEGIN_NAMESPACE_OPENDAQ_NATIVE_STREAMING_CLIENT_MODULE
 using namespace discovery;
@@ -66,59 +64,33 @@ DictPtr<IString, ITransportOption> SupportedTransportOptions(const DictPtr<IStri
     return supported;
 }
 
-using DiscoveredServices = std::vector<MdnsDiscoveredDevice>;
-
-bool isSupportedServiceName(const std::string& serviceName)
+// The service of a device that announces the transport; the legacy service is the ws channel of a server without an ns-ws one
+const MdnsDiscoveredDevice* FindTransportService(const std::vector<MdnsDiscoveredDevice>& services, const StringPtr& transportId)
 {
-    if (serviceName == CONST_NATIVE_WS_SERVICE_NAME || serviceName == CONST_NATIVE_WSS_SERVICE_NAME)
-        return true;
-
-    // Backward compatibility - enable discovery of older devices
-    if (serviceName == CONST_NATIVE_SERVICE_NAME)
-        return true;
-
-    return false;
-}
-
-// The legacy service announces the ws channel
-TransportOptionPtr transportOptionFromService(const MdnsDiscoveredDevice& service)
-{
-    const auto id = service.serviceName == CONST_NATIVE_WSS_SERVICE_NAME ? CONST_NATIVE_TRANSPORT_WSS : CONST_NATIVE_TRANSPORT_WS;
-    return NativeTransportOption(id, service.servicePort);
-}
-
-bool isServiceOf(const MdnsDiscoveredDevice& service, const char* serviceName)
-{
-    return service.serviceName == serviceName;
-}
-
-std::vector<DiscoveredServices> groupByDevice(const std::vector<MdnsDiscoveredDevice>& entries)
-{
-    std::map<std::string, DiscoveredServices> byDevice;
-    std::vector<DiscoveredServices> groups;
-    for (const auto& entry : entries)
+    const std::string serviceName = transportId == CONST_NATIVE_TRANSPORT_WSS ? CONST_NATIVE_WSS_SERVICE_NAME : CONST_NATIVE_WS_SERVICE_NAME;
+    const MdnsDiscoveredDevice* legacy = nullptr;
+    for (const auto& service : services)
     {
-        if (!isSupportedServiceName(entry.serviceName))
-            continue;
-
-        const auto manufacturer = entry.getPropertyOrDefault("manufacturer");
-        const auto serialNumber = entry.getPropertyOrDefault("serialNumber");
-        if (manufacturer.empty() || serialNumber.empty())
-            groups.push_back({entry});
-        else
-            byDevice[manufacturer + "_" + serialNumber].push_back(entry);
+        if (service.serviceName == serviceName)
+            return &service;
+        if (transportId == CONST_NATIVE_TRANSPORT_WS && service.serviceName == CONST_NATIVE_SERVICE_NAME)
+            legacy = &service;
     }
 
-    for (auto& [_, services] : byDevice)
+    return legacy;
+}
+
+// The announced options this build of the client knows, in the order of its types
+DictPtr<IString, ITransportOption> DiscoveredTransportOptions(const std::vector<MdnsDiscoveredDevice>& services)
+{
+    auto options = Dict<IString, ITransportOption>();
+    for (const auto& [id, _] : DefaultNativeTransportOptions())
     {
-        const bool hasWs = std::any_of(services.begin(), services.end(), [](const auto& s) { return isServiceOf(s, CONST_NATIVE_WS_SERVICE_NAME); });
-        if (hasWs)
-            services.erase(std::remove_if(services.begin(), services.end(), [](const auto& s) { return isServiceOf(s, CONST_NATIVE_SERVICE_NAME); }),
-                           services.end());
-        groups.push_back(std::move(services));
+        if (const auto service = FindTransportService(services, id))
+            options.set(id, NativeTransportOption(id, service->servicePort));
     }
 
-    return groups;
+    return options;
 }
 
 }
@@ -219,10 +191,15 @@ void NativeStreamingClientModule::SetupProtocolAddresses(const MdnsDiscoveredDev
 ListPtr<IDeviceInfo> NativeStreamingClientModule::onGetAvailableDevices()
 {
     auto availableDevices = List<IDeviceInfo>();
-    for (const auto& services : groupByDevice(discoveryClient.discoverMdnsDevices()))
+    for (const auto& group : discoveryClient.discoverMdnsServiceGroups())
     {
-        availableDevices.pushBack(populateDiscoveredConfigurationDevice(services));
-        availableDevices.pushBack(populateDiscoveredStreamingDevice(services));
+        const auto options = DiscoveredTransportOptions(group.services);
+        if (options.getCount() == 0)
+            continue;
+
+        const auto& discoveredDevice = *FindTransportService(group.services, options.getKeyList()[0]);
+        availableDevices.pushBack(populateDiscoveredConfigurationDevice(discoveredDevice, options));
+        availableDevices.pushBack(populateDiscoveredStreamingDevice(discoveredDevice, options));
     }
     return availableDevices;
 }
@@ -977,14 +954,13 @@ bool NativeStreamingClientModule::ValidateConnectionString(const StringPtr& conn
     }
 }
 
-DeviceInfoPtr NativeStreamingClientModule::populateDiscoveredConfigurationDevice(const std::vector<MdnsDiscoveredDevice>& services)
+DeviceInfoPtr NativeStreamingClientModule::populateDiscoveredConfigurationDevice(const MdnsDiscoveredDevice& discoveredDevice,
+                                                                                const DictPtr<IString, ITransportOption>& transportOptions)
 {
-    const auto& discoveredDevice = services.front();
     auto cap = ServerCapability(CONST_NATIVE_CONFIG_ID, CONST_NATIVE_CONFIG_ID, ProtocolType::ConfigurationAndStreaming);
 
     SetupProtocolAddresses(discoveredDevice, cap, CONST_NATIVE_CONFIG_PREFIX);
-    for (const auto& service : services)
-        cap.addAvailableTransportOption(transportOptionFromService(service));
+    cap.setAvailableTransportOptions(transportOptions);
     cap.setCoreEventsEnabled(true);
     cap.setProtocolVersion(discoveredDevice.getPropertyOrDefault("protocolVersion", ""));
     for (const auto& id : discovery_common::DiscoveryUtils::populateAuthenticationMethods(discoveredDevice.getPropertyOrDefault("authMethods", "")))
@@ -994,14 +970,13 @@ DeviceInfoPtr NativeStreamingClientModule::populateDiscoveredConfigurationDevice
         DiscoveryClient::populateDiscoveredInfoProperties, discoveredDevice, cap, createDeviceType());
 }
 
-DeviceInfoPtr NativeStreamingClientModule::populateDiscoveredStreamingDevice(const std::vector<MdnsDiscoveredDevice>& services)
+DeviceInfoPtr NativeStreamingClientModule::populateDiscoveredStreamingDevice(const MdnsDiscoveredDevice& discoveredDevice,
+                                                                            const DictPtr<IString, ITransportOption>& transportOptions)
 {
-    const auto& discoveredDevice = services.front();
     auto cap = ServerCapability(CONST_NATIVE_STREAMING_ID, CONST_NATIVE_STREAMING_ID, ProtocolType::Streaming);
 
     SetupProtocolAddresses(discoveredDevice, cap, CONST_NATIVE_STREAMING_PREFIX);
-    for (const auto& service : services)
-        cap.addAvailableTransportOption(transportOptionFromService(service));
+    cap.setAvailableTransportOptions(transportOptions);
     for (const auto& id : discovery_common::DiscoveryUtils::populateAuthenticationMethods(discoveredDevice.getPropertyOrDefault("authMethods", "")))
         cap.addAuthenticationMethod(id);
 

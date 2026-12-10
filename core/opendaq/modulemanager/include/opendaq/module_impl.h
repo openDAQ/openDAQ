@@ -38,6 +38,8 @@
 #include <coretypes/dictobject_factory.h>
 #include <opendaq/authentication_method_ptr.h>
 #include <opendaq/login_parameters_ptr.h>
+#include <opendaq/transport_selection_utils.h>
+#include <opendaq/connection_params_factory.h>
 #include <coreobjects/exceptions.h>
 #include <opendaq/component_type_ptr.h>
 #include <coreobjects/property_factory.h>
@@ -123,63 +125,39 @@ public:
         OPENDAQ_PARAM_NOT_NULL(connectionString);
         OPENDAQ_PARAM_NOT_NULL(device);
 
-        DictPtr<IString, IDeviceType> types;
-        ErrCode errCode = wrapHandlerReturn(this, &Module::onGetAvailableDeviceTypes, types);
-        OPENDAQ_RETURN_IF_FAILED_EXCEPT(errCode, OPENDAQ_ERR_NOTIMPLEMENTED);
-
-        ComponentTypePtr deviceType = findTypeByConnectionStringPrefix(connectionString, types);
-
-        DevicePtr createdDevice;
-        errCode = wrapHandlerReturn(this, &Module::onCreateDevice, createdDevice, connectionString, parent, mergeConfig(config, deviceType));
+        ConnectionParamsPtr params;
+        const ErrCode errCode = wrapHandlerReturn(this, &Module::createConnectionParams, params, connectionString, config);
         OPENDAQ_RETURN_IF_FAILED(errCode);
 
-        // trigger device info initialization
-        if (createdDevice.assigned())
-            createdDevice.getInfo();
-
-        *device = createdDevice.detach();
-        return errCode;
+        return createDevice2(device, parent, params);
     }
 
     /*!
-     * @brief Creates a device object that can communicate with the device described in the specified connection
-     * string, authenticating the connection with the method and credentials carried by `loginParameters`.
+     * @brief Creates a device object that connects to the device the connection parameters describe.
      * The device object is not automatically added as a sub-device of the caller, but only returned by reference.
-     * @param connectionString Describes the connection info of the device to connect to.
-     * @param parent The parent component/device to which the device attaches.
-     * @param config A configuration object that contains parameters used to configure a connection and/or device.
-     * @param loginParameters The authentication method and resolved credentials to authenticate the connection with - the
-     * module manager has already obtained this (via `requestCredentials`, from a supplied credential or a
-     * credential provider) before calling this method, so the implementation only needs to verify it, never to
-     * resolve it itself.
-     * @param[out] device The device object created to communicate with and control the device.
+     * @param[out] device The created device
+     * @param parent The parent component of the device
+     * @param params The connection parameters
      */
-    ErrCode INTERFACE_FUNC createAuthenticatedDevice(IDevice** device,
-                                                     IString* connectionString,
-                                                     IComponent* parent,
-                                                     IPropertyObject* config,
-                                                     ILoginParameters* loginParameters) override
+    ErrCode INTERFACE_FUNC createDevice2(IDevice** device, IComponent* parent, IConnectionParams* params) override
     {
-        OPENDAQ_PARAM_NOT_NULL(connectionString);
         OPENDAQ_PARAM_NOT_NULL(device);
-        OPENDAQ_PARAM_NOT_NULL(loginParameters);
+        OPENDAQ_PARAM_NOT_NULL(params);
+
+        const auto paramsPtr = ConnectionParamsPtr::Borrow(params);
 
         DictPtr<IString, IDeviceType> types;
         ErrCode errCode = wrapHandlerReturn(this, &Module::onGetAvailableDeviceTypes, types);
         OPENDAQ_RETURN_IF_FAILED_EXCEPT(errCode, OPENDAQ_ERR_NOTIMPLEMENTED);
 
-        ComponentTypePtr deviceType = findTypeByConnectionStringPrefix(connectionString, types);
+        const ComponentTypePtr deviceType = findTypeByConnectionStringPrefix(paramsPtr.getConnectionString(), types);
 
-        const auto loginParametersPtr = LoginParametersPtr::Borrow(loginParameters);
+        ConnectionParamsPtr mergedParams;
+        errCode = wrapHandlerReturn(this, &Module::mergeConnectionParamsConfig, mergedParams, paramsPtr, deviceType);
+        OPENDAQ_RETURN_IF_FAILED(errCode);
 
         DevicePtr createdDevice;
-        errCode = wrapHandlerReturn(this,
-                                    &Module::onCreateAuthenticatedDevice,
-                                    createdDevice,
-                                    connectionString,
-                                    parent,
-                                    mergeConfig(config, deviceType),
-                                    loginParametersPtr);
+        errCode = wrapHandlerReturn(this, &Module::onCreateDevice2, createdDevice, parent, mergedParams);
         OPENDAQ_RETURN_IF_FAILED(errCode);
 
         // trigger device info initialization
@@ -318,7 +296,7 @@ public:
 
     /*!
      * @brief Creates and returns a streaming object using the specified connection string and config object.
-     * Only valid for a streaming type with no supported authentication method - use `createAuthenticatedStreaming`
+     * Only valid for a streaming type with no supported authentication method - use `createStreaming2`
      * for one that has at least one.
      * @param connectionString Typically a connection string usually has a well known prefix, such as `daq.lt//`.
      * @param config A config object that contains parameters used to configure a streaming connection.
@@ -330,60 +308,40 @@ public:
         OPENDAQ_PARAM_NOT_NULL(streaming);
         OPENDAQ_PARAM_NOT_NULL(connectionString);
 
-        DictPtr<IString, IStreamingType> types;
-        ErrCode errCode = wrapHandlerReturn(this, &Module::onGetAvailableStreamingTypes, types);
-        OPENDAQ_RETURN_IF_FAILED_EXCEPT(errCode, OPENDAQ_ERR_NOTIMPLEMENTED);
-
-        const ComponentTypePtr streamingType = findTypeByConnectionStringPrefix(connectionString, types);
-        if (!streamingType.assigned())
-            return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDPARAMETER, "No streaming type matching connection string was found");
-
-        StreamingPtr createdStreaming;
-        errCode = wrapHandlerReturn(
-            this, &Module::onCreateStreaming, createdStreaming, connectionString, mergeConfig(config, streamingType));
+        ConnectionParamsPtr params;
+        const ErrCode errCode = wrapHandlerReturn(this, &Module::createConnectionParams, params, connectionString, config);
         OPENDAQ_RETURN_IF_FAILED(errCode);
 
-        *streaming = createdStreaming.detach();
-        return errCode;
+        return createStreaming2(streaming, params);
     }
 
     /*!
-     * @brief Creates and returns a streaming object using the specified connection string and config object,
-     * authenticating the connection with the method and credentials carried by `loginParameters`.
-     * @param connectionString Typically a connection string usually has a well known prefix, such as `daq.lt//`.
-     * @param config A config object that contains parameters used to configure a streaming connection.
-     * @param loginParameters The authentication method and resolved credentials to authenticate the connection with - the
-     * module manager has already obtained this (via `requestCredentials`, from a supplied credential or a
-     * credential provider) before calling this method, so the implementation only needs to verify it, never to
-     * resolve it itself.
-     * @param[out] streaming The created streaming object.
+     * @brief Creates a streaming object that connects to the streaming the connection parameters describe.
+     * @param[out] streaming The created streaming
+     * @param params The connection parameters
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when no streaming type matches the connection string.
      */
-    ErrCode INTERFACE_FUNC createAuthenticatedStreaming(IStreaming** streaming,
-                                                        IString* connectionString,
-                                                        IPropertyObject* config,
-                                                        ILoginParameters* loginParameters) override
+    ErrCode INTERFACE_FUNC createStreaming2(IStreaming** streaming, IConnectionParams* params) override
     {
         OPENDAQ_PARAM_NOT_NULL(streaming);
-        OPENDAQ_PARAM_NOT_NULL(connectionString);
-        OPENDAQ_PARAM_NOT_NULL(loginParameters);
+        OPENDAQ_PARAM_NOT_NULL(params);
+
+        const auto paramsPtr = ConnectionParamsPtr::Borrow(params);
 
         DictPtr<IString, IStreamingType> types;
         ErrCode errCode = wrapHandlerReturn(this, &Module::onGetAvailableStreamingTypes, types);
         OPENDAQ_RETURN_IF_FAILED_EXCEPT(errCode, OPENDAQ_ERR_NOTIMPLEMENTED);
 
-        const ComponentTypePtr streamingType = findTypeByConnectionStringPrefix(connectionString, types);
+        const ComponentTypePtr streamingType = findTypeByConnectionStringPrefix(paramsPtr.getConnectionString(), types);
         if (!streamingType.assigned())
             return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDPARAMETER, "No streaming type matching connection string was found");
 
-        const auto loginParametersPtr = LoginParametersPtr::Borrow(loginParameters);
+        ConnectionParamsPtr mergedParams;
+        errCode = wrapHandlerReturn(this, &Module::mergeConnectionParamsConfig, mergedParams, paramsPtr, streamingType);
+        OPENDAQ_RETURN_IF_FAILED(errCode);
 
         StreamingPtr createdStreaming;
-        errCode = wrapHandlerReturn(this,
-                                    &Module::onCreateAuthenticatedStreaming,
-                                    createdStreaming,
-                                    connectionString,
-                                    mergeConfig(config, streamingType),
-                                    loginParametersPtr);
+        errCode = wrapHandlerReturn(this, &Module::onCreateStreaming2, createdStreaming, mergedParams);
         OPENDAQ_RETURN_IF_FAILED(errCode);
 
         *streaming = createdStreaming.detach();
@@ -455,6 +413,22 @@ public:
     }
 
     /*!
+     * @brief Creates a device object that connects to the device the connection parameters describe.
+     * @param parent The parent component of the device
+     * @param params The connection parameters, with the type config merged into the type's defaults
+     * @returns The created device
+     *
+     * Calls `onCreateDevice` unless overridden.
+     * Throws NotSupportedException when the parameters carry login parameters.
+     * Throws NotSupportedException when they carry a transport option and the config has no TransportOption property.
+     */
+    virtual DevicePtr onCreateDevice2(const ComponentPtr& parent, const ConnectionParamsPtr& params)
+    {
+        checkLegacyConnectionParams(params);
+        return onCreateDevice(params.getConnectionString(), parent, params.getConfig());
+    }
+
+    /*!
      * @brief Returns the canonical form of `connectionString` - the module's own connection-string prefix
      * trimmed off, and every connection parameter (port, path, etc.) made explicit, even ones the original
      * string left unspecified and the module fell back to a default for. Meant to be used as a stable
@@ -469,25 +443,6 @@ public:
     virtual StringPtr onGetCanonicalConnectionString(const StringPtr& connectionString)
     {
         return connectionString;
-    }
-
-    /*!
-     * @brief Creates a device object that can communicate with the device described in the specified connection string,
-     * authenticating the connection with the given, already-resolved credentials.
-     * The device object is not automatically added as a sub-device of the caller, but only returned by reference.
-     * @param connectionString Describes the connection info of the device to connect to.
-     * @param parent The parent component/device to which the device attaches.
-     * @param config A configuration object that contains parameters used to configure a device in the form of key-value pairs.
-     * @param loginParameters The authentication parameters (method, resolved credentials etc.) to authenticate with - the
-     * core has already obtained, so the implementation only needs to verify it, never to resolve it itself.
-     * @returns The device object created to communicate with and control the device.
-     */
-    virtual DevicePtr onCreateAuthenticatedDevice(const StringPtr& connectionString,
-                                                  const ComponentPtr& parent,
-                                                  const PropertyObjectPtr& config,
-                                                  const LoginParametersPtr& loginParameters)
-    {
-        return nullptr;
     }
 
     /*!
@@ -542,19 +497,18 @@ public:
     }
 
     /*!
-     * @brief Creates and returns a streaming object using the specified connection string and config object,
-     * authenticating the connection with the given, already-resolved credentials.
-     * @param connectionString Typically a connection string usually has a well known prefix, such as `daq.lt//`.
-     * @param config A config object that contains parameters used to configure a streaming connection.
-     * @param loginParameters The authentication parameters (method, resolved credentials etc.) to authenticate with - the
-     * core has already obtained, so the implementation only needs to verify it, never to resolve it itself.
-     * @returns The created streaming object.
+     * @brief Creates a streaming object that connects to the streaming the connection parameters describe.
+     * @param params The connection parameters, with the type config merged into the type's defaults
+     * @returns The created streaming
+     *
+     * Calls `onCreateStreaming` unless overridden.
+     * Throws NotSupportedException when the parameters carry login parameters.
+     * Throws NotSupportedException when they carry a transport option and the config has no TransportOption property.
      */
-    virtual StreamingPtr onCreateAuthenticatedStreaming(const StringPtr& connectionString,
-                                                        const PropertyObjectPtr& config,
-                                                        const LoginParametersPtr& loginParameters)
+    virtual StreamingPtr onCreateStreaming2(const ConnectionParamsPtr& params)
     {
-        return nullptr;
+        checkLegacyConnectionParams(params);
+        return onCreateStreaming(params.getConnectionString(), params.getConfig());
     }
 
     virtual Bool onCompleteServerCapability(const ServerCapabilityPtr& source, const ServerCapabilityConfigPtr& target)
@@ -651,9 +605,8 @@ protected:
 
 private:
     // Looks up `types` for the one whose `getConnectionStringPrefix()` matches `connectionString`'s own prefix -
-    // unassigned if `connectionString` has none, or no entry's prefix matches. Shared by `createDevice`/
-    // `createAuthenticatedDevice` (over device types) and `createStreaming`/`createAuthenticatedStreaming`
-    // (over streaming types).
+    // unassigned if `connectionString` has none, or no entry's prefix matches. Shared by `createDevice2`
+    // (over device types) and `createStreaming2` (over streaming types).
     template <typename ComponentTypeT>
     ComponentTypePtr findTypeByConnectionStringPrefix(const StringPtr& connectionString, const DictPtr<IString, ComponentTypeT>& types) const
     {
@@ -729,6 +682,33 @@ private:
         }
 
         return configOut;
+    }
+
+    static void checkLegacyConnectionParams(const ConnectionParamsPtr& params)
+    {
+        if (params.getLoginParameters().assigned())
+        {
+            DAQ_THROW_EXCEPTION(NotSupportedException, "The module does not support login parameters");
+        }
+        if (params.getTransportOption().assigned() && !transport_selection::HasTransportOptionProperty(params.getConfig()))
+        {
+            DAQ_THROW_EXCEPTION(NotSupportedException, "The module does not support transport options");
+        }
+    }
+
+    ConnectionParamsPtr createConnectionParams(const StringPtr& connectionString, const PropertyObjectPtr& config) const
+    {
+        return ConnectionParamsBuilder().setConnectionString(connectionString).setConfig(config).build();
+    }
+
+    ConnectionParamsPtr mergeConnectionParamsConfig(const ConnectionParamsPtr& params, const ComponentTypePtr& type) const
+    {
+        return ConnectionParamsBuilder()
+            .setConnectionString(params.getConnectionString())
+            .setConfig(mergeConfig(params.getConfig(), type))
+            .setTransportOption(params.getTransportOption())
+            .setLoginParameters(params.getLoginParameters())
+            .build();
     }
 };
 

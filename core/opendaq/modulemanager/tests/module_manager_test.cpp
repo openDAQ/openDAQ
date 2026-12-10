@@ -18,6 +18,7 @@
 #include <opendaq/streaming_type_utils.h>
 #include <opendaq/device_info_internal_ptr.h>
 #include <opendaq/device_impl.h>
+#include <opendaq/connection_params_ptr.h>
 #include <opendaq/module_manager_errors.h>
 #include <coreobjects/property_factory.h>
 #include <coreobjects/property_object_factory.h>
@@ -240,7 +241,7 @@ public:
 
     daq::ErrCode INTERFACE_FUNC getAvailableDevices(daq::IList** availableDevices) override;
     daq::ErrCode INTERFACE_FUNC getAvailableDeviceTypes(daq::IDict** deviceTypes) override;
-    daq::ErrCode INTERFACE_FUNC createDevice(daq::IDevice** device, daq::IString* connectionString, daq::IComponent* parent, daq::IPropertyObject* config) override;
+    daq::ErrCode INTERFACE_FUNC createDevice2(daq::IDevice** device, daq::IComponent* parent, daq::IConnectionParams* params) override;
 
     DeviceInfoConfigPtr info;
     DeviceTypePtr type;
@@ -266,14 +267,11 @@ daq::ErrCode MockModuleInternal::getAvailableDeviceTypes(daq::IDict** deviceType
     return OPENDAQ_SUCCESS;
 }
 
-daq::ErrCode MockModuleInternal::createDevice(daq::IDevice** device,
-                                              daq::IString* connectionString,
-                                              daq::IComponent* /*parent*/,
-                                              daq::IPropertyObject* /*config*/)
+daq::ErrCode MockModuleInternal::createDevice2(daq::IDevice** device, daq::IComponent* /*parent*/, daq::IConnectionParams* params)
 {
-    OPENDAQ_PARAM_NOT_NULL(connectionString);
+    OPENDAQ_PARAM_NOT_NULL(params);
 
-    StringPtr connectionStringPtr = StringPtr::Borrow(connectionString);
+    const StringPtr connectionStringPtr = ConnectionParamsPtr::Borrow(params).getConnectionString();
     if (connectionStringPtr == "daqmock://invalid_arg")
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALID_ARGUMENT);
     else if (connectionStringPtr == "daqmock://not_found")
@@ -525,25 +523,22 @@ public:
         return OPENDAQ_SUCCESS;
     }
 
-    daq::ErrCode INTERFACE_FUNC createDevice(daq::IDevice** device,
-                                             daq::IString* connectionString,
-                                             daq::IComponent* /*parent*/,
-                                             daq::IPropertyObject* config) override
+    daq::ErrCode INTERFACE_FUNC createDevice2(daq::IDevice** device, daq::IComponent* /*parent*/, daq::IConnectionParams* params) override
     {
-        createdConnectionStrings.pushBack(connectionString);
-        createdConfigs.pushBack(config);
+        const auto paramsPtr = ConnectionParamsPtr::Borrow(params);
+        createdConnectionStrings.pushBack(paramsPtr.getConnectionString());
+        createdConfigs.pushBack(paramsPtr.getConfig());
         if (returnDevices)
             *device = createWithImplementation<IDevice, ScanTestDevice>(NullContext(), nullptr, String("dev")).detach();
         return OPENDAQ_SUCCESS;
     }
 
-    daq::ErrCode INTERFACE_FUNC createStreaming(daq::IStreaming** streaming,
-                                                daq::IString* connectionString,
-                                                daq::IPropertyObject* config) override
+    daq::ErrCode INTERFACE_FUNC createStreaming2(daq::IStreaming** streaming, daq::IConnectionParams* params) override
     {
+        const auto paramsPtr = ConnectionParamsPtr::Borrow(params);
         *streaming = nullptr;
-        createdConnectionStrings.pushBack(connectionString);
-        createdConfigs.pushBack(config);
+        createdConnectionStrings.pushBack(paramsPtr.getConnectionString());
+        createdConfigs.pushBack(paramsPtr.getConfig());
         return OPENDAQ_SUCCESS;
     }
 

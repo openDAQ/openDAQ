@@ -5,6 +5,7 @@ set(PYHTON_TEST_SRC
     opendaq_test.py
     test_architecture.py
     test_opendaq_device.py
+    test_opendaq_module.py
     test_opendaq_instance.py
     test_core_types.py
     test_core_type_integer.py

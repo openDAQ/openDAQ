@@ -393,6 +393,6 @@ provider and no supplied credential involved anywhere.
   **When** I connect once via `addDevice(connectionString)` (no config attached) and once via
   `addDevice(connectionString, anonymousConfig)` (the same method explicitly selected)
   **Then** both succeed identically from the caller's perspective - no prompt, no provider interaction, the
-  same resulting device. Both actually go through `createAuthenticatedDevice` internally, even the config-less
-  call (see the API reference, §3) - just with an empty credential and nothing to verify. The module's plain
-  `createDevice` is never reached here at all; it only runs for a type with zero methods added.
+  same resulting device. Both actually pass login parameters to `createDevice2` internally, even the config-less
+  call (see the API reference, §3) - just with an empty credential and nothing to verify. The module's
+  `createDevice2` is only called without login parameters for a type with zero methods added.

@@ -161,6 +161,12 @@ Lock attributes when the component is constructed. After that, unlock an attribu
 `IComponentPrivate::getComponentConfig` of a device added through the module manager now returns an `IAddDeviceConfig`, not the old three-section config.
 Read its values through the `IAddDeviceConfig` getters instead of property names.
 
+### The module manager creates devices and streamings through `createDevice2` and `createStreaming2`
+
+- The module manager no longer calls `IModule::createDevice` or `IModule::createStreaming`.
+- `IModule` implementations not derived from `Module` implement `createDevice2` and `createStreaming2`.
+- Modules that override `createDevice` or `createStreaming` of `Module` override `onCreateDevice2` or `onCreateStreaming2` instead.
+
 ## Interface API changes
 
 ### New interfaces
@@ -172,6 +178,8 @@ Read its values through the `IAddDeviceConfig` getters instead of property names
 + [interface] ISyncInterfaceInternal
 + [enum] SyncMode, SyncSourceStatus, SyncRoleStatus
 + [enum] ServerKind
++ [interface] IConnectionParams
++ [interface] IConnectionParamsBuilder
 ```
 
 ### Removed interfaces
@@ -225,6 +233,12 @@ Read its values through the `IAddDeviceConfig` getters instead of property names
 ```diff
 + IServerCapabilityConfig::setProtocolGroupId(IString* protocolGroupId);
 + IServerCapabilityConfig::setProtocolSecurityLevel(IInteger* securityLevel);
+```
+
+#### `IModule`
+```diff
++ IModule::createDevice2(IDevice** device, IComponent* parent, IConnectionParams* params);
++ IModule::createStreaming2(IStreaming** streaming, IConnectionParams* params);
 ```
 
 #### `IStreaming`

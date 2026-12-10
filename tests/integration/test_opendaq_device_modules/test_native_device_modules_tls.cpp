@@ -182,7 +182,9 @@ protected:
                            const PropertyObjectPtr& config,
                            const LoginParametersPtr& login = anonymousLogin()) const
     {
-        return module.createAuthenticatedDevice(connectionString, nullptr, config, login);
+        const auto params =
+            ConnectionParamsBuilder().setConnectionString(connectionString).setConfig(config).setLoginParameters(login).build();
+        return module.createDevice2(nullptr, params);
     }
 
     InstancePtr client = Instance("[[none]]");
@@ -391,7 +393,12 @@ TEST_F(NativeTlsTest, StreamingOverTls)
     auto server = createServerInstance();
 
     const auto streamingConnectionString = connectionString("daq.ns", TlsPort);
-    const auto streaming = module.createAuthenticatedStreaming(streamingConnectionString, selectTls(streamingConfig()), anonymousLogin());
+    const auto params = ConnectionParamsBuilder()
+                            .setConnectionString(streamingConnectionString)
+                            .setConfig(selectTls(streamingConfig()))
+                            .setLoginParameters(anonymousLogin())
+                            .build();
+    const auto streaming = module.createStreaming2(params);
 
     ASSERT_EQ(streaming.getConnectionString(), streamingConnectionString);
 }

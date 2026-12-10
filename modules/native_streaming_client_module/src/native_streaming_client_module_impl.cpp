@@ -388,14 +388,18 @@ DevicePtr NativeStreamingClientModule::onCreateDevice(const StringPtr& /*connect
                                                       const ComponentPtr& /*parent*/,
                                                       const PropertyObjectPtr& /*config*/)
 {
-    DAQ_THROW_EXCEPTION(NotImplementedException, "Native devices are created through createAuthenticatedDevice");
+    DAQ_THROW_EXCEPTION(NotImplementedException, "Native devices are created only with login parameters");
 }
 
-DevicePtr NativeStreamingClientModule::onCreateAuthenticatedDevice(const StringPtr& connectionString,
-                                                                   const ComponentPtr& parent,
-                                                                   const PropertyObjectPtr& config,
-                                                                   const LoginParametersPtr& loginParameters)
+DevicePtr NativeStreamingClientModule::onCreateDevice2(const ComponentPtr& parent, const ConnectionParamsPtr& params)
 {
+    const LoginParametersPtr loginParameters = params.getLoginParameters();
+    if (!loginParameters.assigned())
+        return Module::onCreateDevice2(parent, params);
+
+    const StringPtr connectionString = params.getConnectionString();
+    const PropertyObjectPtr config = params.getConfig();
+
     if (!connectionString.assigned())
         DAQ_THROW_EXCEPTION(ArgumentNullException, "Connection string is null");
 
@@ -700,13 +704,18 @@ StreamingPtr NativeStreamingClientModule::createNativeStreaming(const StringPtr&
 
 StreamingPtr NativeStreamingClientModule::onCreateStreaming(const StringPtr& /*connectionString*/, const PropertyObjectPtr& /*config*/)
 {
-    DAQ_THROW_EXCEPTION(NotImplementedException, "Native streaming is created through createAuthenticatedStreaming");
+    DAQ_THROW_EXCEPTION(NotImplementedException, "Native streaming is created only with login parameters");
 }
 
-StreamingPtr NativeStreamingClientModule::onCreateAuthenticatedStreaming(const StringPtr& connectionString,
-                                                                         const PropertyObjectPtr& config,
-                                                                         const LoginParametersPtr& loginParameters)
+StreamingPtr NativeStreamingClientModule::onCreateStreaming2(const ConnectionParamsPtr& params)
 {
+    const LoginParametersPtr loginParameters = params.getLoginParameters();
+    if (!loginParameters.assigned())
+        return Module::onCreateStreaming2(params);
+
+    const StringPtr connectionString = params.getConnectionString();
+    const PropertyObjectPtr config = params.getConfig();
+
     validateStreamingConnectionParameters(connectionString, config);
 
     PropertyObjectPtr parsedConfig = config.assigned() ? populateDefaultConfig(config, NativeType::streaming) : createConnectionDefaultConfig(NativeType::streaming);

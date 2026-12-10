@@ -2,6 +2,7 @@
 #include <opendaq/module_manager_impl.h>
 #include <opendaq/module_manager_ptr.h>
 #include <opendaq/transport_option_impl.h>
+#include <opendaq/transport_option_factory.h>
 #include <opendaq/container_utils.h>
 #include <opendaq/connection_string_utils.h>
 #include <opendaq/transport_selection_utils.h>
@@ -53,6 +54,7 @@
 #include <opendaq/credential_provider_ptr.h>
 #include <opendaq/credential_request_factory.h>
 #include <opendaq/login_parameters_factory.h>
+#include <opendaq/connection_params_factory.h>
 #include <opendaq/module_impl.h>
 #include <coretypes/dictobject_factory.h>
 
@@ -203,6 +205,17 @@ inline PropertyObjectPtr CreateConnectionConfig(const PropertyObjectPtr& typeCon
         connectionConfig.setPropertyValue(PortConfigProperty, port.value());
 
     return connectionConfig;
+}
+
+// The option the config selects, at the port of the connection
+template <typename ConfigPtr>
+TransportOptionPtr CreateConnectionTransportOption(const ConfigPtr& config, const std::optional<Int>& port)
+{
+    const TransportOptionPtr selected = config.getTransportOption();
+    if (!selected.assigned())
+        return nullptr;
+
+    return TransportOptionBuilderCopy(selected).setPort(port.value()).build();
 }
 
 ModuleManagerImpl::ModuleManagerImpl(const BaseObjectPtr& path, const CredentialProviderPtr& credentialProvider)
@@ -1082,11 +1095,13 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
             WarnIfConnectionStringPortReplaced(connectionStringPtr, port.value(), loggerComponent);
         connectionStringPtr = transport_selection::WithConnectionPort(connectionStringPtr, port.value());
     }
-    const auto connectionConfig = CreateConnectionConfig(deviceTypeConfig, port);
+    const auto paramsBuilder = ConnectionParamsBuilder()
+                                   .setConnectionString(connectionStringPtr)
+                                   .setConfig(CreateConnectionConfig(deviceTypeConfig, port))
+                                   .setTransportOption(CreateConnectionTransportOption(addDeviceConfig, port));
     const AuthenticationConfigPtr authenticationConfig = addDeviceConfig.getAuthenticationConfig();
 
-    const DevicePtr device =
-        connectDevice(connectionStringPtr, parent, deviceType, connectionConfig, authenticationConfig, deviceCredentials, remote);
+    const DevicePtr device = connectDevice(paramsBuilder, parent, deviceType, authenticationConfig, deviceCredentials, remote);
     if (device.assigned())
     {
         onCompleteCapabilities(device, discoveredDeviceInfo);
@@ -1098,14 +1113,14 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     return device;
 }
 
-DevicePtr ModuleManagerImpl::connectDevice(const StringPtr& connectionStringPtr,
+DevicePtr ModuleManagerImpl::connectDevice(const ConnectionParamsBuilderPtr& paramsBuilder,
                                            const ComponentPtr& parent,
                                            const DeviceTypePtr& deviceType,
-                                           const PropertyObjectPtr& deviceTypeConfig,
                                            const AuthenticationConfigPtr& authenticationConfig,
                                            const DictPtr<IString, IString>& userCredentials,
                                            Bool remote)
 {
+    const StringPtr connectionString = paramsBuilder.getConnectionString();
     const auto hasDeviceType = [&deviceType](const ModulePtr& module)
     {
         DictPtr<IString, IDeviceType> types;
@@ -1123,32 +1138,24 @@ DevicePtr ModuleManagerImpl::connectDevice(const StringPtr& connectionStringPtr,
         if (!hasDeviceType(library.module))
             continue;
 
-        DevicePtr device;
         DictPtr<IString, IString> credentials;
-        ErrCode err;
-        // Any supported authentication method - field-less (e.g. "Anonymous") included - goes through
-        // `createAuthenticatedDevice`; `createDevice` is only for a type with none supported at all.
         if (authenticationConfig.assigned())
         {
             const auto credentialRequest = CredentialRequestBuilder()
-                                               .setConnectionString(library.module.getCanonicalConnectionString(connectionStringPtr))
+                                               .setConnectionString(library.module.getCanonicalConnectionString(connectionString))
                                                .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
                                                .setComponentType(deviceType)
                                                .build();
             credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials, remote);
 
-            auto loginParameters = LoginParametersBuilder()
-                                       .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
-                                       .setCredentials(credentials)
-                                       .build();
-            err = library.module->createAuthenticatedDevice(&device, connectionStringPtr, parent, deviceTypeConfig, loginParameters);
-        }
-        else
-        {
-            err = library.module->createDevice(&device, connectionStringPtr, parent, deviceTypeConfig);
+            paramsBuilder.setLoginParameters(LoginParametersBuilder()
+                                                 .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
+                                                 .setCredentials(credentials)
+                                                 .build());
         }
 
-        checkErrorInfo(err);
+        DevicePtr device;
+        checkErrorInfo(library.module->createDevice2(&device, parent, paramsBuilder.build()));
 
         if (device.assigned())
         {
@@ -1168,7 +1175,7 @@ DevicePtr ModuleManagerImpl::connectDevice(const StringPtr& connectionStringPtr,
 
         return device;
     }
-    DAQ_THROW_EXCEPTION(NotFoundException, "Device with given connection string '{}' and config is not available", connectionStringPtr);
+    DAQ_THROW_EXCEPTION(NotFoundException, "Device with given connection string '{}' and config is not available", connectionString);
 }
 
 ErrCode ModuleManagerImpl::createDevices(IDict** devices, IDict* connectionArgs, IComponent* parent, IDict* errCodes, IDict* errorInfos)
@@ -1821,6 +1828,7 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
         streamingConnectionString = transport_selection::WithConnectionPort(connectionString, port.value());
     }
     const PropertyObjectPtr streamingTypeConfig = CreateConnectionConfig(addStreamingConfig.getTypeConfig(), port);
+    const auto transportOption = CreateConnectionTransportOption(addStreamingConfig, port);
     const AuthenticationConfigPtr authenticationConfig = addStreamingConfig.getAuthenticationConfig();
 
     StreamingPtr streaming;
@@ -1838,10 +1846,12 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
 
         const StreamingTypePtr streamingType = types.get(configType.getId());
 
-        // Any supported authentication method - field-less (e.g. "Anonymous") included - goes through
-        // `createAuthenticatedStreaming`; `createStreaming` is only for a type with none supported at all.
         try
         {
+            const auto paramsBuilder = ConnectionParamsBuilder()
+                                           .setConnectionString(streamingConnectionString)
+                                           .setConfig(streamingTypeConfig)
+                                           .setTransportOption(transportOption);
             if (authenticationConfig.assigned())
             {
                 StringPtr manufacturer, serialNumber, model, displayName;
@@ -1867,18 +1877,15 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
                                                    .build();
                 const DictPtr<IString, IString> credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials, False);
 
-                const auto loginParameters = LoginParametersBuilder()
-                                                 .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
-                                                 .setCredentials(credentials)
-                                                 .build();
-                streaming = module.createAuthenticatedStreaming(streamingConnectionString, streamingTypeConfig, loginParameters);
+                paramsBuilder.setLoginParameters(LoginParametersBuilder()
+                                                     .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
+                                                     .setCredentials(credentials)
+                                                     .build());
 
                 // TODO: cache `credentials` keyed by `credentialRequest` here when a caching mechanism (e.g. a vault) is ready.
             }
-            else
-            {
-                streaming = module.createStreaming(streamingConnectionString, streamingTypeConfig);
-            }
+
+            streaming = module.createStreaming2(paramsBuilder.build());
         }
         catch ([[maybe_unused]] const std::exception& e)
         {

@@ -7,12 +7,16 @@
 #include <opendaq/function_block_type_factory.h>
 #include <opendaq/server_type_factory.h>
 #include <opendaq/streaming_type_factory.h>
+#include <opendaq/connection_params_factory.h>
+#include <opendaq/transport_option_factory.h>
+#include <opendaq/login_parameters_factory.h>
+#include <opendaq/authentication_method_factory.h>
 
 using ModuleCallbacksTest = testing::Test;
 
 BEGIN_NAMESPACE_OPENDAQ
 
-class TestModuleImpl final : public Module
+class TestModuleImpl : public Module
 {
 public:
 
@@ -119,6 +123,25 @@ public:
     ListPtr<IDeviceInfo> availableDevices = List<IDeviceInfo>();
 };
 
+class TestConnectionParamsModuleImpl final : public TestModuleImpl
+{
+public:
+    DevicePtr onCreateDevice2(const ComponentPtr& parent, const ConnectionParamsPtr& params) override
+    {
+        deviceParams = params;
+        return {};
+    }
+
+    StreamingPtr onCreateStreaming2(const ConnectionParamsPtr& params) override
+    {
+        streamingParams = params;
+        return {};
+    }
+
+    ConnectionParamsPtr deviceParams;
+    ConnectionParamsPtr streamingParams;
+};
+
 
 TEST_F(ModuleCallbacksTest, TestDeviceCallback)
 {
@@ -174,4 +197,67 @@ TEST_F(ModuleCallbacksTest, RootDeviceListed)
     ASSERT_EQ(_module->getAvailableDevices(&devices), OPENDAQ_ERR_INVALIDSTATE);
     daqClearErrorInfo();
 }
+
+TEST_F(ModuleCallbacksTest, CreateDevice2AndCreateStreaming2PassParams)
+{
+    const auto _module = createWithImplementation<IModule, TestConnectionParamsModuleImpl>();
+    auto impl = reinterpret_cast<TestConnectionParamsModuleImpl*>(_module.getObject());
+
+    const auto option = TransportOptionBuilder("tls").setPort(7443).build();
+    const auto loginParameters = LoginParametersBuilder().setAuthenticationMethod(StandardAnonymousAuthenticationMethod()).build();
+    const auto params = ConnectionParamsBuilder()
+                            .setConnectionString("daqtest://dev:7443")
+                            .setConfig(TestModuleImpl::CreatePartialConfigObject())
+                            .setTransportOption(option)
+                            .setLoginParameters(loginParameters)
+                            .build();
+
+    _module.createDevice2(nullptr, params);
+    _module.createStreaming2(params);
+
+    for (const auto& passed : {impl->deviceParams, impl->streamingParams})
+    {
+        ASSERT_EQ(passed.getConnectionString(), "daqtest://dev:7443");
+        impl->configValid(passed.getConfig(), impl->obj);
+        ASSERT_EQ(passed.getTransportOption(), option);
+        ASSERT_EQ(passed.getLoginParameters(), loginParameters);
+    }
+}
+
+TEST_F(ModuleCallbacksTest, LegacyCreateRejectsLoginParametersAndTransportOption)
+{
+    const auto _module = createWithImplementation<IModule, TestModuleImpl>();
+
+    const auto withLoginParameters =
+        ConnectionParamsBuilder()
+            .setConnectionString("daqtest://dev")
+            .setLoginParameters(LoginParametersBuilder().setAuthenticationMethod(StandardAnonymousAuthenticationMethod()).build())
+            .build();
+    const auto withTransportOption =
+        ConnectionParamsBuilder().setConnectionString("daqtest://dev").setTransportOption(TransportOptionBuilder("tls").build()).build();
+
+    for (const auto& params : {withLoginParameters, withTransportOption})
+    {
+        ASSERT_THROW(_module.createDevice2(nullptr, params), NotSupportedException);
+        ASSERT_THROW(_module.createStreaming2(params), NotSupportedException);
+    }
+}
+
+TEST_F(ModuleCallbacksTest, CreateDeviceAndCreateStreamingReachCreate2)
+{
+    const auto _module = createWithImplementation<IModule, TestConnectionParamsModuleImpl>();
+    auto impl = reinterpret_cast<TestConnectionParamsModuleImpl*>(_module.getObject());
+
+    _module.createDevice("daqtest://dev", nullptr, nullptr);
+    _module.createStreaming("daqtest://dev", nullptr);
+
+    for (const auto& passed : {impl->deviceParams, impl->streamingParams})
+    {
+        ASSERT_EQ(passed.getConnectionString(), "daqtest://dev");
+        impl->configValid(passed.getConfig(), impl->obj);
+        ASSERT_FALSE(passed.getTransportOption().assigned());
+        ASSERT_FALSE(passed.getLoginParameters().assigned());
+    }
+}
+
 END_NAMESPACE_OPENDAQ

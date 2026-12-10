@@ -230,6 +230,8 @@ run_rtgen copendaq/logger opendaq/logger opendaq logger_thread_pool logger_threa
 # opendaq modulemanager
 
 run_rtgen copendaq/modulemanager opendaq/modulemanager opendaq context_internal context_internal
+run_rtgen copendaq/modulemanager opendaq/modulemanager opendaq connection_params connection_params
+run_rtgen copendaq/modulemanager opendaq/modulemanager opendaq connection_params_builder connection_params_builder
 run_rtgen copendaq/modulemanager opendaq/modulemanager opendaq discovery_server discovery_server
 run_rtgen copendaq/modulemanager opendaq/modulemanager opendaq module module
 run_rtgen copendaq/modulemanager opendaq/modulemanager opendaq module_info module_info

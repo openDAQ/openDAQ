@@ -59,8 +59,8 @@ enum class ComponentTypeSort
  * Device type, Function block type, or Server type.
  * `addAuthenticationMethod` only applies to a "Device" or "Streaming" sort - fails with
  * `OPENDAQ_ERR_NOT_SUPPORTED` for any other sort. If never called, the built type ends up with no supported
- * authentication methods - so the core treats it as not supporting authentication, going through the plain
- * `createDevice`/`createStreaming` module path instead of `createAuthenticatedDevice`/`createAuthenticatedStreaming`.
+ * authentication methods - so the core treats it as not supporting authentication, calling the module's
+ * `createDevice2`/`createStreaming2` without login parameters.
  * `setLinkedDeviceType` only applies to a "Streaming" sort - fails with `OPENDAQ_ERR_NOT_SUPPORTED` for any
  * other sort, "Device" included. It is also mutually exclusive with `setDefaultConfig`/`addAuthenticationMethod`
  * - whichever is called second fails with `OPENDAQ_ERR_INVALID_OPERATION` - since a linked device type

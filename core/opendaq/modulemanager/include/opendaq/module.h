@@ -24,17 +24,14 @@
 #include <coretypes/stringobject.h>
 #include <opendaq/server_capability_config.h>
 #include <opendaq/module_info.h>
-#include <opendaq/authentication_method.h>
-#include <opendaq/login_parameters.h>
+#include <opendaq/connection_params.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
 /*#
  * [interfaceLibrary(IPropertyObject, "coreobjects")]
- * [interfaceLibrary(IAuthenticationMethod, "opendaq")]
- * [interfaceSmartPtr(IAuthenticationMethod, AuthenticationMethodPtr, "<opendaq/authentication_method_ptr.h>")]
- * [interfaceLibrary(ILoginParameters, "opendaq")]
- * [interfaceSmartPtr(ILoginParameters, LoginParametersPtr, "<opendaq/login_parameters_ptr.h>")]
+ * [interfaceLibrary(IConnectionParams, "opendaq")]
+ * [interfaceSmartPtr(IConnectionParams, ConnectionParamsPtr, "<opendaq/connection_params_ptr.h>")]
  */
 
 /*!
@@ -76,7 +73,7 @@ DECLARE_OPENDAQ_INTERFACE(IModule, IBaseObject)
     /*!
      * @brief Creates a device object that can communicate with the device described in the specified connection string.
      * The device object is not automatically added as a sub-device of the caller, but only returned by reference.
-     * Only valid for a device type with no supported authentication method - use `createAuthenticatedDevice` for one
+     * Only valid for a device type with no supported authentication method - use `createDevice2` for one
      * that has at least one.
      * @param[out] device The device object created to communicate with and control the device.
      * @param connectionString Describes the connection info of the device to connect to.
@@ -122,7 +119,7 @@ DECLARE_OPENDAQ_INTERFACE(IModule, IBaseObject)
 
     /*!
      * @brief Creates and returns a streaming object using the specified connection string and config object.
-     * Only valid for a streaming type with no supported authentication method - use `createAuthenticatedStreaming`
+     * Only valid for a streaming type with no supported authentication method - use `createStreaming2`
      * for one that has at least one.
      * @param connectionString Typically a connection string usually has a well known prefix, such as `daq.lt//`.
      * @param config A config object that contains parameters used to configure a streaming connection.
@@ -165,45 +162,6 @@ DECLARE_OPENDAQ_INTERFACE(IModule, IBaseObject)
     virtual ErrCode INTERFACE_FUNC licenseLoaded(Bool* loaded) = 0;
 
     /*!
-     * @brief Creates a device object that can communicate with the device described in the specified connection
-     * string, authenticating the connection with the method and credentials carried by `loginParameters` - already resolved
-     * by the module manager (from a supplied credential or a credential provider) before this is called, so the
-     * implementation only needs to verify them, never to resolve them itself.
-     * The device object is not automatically added as a sub-device of the caller, but only returned by reference.
-     * @param[out] device The device object created to communicate with and control the device.
-     * @param connectionString Describes the connection info of the device to connect to.
-     * @param parent The parent component/device to which the device attaches.
-     * @param config A configuration object that contains parameters used to configure a device in the form of
-     * key-value pairs - the type config, same as for `createDevice`.
-     * @param loginParameters The authentication method and resolved credentials to authenticate the connection with.
-     * @retval OPENDAQ_ERR_AUTHENTICATION_FAILED only when the endpoint itself rejected the credentials.
-     * @retval OPENDAQ_ERR_NOT_SUPPORTED when the device type has no supported authentication method.
-     */
-    virtual ErrCode INTERFACE_FUNC createAuthenticatedDevice(IDevice** device,
-                                                             IString* connectionString,
-                                                             IComponent* parent,
-                                                             IPropertyObject* config,
-                                                             ILoginParameters* loginParameters) = 0;
-
-    /*!
-     * @brief Creates and returns a streaming object using the specified connection string and config object,
-     * authenticating the connection with the method and credentials carried by `loginParameters` - already resolved
-     * by the module manager (from a supplied credential or a credential provider) before this is called, so
-     * the implementation only needs to verify them, never to resolve them itself.
-     * @param[out] streaming The created streaming object.
-     * @param connectionString Typically a connection string usually has a well known prefix, such as `daq.lt//`.
-     * @param config A config object that contains parameters used to configure a streaming connection, same
-     * as for `createStreaming`.
-     * @param loginParameters The authentication method and resolved credentials to authenticate the connection with.
-     * @retval OPENDAQ_ERR_AUTHENTICATION_FAILED only when the endpoint itself rejected the credentials.
-     * @retval OPENDAQ_ERR_NOT_SUPPORTED when the streaming type has no supported authentication method.
-     */
-    virtual ErrCode INTERFACE_FUNC createAuthenticatedStreaming(IStreaming** streaming,
-                                                                IString* connectionString,
-                                                                IPropertyObject* config,
-                                                                ILoginParameters* loginParameters) = 0;
-
-    /*!
      * @brief Returns the canonical form of `connectionString` - the module's own connection-string prefix
      * trimmed off, and every connection parameter (port, path, etc.) made explicit, even ones the original
      * string left unspecified and the module fell back to a default for. Used by the module manager as a
@@ -216,6 +174,26 @@ DECLARE_OPENDAQ_INTERFACE(IModule, IBaseObject)
      * support authentication (and so has no need for a caching identifier) doesn't need to override it.
      */
     virtual ErrCode INTERFACE_FUNC getCanonicalConnectionString(IString* connectionString, IString** canonicalConnectionString) = 0;
+
+    /*!
+     * @brief Creates a device object that connects to the device the connection parameters describe.
+     * @param[out] device The created device
+     * @param parent The parent component of the device
+     * @param params The connection parameters
+     * @retval OPENDAQ_ERR_AUTHENTICATION_FAILED when the endpoint rejects the login parameters.
+     *
+     * The device is not added as a sub-device of the parent, only returned.
+     */
+    virtual ErrCode INTERFACE_FUNC createDevice2(IDevice** device, IComponent* parent, IConnectionParams* params) = 0;
+
+    /*!
+     * @brief Creates a streaming object that connects to the streaming the connection parameters describe.
+     * @param[out] streaming The created streaming
+     * @param params The connection parameters
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when no streaming type matches the connection string.
+     * @retval OPENDAQ_ERR_AUTHENTICATION_FAILED when the endpoint rejects the login parameters.
+     */
+    virtual ErrCode INTERFACE_FUNC createStreaming2(IStreaming** streaming, IConnectionParams* params) = 0;
 };
 /*!@}*/
 

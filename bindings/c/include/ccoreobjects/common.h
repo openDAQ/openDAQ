@@ -43,6 +43,8 @@ extern "C"
         daqCoreEventIdConnectionStatusChanged = 170,
         daqCoreEventIdDeviceOperationModeChanged = 180,
         daqCoreEventIdPropertyOrderChanged = 190,
+        daqCoreEventIdStatusRemoved = 200,
+        daqCoreEventIdStatusAdded = 210,
     } daqCoreEventId;
 
     typedef enum daqPermission

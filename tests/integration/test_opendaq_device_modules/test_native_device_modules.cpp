@@ -1684,6 +1684,25 @@ TEST_F(NativeDeviceModulesTest, ChangeStatusOnServer)
     ASSERT_EQ(testStatusFuture.get(), std::tuple(String("Off"), String("MsgOff")));
 }
 
+// A status the restarted server no longer has is removed on reconnect; the client's own "ConnectionStatus" stays
+TEST_F(NativeDeviceModulesTest, ReconnectionRemovesStatusTheServerNoLongerHas)
+{
+    SKIP_TEST_MAC_CI;
+    auto server = CreateServerInstance();
+    auto client = CreateClientInstance();
+    const auto statusContainer = client.getDevices()[0].getStatusContainer();
+    ASSERT_TRUE(statusContainer.getStatuses().hasKey("TestStatus"));
+
+    server.release();
+    ASSERT_TRUE(test_helpers::waitFor([&] { return statusContainer.getStatus("ConnectionStatus") == "Reconnecting"; }));
+    auto restarted = CreateDefaultServerInstance();
+    restarted.getStatusContainer().asPtr<IComponentStatusContainerPrivate>(true).removeStatus("TestStatus");
+    server = CreateServerInstance(restarted);
+    ASSERT_TRUE(test_helpers::waitFor([&] { return statusContainer.getStatus("ConnectionStatus") == "Connected"; }, std::chrono::seconds(15)));
+
+    ASSERT_FALSE(statusContainer.getStatuses().hasKey("TestStatus"));
+}
+
 TEST_F(NativeDeviceModulesTest, RemoveDevice)
 {
     SKIP_TEST_MAC_CI;

@@ -1455,6 +1455,60 @@ TEST_F(CoreEventTest, StatusChanged)
     ASSERT_EQ(changeCount, 3);
 }
 
+TEST_F(CoreEventTest, StatusAdded)
+{
+    const auto typeManager = instance.getContext().getTypeManager();
+    typeManager.addType(EnumerationType("StatusType", List<IString>("Status0", "Status1")));
+    const auto statusValue = Enumeration("StatusType", "Status1", typeManager);
+
+    const auto device = instance.getRootDevice();
+    const auto statusContainer = device.getStatusContainer().asPtr<IComponentStatusContainerPrivate>();
+
+    int addCount = 0;
+    getOnCoreEvent() +=
+        [&](const ComponentPtr& comp, const CoreEventArgsPtr& args)
+    {
+        ASSERT_EQ(args.getEventId(), static_cast<int>(CoreEventId::StatusAdded));
+        ASSERT_EQ(args.getEventName(), "StatusAdded");
+        ASSERT_EQ(args.getParameters().get("StatusName"), "TestStatus");
+        ASSERT_EQ(args.getParameters().get("StatusValue"), statusValue);
+        ASSERT_EQ(args.getParameters().get("Message"), "Msg");
+        ASSERT_EQ(comp, device);
+        addCount++;
+    };
+
+    statusContainer.addStatusWithMessage("TestStatus", statusValue, "Msg");
+    ASSERT_THROW(statusContainer.addStatusWithMessage("TestStatus", statusValue, "Msg"), AlreadyExistsException);
+
+    ASSERT_EQ(addCount, 1);
+}
+
+TEST_F(CoreEventTest, StatusRemoved)
+{
+    const auto typeManager = instance.getContext().getTypeManager();
+    typeManager.addType(EnumerationType("StatusType", List<IString>("Status0", "Status1")));
+
+    const auto device = instance.getRootDevice();
+    const auto statusContainer = device.getStatusContainer().asPtr<IComponentStatusContainerPrivate>();
+    statusContainer.addStatus("TestStatus", Enumeration("StatusType", "Status0", typeManager));
+
+    int removeCount = 0;
+    getOnCoreEvent() +=
+        [&](const ComponentPtr& comp, const CoreEventArgsPtr& args)
+    {
+        ASSERT_EQ(args.getEventId(), static_cast<int>(CoreEventId::StatusRemoved));
+        ASSERT_EQ(args.getEventName(), "StatusRemoved");
+        ASSERT_EQ(args.getParameters().get("StatusName"), "TestStatus");
+        ASSERT_EQ(comp, device);
+        removeCount++;
+    };
+
+    statusContainer.removeStatus("TestStatus");
+    ASSERT_THROW(statusContainer.removeStatus("TestStatus"), NotFoundException);
+
+    ASSERT_EQ(removeCount, 1);
+}
+
 TEST_F(CoreEventTest, StatusAndMsgChanged)
 {
     const auto typeManager = instance.getContext().getTypeManager();

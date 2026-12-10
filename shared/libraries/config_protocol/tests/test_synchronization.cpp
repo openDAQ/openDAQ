@@ -17,6 +17,7 @@
 #include <coreobjects/property_object_protected_ptr.h>
 #include <coreobjects/user_factory.h>
 #include <opendaq/component_deserialize_context_factory.h>
+#include <opendaq/component_status_container_private_ptr.h>
 #include <opendaq/mock/advanced_components_setup_utils.h>
 
 using namespace daq;
@@ -410,6 +411,25 @@ TEST_F(ConfigSynchronizationTest, ReconnectReadsChangedStatus)
     const auto statusesAfter = getClientSyncComponent().getInterfaces().get("TestInterface").getStatusContainer();
     ASSERT_EQ(statusesAfter.getStatus("SyncSourceStatus").getValue(), "Error");
     ASSERT_EQ(statusesAfter.getStatusMessage("SyncSourceStatus"), "cable unplugged");
+}
+
+TEST_F(ConfigSynchronizationTest, ReconnectRemovesStatusTheServerNoLongerHas)
+{
+    const SyncInterfacePtr serverInterface = getServerSyncComponent().getInterfaces().get("PTP");
+
+    // The client misses the removal and reads it only on reconnect
+    serverDevice.asPtr<IPropertyObjectInternal>().disableCoreEventTrigger();
+    serverInterface.getStatusContainer().asPtr<IComponentStatusContainerPrivate>(true).removeStatus("eth0");
+    serverDevice.asPtr<IPropertyObjectInternal>().enableCoreEventTrigger();
+
+    const auto clientStatuses = getClientSyncComponent().getInterfaces().get("PTP").getStatusContainer();
+    ASSERT_TRUE(clientStatuses.getStatuses().hasKey("eth0"));
+
+    client->reconnect(False);
+
+    const auto statusesAfter = getClientSyncComponent().getInterfaces().get("PTP").getStatusContainer();
+    ASSERT_FALSE(statusesAfter.getStatuses().hasKey("eth0"));
+    ASSERT_TRUE(statusesAfter.getStatuses().hasKey("SyncSourceStatus"));
 }
 
 TEST_F(ConfigSynchronizationTest, ReconnectRestoreClientConfigRestoresSynchronization)

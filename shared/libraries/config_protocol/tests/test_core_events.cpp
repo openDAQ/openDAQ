@@ -1031,6 +1031,76 @@ TEST_F(ConfigCoreEventTest, StatusChanged)
     ASSERT_EQ(changeCount, 4);
 }
 
+TEST_F(ConfigCoreEventTest, StatusAdded)
+{
+    const auto statusValue = Enumeration("StatusType", "Status1", serverDevice.getContext().getTypeManager());
+    const auto statusContainer = serverDevice.getStatusContainer().asPtr<IComponentStatusContainerPrivate>();
+
+    int addCount = 0;
+    clientContext.getOnCoreEvent() +=
+        [&](const ComponentPtr& comp, const CoreEventArgsPtr& args)
+    {
+        ASSERT_EQ(args.getEventId(), static_cast<int>(CoreEventId::StatusAdded));
+        ASSERT_EQ(args.getEventName(), "StatusAdded");
+        ASSERT_EQ(args.getParameters().get("StatusName"), "AddedStatus");
+        ASSERT_EQ(args.getParameters().get("StatusValue"), "Status1");
+        ASSERT_EQ(args.getParameters().get("Message"), "Msg");
+        ASSERT_EQ(comp, clientDevice);
+        addCount++;
+    };
+
+    statusContainer.addStatusWithMessage("AddedStatus", statusValue, "Msg");
+
+    const auto clientStatuses = clientDevice.getStatusContainer();
+    ASSERT_EQ(clientStatuses.getStatus("AddedStatus"), "Status1");
+    ASSERT_EQ(clientStatuses.getStatusMessage("AddedStatus"), "Msg");
+    ASSERT_EQ(addCount, 1);
+}
+
+TEST_F(ConfigCoreEventTest, StatusRemoved)
+{
+    const auto statusContainer = serverDevice.getStatusContainer().asPtr<IComponentStatusContainerPrivate>();
+
+    int removeCount = 0;
+    clientContext.getOnCoreEvent() +=
+        [&](const ComponentPtr& comp, const CoreEventArgsPtr& args)
+    {
+        ASSERT_EQ(args.getEventId(), static_cast<int>(CoreEventId::StatusRemoved));
+        ASSERT_EQ(args.getEventName(), "StatusRemoved");
+        ASSERT_EQ(args.getParameters().get("StatusName"), "TestStatus");
+        ASSERT_EQ(comp, clientDevice);
+        removeCount++;
+    };
+
+    statusContainer.removeStatus("TestStatus");
+
+    ASSERT_FALSE(clientDevice.getStatusContainer().getStatuses().hasKey("TestStatus"));
+    ASSERT_EQ(removeCount, 1);
+}
+
+TEST_F(ConfigCoreEventTest, StatusAddedAndRemovedNotSentToOlderClient)
+{
+    connectClient(26);
+
+    int eventCount = 0;
+    clientContext.getOnCoreEvent() +=
+        [&](const ComponentPtr& /*comp*/, const CoreEventArgsPtr& args)
+    {
+        if (args.getEventId() == static_cast<int>(CoreEventId::StatusAdded) ||
+            args.getEventId() == static_cast<int>(CoreEventId::StatusRemoved))
+            eventCount++;
+    };
+
+    const auto statusContainer = serverDevice.getStatusContainer().asPtr<IComponentStatusContainerPrivate>();
+    statusContainer.addStatus("AddedStatus", Enumeration("StatusType", "Status1", serverDevice.getContext().getTypeManager()));
+    statusContainer.removeStatus("TestStatus");
+
+    const auto clientStatuses = clientDevice.getStatusContainer().getStatuses();
+    ASSERT_FALSE(clientStatuses.hasKey("AddedStatus"));
+    ASSERT_TRUE(clientStatuses.hasKey("TestStatus"));
+    ASSERT_EQ(eventCount, 0);
+}
+
 TEST_F(ConfigCoreEventTest, ConnectionStatusChanged)
 {
     const StreamingPtr mockStreaming = MockStreaming("MockStreaming", serverDevice.getContext());

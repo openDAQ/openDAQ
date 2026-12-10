@@ -167,6 +167,8 @@ void ConfigClientSyncInterfaceImpl::handleRemoteCoreObjectInternal(const Compone
     switch (static_cast<CoreEventId>(args.getEventId()))
     {
         case CoreEventId::StatusChanged:
+        case CoreEventId::StatusAdded:
+        case CoreEventId::StatusRemoved:
             statusChanged(args);
             break;
         default:
@@ -191,7 +193,12 @@ void ConfigClientSyncInterfaceImpl::copyStatuses(const ComponentStatusContainerP
 {
     const auto target = statusContainer.asPtr<IComponentStatusContainerPrivate>(true);
     const auto current = statusContainer.getStatuses();
-    for (const auto& [name, value] : source.getStatuses())
+    const auto statuses = source.getStatuses();
+    for (const auto& [name, _] : current)
+        if (!statuses.hasKey(name))
+            target.removeStatus(name);
+
+    for (const auto& [name, value] : statuses)
     {
         const auto message = source.getStatusMessage(name);
         if (current.hasKey(name))
@@ -204,6 +211,22 @@ void ConfigClientSyncInterfaceImpl::copyStatuses(const ComponentStatusContainerP
 void ConfigClientSyncInterfaceImpl::statusChanged(const CoreEventArgsPtr& args)
 {
     const DictPtr<IString, IBaseObject> params = args.getParameters();
+
+    const auto containerPrivate = statusContainer.asPtr<IComponentStatusContainerPrivate>(true);
+    if (static_cast<CoreEventId>(args.getEventId()) == CoreEventId::StatusAdded)
+    {
+        checkErrorInfoExcept(containerPrivate->addStatusWithMessage(params.get("StatusName").asPtr<IString>(),
+                                                                    params.get("StatusValue").asPtr<IEnumeration>(),
+                                                                    params.get("Message").asPtr<IString>()),
+                             OPENDAQ_ERR_ALREADYEXISTS);
+        return;
+    }
+    if (static_cast<CoreEventId>(args.getEventId()) == CoreEventId::StatusRemoved)
+    {
+        checkErrorInfoExcept(containerPrivate->removeStatus(params.get("StatusName").asPtr<IString>()), OPENDAQ_ERR_NOTFOUND);
+        return;
+    }
+
     StringPtr msg = params.getOrDefault("Message", "");
 
     for (const auto& [key, value] : params)

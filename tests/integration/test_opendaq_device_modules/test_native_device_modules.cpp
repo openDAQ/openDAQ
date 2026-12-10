@@ -2820,6 +2820,38 @@ TEST_F(NativeDeviceModulesTest, ReconnectionFromIPv6AddressUpdatesConnectionInfo
     TestReconnectionThroughAlternativeAddress("[::1]", {"127.0.0.2", "127.0.0.3"}, "IPv4", ":7420/");
 }
 
+// The same for a streaming-only device, which gets its alternative addresses from discovery on a smart connection
+TEST_F(NativeDeviceModulesTest, StreamingReconnectionThroughAlternativeAddressUpdatesConnectionInfo)
+{
+    SKIP_TEST_MAC_CI;
+    auto server = CreateServerInstance();
+
+    auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+    auto config = client.createDefaultAddDeviceConfig();
+    config.setPropertyValue("Device.OpenDAQNativeStreaming.TransportLayerConfig.ReconnectionPeriod", 10000);
+    const auto device = client.addDevice("daq.ns://127.0.0.1", config);
+    const auto connectionStatus = [&device] { return device.getStatusContainer().getStatus("ConnectionStatus"); };
+
+    // What a smart connection merges in from discovery before it sets the component config
+    auto capability = ServerCapability("OpenDAQNativeStreaming", "OpenDAQNativeStreaming", ProtocolType::Streaming);
+    for (const auto& address : {"127.0.0.2", "127.0.0.3"})
+        capability.addAddressInfo(AddressInfoBuilder().setAddress(address).setType("IPv4").setConnectionString(std::string("daq.ns://") + address).build());
+    device.getInfo().asPtr<IDeviceInfoInternal>().addServerCapability(capability);
+    device.asPtr<IComponentPrivate>().setComponentConfig(config);
+
+    server.release();
+    ASSERT_TRUE(test_helpers::waitFor([&] { return connectionStatus() == "Reconnecting"; }));
+    server = CreateServerInstance();
+    ASSERT_TRUE(test_helpers::waitFor([&] { return connectionStatus() == "Connected"; }, std::chrono::seconds(25)));
+
+    const auto info = device.getInfo();
+    const std::string address = info.getConfigurationConnectionInfo().getAddresses()[0];
+    ASSERT_NE(address, "127.0.0.1");
+    ASSERT_EQ(info.getConfigurationConnectionInfo().getConnectionString(), "daq.ns://" + address);
+    ASSERT_EQ(info.getConnectionString(), "daq.ns://127.0.0.1");
+}
+
 // Sets its "Value" to 1 right after its first serialization once armed, so the change misses the serialized tree
 class ChangeAfterSerializeObject : public PropertyObjectImpl
 {

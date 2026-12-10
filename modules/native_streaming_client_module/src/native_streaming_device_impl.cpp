@@ -1,9 +1,11 @@
 #include <native_streaming_client_module/native_streaming_device_impl.h>
+#include <native_streaming_client_module/native_device_impl.h>
 #include <native_streaming_client_module/native_streaming_signal_impl.h>
 #include <native_streaming_client_module/native_streaming_impl.h>
 #include <native_streaming_client_module/native_device_utils.h>
 
 #include <opendaq/device_info_factory.h>
+#include <opendaq/address_info_factory.h>
 #include <opendaq/component_deserialize_context_factory.h>
 #include <opendaq/deserialize_component_ptr.h>
 #include <opendaq/component_status_container_private_ptr.h>
@@ -143,6 +145,27 @@ void NativeStreamingDeviceImpl::activateStreaming()
         auto mirroredSignalConfigPtr = signal.template asPtr<IMirroredSignalConfig>();
         mirroredSignalConfigPtr.setActiveStreamingSource(nativeStreaming.getConnectionString());
     }
+}
+
+void NativeStreamingDeviceImpl::SetConnectionInfo(const DeviceInfoPtr& info, const StringPtr& connectedOver, Int port)
+{
+    const auto host = ConnectionStringUtils::GetHost(connectedOver);
+    const auto addressInfo = AddressInfoBuilder().setAddress(host)
+                                 .setReachabilityStatus(AddressReachabilityStatus::Reachable)
+                                 .setType(ConnectionStringUtils::GetHostType(connectedOver))
+                                 .setConnectionString(connectedOver)
+                                 .build();
+
+    ServerCapabilityConfigPtr connectionInfo = ServerCapability(NativeStreamingDeviceTypeId, "OpenDAQNativeStreaming", ProtocolType::Streaming);
+    connectionInfo.setConnectionType("TCP/IP")
+        .addAddress(host)
+        .setPort(port)
+        .setPrefix("daq.ns")
+        .setConnectionString(connectedOver)
+        .addAddressInfo(addressInfo)
+        .freeze();
+
+    info.asPtr<IPropertyObjectProtected>(true).setProtectedPropertyValue("configurationConnectionInfo", connectionInfo);
 }
 
 DeviceInfoPtr NativeStreamingDeviceImpl::onGetInfo()
@@ -289,6 +312,7 @@ void NativeStreamingDeviceImpl::signalUnavailableHandler(const StringPtr& signal
 void NativeStreamingDeviceImpl::connectionStatusChangedHandler(const EnumerationPtr& status, const StringPtr& statusMessage)
 {
     StreamingPtr streaming;
+    StringPtr connectedOver;
     {
         const auto lock = this->getRecursiveConfigLock2();
         if (this->isComponentRemoved)
@@ -311,9 +335,21 @@ void NativeStreamingDeviceImpl::connectionStatusChangedHandler(const Enumeration
             // replace signal container with new one
             deviceSignals = deviceSignalsReconnection;
             deviceSignalsReconnection.clear();
+
+            // A reconnect may go through an alternative address, which the connection info then reports
+            connectedOver = ConnectionStringUtils::ReplaceHost(connectionString, transportProtocolClient->getHost());
         }
         connectionStatus = status;
         streaming = nativeStreaming;
+    }
+
+    if (connectedOver.assigned())
+    {
+        DeviceInfoPtr info;
+        const ErrCode infoErrCode = this->getInfo(&info);
+        checkErrorInfoExcept(infoErrCode, OPENDAQ_ERR_COMPONENT_REMOVED);
+        if (OPENDAQ_SUCCEEDED(infoErrCode))
+            SetConnectionInfo(info, connectedOver, info.getConfigurationConnectionInfo().getPort());
     }
 
     // Published without the device lock, which only the signal changes above need, against a removal at the same time

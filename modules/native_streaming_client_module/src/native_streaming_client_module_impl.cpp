@@ -389,25 +389,7 @@ DevicePtr NativeStreamingClientModule::onCreateDevice(const StringPtr& connectio
         // The device is referenced from here on, so a streaming callback that cannot hold it belongs to a released device
         *callbacksHoldDevice = true;
 
-        // Set the connection info for the device
-        ServerCapabilityConfigPtr connectionInfo = device.getInfo().getConfigurationConnectionInfo();
-
-        const auto addressInfo = AddressInfoBuilder().setAddress(host)
-                                     .setReachabilityStatus(AddressReachabilityStatus::Reachable)
-                                     .setType(ConnectionStringUtils::GetHostType(connectionString))
-                                     .setConnectionString(connectionString)
-                                     .build();
-
-        connectionInfo.setProtocolId(NativeStreamingDeviceTypeId)
-            .setProtocolName("OpenDAQNativeStreaming")
-            .setProtocolType(ProtocolType::Streaming)
-            .setConnectionType("TCP/IP")
-            .addAddress(host)
-            .setPort(std::stoi(port.toStdString()))
-            .setPrefix("daq.ns")
-            .setConnectionString(connectionString)
-            .addAddressInfo(addressInfo)
-            .freeze();
+        NativeStreamingDeviceImpl::SetConnectionInfo(device.getInfo(), connectionString, std::stoi(port.toStdString()));
     }
     else if (nativeType == NativeType::config)
     {

@@ -2787,6 +2787,13 @@ TEST_F(NativeDeviceModulesTest, ReconnectionThroughAlternativeAddressUpdatesConn
     TestReconnectionThroughAlternativeAddress("127.0.0.1", {"127.0.0.2", "127.0.0.3"}, "IPv4");
 }
 
+// The transport connects to an IPv6 address without brackets; the connection info reports it with them
+TEST_F(NativeDeviceModulesTest, ReconnectionThroughIPv6AlternativeAddressUpdatesConnectionInfo)
+{
+    SKIP_TEST_MAC_CI;
+    TestReconnectionThroughAlternativeAddress("127.0.0.1", {"[::1]", "[0:0:0:0:0:0:0:1]"}, "IPv6");
+}
+
 // The bracketed IPv6 host of the connection string is replaced as a whole, and its port and path are kept
 TEST_F(NativeDeviceModulesTest, ReconnectionFromIPv6AddressUpdatesConnectionInfo)
 {

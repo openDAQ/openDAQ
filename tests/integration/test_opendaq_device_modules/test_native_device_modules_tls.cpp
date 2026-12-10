@@ -495,4 +495,43 @@ TEST_F(NativeTlsTest, DiscoveredTransportOptionsInTypeOrder)
     ASSERT_TRUE(instance.addDevice(discovered.getConnectionString()).assigned());
 }
 
+TEST_F(NativeTlsTest, DiscoveredServerWithoutIdentityListsBothTransports)
+{
+    auto server = InstanceBuilder()
+                      .setModulePath("[[none]]")
+                      .addDiscoveryServer("mdns")
+                      .setDefaultRootDeviceLocalId("local")
+                      .setDefaultRootDeviceInfo(DeviceInfo("", "no identity"))
+                      .build();
+    addRefDeviceModule(server);
+    server.addDevice("daqref://device1");
+    addNativeServerModule(server);
+    server.addServer(ServerTypeId, secureServerConfig(server)).enableDiscovery();
+
+    auto instance = Instance("[[none]]");
+    addNativeClientModule(instance);
+
+    std::map<std::string, ServerCapabilityPtr> discovered;
+    for (const auto& deviceInfo : instance.getAvailableDevices())
+    {
+        // Devices with an identity elsewhere on the network can serve on the same ports
+        if (deviceInfo.getSerialNumber().getLength() > 0)
+            continue;
+
+        for (const auto& capability : deviceInfo.getServerCapabilities())
+        {
+            const Int port = capability.getPort();
+            if (port == PlainPort || port == TlsPort)
+                ASSERT_TRUE(discovered.emplace(capability.getProtocolId().toStdString(), capability).second) << capability.getProtocolId();
+        }
+    }
+
+    ASSERT_EQ(discovered.size(), 2u);
+    for (const auto& protocolId : {PlainConfigId, PlainStreamingId})
+    {
+        ASSERT_TRUE(discovered.count(protocolId)) << protocolId;
+        expectOptions(discovered.at(protocolId), {{WsOption, PlainPort}, {WssOption, TlsPort}});
+    }
+}
+
 #endif

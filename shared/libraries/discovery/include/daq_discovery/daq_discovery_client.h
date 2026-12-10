@@ -22,9 +22,9 @@ BEGIN_NAMESPACE_DISCOVERY
 
 struct MdnsDiscoveredServiceGroup
 {
-    // manufacturer_serialNumber; empty for a service without both, which never shares its group
-    std::string id;
     std::string canonicalName;
+    std::string manufacturer;
+    std::string serialNumber;
     std::vector<MdnsDiscoveredDevice> services;
 };
 

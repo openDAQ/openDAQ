@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 #include <daq_discovery/daq_discovery_client.h>
+#include <string>
+#include <utility>
 
 using namespace daq::discovery;
 
@@ -23,6 +25,13 @@ MdnsDiscoveredDevice service(const std::string& serviceName,
     return device;
 }
 
+using Identity = std::pair<std::string, std::string>;
+
+Identity identityOf(const MdnsDiscoveredServiceGroup& group)
+{
+    return {group.manufacturer, group.serialNumber};
+}
+
 }
 
 TEST(GroupMdnsServicesTest, ServicesOfOneDeviceShareAGroup)
@@ -31,7 +40,7 @@ TEST(GroupMdnsServicesTest, ServicesOfOneDeviceShareAGroup)
                                                             service("_wss._tcp.local.", "acme_sn1.local.", "Acme", "SN1")});
 
     ASSERT_EQ(groups.size(), 1u);
-    ASSERT_EQ(groups[0].id, "Acme_SN1");
+    ASSERT_EQ(identityOf(groups[0]), Identity("Acme", "SN1"));
     ASSERT_EQ(groups[0].canonicalName, "acme_sn1.local.");
     ASSERT_EQ(groups[0].services.size(), 2u);
     ASSERT_EQ(groups[0].services[0].serviceName, "_ws._tcp.local.");
@@ -45,9 +54,9 @@ TEST(GroupMdnsServicesTest, DevicesWithDifferentIdentitiesAreSeparate)
                                                             service("_wss._tcp.local.", "acme_sn1.local.", "Acme", "SN1")});
 
     ASSERT_EQ(groups.size(), 2u);
-    ASSERT_EQ(groups[0].id, "Acme_SN1");
+    ASSERT_EQ(identityOf(groups[0]), Identity("Acme", "SN1"));
     ASSERT_EQ(groups[0].services.size(), 2u);
-    ASSERT_EQ(groups[1].id, "Acme_SN2");
+    ASSERT_EQ(identityOf(groups[1]), Identity("Acme", "SN2"));
     ASSERT_EQ(groups[1].services.size(), 1u);
 }
 
@@ -59,22 +68,42 @@ TEST(GroupMdnsServicesTest, IdentityIsNotAJoinedString)
     ASSERT_EQ(groups.size(), 2u);
 }
 
-TEST(GroupMdnsServicesTest, ServicesWithoutIdentityAreNotGrouped)
+TEST(GroupMdnsServicesTest, ServicesWithoutIdentityAreGroupedByHost)
 {
     const auto groups = DiscoveryClient::groupMdnsServices({service("_ws._tcp.local.", "host.local.", "", ""),
                                                             service("_wss._tcp.local.", "host.local.", "", ""),
                                                             service("_ws._tcp.local.", "host.local.", "Acme", ""),
                                                             service("_wss._tcp.local.", "host.local.", "Acme", ""),
                                                             service("_ws._tcp.local.", "host.local.", "", "SN1"),
-                                                            service("_wss._tcp.local.", "host.local.", "", "SN1")});
+                                                            service("_wss._tcp.local.", "host.local.", "", "SN1"),
+                                                            service("_ws._tcp.local.", "other.local.", "", "")});
 
-    ASSERT_EQ(groups.size(), 6u);
-    for (const auto& group : groups)
+    ASSERT_EQ(groups.size(), 4u);
+    ASSERT_EQ(identityOf(groups[0]), Identity("", ""));
+    ASSERT_EQ(identityOf(groups[1]), Identity("Acme", ""));
+    ASSERT_EQ(identityOf(groups[2]), Identity("", "SN1"));
+    for (size_t i = 0; i < 3; ++i)
     {
-        ASSERT_EQ(group.id, "");
-        ASSERT_EQ(group.canonicalName, "host.local.");
-        ASSERT_EQ(group.services.size(), 1u);
+        ASSERT_EQ(groups[i].canonicalName, "host.local.");
+        ASSERT_EQ(groups[i].services.size(), 2u);
+        ASSERT_EQ(groups[i].services[0].serviceName, "_ws._tcp.local.");
+        ASSERT_EQ(groups[i].services[1].serviceName, "_wss._tcp.local.");
     }
+    ASSERT_EQ(identityOf(groups[3]), Identity("", ""));
+    ASSERT_EQ(groups[3].canonicalName, "other.local.");
+    ASSERT_EQ(groups[3].services.size(), 1u);
+}
+
+TEST(GroupMdnsServicesTest, OneIdentityOnDifferentHostsIsSeparate)
+{
+    const auto groups = DiscoveryClient::groupMdnsServices({service("_ws._tcp.local.", "acme_sn1.local.", "Acme", "SN1"),
+                                                            service("_wss._tcp.local.", "other.local.", "Acme", "SN1")});
+
+    ASSERT_EQ(groups.size(), 2u);
+    ASSERT_EQ(identityOf(groups[0]), Identity("Acme", "SN1"));
+    ASSERT_EQ(groups[0].canonicalName, "acme_sn1.local.");
+    ASSERT_EQ(identityOf(groups[1]), Identity("Acme", "SN1"));
+    ASSERT_EQ(groups[1].canonicalName, "other.local.");
 }
 
 TEST(GroupMdnsServicesTest, GroupsKeepTheOrderOfFirstAppearance)
@@ -82,13 +111,15 @@ TEST(GroupMdnsServicesTest, GroupsKeepTheOrderOfFirstAppearance)
     const auto groups = DiscoveryClient::groupMdnsServices({service("_ws._tcp.local.", "acme_sn2.local.", "Acme", "SN2"),
                                                             service("_ws._tcp.local.", "host.local.", "", ""),
                                                             service("_ws._tcp.local.", "acme_sn1.local.", "Acme", "SN1"),
+                                                            service("_wss._tcp.local.", "host.local.", "", ""),
                                                             service("_wss._tcp.local.", "acme_sn2.local.", "Acme", "SN2")});
 
     ASSERT_EQ(groups.size(), 3u);
-    ASSERT_EQ(groups[0].id, "Acme_SN2");
+    ASSERT_EQ(identityOf(groups[0]), Identity("Acme", "SN2"));
     ASSERT_EQ(groups[0].services.size(), 2u);
-    ASSERT_EQ(groups[1].id, "");
-    ASSERT_EQ(groups[2].id, "Acme_SN1");
+    ASSERT_EQ(identityOf(groups[1]), Identity("", ""));
+    ASSERT_EQ(groups[1].services.size(), 2u);
+    ASSERT_EQ(identityOf(groups[2]), Identity("Acme", "SN1"));
 }
 
 TEST(GroupMdnsServicesTest, NoServicesNoGroups)

@@ -89,10 +89,15 @@ protected:
         return groups;
     }
 
-    static std::vector<MdnsDiscoveredServiceGroup> groupsWithId(const std::vector<MdnsDiscoveredServiceGroup>& groups, const std::string& id)
+    static std::vector<MdnsDiscoveredServiceGroup> groupsOf(const std::vector<MdnsDiscoveredServiceGroup>& groups,
+                                                            const std::string& manufacturer,
+                                                            const std::string& serialNumber)
     {
         std::vector<MdnsDiscoveredServiceGroup> matching;
-        std::copy_if(groups.begin(), groups.end(), std::back_inserter(matching), [&id](const auto& group) { return group.id == id; });
+        std::copy_if(groups.begin(),
+                     groups.end(),
+                     std::back_inserter(matching),
+                     [&](const auto& group) { return group.manufacturer == manufacturer && group.serialNumber == serialNumber; });
         return matching;
     }
 
@@ -124,11 +129,11 @@ TEST_F(DiscoverServiceGroupsTest, ServicesOfOneDeviceShareAGroup)
     const auto groups = discoverGroupsUntil(client,
                                             [this](const auto& groups)
                                             {
-                                                const auto mine = groupsWithId(groups, deviceId());
+                                                const auto mine = groupsOf(groups, Manufacturer, serialNumber);
                                                 return mine.size() == 1 && mine[0].services.size() == 2;
                                             });
 
-    const auto mine = groupsWithId(groups, deviceId());
+    const auto mine = groupsOf(groups, Manufacturer, serialNumber);
     ASSERT_EQ(mine.size(), 1u);
     ASSERT_EQ(mine[0].canonicalName, toLower(deviceId()) + ".local.");
     ASSERT_EQ(serviceNamesOf(mine[0]), (std::set<std::string>{ServiceA, ServiceB}));
@@ -175,15 +180,15 @@ TEST_F(DiscoverServiceGroupsTest, ServicesWithoutRequiredCapsAreLeftOut)
     const auto all = discoverGroupsUntil(anyCapsClient,
                                          [this](const auto& groups)
                                          {
-                                             const auto mine = groupsWithId(groups, deviceId());
+                                             const auto mine = groupsOf(groups, Manufacturer, serialNumber);
                                              return mine.size() == 1 && mine[0].services.size() == 2;
                                          });
-    ASSERT_EQ(serviceNamesOf(groupsWithId(all, deviceId()).at(0)), (std::set<std::string>{ServiceA, ServiceC}));
+    ASSERT_EQ(serviceNamesOf(groupsOf(all, Manufacturer, serialNumber).at(0)), (std::set<std::string>{ServiceA, ServiceC}));
 
     const auto client = createClient({ServiceA, ServiceC});
-    const auto groups = discoverGroupsUntil(client, [this](const auto& groups) { return groupsWithId(groups, deviceId()).size() == 1; });
+    const auto groups = discoverGroupsUntil(client, [this](const auto& groups) { return groupsOf(groups, Manufacturer, serialNumber).size() == 1; });
 
-    const auto mine = groupsWithId(groups, deviceId());
+    const auto mine = groupsOf(groups, Manufacturer, serialNumber);
     ASSERT_EQ(mine.size(), 1u);
     ASSERT_EQ(serviceNamesOf(mine[0]), std::set<std::string>{ServiceA});
 }
@@ -194,14 +199,13 @@ TEST_F(DiscoverServiceGroupsTest, DevicesWithDifferentSerialNumbersAreSeparate)
     registerService(ServiceA, 7420, Caps, createDeviceInfo(Manufacturer, serialNumber));
     registerService(ServiceA, 7430, Caps, createDeviceInfo(Manufacturer, otherSerialNumber));
 
-    const auto otherId = std::string(Manufacturer) + "_" + otherSerialNumber;
     const auto client = createClient({ServiceA});
     const auto groups = discoverGroupsUntil(client,
                                             [&](const auto& groups)
-                                            { return groupsWithId(groups, deviceId()).size() == 1 && groupsWithId(groups, otherId).size() == 1; });
+                                            { return groupsOf(groups, Manufacturer, serialNumber).size() == 1 && groupsOf(groups, Manufacturer, otherSerialNumber).size() == 1; });
 
-    const auto mine = groupsWithId(groups, deviceId());
-    const auto other = groupsWithId(groups, otherId);
+    const auto mine = groupsOf(groups, Manufacturer, serialNumber);
+    const auto other = groupsOf(groups, Manufacturer, otherSerialNumber);
     ASSERT_EQ(mine.size(), 1u);
     ASSERT_EQ(other.size(), 1u);
     ASSERT_EQ(mine[0].services.size(), 1u);
@@ -211,40 +215,26 @@ TEST_F(DiscoverServiceGroupsTest, DevicesWithDifferentSerialNumbersAreSeparate)
     ASSERT_NE(mine[0].canonicalName, other[0].canonicalName);
 }
 
-TEST_F(DiscoverServiceGroupsTest, ServicesWithoutIdentityAreNotGrouped)
+TEST_F(DiscoverServiceGroupsTest, ServicesWithoutIdentityAreGroupedByHost)
 {
     const auto info = createDeviceInfo("", "");
     registerService(ServiceA, 7420, Caps, info);
     registerService(ServiceB, 7421, Caps, info);
 
-    const auto isOurs = [](const MdnsDiscoveredServiceGroup& group)
-    { return group.services.at(0).serviceName == ServiceA || group.services.at(0).serviceName == ServiceB; };
-
     const auto client = createClient({ServiceA, ServiceB});
     const auto groups = discoverGroupsUntil(client,
                                             [&](const auto& groups)
                                             {
-                                                std::set<std::string> seen;
-                                                for (const auto& group : groups)
-                                                {
-                                                    if (isOurs(group))
-                                                        seen.insert(group.services.at(0).serviceName);
-                                                }
-                                                return seen.size() == 2;
+                                                const auto mine = groupsOf(groups, "", "");
+                                                return mine.size() == 1 && mine[0].services.size() == 2;
                                             });
 
-    std::set<std::string> seen;
-    for (const auto& group : groups)
+    const auto mine = groupsOf(groups, "", "");
+    ASSERT_EQ(mine.size(), 1u);
+    ASSERT_EQ(serviceNamesOf(mine[0]), (std::set<std::string>{ServiceA, ServiceB}));
+    for (const auto& service : mine[0].services)
     {
-        if (!isOurs(group))
-            continue;
-
-        ASSERT_EQ(group.id, "");
-        ASSERT_EQ(group.services.size(), 1u);
-        const auto& service = group.services[0];
+        ASSERT_EQ(service.canonicalName, mine[0].canonicalName);
         ASSERT_FALSE(service.ipv4Addresses.empty() && service.ipv6Addresses.empty());
-        seen.insert(service.serviceName);
     }
-
-    ASSERT_EQ(seen, (std::set<std::string>{ServiceA, ServiceB}));
 }

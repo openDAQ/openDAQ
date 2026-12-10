@@ -2,6 +2,8 @@
 #include <coreobjects/property_factory.h>
 #include <coreobjects/property_object_protected_ptr.h>
 #include <coreobjects/property_object_factory.h>
+#include <map>
+#include <tuple>
 
 BEGIN_NAMESPACE_DISCOVERY
 
@@ -46,21 +48,15 @@ std::vector<MdnsDiscoveredServiceGroup> DiscoveryClient::discoverMdnsServiceGrou
 std::vector<MdnsDiscoveredServiceGroup> DiscoveryClient::groupMdnsServices(std::vector<MdnsDiscoveredDevice> services)
 {
     std::vector<MdnsDiscoveredServiceGroup> groups;
-    std::map<std::pair<std::string, std::string>, size_t> groupIndexByIdentity;
+    std::map<std::tuple<std::string, std::string, std::string>, size_t> groupIndexByHostAndIdentity;
 
     for (auto& service : services)
     {
         const auto manufacturer = service.getPropertyOrDefault("manufacturer");
         const auto serialNumber = service.getPropertyOrDefault("serialNumber");
-        if (manufacturer.empty() || serialNumber.empty())
-        {
-            groups.push_back({"", service.canonicalName, {std::move(service)}});
-            continue;
-        }
-
-        const auto [it, inserted] = groupIndexByIdentity.emplace(std::make_pair(manufacturer, serialNumber), groups.size());
+        const auto [it, inserted] = groupIndexByHostAndIdentity.emplace(std::make_tuple(service.canonicalName, manufacturer, serialNumber), groups.size());
         if (inserted)
-            groups.push_back({manufacturer + "_" + serialNumber, service.canonicalName, {}});
+            groups.push_back({service.canonicalName, manufacturer, serialNumber, {}});
         groups[it->second].services.push_back(std::move(service));
     }
 

@@ -34,6 +34,9 @@ DECLARE_OPENDAQ_INTERFACE(IServerCapabilityConfig, IServerCapability)
     /*!
      * @brief Sets the connection string of device with current protocol
      * @param connectionString The connection string of device
+     *
+     * If the capability lists transport options, a port named in the connection string is replaced with the port of
+     * the default option.
      */
     virtual ErrCode INTERFACE_FUNC setConnectionString(IString* connectionString) = 0;
 
@@ -41,6 +44,9 @@ DECLARE_OPENDAQ_INTERFACE(IServerCapabilityConfig, IServerCapability)
     /*!
      * @brief Sets the connection string of device with current protocol
      * @param connectionString The connection string of device
+     *
+     * If the capability lists transport options, a port named in the connection string is replaced with the port of
+     * the default option.
      */
     virtual ErrCode INTERFACE_FUNC addConnectionString(IString* connectionString) = 0;
 
@@ -102,6 +108,13 @@ DECLARE_OPENDAQ_INTERFACE(IServerCapabilityConfig, IServerCapability)
     virtual ErrCode INTERFACE_FUNC setPort(IInteger* port) = 0;
     
     // [returnSelf]
+    /*!
+     * @brief Adds the info of an address the device is reachable at.
+     * @param addressInfo The address info.
+     *
+     * If the capability lists transport options, a port named in the connection string of the address info is
+     * replaced with the port of the default option.
+     */
     virtual ErrCode INTERFACE_FUNC addAddressInfo(IAddressInfo* addressInfo) = 0;
 
     // [returnSelf]
@@ -130,7 +143,7 @@ DECLARE_OPENDAQ_INTERFACE(IServerCapabilityConfig, IServerCapability)
      *
      * Replaces any previously set options. The first one becomes the default, and its port is the one returned by
      * getPort; that port is also stored as the port read by older clients. An empty dictionary leaves that port
-     * unchanged.
+     * unchanged. A port named in a connection string or address info already set is replaced with the default port.
      */
     virtual ErrCode INTERFACE_FUNC setAvailableTransportOptions(IDict* transportOptions) = 0;
 
@@ -141,7 +154,8 @@ DECLARE_OPENDAQ_INTERFACE(IServerCapabilityConfig, IServerCapability)
      * @retval OPENDAQ_ERR_ALREADYEXISTS if an option with the same id is already set.
      * @retval OPENDAQ_ERR_INVALIDSTATE if the capability has a port set by setPort.
      *
-     * The first option added becomes the default, and sets the port read by older clients.
+     * The first option added becomes the default, and sets the port read by older clients. A port named in a
+     * connection string or address info already set is then replaced with the port of that option.
      */
     virtual ErrCode INTERFACE_FUNC addAvailableTransportOption(ITransportOption* transportOption) = 0;
 };

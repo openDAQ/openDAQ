@@ -50,7 +50,7 @@ TransportOptionPtr ConnectedTransportOption(const TransportOptionPtr& option, In
     return TransportOptionBuilderCopy(option).setPort(port).build();
 }
 
-// The announced options this build of the client can connect over, in the order of the server
+// The announced options this build of the client can connect over
 DictPtr<IString, ITransportOption> SupportedTransportOptions(const DictPtr<IString, ITransportOption>& announced)
 {
     const auto known = DefaultNativeTransportOptions();

@@ -37,6 +37,7 @@
 #include <opendaq/tags_impl.h>
 #include <cctype>
 #include <set>
+#include <mutex>
 #include <coretypes/coretype_utils.h>
 #include <opendaq/ids_parser.h>
 #include <opendaq/component_status_container_impl.h>
@@ -165,6 +166,11 @@ protected:
     bool localActive;
     StringPtr name;
     StringPtr description;
+
+    // Guards name, description, visible and the device's info and domain: function blocks read them under their own lock.
+    // Never call out while holding it.
+    std::mutex attributeSync;
+
     ComponentStatusContainerPtr statusContainer;
     PropertyObjectPtr componentConfig;
 
@@ -494,7 +500,7 @@ ErrCode ComponentImpl<Intf, Intfs...>::getName(IString** name)
 {
     OPENDAQ_PARAM_NOT_NULL(name);
 
-    auto lock = this->getRecursiveConfigLock2();
+    std::lock_guard lock(attributeSync);
 
     if (this->name.assigned())
         *name = this->name.addRefAndReturn();
@@ -532,6 +538,7 @@ ErrCode ComponentImpl<Intf, Intfs...>::setName(IString* name)
             return OPENDAQ_IGNORED;
         }
 
+        std::lock_guard attributeLock(attributeSync);
         this->name = name;
     }
 
@@ -551,7 +558,7 @@ ErrCode ComponentImpl<Intf, Intfs...>::getDescription(IString** description)
 {
     OPENDAQ_PARAM_NOT_NULL(description);
 
-    auto lock = this->getRecursiveConfigLock2();
+    std::lock_guard lock(attributeSync);
 
     *description = this->description.addRefAndReturn();
     return OPENDAQ_SUCCESS;
@@ -585,6 +592,7 @@ ErrCode ComponentImpl<Intf, Intfs...>::setDescription(IString* description)
             return OPENDAQ_IGNORED;
         }
 
+        std::lock_guard attributeLock(attributeSync);
         this->description = description;
     }
 
@@ -614,7 +622,7 @@ ErrCode ComponentImpl<Intf, Intfs...>::getVisible(Bool* visible)
 {
     OPENDAQ_PARAM_NOT_NULL(visible);
 
-    auto lock = this->getRecursiveConfigLock2();
+    std::lock_guard lock(attributeSync);
 
     *visible = this->visible;
     return OPENDAQ_SUCCESS;
@@ -648,7 +656,11 @@ ErrCode ComponentImpl<Intf, Intfs...>::setVisible(Bool visible)
             return OPENDAQ_IGNORED;
         }
 
-        this->visible = visible;
+        {
+            std::lock_guard attributeLock(attributeSync);
+            this->visible = visible;
+        }
+
         visibleChanged();
     }
 
@@ -1240,33 +1252,29 @@ void ComponentImpl<Intf, Intfs...>::updateObject(const SerializedObjectPtr& obj,
             notifyActiveChanged(true);
     }
 
-    if (!lockedAttributes.count("Visible"))
-    {
-        const bool oldVisible = visible;
-        if (obj.hasKey("visible"))
-            visible = obj.readBool("visible");
-        else
-            visible = true;
+    const bool newVisible = obj.hasKey("visible") ? static_cast<bool>(obj.readBool("visible")) : true;
+    const StringPtr newDescription = obj.hasKey("description") ? obj.readString("description") : String("");
+    const StringPtr newName = obj.hasKey("name") ? obj.readString("name") : String("");
 
-        if (visible != oldVisible)
-            visibleChanged();
+    bool visibilityChanged = false;
+    {
+        std::lock_guard attributeLock(attributeSync);
+
+        if (!lockedAttributes.count("Visible"))
+        {
+            visibilityChanged = visible != newVisible;
+            visible = newVisible;
+        }
+
+        if (!lockedAttributes.count("Description"))
+            description = newDescription;
+
+        if (!lockedAttributes.count("Name"))
+            name = newName;
     }
 
-    if (!lockedAttributes.count("Description"))
-    {
-        if (obj.hasKey("description"))
-            description = obj.readString("description");
-        else
-            description = "";
-    }
-
-    if (!lockedAttributes.count("Name"))
-    {
-        if (obj.hasKey("name"))
-            name = obj.readString("name");
-        else
-            name = "";
-    }
+    if (visibilityChanged)
+        visibleChanged();
 }
 
 template <class Intf, class... Intfs>

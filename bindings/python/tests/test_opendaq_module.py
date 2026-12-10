@@ -35,8 +35,8 @@ class TestModule(opendaq_test.TestCase):
 
     def test_create_device2_and_create_streaming2(self):
         instance = opendaq.Instance()
-        modules = [opendaq.IModule.cast_from(m) for m in instance.module_manager.modules]
-        module = next(m for m in modules if m.module_info.id == 'ReferenceDevice')
+        module = next(m for m in map(opendaq.IModule.cast_from, instance.module_manager.modules)
+                      if m.module_info.id == 'ReferenceDevice')
 
         builder = opendaq.ConnectionParamsBuilder()
         builder.connection_string = 'daqref://device0'

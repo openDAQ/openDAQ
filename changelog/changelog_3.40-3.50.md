@@ -29,6 +29,8 @@
 
 ## Bug fixes
 
+- [#1436](https://github.com/openDAQ/openDAQ/pull/1436) Fix a function block deadlocking when it reads a component's name, description or visibility, or a device's info or domain, while holding its own lock
+- [#1436](https://github.com/openDAQ/openDAQ/pull/1436) Fix the native server dropping all clients when a config request blocks while holding the device lock
 - [#1322](https://github.com/openDAQ/openDAQ/pull/1322) `IList::equals` no longer dereferences a null element when only one of the two lists holds `nullptr` at a position. The comparison crashed or returned the right answer depending on operand order; it is now symmetric and reports the lists as not equal. Structs compare their field values as lists, so this also fixes crashes when comparing structs with unassigned fields, such as a device type without a connection string prefix.
 - [#1399](https://github.com/openDAQ/openDAQ/pull/1399) Harden the native server's connection accept path against slow, silent or malformed clients
 - [#1349](https://github.com/openDAQ/openDAQ/pull/1349) Property getters take the object's lock, and nested property objects share their owner's lock, fixing crashes when properties are read while another thread adds, removes or reorders them
@@ -159,7 +161,7 @@ Lock attributes when the component is constructed. After that, unlock an attribu
 
 ### [#1367](https://github.com/openDAQ/openDAQ/pull/1367) Component and device getters take the component's lock
 
-`getName`, `getDescription`, `getVisible`, `IDevice::getInfo` and `IDevice::getDomain` now take the component's recursive lock. Don't call them on the same component while holding `getAcquisitionLock` or `getUniqueLock`: those lock the same mutex without the re-entry check, and the call blocks forever.
+`getName`, `getDescription`, `getVisible`, `IDevice::getInfo` and `IDevice::getDomain` now take the component's recursive lock. Don't call them on the same component while holding `getAcquisitionLock` or `getUniqueLock`: those lock the same mutex without the re-entry check, and the call blocks forever. Since [#1436](https://github.com/openDAQ/openDAQ/pull/1436) these getters can be called while holding either lock.
 
 ### [#1045](https://github.com/openDAQ/openDAQ/pull/1045) ISynchronization replaces ISyncComponent
 

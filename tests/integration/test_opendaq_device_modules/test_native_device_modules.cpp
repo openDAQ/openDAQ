@@ -2742,6 +2742,156 @@ TEST_F(NativeDeviceModulesTest, ReconnectionKeepsConnectionStringBeforeDeviceIsA
     device.remove();
 }
 
+// Loading a configuration on an instance with a native child device reaches every core event handler and keeps the child's connection info
+TEST_F(NativeDeviceModulesTest, LoadConfigurationWithNativeChildReachesEveryCoreEventHandler)
+{
+    auto server = CreateServerInstance();
+    auto gateway = CreateClientInstance();
+
+    std::atomic<int> updateEnds = 0;
+    gateway.getContext().getOnCoreEvent() += [&](const ComponentPtr& sender, const CoreEventArgsPtr& args)
+    {
+        if (args.getEventId() == static_cast<Int>(CoreEventId::ComponentUpdateEnd) && sender == gateway.getRootDevice())
+            ++updateEnds;
+    };
+
+    gateway.loadConfiguration(gateway.saveConfiguration());
+    ASSERT_EQ(updateEnds, 1);
+
+    const auto child = gateway.getDevices()[0];
+    gateway.loadConfiguration(gateway.saveConfiguration());
+    ASSERT_EQ(updateEnds, 2);
+    ASSERT_EQ(child.getInfo().getConfigurationConnectionInfo().getConnectionString(), "daq.nd://127.0.0.1");
+}
+
+// Adds a device over primaryHost, restarts the server and checks that the device reports the alternative address it reconnected over
+static void TestReconnectionThroughAlternativeAddress(const std::string& primaryHost,
+                                                      const std::vector<std::string>& alternatives,
+                                                      const std::string& alternativeType,
+                                                      const std::string& portAndPath = "")
+{
+    auto server = CreateServerInstance();
+    // The client appends primaryHost, so the reconnect tries the first alternative at once and the second a period later, before primaryHost
+    ServerCapabilityConfigPtr nativeCapability = server.getInfo().getServerCapability("OpenDAQNativeConfiguration");
+    for (const auto& address : alternatives)
+        nativeCapability.addAddressInfo(AddressInfoBuilder().setAddress(address).setType(alternativeType).setConnectionString("daq.nd://" + address).build());
+
+    auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+    auto config = client.createDefaultAddDeviceConfig();
+    config.setPropertyValue("Device.OpenDAQNativeConfiguration.TransportLayerConfig.ReconnectionPeriod", 10000);
+    const auto primary = "daq.nd://" + primaryHost + portAndPath;
+    const auto device = client.addDevice(primary, config);
+    const auto connectionStatus = [&device] { return device.getStatusContainer().getStatus("ConnectionStatus"); };
+
+    server.release();
+    ASSERT_TRUE(test_helpers::waitFor([&] { return connectionStatus() == "Reconnecting"; }));
+    server = CreateServerInstance();
+    ASSERT_TRUE(test_helpers::waitFor([&] { return connectionStatus() == "Connected"; }, std::chrono::seconds(25)));
+
+    const auto info = device.getInfo();
+    const auto connectionInfo = info.getConfigurationConnectionInfo();
+    const std::string address = connectionInfo.getAddresses()[0];
+    ASSERT_NE(std::find(alternatives.begin(), alternatives.end(), address), alternatives.end()) << address;
+    ASSERT_EQ(connectionInfo.getConnectionString(), "daq.nd://" + address + portAndPath);
+    ASSERT_EQ(connectionInfo.getAddressInfo()[0].getType(), alternativeType);
+    ASSERT_EQ(info.getConnectionString(), primary);
+    ASSERT_EQ(device.getConnectionStatusContainer().getStatus("ConfigurationStatus"), "Connected");
+}
+
+// After reconnecting through an alternative address, the device reports the address it is connected over
+TEST_F(NativeDeviceModulesTest, ReconnectionThroughAlternativeAddressUpdatesConnectionInfo)
+{
+    SKIP_TEST_MAC_CI;
+    TestReconnectionThroughAlternativeAddress("127.0.0.1", {"127.0.0.2", "127.0.0.3"}, "IPv4");
+}
+
+// The transport connects to an IPv6 address without brackets; the connection info reports it with them
+TEST_F(NativeDeviceModulesTest, ReconnectionThroughIPv6AlternativeAddressUpdatesConnectionInfo)
+{
+    SKIP_TEST_MAC_CI;
+    TestReconnectionThroughAlternativeAddress("127.0.0.1", {"[::1]", "[0:0:0:0:0:0:0:1]"}, "IPv6");
+}
+
+// The bracketed IPv6 host of the connection string is replaced as a whole, and its port and path are kept
+TEST_F(NativeDeviceModulesTest, ReconnectionFromIPv6AddressUpdatesConnectionInfo)
+{
+    SKIP_TEST_MAC_CI;
+    TestReconnectionThroughAlternativeAddress("[::1]", {"127.0.0.2", "127.0.0.3"}, "IPv4", ":7420/");
+}
+
+// Sets its "Value" to 1 right after its first serialization once armed, so the change misses the serialized tree
+class ChangeAfterSerializeObject : public PropertyObjectImpl
+{
+public:
+    explicit ChangeAfterSerializeObject(std::shared_ptr<std::atomic_bool> armed)
+        : armed(std::move(armed))
+    {
+    }
+
+    ErrCode INTERFACE_FUNC serialize(ISerializer* serializer) override
+    {
+        const ErrCode err = PropertyObjectImpl::serialize(serializer);
+        if (OPENDAQ_SUCCEEDED(err) && armed->exchange(false))
+            return setPropertyValue(String("Value"), Integer(1));
+        return err;
+    }
+
+    ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override
+    {
+        auto obj = createWithImplementation<IPropertyObject, ChangeAfterSerializeObject>(armed);
+        obj.addProperty(IntProperty("Value", 0));
+        *cloned = obj.detach();
+        return OPENDAQ_SUCCESS;
+    }
+
+private:
+    std::shared_ptr<std::atomic_bool> armed;
+};
+
+static InstancePtr CreateServerInstanceWithHook(const std::shared_ptr<std::atomic_bool>& armed)
+{
+    auto instance = CreateDefaultServerInstance();
+    PropertyObjectPtr hook = createWithImplementation<IPropertyObject, ChangeAfterSerializeObject>(armed);
+    hook.addProperty(IntProperty("Value", 0));
+    instance.getRootDevice().addProperty(ObjectProperty("Hook", hook));
+    return CreateServerInstance(instance);
+}
+
+// A change the server makes after serializing the tree for a connecting client reaches the client
+TEST_F(NativeDeviceModulesTest, ChangeWhileConnectingReachesTheClient)
+{
+    const auto armed = std::make_shared<std::atomic_bool>(false);
+    auto server = CreateServerInstanceWithHook(armed);
+
+    armed->store(true);
+    auto client = CreateClientInstance();
+    ASSERT_FALSE(armed->load());
+
+    const auto mirrored = client.getDevices()[0];
+    ASSERT_TRUE(test_helpers::waitFor([&] { return mirrored.getPropertyValue("Hook.Value") == 1; }, std::chrono::seconds(2)));
+}
+
+// A change the server makes after serializing the tree for a reconnecting client reaches the client
+TEST_F(NativeDeviceModulesTest, ChangeWhileReconnectingReachesTheClient)
+{
+    SKIP_TEST_MAC_CI;
+    const auto armed = std::make_shared<std::atomic_bool>(false);
+    auto server = CreateServerInstanceWithHook(armed);
+    auto client = CreateClientInstance();
+    const auto mirrored = client.getDevices()[0];
+    const auto connectionStatus = [&mirrored] { return mirrored.getStatusContainer().getStatus("ConnectionStatus"); };
+
+    server.release();
+    ASSERT_TRUE(test_helpers::waitFor([&] { return connectionStatus() == "Reconnecting"; }));
+    server = CreateServerInstanceWithHook(armed);
+    armed->store(true);
+    ASSERT_TRUE(test_helpers::waitFor([&] { return connectionStatus() == "Connected"; }, std::chrono::seconds(15)));
+    ASSERT_FALSE(armed->load());
+
+    ASSERT_TRUE(test_helpers::waitFor([&] { return mirrored.getPropertyValue("Hook.Value") == 1; }, std::chrono::seconds(2)));
+}
+
 TEST_F(NativeDeviceModulesTest, ReconnectionRestoreClientConfig)
 {
     SKIP_TEST_MAC_CI;

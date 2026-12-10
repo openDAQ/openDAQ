@@ -26,9 +26,11 @@
 #include <opendaq/context_ptr.h>
 #include <opendaq/streaming_ptr.h>
 
+#include <atomic>
 #include <future>
 #include <mutex>
 #include <optional>
+#include <vector>
 
 BEGIN_NAMESPACE_OPENDAQ_NATIVE_STREAMING_CLIENT_MODULE
 
@@ -53,6 +55,8 @@ public:
 
     void setupProtocolClients(const ContextPtr& context);
     DevicePtr connectAndGetDevice(const ComponentPtr& parent, uint16_t& protocolVersion);
+    // Applies the notifications received while connecting or reconnecting, in order, then the later ones as they arrive
+    void applyNotificationsReceivedWhileConnecting();
 
     void closeConnectionOnRemoval();
 
@@ -69,6 +73,7 @@ private:
     void processConfigPacket(config_protocol::PacketBuffer&& packet);
     void updateConnectionStatus(const EnumerationPtr& status, const StringPtr& statusMessage);
     void tryConfigProtocolReconnect();
+    void holdNotificationsWhileConnecting();
     void startAcceptNotificationPackets();
     void stopAcceptNotificationPackets();
     bool isConfigConnectionUsable();
@@ -86,7 +91,9 @@ private:
     std::optional<DaqException> configConnectionError;
     WeakRefPtr<IDevice> deviceRef;
     EnumerationPtr connectionStatus;
-    bool acceptNotificationPackets;
+    std::atomic_bool acceptNotificationPackets;
+    // Engaged while a connect or reconnect is in progress; holds the notifications received meanwhile, on the processing thread only
+    std::optional<std::vector<config_protocol::PacketBuffer>> notificationsWhileConnecting;
     std::chrono::milliseconds configProtocolRequestTimeout;
     Bool restoreClientConfigOnReconnect;
     std::mutex requestReplySync;

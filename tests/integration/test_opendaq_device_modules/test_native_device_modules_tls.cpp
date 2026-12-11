@@ -511,7 +511,8 @@ TEST_F(NativeTlsTest, DiscoveredServerWithoutIdentityListsBothTransports)
     auto instance = Instance("[[none]]");
     addNativeClientModule(instance);
 
-    std::map<std::string, ServerCapabilityPtr> discovered;
+    // One config and one streaming entry for each address of the server
+    std::map<std::string, size_t> discoveredCount;
     for (const auto& deviceInfo : instance.getAvailableDevices())
     {
         // Devices with an identity elsewhere on the network can serve on the same ports
@@ -521,17 +522,17 @@ TEST_F(NativeTlsTest, DiscoveredServerWithoutIdentityListsBothTransports)
         for (const auto& capability : deviceInfo.getServerCapabilities())
         {
             const Int port = capability.getPort();
-            if (port == PlainPort || port == TlsPort)
-                ASSERT_TRUE(discovered.emplace(capability.getProtocolId().toStdString(), capability).second) << capability.getProtocolId();
+            if (port != PlainPort && port != TlsPort)
+                continue;
+
+            expectOptions(capability, {{WsOption, PlainPort}, {WssOption, TlsPort}});
+            ++discoveredCount[capability.getProtocolId().toStdString()];
         }
     }
 
-    ASSERT_EQ(discovered.size(), 2u);
-    for (const auto& protocolId : {PlainConfigId, PlainStreamingId})
-    {
-        ASSERT_TRUE(discovered.count(protocolId)) << protocolId;
-        expectOptions(discovered.at(protocolId), {{WsOption, PlainPort}, {WssOption, TlsPort}});
-    }
+    ASSERT_EQ(discoveredCount.size(), 2u);
+    ASSERT_GT(discoveredCount[PlainConfigId], 0u);
+    ASSERT_EQ(discoveredCount[PlainConfigId], discoveredCount[PlainStreamingId]);
 }
 
 #endif

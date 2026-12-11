@@ -96,6 +96,30 @@ TEST(GroupMdnsServicesTest, ServicesWithoutIdentityAreGroupedByHost)
     ASSERT_EQ(groups[3].services.size(), 1u);
 }
 
+TEST(GroupMdnsServicesTest, ServicesWithoutIdentityAreGroupedByAddress)
+{
+    const auto at = [](const std::string& serviceName, const std::string& address)
+    {
+        auto device = service(serviceName, "host.local.", "", "");
+        device.ipv4Addresses = {address};
+        return device;
+    };
+
+    std::vector<std::string> warnings;
+    const auto groups = DiscoveryClient::groupMdnsServices({at("_ws._tcp.local.", "192.168.1.50"),
+                                                            at("_ws._tcp.local.", "10.0.0.5"),
+                                                            at("_wss._tcp.local.", "192.168.1.50"),
+                                                            at("_wss._tcp.local.", "10.0.0.5")},
+                                                           [&warnings](const std::string& message) { warnings.push_back(message); });
+
+    ASSERT_TRUE(warnings.empty());
+    ASSERT_EQ(groups.size(), 2u);
+    ASSERT_EQ(groups[0].ipv4Addresses, (std::unordered_set<std::string>{"192.168.1.50"}));
+    ASSERT_EQ(groups[0].services.size(), 2u);
+    ASSERT_EQ(groups[1].ipv4Addresses, (std::unordered_set<std::string>{"10.0.0.5"}));
+    ASSERT_EQ(groups[1].services.size(), 2u);
+}
+
 TEST(GroupMdnsServicesTest, OneIdentityOnDifferentHostsIsSeparate)
 {
     const auto groups = DiscoveryClient::groupMdnsServices({service("_ws._tcp.local.", "acme_sn1.local.", "Acme", "SN1"),

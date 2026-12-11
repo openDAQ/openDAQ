@@ -3,6 +3,7 @@
 #include <coreobjects/property_object_protected_ptr.h>
 #include <coreobjects/property_object_factory.h>
 #include <map>
+#include <set>
 #include <tuple>
 
 BEGIN_NAMESPACE_DISCOVERY
@@ -74,13 +75,22 @@ std::vector<MdnsDiscoveredServiceGroup> DiscoveryClient::discoverMdnsServiceGrou
 std::vector<MdnsDiscoveredServiceGroup> DiscoveryClient::groupMdnsServices(std::vector<MdnsDiscoveredDevice> services, const WarningCallback& onWarning)
 {
     std::vector<MdnsDiscoveredServiceGroup> groups;
-    std::map<std::tuple<std::string, std::string, std::string>, size_t> groupIndexByHostAndIdentity;
+    std::map<std::tuple<std::string, std::string, std::string, std::set<std::string>>, size_t> groupIndexByKey;
 
     for (auto& service : services)
     {
         const auto manufacturer = service.getPropertyOrDefault("manufacturer");
         const auto serialNumber = service.getPropertyOrDefault("serialNumber");
-        const auto [it, inserted] = groupIndexByHostAndIdentity.emplace(std::make_tuple(service.canonicalName, manufacturer, serialNumber), groups.size());
+        // Without an identity, mDNS lists a service once per address, which may belong to different devices
+        std::set<std::string> addresses;
+        if (manufacturer.empty() || serialNumber.empty())
+        {
+            addresses.insert(service.ipv4Addresses.begin(), service.ipv4Addresses.end());
+            addresses.insert(service.ipv6Addresses.begin(), service.ipv6Addresses.end());
+        }
+
+        const auto [it, inserted] = groupIndexByKey.emplace(
+            std::make_tuple(service.canonicalName, manufacturer, serialNumber, std::move(addresses)), groups.size());
         if (inserted)
         {
             auto& group = groups.emplace_back();

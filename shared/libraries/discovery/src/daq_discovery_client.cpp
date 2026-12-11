@@ -16,10 +16,25 @@ void intersectAddresses(std::unordered_set<std::string>& common, const std::unor
         it = addresses.count(*it) ? std::next(it) : common.erase(it);
 }
 
+void warnAboutDroppedAddresses(const MdnsDiscoveredServiceGroup& group,
+                               const MdnsDiscoveredDevice& service,
+                               const std::unordered_set<std::string>& addresses,
+                               const std::unordered_set<std::string>& common,
+                               const WarningCallback& onWarning)
+{
+    for (const auto& address : addresses)
+    {
+        if (!common.count(address))
+            onWarning("Address " + address + " of mDNS service " + service.serviceInstance +
+                      " is dropped: not all services of " + group.canonicalName + " are announced at it");
+    }
 }
 
-DiscoveryClient::DiscoveryClient(std::unordered_set<std::string> requiredCaps)
+}
+
+DiscoveryClient::DiscoveryClient(std::unordered_set<std::string> requiredCaps, WarningCallback onWarning)
     : requiredCaps(std::move(requiredCaps))
+    , onWarning(std::move(onWarning))
 {
 }
 
@@ -53,10 +68,10 @@ std::vector<MdnsDiscoveredDevice> DiscoveryClient::discoverMdnsDevices() const
 
 std::vector<MdnsDiscoveredServiceGroup> DiscoveryClient::discoverMdnsServiceGroups() const
 {
-    return groupMdnsServices(discoverMdnsDevices());
+    return groupMdnsServices(discoverMdnsDevices(), onWarning);
 }
 
-std::vector<MdnsDiscoveredServiceGroup> DiscoveryClient::groupMdnsServices(std::vector<MdnsDiscoveredDevice> services)
+std::vector<MdnsDiscoveredServiceGroup> DiscoveryClient::groupMdnsServices(std::vector<MdnsDiscoveredDevice> services, const WarningCallback& onWarning)
 {
     std::vector<MdnsDiscoveredServiceGroup> groups;
     std::map<std::tuple<std::string, std::string, std::string>, size_t> groupIndexByHostAndIdentity;
@@ -84,6 +99,15 @@ std::vector<MdnsDiscoveredServiceGroup> DiscoveryClient::groupMdnsServices(std::
         {
             intersectAddresses(group.ipv4Addresses, service.ipv4Addresses);
             intersectAddresses(group.ipv6Addresses, service.ipv6Addresses);
+        }
+
+        if (!onWarning)
+            continue;
+
+        for (const auto& service : group.services)
+        {
+            warnAboutDroppedAddresses(group, service, service.ipv4Addresses, group.ipv4Addresses, onWarning);
+            warnAboutDroppedAddresses(group, service, service.ipv6Addresses, group.ipv6Addresses, onWarning);
         }
     }
 

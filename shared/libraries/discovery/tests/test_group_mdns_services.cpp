@@ -3,6 +3,7 @@
 #include <string>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
 using namespace daq::discovery;
 
@@ -137,6 +138,33 @@ TEST(GroupMdnsServicesTest, GroupKeepsAddressesCommonToAllServices)
     ASSERT_EQ(groups.size(), 1u);
     ASSERT_EQ(groups[0].ipv4Addresses, (std::unordered_set<std::string>{"10.0.0.5"}));
     ASSERT_EQ(groups[0].ipv6Addresses, (std::unordered_set<std::string>{"fe80::2"}));
+}
+
+TEST(GroupMdnsServicesTest, DroppedAddressesAreWarnedAbout)
+{
+    auto ws = service("_ws._tcp.local.", "acme_sn1.local.", "Acme", "SN1");
+    ws.ipv4Addresses = {"192.168.1.50", "10.0.0.5"};
+    ws.ipv6Addresses = {"fe80::1"};
+    auto wss = service("_wss._tcp.local.", "acme_sn1.local.", "Acme", "SN1");
+    wss.ipv4Addresses = {"10.0.0.5"};
+    wss.ipv6Addresses = {"fe80::1"};
+
+    std::vector<std::string> warnings;
+    DiscoveryClient::groupMdnsServices({ws, wss}, [&warnings](const std::string& message) { warnings.push_back(message); });
+
+    ASSERT_EQ(warnings.size(), 1u);
+    ASSERT_NE(warnings[0].find("192.168.1.50"), std::string::npos);
+    ASSERT_NE(warnings[0].find(ws.serviceInstance), std::string::npos);
+}
+
+TEST(GroupMdnsServicesTest, NoWarningWhenAllAddressesAreShared)
+{
+    std::vector<std::string> warnings;
+    DiscoveryClient::groupMdnsServices({service("_ws._tcp.local.", "acme_sn1.local.", "Acme", "SN1"),
+                                        service("_wss._tcp.local.", "acme_sn1.local.", "Acme", "SN1")},
+                                       [&warnings](const std::string& message) { warnings.push_back(message); });
+
+    ASSERT_TRUE(warnings.empty());
 }
 
 TEST(GroupMdnsServicesTest, NoServicesNoGroups)

@@ -119,7 +119,8 @@ NativeStreamingClientModule::NativeStreamingClientModule(ContextPtr context)
     , pseudoDeviceIndex(0)
     , transportClientIndex(0)
     , discoveryClient(
-        {CONST_NATIVE_SERVICE_CAPABILITY}
+        {CONST_NATIVE_SERVICE_CAPABILITY},
+        [this](const std::string& message) { LOG_W("{}", message); }
     )
 {
     loggerComponent = this->context.getLogger().getOrAddComponent("NativeClient");

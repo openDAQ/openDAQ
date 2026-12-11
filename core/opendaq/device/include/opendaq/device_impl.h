@@ -267,9 +267,12 @@ protected:
         DeviceInfoPtrWrapper& operator=(const DeviceInfoPtrWrapper&) = delete;
         DeviceInfoPtrWrapper& operator=(const DeviceInfoPtr& info)
         {
-            // getInfo copies the pointer under the same lock
             auto lock = owner->getRecursiveConfigLock2();
             setDeviceInfo(info);
+
+            // Kept so the old info is released after the attribute lock
+            const DeviceInfoPtr previous = *this;
+            std::lock_guard attributeLock(owner->attributeSync);
             DeviceInfoPtr::operator=(info);
             return *this;
         }
@@ -360,6 +363,7 @@ GenericDevice<TInterface, Interfaces...>::GenericDevice(const ContextPtr& ctx,
 template <typename TInterface, typename... Interfaces>
 DeviceInfoPtr GenericDevice<TInterface, Interfaces...>::onGetInfo()
 {
+    std::lock_guard lock(this->attributeSync);
     return deviceInfo;
 }
 
@@ -382,24 +386,25 @@ ErrCode GenericDevice<TInterface, Interfaces...>::getInfo(IDeviceInfo** info)
     if (this->isComponentRemoved)
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_COMPONENT_REMOVED);
 
+    DeviceInfoPtr devInfo;
     {
-        auto lock = this->getRecursiveConfigLock2();
-        if (this->deviceInfo.assigned())
-        {
-            *info = this->deviceInfo.addRefAndReturn();
-            return OPENDAQ_SUCCESS;
-        }
+        std::lock_guard lock(this->attributeSync);
+        devInfo = this->deviceInfo;
     }
 
-    // The module handler runs without the config lock; a concurrent first call keeps the info assigned first
-    DeviceInfoPtr devInfo;
-    OPENDAQ_RETURN_IF_FAILED(wrapHandlerReturn(this, &Self::onGetInfo, devInfo));
+    if (!devInfo.assigned())
+    {
+        OPENDAQ_RETURN_IF_FAILED(wrapHandlerReturn(this, &Self::onGetInfo, devInfo));
 
-    auto lock = this->getRecursiveConfigLock2();
-    if (!this->deviceInfo.assigned() && devInfo.assigned())
-        this->deviceInfo = devInfo;
+        // Assigning the info takes the config lock, which is held only on this first call
+        auto lock = this->getRecursiveConfigLock2();
+        // A concurrent first call may have assigned its info meanwhile: keep that one
+        if (!this->deviceInfo.assigned() && devInfo.assigned())
+            this->deviceInfo = devInfo;
+        devInfo = this->deviceInfo;
+    }
 
-    *info = this->deviceInfo.addRefAndReturn();
+    *info = devInfo.detach();
     return OPENDAQ_SUCCESS;
 }
 
@@ -421,7 +426,7 @@ ErrCode GenericDevice<TInterface, Interfaces...>::getDomain(IDeviceDomain** devi
     if (this->isComponentRemoved)
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_COMPONENT_REMOVED);
 
-    auto lock = this->getRecursiveConfigLock2();
+    std::lock_guard lock(this->attributeSync);
 
     *deviceDomain = this->deviceDomain.addRefAndReturn();
     return OPENDAQ_SUCCESS;
@@ -2671,9 +2676,12 @@ void GenericDevice<TInterface, Interfaces...>::updateObject(const SerializedObje
 template <typename TInterface, typename ... Interfaces>
 void GenericDevice<TInterface, Interfaces...>::setDeviceDomainNoCoreEvent(const DeviceDomainPtr& domain)
 {
-    // getDomain copies the pointer under the same lock
     auto lock = this->getRecursiveConfigLock2();
-    this->deviceDomain = domain;
+
+    // Swapped so the old domain is released after the attribute lock
+    DeviceDomainPtr previous = domain;
+    std::lock_guard attributeLock(this->attributeSync);
+    std::swap(this->deviceDomain, previous);
 }
 
 OPENDAQ_REGISTER_DESERIALIZE_FACTORY(Device)

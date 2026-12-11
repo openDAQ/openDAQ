@@ -357,20 +357,14 @@ void ConfigClientComponentBaseImpl<Impl>::onRemoteUpdate(const SerializedObjectP
         this->active = this->parentActive && this->localActive;
         activeChanged = oldActive != this->active;
 
-        if (serialized.hasKey("visible"))
-            this->visible = serialized.readBool("visible");
-        else
-            this->visible = true;
+        const bool newVisible = serialized.hasKey("visible") ? static_cast<bool>(serialized.readBool("visible")) : true;
+        const StringPtr newDescription = serialized.hasKey("description") ? serialized.readString("description") : String("");
+        const StringPtr newName = serialized.hasKey("name") ? serialized.readString("name") : String("");
 
-        if (serialized.hasKey("description"))
-            this->description = serialized.readString("description");
-        else
-            this->description = "";
-
-        if (serialized.hasKey("name"))
-            this->name = serialized.readString("name");
-        else
-            this->name = "";
+        std::lock_guard attributeLock(this->attributeSync);
+        this->visible = newVisible;
+        this->description = newDescription;
+        this->name = newName;
     }
 
     if (activeChanged)

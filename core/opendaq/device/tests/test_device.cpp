@@ -28,6 +28,9 @@
 #include <opendaq/synchronization_private_ptr.h>
 #include <opendaq/sync_interface_base_impl.h>
 #include "testutils/testutils.h"
+#include <tuple>
+#include <future>
+#include <coreobjects/property_object_internal_ptr.h>
 
 #include <atomic>
 #include <string>
@@ -1035,4 +1038,27 @@ TEST_F(DeviceTest, AddSecondSingletonFunctionBlockToDeviceFails)
 
     ASSERT_THROW(device.addFunctionBlock("Single"), daq::AlreadyExistsException);
     ASSERT_EQ(functionBlockIds(device), (std::vector<std::string>{"Single_0"}));
+}
+
+// Function blocks read the parent device's info, name and domain while holding their own lock
+TEST_F(DeviceTest, InfoNameAndDomainDoNotWaitForDeviceLock)
+{
+    const auto device = daq::createWithImplementation<daq::IDevice, TestDevice>();
+    const auto info = device.getInfo();
+    const auto mutex = device.asPtr<daq::IPropertyObjectInternal>().getMutex();
+
+    mutex.lock();
+    auto getters = std::async(std::launch::async,
+                              [&device]
+                              {
+                                  return std::make_tuple(device.getInfo(), device.getName(), device.getDomain());
+                              });
+    const auto status = getters.wait_for(std::chrono::seconds(2));
+    mutex.unlock();
+
+    ASSERT_EQ(status, std::future_status::ready);
+    const auto [infoRead, name, domain] = getters.get();
+    ASSERT_EQ(infoRead, info);
+    ASSERT_EQ(name, "dev");
+    ASSERT_EQ(domain, device.getDomain());
 }

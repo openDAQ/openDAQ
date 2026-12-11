@@ -17,6 +17,8 @@
 #include <opendaq/component_type_impl.h>
 #include <testutils/testutils.h>
 #include <coreobjects/property_object_factory.h>
+#include <tuple>
+#include <future>
 #include <coreobjects/property_object_internal_ptr.h>
 
 using namespace daq;
@@ -462,3 +464,23 @@ TEST_F(ComponentTypeTest, MisorderedExtraFieldsThrow)
                  InvalidTypeException);
 }
 #endif
+
+// Function blocks read names and visibility while holding the component lock
+TEST_F(ComponentTest, AttributeGettersDoNotWaitForComponentLock)
+{
+    const auto component = ComponentPtr::Adopt(Component_Create(context->getObject(), nullptr, StringPtr("comp"), nullptr));
+    component.setDescription("desc");
+    const auto mutex = component.asPtr<IPropertyObjectInternal>().getMutex();
+
+    mutex.lock();
+    auto getters = std::async(std::launch::async,
+                              [&component]
+                              {
+                                  return std::make_tuple(component.getName(), component.getDescription(), component.getVisible());
+                              });
+    const auto status = getters.wait_for(std::chrono::seconds(2));
+    mutex.unlock();
+
+    ASSERT_EQ(status, std::future_status::ready);
+    ASSERT_EQ(getters.get(), std::make_tuple(StringPtr("comp"), StringPtr("desc"), daq::Bool(true)));
+}

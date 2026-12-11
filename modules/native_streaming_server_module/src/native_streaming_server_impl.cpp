@@ -370,10 +370,15 @@ void NativeStreamingServerImpl::prepareServerHandler()
     };
 
     auto rootDeviceSignals = List<ISignal>();
+    // Read once: the client handlers run on the IO thread and must not wait on device locks
+    DeviceInfoInternalPtr rootDeviceInfo;
     if (const DevicePtr rootDevice = this->rootDeviceRef.assigned() ? this->rootDeviceRef.getRef() : nullptr; rootDevice.assigned())
+    {
         rootDeviceSignals = rootDevice.getSignals(search::Recursive(search::Any()));
+        rootDeviceInfo = rootDevice.getInfo().asPtrOrNull<IDeviceInfoInternal>(true);
+    }
 
-    auto clientConnectedHandler = [this](const std::string& clientId, const std::string& address, bool isStreamingConnection, ClientType clientType, const std::string& hostName)
+    auto clientConnectedHandler = [this, rootDeviceInfo](const std::string& clientId, const std::string& address, bool isStreamingConnection, ClientType clientType, const std::string& hostName)
     {
         SizeT clientNumber = 0;
         Bool reconnected = False;
@@ -384,26 +389,26 @@ void NativeStreamingServerImpl::prepareServerHandler()
             disconnectedClientIds.erase(it);
         }
         if (const DevicePtr rootDevice = this->rootDeviceRef.assigned() ? this->rootDeviceRef.getRef() : nullptr;
-            rootDevice.assigned() && !rootDevice.isRemoved())
+            rootDevice.assigned() && !rootDevice.isRemoved() && rootDeviceInfo.assigned())
         {
             const auto clientInfo =
                 isStreamingConnection
                     ? ConnectedClientInfo(address, ProtocolType::Streaming, "OpenDAQNativeStreaming", "", hostName)
                     : ConnectedClientInfo(address, ProtocolType::Configuration, "OpenDAQNativeConfiguration", ClientTypeTools::ClientTypeToString(clientType), hostName);
             clientInfo.addProperty(StringProperty("Reconnected", reconnected ? "Yes" : "No"));
-            rootDevice.getInfo().asPtr<IDeviceInfoInternal>(true).addConnectedClient(&clientNumber, clientInfo);
+            rootDeviceInfo.addConnectedClient(&clientNumber, clientInfo);
         }
         registeredClientIds.insert({clientId, clientNumber});
     };
 
-    auto clientDisconnectedHandler = [this](const std::string& clientId)
+    auto clientDisconnectedHandler = [this, rootDeviceInfo](const std::string& clientId)
     {
         if (auto it = registeredClientIds.find(clientId); it != registeredClientIds.end())
         {
             if (const DevicePtr rootDevice = this->rootDeviceRef.assigned() ? this->rootDeviceRef.getRef() : nullptr;
-                rootDevice.assigned() && !rootDevice.isRemoved())
+                rootDevice.assigned() && !rootDevice.isRemoved() && rootDeviceInfo.assigned())
             {
-                rootDevice.getInfo().asPtr<IDeviceInfoInternal>(true).removeConnectedClient(it->second);
+                rootDeviceInfo.removeConnectedClient(it->second);
             }
             disconnectedClientIds.emplace(clientId, it->second);
             registeredClientIds.erase(it);

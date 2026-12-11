@@ -33,7 +33,6 @@
 #include <coreobjects/property_object_protected_ptr.h>
 #include <fmt/format.h>
 #include <algorithm>
-#include <optional>
 #include <string>
 
 BEGIN_NAMESPACE_OPENDAQ
@@ -119,19 +118,7 @@ private:
     bool hasPortWithoutTransportOptions();
     StringPtr atCapabilityPort(const StringPtr& connectionString);
     AddressInfoPtr atCapabilityPort(const AddressInfoPtr& addressInfo);
-
-    struct ConnectionStringsAtPort
-    {
-        IntegerPtr port;
-        StringPtr primaryConnectionString;
-        ListPtr<IString> connectionStrings;
-        PropertyObjectPtr addressInfo;
-    };
-
-    static StringPtr AtPort(const StringPtr& connectionString, const IntegerPtr& port);
-    static AddressInfoPtr AtPort(const AddressInfoPtr& addressInfo, const IntegerPtr& port);
-    ConnectionStringsAtPort connectionStringsAtPort(const IntegerPtr& port);
-    void setConnectionStringsAtPort(const ConnectionStringsAtPort& atPort);
+    void moveConnectionStringsToCapabilityPort();
 
 
     static StringPtr ProtocolTypeToString(ProtocolType type);
@@ -567,26 +554,13 @@ inline StringPtr ServerCapabilityConfigImpl::atCapabilityPort(const StringPtr& c
     if (!hasTransportOptions())
         return connectionString;
 
-    return AtPort(connectionString, getTypedProperty<IInteger>(Port));
+    return transport_selection::WithConnectionPort(connectionString, getTypedProperty<IInteger>(Port));
 }
 
 inline AddressInfoPtr ServerCapabilityConfigImpl::atCapabilityPort(const AddressInfoPtr& addressInfo)
 {
-    if (!hasTransportOptions())
-        return addressInfo;
-
-    return AtPort(addressInfo, getTypedProperty<IInteger>(Port));
-}
-
-inline StringPtr ServerCapabilityConfigImpl::AtPort(const StringPtr& connectionString, const IntegerPtr& port)
-{
-    return transport_selection::WithConnectionPort(connectionString, port);
-}
-
-inline AddressInfoPtr ServerCapabilityConfigImpl::AtPort(const AddressInfoPtr& addressInfo, const IntegerPtr& port)
-{
     const StringPtr connectionString = addressInfo.getConnectionString();
-    const StringPtr atPort = AtPort(connectionString, port);
+    const StringPtr atPort = atCapabilityPort(connectionString);
     if (atPort == connectionString)
         return addressInfo;
 
@@ -598,31 +572,24 @@ inline AddressInfoPtr ServerCapabilityConfigImpl::AtPort(const AddressInfoPtr& a
         .build();
 }
 
-// Only reads the capability, so that a failure leaves it as it was
-inline ServerCapabilityConfigImpl::ConnectionStringsAtPort ServerCapabilityConfigImpl::connectionStringsAtPort(const IntegerPtr& port)
+inline void ServerCapabilityConfigImpl::moveConnectionStringsToCapabilityPort()
 {
-    ConnectionStringsAtPort atPort{port, AtPort(getTypedProperty<IString>(PrimaryConnectionString), port), List<IString>(), PropertyObject()};
+    checkErrorInfo(Super::setPropertyValue(String(PrimaryConnectionString), atCapabilityPort(getTypedProperty<IString>(PrimaryConnectionString))));
 
+    auto connectionStrings = List<IString>();
     for (const StringPtr& connectionString : getTypedProperty<IList>(ConnectionStrings))
     {
-        const StringPtr moved = AtPort(connectionString, port);
-        if (std::find(atPort.connectionStrings.begin(), atPort.connectionStrings.end(), moved) == atPort.connectionStrings.end())
-            atPort.connectionStrings.pushBack(moved);
+        const StringPtr atPort = atCapabilityPort(connectionString);
+        if (std::find(connectionStrings.begin(), connectionStrings.end(), atPort) == connectionStrings.end())
+            connectionStrings.pushBack(atPort);
     }
+    checkErrorInfo(Super::setPropertyValue(String(ConnectionStrings), connectionStrings));
 
     const PropertyObjectPtr addressInfos = objPtr.getPropertyValue(AddressInfo);
+    auto movedAddressInfos = PropertyObject();
     for (const auto& prop : addressInfos.getAllProperties())
-        atPort.addressInfo.addProperty(ObjectProperty(prop.getName(), AtPort(AddressInfoPtr(addressInfos.getPropertyValue(prop.getName())), port)));
-
-    return atPort;
-}
-
-inline void ServerCapabilityConfigImpl::setConnectionStringsAtPort(const ConnectionStringsAtPort& atPort)
-{
-    checkErrorInfo(Super::setPropertyValue(String(Port), atPort.port));
-    checkErrorInfo(Super::setPropertyValue(String(PrimaryConnectionString), atPort.primaryConnectionString));
-    checkErrorInfo(Super::setPropertyValue(String(ConnectionStrings), atPort.connectionStrings));
-    objPtr.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue(String(AddressInfo), atPort.addressInfo);
+        movedAddressInfos.addProperty(ObjectProperty(prop.getName(), atCapabilityPort(AddressInfoPtr(addressInfos.getPropertyValue(prop.getName())))));
+    objPtr.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue(String(AddressInfo), movedAddressInfos);
 }
 
 inline ErrCode ServerCapabilityConfigImpl::getAvailableTransportOptions(IDict** transportOptions)
@@ -647,19 +614,19 @@ inline ErrCode ServerCapabilityConfigImpl::setAvailableTransportOptions(IDict* t
         if (options.getCount() > 0 && hasPortWithoutTransportOptions())
             return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDSTATE, "The capability has a port set, so it takes no transport options");
 
-        // Everything is built before anything is replaced, so that a failure leaves the capability as it was
+        // Filled before it replaces the old one, so that an option that fails leaves the capability as it was
         auto container = PropertyObject();
         for (const auto& [id, option] : options)
             transport_selection::AddTransportOptionObject(container, option);
 
-        // Older clients read the Port property
-        std::optional<ConnectionStringsAtPort> atPort;
-        if (const auto first = FirstValue(options); first.assigned())
-            atPort = connectionStringsAtPort(Integer(first.getPort()));
-
         objPtr.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue(String(AvailableTransportOptions), container);
-        if (atPort)
-            setConnectionStringsAtPort(*atPort);
+
+        // Older clients read the Port property
+        if (const auto first = FirstValue(options); first.assigned())
+        {
+            OPENDAQ_RETURN_IF_FAILED(Super::setPropertyValue(String(Port), Integer(first.getPort())));
+            moveConnectionStringsToCapabilityPort();
+        }
 
         return OPENDAQ_SUCCESS;
     });
@@ -682,14 +649,14 @@ inline ErrCode ServerCapabilityConfigImpl::addAvailableTransportOption(ITranspor
         if (options.hasKey(option.getId()))
             return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_ALREADYEXISTS, fmt::format(R"(Transport option "{}" is already set)", option.getId()));
 
-        // the first option is the default one, whose port older clients read
-        std::optional<ConnectionStringsAtPort> atPort;
-        if (options.getCount() == 0)
-            atPort = connectionStringsAtPort(Integer(option.getPort()));
-
         transport_selection::AddTransportOptionObject(objPtr.getPropertyValue(AvailableTransportOptions), option);
-        if (atPort)
-            setConnectionStringsAtPort(*atPort);
+
+        // the first option is the default one, whose port older clients read
+        if (options.getCount() == 0)
+        {
+            OPENDAQ_RETURN_IF_FAILED(Super::setPropertyValue(String(Port), Integer(option.getPort())));
+            moveConnectionStringsToCapabilityPort();
+        }
 
         return OPENDAQ_SUCCESS;
     });

@@ -432,6 +432,9 @@ BaseObjectPtr ConfigProtocolClientComm::getLastValue(const std::string& globalId
 
 ListPtr<IBaseObject> ConfigProtocolClientComm::getLastValueWithTimestamp(const std::string& globalId)
 {
+    if (getProtocolVersion() < 25)
+        return List<IBaseObject>(getLastValue(globalId), BaseObjectPtr());
+
     auto dict = Dict<IString, IBaseObject>();
     dict.set("ComponentGlobalId", String(globalId));
     auto rpcRequestPacketBuffer = createRpcRequestPacketBuffer(generateId(), "GetLastValueWithTimestamp", dict);

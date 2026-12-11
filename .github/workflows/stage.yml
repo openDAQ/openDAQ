@@ -25,103 +25,112 @@ on:
         default: "[]"
 
 jobs:
-  resolve:
-    name: Resolve the commit
+  # the commit and the matrix, once: every job builds that commit
+  config:
     runs-on: ubuntu-latest
     outputs:
-      ref: ${{ steps.commit.outputs.ref }}
-      repository: ${{ job.workflow_repository }}
+      repository: ${{ steps.matrix.outputs.repository }}
+      ref: ${{ steps.matrix.outputs.ref }}
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      presets-artifact: ${{ steps.matrix.outputs.presets-artifact }}
       skip-staging-push: ${{ inputs.skip-staging-push || job.workflow_ref != github.workflow_ref }}
     steps:
-      # this repository, also when called from another one
-      - uses: actions/checkout@v4
+      - id: matrix
+        uses: openDAQ/openDAQ-CI/.github/actions/matrix@reusable/split-matrix-cmake
         with:
+          # this repository, also when called from another one
           repository: ${{ job.workflow_repository }}
           ref: ${{ inputs.ref || job.workflow_sha }}
+          upload-pattern: opendaq-*
+          timeout: '[{"timeout-minutes": 180}]'
+          include-jobs: >
+            [
+              "windows-2022-x86_64-msvs-v143-release",
+              "windows-2022-x86-msvs-v143-release",
+              "manylinux_2_28-x86_64-ninja-gcc-14-release",
+              "manylinux_2_28-armv8-ninja-gcc-14-release",
+              "ubuntu-22.04-x86_64-ninja-gcc-release",
+              "ubuntu-22.04-armv8-ninja-gcc-release",
+              "macos-26-x86_64-ninja-appleclang-21-release",
+              "macos-26-armv8-ninja-appleclang-21-release"
+            ]
+          exclude-jobs: ${{ inputs.exclude-jobs || '[]' }}
+          cmake-presets: >
+            [
+              {
+                "match-jobs": ["*"],
+                "configure-preset": "stage"
+              },
+              {
+                "match-jobs": ["windows-*-msvs-*"],
+                "cache-variables": {"OPENDAQ_MSVC_SINGLE_PROCESS_BUILD": true}
+              },
+              {
+                "match-jobs": ["macos-*-x86_64-*"],
+                "cache-variables": {"CMAKE_OSX_DEPLOYMENT_TARGET": "10.15"}
+              },
+              {
+                "match-jobs": ["macos-*-armv8-*"],
+                "cache-variables": {"CMAKE_OSX_DEPLOYMENT_TARGET": "11.0"}
+              }
+            ]
+          packages: >
+            [
+              {
+                "match-jobs": ["manylinux_2_28-*"],
+                "yum-install": ["libX11-devel", "libXrandr-devel", "libXcursor-devel", "libXi-devel", "mesa-libGL-devel", "systemd-devel", "freetype-devel", "mono-core"]
+              },
+              {
+                "match-jobs": ["ubuntu-*"],
+                "apt-install": ["libx11-dev", "libxi-dev", "libxcursor-dev", "libxrandr-dev", "libgl-dev", "libudev-dev", "libfreetype6-dev"]
+              },
+              {
+                "match-jobs": ["windows-*"],
+                "choco-install": ["nsis"]
+              }
+            ]
+          cpack-presets: >
+            [
+              {
+                "match-jobs": ["*"],
+                "stagings": [{"name": "core"}]
+              },
+              {
+                "match-jobs": ["windows-*"],
+                "installers": [{"name": "core", "package": "NSIS"}]
+              },
+              {
+                "match-jobs": ["ubuntu-*"],
+                "installers": [{"name": "core", "package": "DEB"}]
+              },
+              {
+                "match-jobs": ["macos-*"],
+                "installers": [{"name": "core", "package": "productbuild"}]
+              }
+            ]
 
-      - name: Resolve the commit
-        id: commit
-        run: echo "ref=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-  stage:
-    needs: resolve
+  build:
+    needs: config
     name: openDAQ
     permissions:
       contents: read
-      packages: write
-    uses: openDAQ/openDAQ-CI/.github/workflows/stage.yml@v4
+    uses: openDAQ/openDAQ-CI/.github/workflows/cmake.yml@reusable/split-matrix-cmake
     with:
-      repository: ${{ needs.resolve.outputs.repository }}
-      ref: ${{ needs.resolve.outputs.ref }}
-      upload-pattern: opendaq-*
-      timeout: '[{"timeout-minutes": 180}]'
-      include-jobs: >
-        [
-          "windows-2022-x86_64-msvs-v143-release",
-          "windows-2022-x86-msvs-v143-release",
-          "manylinux_2_28-x86_64-ninja-gcc-14-release",
-          "manylinux_2_28-armv8-ninja-gcc-14-release",
-          "ubuntu-22.04-x86_64-ninja-gcc-release",
-          "ubuntu-22.04-armv8-ninja-gcc-release",
-          "macos-26-x86_64-ninja-appleclang-21-release",
-          "macos-26-armv8-ninja-appleclang-21-release"
-        ]
-      exclude-jobs: ${{ inputs.exclude-jobs || '[]' }}
-      cmake-presets: >
-        [
-          {
-            "match-jobs": ["*"],
-            "configure-preset": "stage"
-          },
-          {
-            "match-jobs": ["windows-*-msvs-*"],
-            "cache-variables": {"OPENDAQ_MSVC_SINGLE_PROCESS_BUILD": true}
-          },
-          {
-            "match-jobs": ["macos-*-x86_64-*"],
-            "cache-variables": {"CMAKE_OSX_DEPLOYMENT_TARGET": "10.15"}
-          },
-          {
-            "match-jobs": ["macos-*-armv8-*"],
-            "cache-variables": {"CMAKE_OSX_DEPLOYMENT_TARGET": "11.0"}
-          }
-        ]
-      packages: >
-        [
-          {
-            "match-jobs": ["manylinux_2_28-*"],
-            "yum-install": ["libX11-devel", "libXrandr-devel", "libXcursor-devel", "libXi-devel", "mesa-libGL-devel", "systemd-devel", "freetype-devel", "mono-core"]
-          },
-          {
-            "match-jobs": ["ubuntu-*"],
-            "apt-install": ["libx11-dev", "libxi-dev", "libxcursor-dev", "libxrandr-dev", "libgl-dev", "libudev-dev", "libfreetype6-dev"]
-          },
-          {
-            "match-jobs": ["windows-*"],
-            "choco-install": ["nsis"]
-          }
-        ]
-      cpack-presets: >
-        [
-          {
-            "match-jobs": ["*"],
-            "stagings": [{"name": "core"}]
-          },
-          {
-            "match-jobs": ["windows-*"],
-            "installers": [{"name": "core", "package": "NSIS"}]
-          },
-          {
-            "match-jobs": ["ubuntu-*"],
-            "installers": [{"name": "core", "package": "DEB"}]
-          },
-          {
-            "match-jobs": ["macos-*"],
-            "installers": [{"name": "core", "package": "productbuild"}]
-          }
-        ]
-      skip-staging-push: ${{ needs.resolve.outputs.skip-staging-push == 'true' }}
-      staging-push: >-
+      repository: ${{ needs.config.outputs.repository }}
+      ref: ${{ needs.config.outputs.ref }}
+      matrix: ${{ needs.config.outputs.matrix }}
+      presets-artifact: ${{ needs.config.outputs.presets-artifact }}
+
+  push:
+    needs: [config, build]
+    if: ${{ needs.config.outputs.skip-staging-push != 'true' }}
+    permissions:
+      contents: read
+      packages: write
+    uses: openDAQ/openDAQ-CI/.github/workflows/staging-push.yml@reusable/split-matrix-cmake
+    with:
+      revision: ${{ needs.config.outputs.ref }}
+      staging-packages: >-
         [
           {
             "path": "ghcr.io/${{ github.repository_owner }}/staging/opendaq",

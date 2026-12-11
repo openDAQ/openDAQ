@@ -139,22 +139,6 @@ TEST(GroupMdnsServicesTest, GroupKeepsAddressesCommonToAllServices)
     ASSERT_EQ(groups[0].ipv6Addresses, (std::unordered_set<std::string>{"fe80::2"}));
 }
 
-TEST(GroupMdnsServicesTest, GroupHasPropertiesOfAllServicesFirstWins)
-{
-    auto ws = service("_ws._tcp.local.", "acme_sn1.local.", "Acme", "SN1");
-    ws.properties["path"] = "/ws";
-    ws.properties["onlyWs"] = "1";
-    auto wss = service("_wss._tcp.local.", "acme_sn1.local.", "Acme", "SN1");
-    wss.properties["path"] = "/wss";
-    wss.properties["onlyWss"] = "2";
-
-    const auto groups = DiscoveryClient::groupMdnsServices({ws, wss});
-
-    ASSERT_EQ(groups.size(), 1u);
-    ASSERT_EQ(groups[0].properties,
-              (daq::discovery_common::TxtProperties{{"manufacturer", "Acme"}, {"serialNumber", "SN1"}, {"path", "/ws"}, {"onlyWs", "1"}, {"onlyWss", "2"}}));
-}
-
 TEST(GroupMdnsServicesTest, NoServicesNoGroups)
 {
     ASSERT_TRUE(DiscoveryClient::groupMdnsServices({}).empty());

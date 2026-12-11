@@ -84,7 +84,6 @@ std::vector<MdnsDiscoveredServiceGroup> DiscoveryClient::groupMdnsServices(std::
         {
             intersectAddresses(group.ipv4Addresses, service.ipv4Addresses);
             intersectAddresses(group.ipv6Addresses, service.ipv6Addresses);
-            group.properties.insert(service.properties.begin(), service.properties.end());
         }
     }
 

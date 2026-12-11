@@ -93,6 +93,20 @@ DictPtr<IString, ITransportOption> DiscoveredTransportOptions(const std::vector<
     return options;
 }
 
+// The service of the default transport, at the addresses of the whole group, with the properties of all its services;
+// on a conflict the default service has its way
+MdnsDiscoveredDevice CommonService(const MdnsDiscoveredServiceGroup& group, const MdnsDiscoveredDevice& defaultService)
+{
+    auto common = defaultService;
+    common.ipv4Addresses = group.ipv4Addresses;
+    common.ipv6Addresses = group.ipv6Addresses;
+    common.ipv4Address = "";
+    common.ipv6Address = "";
+    for (const auto& service : group.services)
+        common.properties.insert(service.properties.begin(), service.properties.end());
+    return common;
+}
+
 }
 
 NativeStreamingClientModule::NativeStreamingClientModule(ContextPtr context)
@@ -197,7 +211,7 @@ ListPtr<IDeviceInfo> NativeStreamingClientModule::onGetAvailableDevices()
         if (options.getCount() == 0)
             continue;
 
-        const auto& discoveredDevice = *FindTransportService(group.services, options.getKeyList()[0]);
+        const auto discoveredDevice = CommonService(group, *FindTransportService(group.services, options.getKeyList()[0]));
         availableDevices.pushBack(populateDiscoveredConfigurationDevice(discoveredDevice, options));
         availableDevices.pushBack(populateDiscoveredStreamingDevice(discoveredDevice, options));
     }

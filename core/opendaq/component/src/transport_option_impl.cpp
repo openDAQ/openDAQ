@@ -2,6 +2,7 @@
 #include <opendaq/transport_option_builder_ptr.h>
 #include <coretypes/validation.h>
 #include <coretypes/boolean_factory.h>
+#include <coreobjects/property_object_internal_ptr.h>
 #include <coreobjects/property_object_protected_ptr.h>
 #include <coreobjects/property_object_factory.h>
 
@@ -152,6 +153,7 @@ namespace nested_transport_options
 PropertyObjectPtr create(const DictPtr<IString, ITransportOption>& options)
 {
     auto container = PropertyObject();
+    container.asPtr<IPropertyObjectInternal>().setLockingStrategy(LockingStrategy::OwnLock);
     for (const auto& [_, option] : options)
         container.addProperty(ObjectProperty(option.getId(), option.asPtr<IPropertyObject>()));
 

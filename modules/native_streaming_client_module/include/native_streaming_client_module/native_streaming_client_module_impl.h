@@ -63,8 +63,10 @@ private:
     daq::native_streaming::ClientTlsConfig parseTlsConfig(const PropertyObjectPtr& config);
 #endif
 
-    DeviceInfoPtr populateDiscoveredConfigurationDevice(const discovery::MdnsDiscoveredDevice& discoveredDevice);
-    DeviceInfoPtr populateDiscoveredStreamingDevice(const discovery::MdnsDiscoveredDevice& discoveredDevice);
+    DeviceInfoPtr populateDiscoveredConfigurationDevice(const discovery::MdnsDiscoveredDevice& discoveredDevice,
+                                                        const DictPtr<IString, ITransportOption>& transportOptions);
+    DeviceInfoPtr populateDiscoveredStreamingDevice(const discovery::MdnsDiscoveredDevice& discoveredDevice,
+                                                    const DictPtr<IString, ITransportOption>& transportOptions);
     static void SetupProtocolAddresses(const discovery::MdnsDiscoveredDevice& discoveredDevice, ServerCapabilityConfigPtr& cap, std::string protocolPrefix);
 
     static StringPtr CreateUrlConnectionString(std::string prefix,

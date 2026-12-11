@@ -24,6 +24,7 @@
 #include <opendaq/server_capability_ptr.h>
 #include <opendaq/transport_selection_properties.h>
 #include <opendaq/transport_option_ptr.h>
+#include <opendaq/transport_option_factory.h>
 #include <algorithm>
 #include <optional>
 #include <string>
@@ -54,6 +55,21 @@ inline bool AnnouncesTransportOption(const ServerCapabilityPtr& capability, cons
 {
     const auto announced = capability.getAvailableTransportOptions();
     return !announced.assigned() || announced.getCount() == 0 || announced.hasKey(id);
+}
+
+// The options of `options` that the type lists as well, in the order of the type.
+// They keep the ports of `options`. The security mode and certificate requirement come from the type's option.
+inline DictPtr<IString, ITransportOption> KnownTransportOptions(const DictPtr<IString, ITransportOption>& options,
+                                                                const DictPtr<IString, ITransportOption>& typeOptions)
+{
+    auto known = Dict<IString, ITransportOption>();
+    for (const auto& [id, typeOption] : typeOptions)
+    {
+        if (options.hasKey(id))
+            known.set(id, TransportOptionBuilderCopy(typeOption).setPort(TransportOptionPtr(options.get(id)).getPort()).build());
+    }
+
+    return known;
 }
 
 inline void AddTransportOptionObject(const PropertyObjectPtr& container, const TransportOptionPtr& option)

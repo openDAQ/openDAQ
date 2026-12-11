@@ -15,6 +15,7 @@
 #include <boost/uuid/uuid_io.hpp>
 #include <config_protocol/config_protocol_client.h>
 #include <opendaq/address_info_factory.h>
+#include <opendaq/transport_selection_utils.h>
 #include <opendaq/client_type.h>
 #include <opendaq/thread_name.h>
 #include <native_streaming_protocol/native_streaming_transport_options.h>
@@ -50,7 +51,7 @@ TransportOptionPtr ConnectedTransportOption(const TransportOptionPtr& option, In
     return TransportOptionBuilderCopy(option).setPort(port).build();
 }
 
-// The announced options this build of the client can connect over, in the order of the server
+// The announced options this build of the client can connect over
 DictPtr<IString, ITransportOption> SupportedTransportOptions(const DictPtr<IString, ITransportOption>& announced)
 {
     const auto known = DefaultNativeTransportOptions();
@@ -62,6 +63,49 @@ DictPtr<IString, ITransportOption> SupportedTransportOptions(const DictPtr<IStri
     }
 
     return supported;
+}
+
+// The service of a device that announces the transport; the legacy service is the ws channel of a server without an ns-ws one
+const MdnsDiscoveredDevice* FindTransportService(const std::vector<MdnsDiscoveredDevice>& services, const StringPtr& transportId)
+{
+    const std::string serviceName = transportId == CONST_NATIVE_TRANSPORT_WSS ? CONST_NATIVE_WSS_SERVICE_NAME : CONST_NATIVE_WS_SERVICE_NAME;
+    const MdnsDiscoveredDevice* legacy = nullptr;
+    for (const auto& service : services)
+    {
+        if (service.serviceName == serviceName)
+            return &service;
+        if (transportId == CONST_NATIVE_TRANSPORT_WS && service.serviceName == CONST_NATIVE_SERVICE_NAME)
+            legacy = &service;
+    }
+
+    return legacy;
+}
+
+// The announced options this build of the client knows, in the order of its types
+DictPtr<IString, ITransportOption> DiscoveredTransportOptions(const std::vector<MdnsDiscoveredDevice>& services)
+{
+    auto options = Dict<IString, ITransportOption>();
+    for (const auto& [id, _] : DefaultNativeTransportOptions())
+    {
+        if (const auto service = FindTransportService(services, id))
+            options.set(id, NativeTransportOption(id, service->servicePort));
+    }
+
+    return options;
+}
+
+// The service of the default transport, at the addresses of the whole group, with the properties of all its services;
+// on a conflict the default service has its way
+MdnsDiscoveredDevice CommonService(const MdnsDiscoveredServiceGroup& group, const MdnsDiscoveredDevice& defaultService)
+{
+    auto common = defaultService;
+    common.ipv4Addresses = group.ipv4Addresses;
+    common.ipv6Addresses = group.ipv6Addresses;
+    common.ipv4Address = "";
+    common.ipv6Address = "";
+    for (const auto& service : group.services)
+        common.properties.insert(service.properties.begin(), service.properties.end());
+    return common;
 }
 
 }
@@ -76,7 +120,8 @@ NativeStreamingClientModule::NativeStreamingClientModule(ContextPtr context)
     , pseudoDeviceIndex(0)
     , transportClientIndex(0)
     , discoveryClient(
-        {CONST_NATIVE_SERVICE_CAPABILITY}
+        {CONST_NATIVE_SERVICE_CAPABILITY},
+        [this](const std::string& message) { LOG_W("{}", message); }
     )
 {
     loggerComponent = this->context.getLogger().getOrAddComponent("NativeClient");
@@ -85,7 +130,9 @@ NativeStreamingClientModule::NativeStreamingClientModule(ContextPtr context)
     const auto uuidBoost = gen();
     transportClientUuidBase = boost::uuids::to_string(uuidBoost);
 
-    discoveryClient.initMdnsClient(List<IString>(CONST_NATIVE_SERVICE_NAME));
+    discoveryClient.initMdnsClient(List<IString>(CONST_NATIVE_SERVICE_NAME,
+                                                 CONST_NATIVE_WS_SERVICE_NAME,
+                                                 CONST_NATIVE_WSS_SERVICE_NAME));
 }
 
 NativeStreamingClientModule::~NativeStreamingClientModule()
@@ -160,10 +207,15 @@ void NativeStreamingClientModule::SetupProtocolAddresses(const MdnsDiscoveredDev
 ListPtr<IDeviceInfo> NativeStreamingClientModule::onGetAvailableDevices()
 {
     auto availableDevices = List<IDeviceInfo>();
-    for (const auto& device : discoveryClient.discoverMdnsDevices())
+    for (const auto& group : discoveryClient.discoverMdnsServiceGroups())
     {
-        availableDevices.pushBack(populateDiscoveredConfigurationDevice(device));
-        availableDevices.pushBack(populateDiscoveredStreamingDevice(device));
+        const auto options = DiscoveredTransportOptions(group.services);
+        if (options.getCount() == 0)
+            continue;
+
+        const auto discoveredDevice = CommonService(group, *FindTransportService(group.services, options.getKeyList()[0]));
+        availableDevices.pushBack(populateDiscoveredConfigurationDevice(discoveredDevice, options));
+        availableDevices.pushBack(populateDiscoveredStreamingDevice(discoveredDevice, options));
     }
     return availableDevices;
 }
@@ -445,13 +497,14 @@ DevicePtr NativeStreamingClientModule::onCreateAuthenticatedDevice(const StringP
             deviceType
             );
 
-        // Set the connection info for the device
+        // Set the connection info for the device, at the port the connection uses, which the device config may have changed
         ServerCapabilityConfigPtr connectionInfo = device.getInfo().getConfigurationConnectionInfo();
+        const StringPtr connectedString = transport_selection::WithConnectionPort(connectionString, port);
 
         const auto addressInfo = AddressInfoBuilder().setAddress(host)
                                      .setReachabilityStatus(AddressReachabilityStatus::Reachable)
                                      .setType(ConnectionStringUtils::GetHostType(connectionString))
-                                     .setConnectionString(connectionString)
+                                     .setConnectionString(connectedString)
                                      .build();
 
         connectionInfo.setProtocolId(CONST_NATIVE_STREAMING_ID)
@@ -460,7 +513,7 @@ DevicePtr NativeStreamingClientModule::onCreateAuthenticatedDevice(const StringP
             .setConnectionType("TCP/IP")
             .addAddress(host)
             .setPrefix(CONST_NATIVE_STREAMING_PREFIX)
-            .setConnectionString(connectionString)
+            .setConnectionString(connectedString)
             .addAddressInfo(addressInfo);
 
         // The connection info lists only the option the connection uses, at the port it is connected to
@@ -918,13 +971,13 @@ bool NativeStreamingClientModule::ValidateConnectionString(const StringPtr& conn
     }
 }
 
-DeviceInfoPtr NativeStreamingClientModule::populateDiscoveredConfigurationDevice(const MdnsDiscoveredDevice& discoveredDevice)
+DeviceInfoPtr NativeStreamingClientModule::populateDiscoveredConfigurationDevice(const MdnsDiscoveredDevice& discoveredDevice,
+                                                                                const DictPtr<IString, ITransportOption>& transportOptions)
 {
     auto cap = ServerCapability(CONST_NATIVE_CONFIG_ID, CONST_NATIVE_CONFIG_ID, ProtocolType::ConfigurationAndStreaming);
 
     SetupProtocolAddresses(discoveredDevice, cap, CONST_NATIVE_CONFIG_PREFIX);
-    if (discoveredDevice.servicePort > 0)
-        cap.setPort(discoveredDevice.servicePort);
+    cap.setAvailableTransportOptions(transportOptions);
     cap.setCoreEventsEnabled(true);
     cap.setProtocolVersion(discoveredDevice.getPropertyOrDefault("protocolVersion", ""));
     for (const auto& id : discovery_common::DiscoveryUtils::populateAuthenticationMethods(discoveredDevice.getPropertyOrDefault("authMethods", "")))
@@ -934,13 +987,13 @@ DeviceInfoPtr NativeStreamingClientModule::populateDiscoveredConfigurationDevice
         DiscoveryClient::populateDiscoveredInfoProperties, discoveredDevice, cap, createDeviceType());
 }
 
-DeviceInfoPtr NativeStreamingClientModule::populateDiscoveredStreamingDevice(const MdnsDiscoveredDevice& discoveredDevice)
+DeviceInfoPtr NativeStreamingClientModule::populateDiscoveredStreamingDevice(const MdnsDiscoveredDevice& discoveredDevice,
+                                                                            const DictPtr<IString, ITransportOption>& transportOptions)
 {
     auto cap = ServerCapability(CONST_NATIVE_STREAMING_ID, CONST_NATIVE_STREAMING_ID, ProtocolType::Streaming);
 
     SetupProtocolAddresses(discoveredDevice, cap, CONST_NATIVE_STREAMING_PREFIX);
-    if (discoveredDevice.servicePort > 0)
-        cap.setPort(discoveredDevice.servicePort);
+    cap.setAvailableTransportOptions(transportOptions);
     for (const auto& id : discovery_common::DiscoveryUtils::populateAuthenticationMethods(discoveredDevice.getPropertyOrDefault("authMethods", "")))
         cap.addAuthenticationMethod(id);
 

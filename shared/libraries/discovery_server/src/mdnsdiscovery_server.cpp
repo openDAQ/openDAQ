@@ -326,6 +326,7 @@ bool MDNSDiscoveryServer::registerService(const std::string& id, MdnsDiscoveredS
 {
     std::string deviceId = hostName;
 
+    // NOTE: This creates manufacturer=,serialNumber=, entries in the TXT for anonymous devices, making the client treat them differently than intended
     const auto manufacturer = service.properties["manufacturer"];
     const auto serialNumber = service.properties["serialNumber"];
     if (!manufacturer.empty() && !serialNumber.empty())

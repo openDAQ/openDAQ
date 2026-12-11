@@ -393,10 +393,9 @@ TEST_F(COpendaqDeviceTest, ServerCapabilityTransportOptions)
         &capability, (daqString*) protocolId.getObject(), (daqString*) protocolId.getObject(), daqProtocolTypeConfiguration);
     const auto capabilityPtr = daq::ServerCapabilityConfigPtr::Adopt((daq::IServerCapabilityConfig*) capability);
 
-    const auto options = daq::Dict<daq::IString, daq::ITransportOption>({{"tls", daq::TransportOptionBuilder("tls").setPort(7422).build()}});
+    const auto options = daq::Dict<daq::IString, daq::ITransportOption>({{"tls", daq::TransportOptionBuilder("tls").setPort(7422).build()},
+                                                                         {"plain", daq::TransportOptionBuilder("plain").setPort(7420).build()}});
     ASSERT_EQ(daqServerCapabilityConfig_setAvailableTransportOptions(capability, (daqDict*) options.getObject()), DAQ_SUCCESS);
-    const auto plain = daq::TransportOptionBuilder("plain").setPort(7420).build();
-    ASSERT_EQ(daqServerCapabilityConfig_addAvailableTransportOption(capability, (daqTransportOption*) plain.getObject()), DAQ_SUCCESS);
 
     daqServerCapability* readable = nullptr;
     daqBaseObject_borrowInterface(capability, DAQ_SERVER_CAPABILITY_INTF_ID, (daqBaseObject**) &readable);

@@ -7,6 +7,17 @@
 
 BEGIN_NAMESPACE_DISCOVERY
 
+namespace
+{
+
+void intersectAddresses(std::unordered_set<std::string>& common, const std::unordered_set<std::string>& addresses)
+{
+    for (auto it = common.begin(); it != common.end();)
+        it = addresses.count(*it) ? std::next(it) : common.erase(it);
+}
+
+}
+
 DiscoveryClient::DiscoveryClient(std::unordered_set<std::string> requiredCaps)
     : requiredCaps(std::move(requiredCaps))
 {
@@ -56,8 +67,25 @@ std::vector<MdnsDiscoveredServiceGroup> DiscoveryClient::groupMdnsServices(std::
         const auto serialNumber = service.getPropertyOrDefault("serialNumber");
         const auto [it, inserted] = groupIndexByHostAndIdentity.emplace(std::make_tuple(service.canonicalName, manufacturer, serialNumber), groups.size());
         if (inserted)
-            groups.push_back({service.canonicalName, manufacturer, serialNumber, {}});
+        {
+            auto& group = groups.emplace_back();
+            group.canonicalName = service.canonicalName;
+            group.manufacturer = manufacturer;
+            group.serialNumber = serialNumber;
+            group.ipv4Addresses = service.ipv4Addresses;
+            group.ipv6Addresses = service.ipv6Addresses;
+        }
         groups[it->second].services.push_back(std::move(service));
+    }
+
+    for (auto& group : groups)
+    {
+        for (const auto& service : group.services)
+        {
+            intersectAddresses(group.ipv4Addresses, service.ipv4Addresses);
+            intersectAddresses(group.ipv6Addresses, service.ipv6Addresses);
+            group.properties.insert(service.properties.begin(), service.properties.end());
+        }
     }
 
     return groups;

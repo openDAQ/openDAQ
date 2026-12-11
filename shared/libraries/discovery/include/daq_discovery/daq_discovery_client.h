@@ -25,6 +25,11 @@ struct MdnsDiscoveredServiceGroup
     std::string canonicalName;
     std::string manufacturer;
     std::string serialNumber;
+    // Addresses every service is reachable at
+    std::unordered_set<std::string> ipv4Addresses;
+    std::unordered_set<std::string> ipv6Addresses;
+    // Properties of all services; on a conflict the first service has its way
+    discovery_common::TxtProperties properties;
     std::vector<MdnsDiscoveredDevice> services;
 };
 

@@ -267,6 +267,11 @@ TEST_F(ServerCapabilityTest, PortOrTransportOptions)
                                                 .setAvailableTransportOptions(TransportOptionsById({TestTransportOption("tls", 7421)}));
     ASSERT_THROW(withOptions.setPort(8000), InvalidStateException);
     ASSERT_EQ(withOptions.getPort(), 7421);
+
+    withOptions.setAvailableTransportOptions(TransportOptionsById({}));
+    ASSERT_EQ(withOptions.getPort(), -1);
+    withOptions.addAvailableTransportOption(TestTransportOption("plain", 7420));
+    ASSERT_EQ(withOptions.getPort(), 7420);
 }
 
 END_NAMESPACE_OPENDAQ

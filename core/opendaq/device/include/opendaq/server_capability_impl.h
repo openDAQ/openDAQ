@@ -571,6 +571,7 @@ inline ErrCode ServerCapabilityConfigImpl::setAvailableTransportOptions(IDict* t
         const DictPtr<IString, ITransportOption> options = transportOptions;
         if (options.getCount() > 0 && hasPortWithoutTransportOptions())
             return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDSTATE, "The capability has a port set, so it takes no transport options");
+        const bool hadTransportOptions = hasTransportOptions();
 
         // Filled before it replaces the old one, so that an option that fails leaves the capability as it was
         const auto container = nested_transport_options::create(options);
@@ -579,6 +580,8 @@ inline ErrCode ServerCapabilityConfigImpl::setAvailableTransportOptions(IDict* t
         // Older clients read the Port property
         if (const auto first = firstValue(options); first.assigned())
             OPENDAQ_RETURN_IF_FAILED(Super::setPropertyValue(String(Port), Integer(first.getPort())));
+        else if (hadTransportOptions)
+            OPENDAQ_RETURN_IF_FAILED(Super::setPropertyValue(String(Port), Integer(-1)));
 
         return OPENDAQ_SUCCESS;
     });

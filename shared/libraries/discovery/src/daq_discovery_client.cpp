@@ -17,18 +17,24 @@ void intersectAddresses(std::unordered_set<std::string>& common, const std::unor
         it = addresses.count(*it) ? std::next(it) : common.erase(it);
 }
 
-void warnAboutDroppedAddresses(const MdnsDiscoveredServiceGroup& group,
-                               const MdnsDiscoveredDevice& service,
-                               const std::unordered_set<std::string>& addresses,
-                               const std::unordered_set<std::string>& common,
-                               const WarningCallback& onWarning)
+void collectDroppedAddresses(const std::unordered_set<std::string>& addresses,
+                             const std::unordered_set<std::string>& common,
+                             std::set<std::string>& dropped)
 {
     for (const auto& address : addresses)
     {
         if (!common.count(address))
-            onWarning("Address " + address + " of mDNS service " + service.serviceInstance +
-                      " is dropped: not all services of " + group.canonicalName + " are announced at it");
+            dropped.insert(address);
     }
+}
+
+std::string droppedAddressesMessage(const MdnsDiscoveredServiceGroup& group, const std::set<std::string>& dropped)
+{
+    std::string addresses;
+    for (const auto& address : dropped)
+        addresses += (addresses.empty() ? "" : ", ") + address;
+
+    return "Dropping addresses " + addresses + " of " + group.canonicalName + ": not all of its mDNS services are announced at them";
 }
 
 }
@@ -114,11 +120,15 @@ std::vector<MdnsDiscoveredServiceGroup> DiscoveryClient::groupMdnsServices(std::
         if (!onWarning)
             continue;
 
+        std::set<std::string> dropped;
         for (const auto& service : group.services)
         {
-            warnAboutDroppedAddresses(group, service, service.ipv4Addresses, group.ipv4Addresses, onWarning);
-            warnAboutDroppedAddresses(group, service, service.ipv6Addresses, group.ipv6Addresses, onWarning);
+            collectDroppedAddresses(service.ipv4Addresses, group.ipv4Addresses, dropped);
+            collectDroppedAddresses(service.ipv6Addresses, group.ipv6Addresses, dropped);
         }
+
+        if (!dropped.empty())
+            onWarning(droppedAddressesMessage(group, dropped));
     }
 
     return groups;

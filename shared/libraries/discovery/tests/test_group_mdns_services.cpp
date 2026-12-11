@@ -164,21 +164,29 @@ TEST(GroupMdnsServicesTest, GroupKeepsAddressesCommonToAllServices)
     ASSERT_EQ(groups[0].ipv6Addresses, (std::unordered_set<std::string>{"fe80::2"}));
 }
 
-TEST(GroupMdnsServicesTest, DroppedAddressesAreWarnedAbout)
+TEST(GroupMdnsServicesTest, DroppedAddressesAreWarnedAboutOncePerGroup)
 {
-    auto ws = service("_ws._tcp.local.", "acme_sn1.local.", "Acme", "SN1");
-    ws.ipv4Addresses = {"192.168.1.50", "10.0.0.5"};
-    ws.ipv6Addresses = {"fe80::1"};
-    auto wss = service("_wss._tcp.local.", "acme_sn1.local.", "Acme", "SN1");
-    wss.ipv4Addresses = {"10.0.0.5"};
-    wss.ipv6Addresses = {"fe80::1"};
+    auto ws1 = service("_ws._tcp.local.", "acme_sn1.local.", "Acme", "SN1");
+    ws1.ipv4Addresses = {"192.168.1.50", "10.0.0.5"};
+    ws1.ipv6Addresses = {"fe80::1", "fe80::2"};
+    auto wss1 = service("_wss._tcp.local.", "acme_sn1.local.", "Acme", "SN1");
+    wss1.ipv4Addresses = {"10.0.0.5", "172.16.0.9"};
+    wss1.ipv6Addresses = {"fe80::1"};
+    auto ws2 = service("_ws._tcp.local.", "acme_sn2.local.", "Acme", "SN2");
+    ws2.ipv4Addresses = {"192.168.1.60", "10.0.0.6"};
+    auto wss2 = service("_wss._tcp.local.", "acme_sn2.local.", "Acme", "SN2");
+    wss2.ipv4Addresses = {"10.0.0.6"};
 
     std::vector<std::string> warnings;
-    DiscoveryClient::groupMdnsServices({ws, wss}, [&warnings](const std::string& message) { warnings.push_back(message); });
+    DiscoveryClient::groupMdnsServices({ws1, wss1, ws2, wss2}, [&warnings](const std::string& message) { warnings.push_back(message); });
 
-    ASSERT_EQ(warnings.size(), 1u);
-    ASSERT_NE(warnings[0].find("192.168.1.50"), std::string::npos);
-    ASSERT_NE(warnings[0].find(ws.serviceInstance), std::string::npos);
+    ASSERT_EQ(warnings.size(), 2u);
+    for (const auto& dropped : {"acme_sn1.local.", "192.168.1.50", "172.16.0.9", "fe80::2"})
+        ASSERT_NE(warnings[0].find(dropped), std::string::npos) << dropped;
+    for (const auto& kept : {"10.0.0.5", "fe80::1", "acme_sn2.local."})
+        ASSERT_EQ(warnings[0].find(kept), std::string::npos) << kept;
+    ASSERT_NE(warnings[1].find("acme_sn2.local."), std::string::npos);
+    ASSERT_NE(warnings[1].find("192.168.1.60"), std::string::npos);
 }
 
 TEST(GroupMdnsServicesTest, NoWarningWhenAllAddressesAreShared)

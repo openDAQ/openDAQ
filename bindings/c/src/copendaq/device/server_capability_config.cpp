@@ -92,11 +92,6 @@ daqErrCode daqServerCapabilityConfig_setAvailableTransportOptions(daqServerCapab
     return reinterpret_cast<daq::IServerCapabilityConfig*>(self)->setAvailableTransportOptions(reinterpret_cast<daq::IDict*>(transportOptions));
 }
 
-daqErrCode daqServerCapabilityConfig_addAvailableTransportOption(daqServerCapabilityConfig* self, daqTransportOption* transportOption)
-{
-    return reinterpret_cast<daq::IServerCapabilityConfig*>(self)->addAvailableTransportOption(reinterpret_cast<daq::ITransportOption*>(transportOption));
-}
-
 daqErrCode daqServerCapabilityConfig_createServerCapability(daqServerCapabilityConfig** obj, daqString* protocolId, daqString* protocolName, daqProtocolType protocolType)
 {
     daq::IServerCapabilityConfig* ptr = nullptr;

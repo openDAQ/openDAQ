@@ -15,6 +15,7 @@
 #include <boost/uuid/uuid_io.hpp>
 #include <config_protocol/config_protocol_client.h>
 #include <opendaq/address_info_factory.h>
+#include <opendaq/transport_selection_utils.h>
 #include <opendaq/client_type.h>
 #include <opendaq/thread_name.h>
 #include <native_streaming_protocol/native_streaming_transport_options.h>
@@ -496,13 +497,14 @@ DevicePtr NativeStreamingClientModule::onCreateAuthenticatedDevice(const StringP
             deviceType
             );
 
-        // Set the connection info for the device
+        // Set the connection info for the device, at the port the connection uses, which the device config may have changed
         ServerCapabilityConfigPtr connectionInfo = device.getInfo().getConfigurationConnectionInfo();
+        const StringPtr connectedString = transport_selection::WithConnectionPort(connectionString, port);
 
         const auto addressInfo = AddressInfoBuilder().setAddress(host)
                                      .setReachabilityStatus(AddressReachabilityStatus::Reachable)
                                      .setType(ConnectionStringUtils::GetHostType(connectionString))
-                                     .setConnectionString(connectionString)
+                                     .setConnectionString(connectedString)
                                      .build();
 
         connectionInfo.setProtocolId(CONST_NATIVE_STREAMING_ID)
@@ -511,7 +513,7 @@ DevicePtr NativeStreamingClientModule::onCreateAuthenticatedDevice(const StringP
             .setConnectionType("TCP/IP")
             .addAddress(host)
             .setPrefix(CONST_NATIVE_STREAMING_PREFIX)
-            .setConnectionString(connectionString)
+            .setConnectionString(connectedString)
             .addAddressInfo(addressInfo);
 
         // The connection info lists only the option the connection uses, at the port it is connected to

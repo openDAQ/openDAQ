@@ -509,7 +509,7 @@ TEST_F(TransportSelectionTest, DiscoveredCapabilitiesAreFrozen)
     const ServerCapabilityConfigPtr capability = utils().getAvailableDevices()[0].getServerCapabilities()[0];
     ASSERT_TRUE(capability.isFrozen());
     ASSERT_EQ(capability.getAvailableTransportOptions().getKeyList(), List<IString>("tls", "plain"));
-    ASSERT_THROW(capability.addAvailableTransportOption(TestTransportOption("quic", 17425)), FrozenException);
+    ASSERT_THROW(capability.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("quic", 17425)})), FrozenException);
     ASSERT_THROW(capability.setPrefix("other"), FrozenException);
 }
 

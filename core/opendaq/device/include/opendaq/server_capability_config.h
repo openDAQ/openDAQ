@@ -34,9 +34,8 @@ DECLARE_OPENDAQ_INTERFACE(IServerCapabilityConfig, IServerCapability)
     /*!
      * @brief Sets the connection string of device with current protocol
      * @param connectionString The connection string of device
-     *
-     * If the capability lists transport options, a port named in the connection string is replaced with the port of
-     * the default option.
+     * @retval OPENDAQ_ERR_INVALIDSTATE if the capability lists transport options and the connection string names a
+     * port other than the port of the default option.
      */
     virtual ErrCode INTERFACE_FUNC setConnectionString(IString* connectionString) = 0;
 
@@ -44,9 +43,8 @@ DECLARE_OPENDAQ_INTERFACE(IServerCapabilityConfig, IServerCapability)
     /*!
      * @brief Sets the connection string of device with current protocol
      * @param connectionString The connection string of device
-     *
-     * If the capability lists transport options, a port named in the connection string is replaced with the port of
-     * the default option.
+     * @retval OPENDAQ_ERR_INVALIDSTATE if the capability lists transport options and the connection string names a
+     * port other than the port of the default option.
      */
     virtual ErrCode INTERFACE_FUNC addConnectionString(IString* connectionString) = 0;
 
@@ -111,9 +109,8 @@ DECLARE_OPENDAQ_INTERFACE(IServerCapabilityConfig, IServerCapability)
     /*!
      * @brief Adds the info of an address the device is reachable at.
      * @param addressInfo The address info.
-     *
-     * If the capability lists transport options, a port named in the connection string of the address info is
-     * replaced with the port of the default option.
+     * @retval OPENDAQ_ERR_INVALIDSTATE if the capability lists transport options and the connection string of the
+     * address info names a port other than the port of the default option.
      */
     virtual ErrCode INTERFACE_FUNC addAddressInfo(IAddressInfo* addressInfo) = 0;
 
@@ -139,25 +136,14 @@ DECLARE_OPENDAQ_INTERFACE(IServerCapabilityConfig, IServerCapability)
      * order: the one a client connects over when it selects none.
      * @retval OPENDAQ_ERR_INVALIDTYPE if a key is not a string or a value is not a transport option.
      * @retval OPENDAQ_ERR_INVALIDVALUE if a key is not the id of its option.
-     * @retval OPENDAQ_ERR_INVALIDSTATE if the dictionary is not empty and the capability has a port set by setPort.
+     * @retval OPENDAQ_ERR_INVALIDSTATE if the dictionary is not empty and the capability has a port set by setPort,
+     * or a connection string or address info already set names a port other than the port of the first option.
      *
      * Replaces any previously set options. The first one becomes the default, and its port is the one returned by
      * getPort; that port is also stored as the port read by older clients. An empty dictionary leaves that port
-     * unchanged. A port named in a connection string or address info already set is replaced with the default port.
+     * unchanged.
      */
     virtual ErrCode INTERFACE_FUNC setAvailableTransportOptions(IDict* transportOptions) = 0;
-
-    // [returnSelf]
-    /*!
-     * @brief Adds a transport option the server accepts connections over, after the ones already set.
-     * @param transportOption The served option, with the port it is served on.
-     * @retval OPENDAQ_ERR_ALREADYEXISTS if an option with the same id is already set.
-     * @retval OPENDAQ_ERR_INVALIDSTATE if the capability has a port set by setPort.
-     *
-     * The first option added becomes the default, and sets the port read by older clients. A port named in a
-     * connection string or address info already set is then replaced with the port of that option.
-     */
-    virtual ErrCode INTERFACE_FUNC addAvailableTransportOption(ITransportOption* transportOption) = 0;
 };
 
 OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(

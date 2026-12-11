@@ -727,6 +727,9 @@ inline std::vector<MdnsDiscoveredDevice> MDNSDiscoveryClient::createDevices()
             }
         }
 
+        // NOTE: openDAQ mdns discovery server always passes manufacturer=,serialNumber=, making these properties exists (count=1) but
+        // be empty, so this flag is never true. Just splitting via address does not resolve the case where devices with same identity
+        // are available on different addresses (clones on different machines) due to the SRV records of the first responder being kept.
         if (device.properties.count("manufacturer") == 0 || device.properties.count("serialNumber") == 0)
         {
             oneDeviceEntryPerAddress = true;

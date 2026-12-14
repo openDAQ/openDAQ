@@ -927,24 +927,44 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
             checkErrorInfo(getAvailableDevices(&ListPtr<IDeviceInfo>()));
     }
 
-    // Find the discovered device and its capabilities
-    const auto findDiscoveredDeviceInfo = [this](const StringPtr& protocolConnectionString) -> DeviceInfoPtr
+    // Find the discovered device and its capabilities. A capability with transport options is also found at the port of each option.
+    const auto listsConnectionString = [](const ServerCapabilityPtr& capability, const StringPtr& connectionString)
+    {
+        const DictPtr<IString, ITransportOption> options = capability.getAvailableTransportOptions();
+        const auto isConnectionString = [&connectionString, &options](const StringPtr& str)
+        {
+            if (str == connectionString)
+                return true;
+            if (!options.assigned())
+                return false;
+
+            auto atPort = utils::ConnectionStringFields::tryParse(str.toStdString());
+            if (!atPort.has_value())
+                return false;
+
+            for (const auto& [_, option] : options)
+            {
+                atPort->port = static_cast<uint16_t>(option.getPort());
+                if (atPort->toString() == connectionString.toStdString())
+                    return true;
+            }
+            return false;
+        };
+        const ListPtr<IString> connectionStrings = capability.getConnectionStrings();
+        return std::any_of(connectionStrings.begin(), connectionStrings.end(), isConnectionString);
+    };
+    const auto findDiscoveredDeviceInfo = [this, &listsConnectionString](const StringPtr& protocolConnectionString) -> DeviceInfoPtr
     {
         if (!availableDevicesGroup.assigned())
             return nullptr;
         if (availableDevicesGroup.hasKey(protocolConnectionString))
             return availableDevicesGroup.get(protocolConnectionString);
 
-        const auto isConnectionString = [&protocolConnectionString](const StringPtr& str)
-        {
-            return str == protocolConnectionString;
-        };
         for (const auto& [_, info] : availableDevicesGroup)
         {
             for (const auto& capability : info.getServerCapabilities())
             {
-                const ListPtr<IString> connectionStrings = capability.getConnectionStrings();
-                if (std::any_of(connectionStrings.begin(), connectionStrings.end(), isConnectionString))
+                if (listsConnectionString(capability, protocolConnectionString))
                     return info;
             }
         }

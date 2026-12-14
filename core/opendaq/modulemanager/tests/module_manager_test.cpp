@@ -1400,6 +1400,12 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceAppliesConnectionStringToAddDevic
     ASSERT_EQ(discoveredWithTemplate.getTransportOption().getId(), "ws-tls");
     ASSERT_EQ(discoveredWithTemplate.getPort(), 8421);
 
+    const auto otherAdvertisedPort = storedTransportConfig("tlsdev://y:8421");
+    ASSERT_EQ(otherAdvertisedPort.getTransportOption().getId(), "ws-tls");
+    ASSERT_TRUE(otherAdvertisedPort.asPtr<IAddTransportConfigPrivate>().isTransportOptionSet());
+    ASSERT_FALSE(otherAdvertisedPort.asPtr<IAddTransportConfigPrivate>().isPortSet());
+    ASSERT_EQ(module->lastTransportOption.getPort(), 8421);
+
     const auto withoutOptionsInfo = DeviceInfo("extdev://z:7500");
     withoutOptionsInfo.asPtr<IDeviceInfoInternal>().addServerCapability(
         ServerCapability("extdev0", "extdev0", cfg).setPrefix("extdev").setConnectionString("extdev://z:7500"));

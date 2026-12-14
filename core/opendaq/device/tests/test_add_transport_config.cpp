@@ -35,6 +35,11 @@ protected:
         return ServerCapability("cap", "cap", ProtocolType::Configuration).setAvailableTransportOptions(transportOptions);
     }
 
+    static ServerCapabilityPtr createCapability(Int port)
+    {
+        return ServerCapability("cap", "cap", ProtocolType::Configuration).setPort(port);
+    }
+
     static void expectSelection(const AddTransportConfigPtr& config, const std::string& id, Int port)
     {
         ASSERT_EQ(config.getTransportOption().getId(), id);
@@ -337,6 +342,72 @@ TEST_F(AddTransportConfigTest, BindKeepsSelectionAndPort)
 
     loaded.setTransportOption("plain");
     expectSelection(loaded, "plain", 7501);
+}
+
+TEST_F(AddTransportConfigTest, FollowCapabilityPortResolvesAdvertisedPort)
+{
+    const auto capability = createCapability(createOptions({{"plain", 8420}, {"ws-tls", 8421}}));
+    const auto portCapability = createCapability(8500);
+    const auto followed = [&](const ServerCapabilityPtr& followedCapability, const StringPtr& option, Int port)
+    {
+        const auto tracking = AddTransportConfigImpl::Create(config.getAvailableTransportOptions(), followedCapability);
+        tracking.setTransportOption(option);
+        tracking.setPort(port);
+        AddTransportConfigImpl::FollowCapabilityPort(tracking, followedCapability);
+        return tracking;
+    };
+
+    const auto ownPort = followed(capability, "ws-tls", 8421);
+    expectSelection(ownPort, "ws-tls", 8421);
+    expectPortSet(ownPort, false);
+    expectTransportOptionSet(ownPort, true);
+    ownPort.setTransportOption("plain");
+    expectSelection(ownPort, "plain", 8420);
+
+    const auto otherOptionPort = followed(capability, "ws-tls", 8420);
+    expectSelection(otherOptionPort, "ws-tls", 8421);
+    expectPortSet(otherOptionPort, false);
+
+    const auto firstOptionOtherOptionPort = followed(capability, "plain", 8421);
+    expectSelection(firstOptionOtherOptionPort, "plain", 8420);
+    expectPortSet(firstOptionOtherOptionPort, false);
+    expectTransportOptionSet(firstOptionOtherOptionPort, true);
+
+    const auto unadvertised = followed(capability, "ws-tls", 9000);
+    expectSelection(unadvertised, "ws-tls", 9000);
+    expectPortSet(unadvertised, true);
+
+    const auto portOnly = followed(capability, nullptr, 8421);
+    expectSelection(portOnly, "ws-tls", 8421);
+    expectPortSet(portOnly, false);
+    expectTransportOptionSet(portOnly, true);
+
+    const auto firstAdvertisedPortOnly = followed(capability, nullptr, 8420);
+    expectSelection(firstAdvertisedPortOnly, "plain", 8420);
+    expectPortSet(firstAdvertisedPortOnly, false);
+    expectTransportOptionSet(firstAdvertisedPortOnly, false);
+
+    const auto unadvertisedPortOnly = followed(capability, nullptr, 9000);
+    expectSelection(unadvertisedPortOnly, "plain", 9000);
+    expectPortSet(unadvertisedPortOnly, true);
+    expectTransportOptionSet(unadvertisedPortOnly, false);
+
+    const auto capabilityPortOnly = followed(portCapability, nullptr, 8500);
+    expectSelection(capabilityPortOnly, "plain", 8500);
+    expectPortSet(capabilityPortOnly, false);
+    expectTransportOptionSet(capabilityPortOnly, false);
+
+    const auto otherOptionTypePortOnly = followed(portCapability, nullptr, 7421);
+    expectSelection(otherOptionTypePortOnly, "plain", 7421);
+    expectPortSet(otherOptionTypePortOnly, true);
+    expectTransportOptionSet(otherOptionTypePortOnly, false);
+
+    config.setTransportOption("ws-tls");
+    config.setPort(7421);
+    AddTransportConfigImpl::FollowCapabilityPort(config, capability);
+    AddTransportConfigImpl::FollowCapabilityPort(config, nullptr);
+    expectSelection(config, "ws-tls", 7421);
+    expectPortSet(config, true);
 }
 
 TEST_F(AddTransportConfigTest, BindKeepsSelectionWithUnsetPortWithoutCapabilityOptions)

@@ -1,4 +1,5 @@
 #include <opendaq/add_transport_config_impl.h>
+#include <opendaq/add_transport_config_private_ptr.h>
 #include <opendaq/container_utils.h>
 #include <opendaq/transport_option_factory.h>
 #include <opendaq/transport_option_impl.h>
@@ -271,6 +272,32 @@ void AddTransportConfigImpl::LoadSelection(const SerializedObjectPtr& saved,
 
     if (config.assigned() && values.hasKey(add_transport_config::Port))
         config.setPort(values.readInt(add_transport_config::Port));
+}
+
+void AddTransportConfigImpl::FollowCapabilityPort(const AddTransportConfigPtr& config, const ServerCapabilityPtr& capability)
+{
+    if (!config.assigned())
+        return;
+
+    const auto configPrivate = config.asPtr<IAddTransportConfigPrivate>();
+    if (!configPrivate.isPortSet())
+        return;
+
+    const Int port = config.getPort();
+    StringPtr advertisedAtPort;
+    for (const auto& [id, option] : advertisedOptions(config.getAvailableTransportOptions(), capability))
+        if (option.getPort() == port)
+        {
+            advertisedAtPort = id;
+            break;
+        }
+
+    if (!advertisedAtPort.assigned())
+        return;
+
+    if (!configPrivate.isTransportOptionSet() && advertisedAtPort != config.getTransportOption().getId())
+        config.setTransportOption(advertisedAtPort);
+    config.setPort(add_transport_config::UnsetPort);
 }
 
 DictPtr<IString, ITransportOption> AddTransportConfigImpl::advertisedOptions(const DictPtr<IString, ITransportOption>& options,

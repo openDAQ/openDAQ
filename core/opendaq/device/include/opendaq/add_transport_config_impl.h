@@ -79,6 +79,7 @@ public:
      * The saved form holds the ID of the selected option and the port only when they are explicit.
      *
      * The selection is loaded by `LoadSelection`.
+     * The port is not compared with the capability's; `FollowCapabilityPort` does that on the bound config.
      */
     static AddTransportConfigPtr Bind(const SerializedObjectPtr& saved,
                                       const DictPtr<IString, ITransportOption>& typeOptions,
@@ -98,6 +99,19 @@ public:
     static void LoadSelection(const SerializedObjectPtr& saved,
                               const AddTransportConfigPtr& config,
                               const DictPtr<IString, ITransportOption>& typeOptions);
+    /*!
+     * @brief Resolves an explicit port that the capability advertises for a listed option.
+     * @param config The config, or null when the type has no options
+     * @param capability The server capability that matches the type, or null
+     *
+     * With an implicit option, the option the port is advertised for is selected.
+     * The option stays implicit when that is the first listed option.
+     * An explicit port that is advertised becomes implicit.
+     * An explicit port that isn't advertised is kept.
+     * The options a capability advertises are those `Create` describes.
+     * The port is never compared with the type's port.
+     */
+    static void FollowCapabilityPort(const AddTransportConfigPtr& config, const ServerCapabilityPtr& capability);
 
 protected:
     ErrCode serializePropertyValue(const StringPtr& name,

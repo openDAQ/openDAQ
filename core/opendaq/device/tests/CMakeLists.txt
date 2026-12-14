@@ -17,6 +17,7 @@ set(TEST_SOURCES test_factories.cpp
                  test_connected_client_info.cpp
                  test_add_device_config.cpp
                  test_add_device_config_legacy.cpp
+                 test_add_transport_config.cpp
                  test_address_info_utils.cpp
 )
 

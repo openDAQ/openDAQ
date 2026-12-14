@@ -44,6 +44,7 @@ PyDaqIntf<daq::IConnectedClientInfo, daq::IPropertyObject> declareIConnectedClie
 PyDaqIntf<daq::IDeviceType, daq::IComponentType> declareIDeviceType(pybind11::module_ m);
 PyDaqIntf<daq::IAddDeviceConfig, daq::IBaseObject> declareIAddDeviceConfig(pybind11::module_ m);
 PyDaqIntf<daq::IAddStreamingOptions, daq::IBaseObject> declareIAddStreamingOptions(pybind11::module_ m);
+PyDaqIntf<daq::IAddTransportConfig, daq::IBaseObject> declareIAddTransportConfig(pybind11::module_ m);
 PyDaqIntf<daq::IAddStreamingConfig, daq::IBaseObject> declareIAddStreamingConfig(pybind11::module_ m);
 PyDaqIntf<daq::IChannel, daq::IFunctionBlock> declareIChannel(pybind11::module_ m);
 PyDaqIntf<daq::IFunctionBlock, daq::IFolder> declareIFunctionBlock(pybind11::module_ m);
@@ -169,6 +170,7 @@ void defineIConnectedClientInfo(pybind11::module_ m, PyDaqIntf<daq::IConnectedCl
 void defineIDeviceType(pybind11::module_ m, PyDaqIntf<daq::IDeviceType, daq::IComponentType> cls);
 void defineIAddDeviceConfig(pybind11::module_ m, PyDaqIntf<daq::IAddDeviceConfig, daq::IBaseObject> cls);
 void defineIAddStreamingOptions(pybind11::module_ m, PyDaqIntf<daq::IAddStreamingOptions, daq::IBaseObject> cls);
+void defineIAddTransportConfig(pybind11::module_ m, PyDaqIntf<daq::IAddTransportConfig, daq::IBaseObject> cls);
 void defineIAddStreamingConfig(pybind11::module_ m, PyDaqIntf<daq::IAddStreamingConfig, daq::IBaseObject> cls);
 void defineIChannel(pybind11::module_ m, PyDaqIntf<daq::IChannel, daq::IFunctionBlock> cls);
 void defineIFunctionBlock(pybind11::module_ m, PyDaqIntf<daq::IFunctionBlock, daq::IFolder> cls);

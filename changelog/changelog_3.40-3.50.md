@@ -184,6 +184,7 @@ Read its values through the `IAddDeviceConfig` getters instead of property names
 + [enum] ServerKind
 + [interface] ITransportOption
 + [interface] ITransportOptionBuilder
++ [interface] IAddTransportConfig
 + [enum] SecurityMode
 + [interface] IConnectionParams
 + [interface] IConnectionParamsBuilder

@@ -273,6 +273,9 @@ DECLARE_OPENDAQ_INTERFACE(IDevice, IFolder)
      * `getInfo().getServerCapabilities()`.
      * @param config An add streaming config, or a type config of the Streaming type the prefix names. Null gives the type's defaults.
      * @retval OPENDAQ_ERR_INVALIDPARAMETER when an add streaming config's Streaming type has another prefix than the connection string.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when a connection string is given with an `IAddStreamingConfig` that has one.
+     *
+     * The connection string of an `IAddStreamingConfig` takes the place of the connection string, which is then empty.
      */
     virtual ErrCode INTERFACE_FUNC addStreaming(IStreaming** streaming, IString* connectionString, IPropertyObject* config = nullptr) = 0;
 
@@ -451,6 +454,7 @@ DECLARE_OPENDAQ_INTERFACE(IDevice, IFolder)
      * @retval OPENDAQ_ERR_NOT_SUPPORTED when the device can't add streamings.
      *
      * With a connection string, the Streaming type is the loaded type with its prefix.
+     * A connection string with an address is set as the config's connection string.
      * Without one, it is chosen from the available streaming types by `selectStreamingType`.
      * A device without available streaming types gets the loaded type linked to its mirrored device type.
      */

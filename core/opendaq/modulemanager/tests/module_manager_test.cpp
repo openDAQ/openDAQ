@@ -247,6 +247,7 @@ public:
     DeviceInfoConfigPtr info;
     DeviceTypePtr type;
     int scanCount = 0;
+    StringPtr lastConnectionString;
 };
 
 MockModuleInternal::MockModuleInternal()
@@ -273,6 +274,7 @@ daq::ErrCode MockModuleInternal::createDevice2(daq::IDevice** device, daq::IComp
     OPENDAQ_PARAM_NOT_NULL(params);
 
     const StringPtr connectionStringPtr = ConnectionParamsPtr::Borrow(params).getConnectionString();
+    lastConnectionString = connectionStringPtr;
     if (connectionStringPtr == "daqmock://invalid_arg")
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALID_ARGUMENT);
     else if (connectionStringPtr == "daqmock://not_found")
@@ -390,6 +392,31 @@ TEST_F(ModuleManagerTest, ScanOnAddDefaultEnabled)
 
     utils.createDevice("daqmock://device", nullptr);
     ASSERT_EQ(impl->scanCount, 1);
+}
+
+TEST_F(ModuleManagerTest, CreateDeviceTakesConnectionStringOfAddDeviceConfig)
+{
+    auto manager = ModuleManager("[[none]]");
+    const auto context = Context(nullptr, Logger(), nullptr, manager, nullptr);
+
+    auto module = createWithImplementation<IModule, MockModuleInternal>();
+    manager.addModule(module);
+    auto impl = reinterpret_cast<MockModuleInternal*>(module.getObject());
+    auto utils = manager.asPtr<IModuleManagerUtils>();
+
+    const PropertyObjectPtr config = utils.createAddDeviceConfig(DeviceInfo("daqmock://device/path?Option=1"));
+    utils.createDevice(nullptr, nullptr, config);
+    ASSERT_EQ(impl->lastConnectionString, "daqmock://device/path");
+
+    impl->lastConnectionString = nullptr;
+    utils.createDevice("", nullptr, config);
+    ASSERT_EQ(impl->lastConnectionString, "daqmock://device/path");
+
+    ASSERT_THROW(utils.createDevice("daqmock://device", nullptr, config), InvalidParameterException);
+
+    const PropertyObjectPtr withoutConnectionString = utils.createAddDeviceConfig(DeviceInfo("daqmock://"));
+    ASSERT_THROW(utils.createDevice(nullptr, nullptr, withoutConnectionString), ArgumentNullException);
+    ASSERT_THROW(utils.createDevice(nullptr, nullptr), ArgumentNullException);
 }
 
 TEST_F(ModuleManagerTest, ParallelDeviceCreationSuccess)

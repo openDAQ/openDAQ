@@ -294,9 +294,14 @@ StringPtr GenericConfigClientDeviceImpl<TDeviceBase>::resolveAddConnectionString
                                                                                  ListPtr<IDeviceInfo>& availableDevices)
 {
     const auto addDeviceConfig = config.asPtrOrNull<IAddDeviceConfig>(true);
-    const std::string connectionStringStr = connectionString;
-    if (this->clientComm->getProtocolVersion() >= 27 || !addDeviceConfig.assigned() || connectionStringStr.rfind("daq://", 0) != 0)
+    if (this->clientComm->getProtocolVersion() >= 27 || !addDeviceConfig.assigned())
         return connectionString;
+
+    const StringPtr configConnectionString = addDeviceConfig.getConnectionString();
+    const bool takesConfigConnectionString = (connectionString.getLength() == 0) && configConnectionString.assigned();
+    const std::string connectionStringStr = takesConfigConnectionString ? configConnectionString : connectionString;
+    if (connectionStringStr.rfind("daq://", 0) != 0)
+        return connectionStringStr;
 
     const auto optionsPos = connectionStringStr.find('?');
     const StringPtr pureConnectionString = connectionStringStr.substr(0, optionsPos);

@@ -358,7 +358,9 @@ template <typename... Interfaces>
 StreamingPtr MirroredDeviceBase<Interfaces...>::onAddStreaming(const StringPtr& connectionString, const PropertyObjectPtr& config)
 {
     auto lock = this->getRecursiveConfigLock2();
-    checkDuplicateStreamingSource(connectionString);
+    const auto addStreamingConfig = config.asPtrOrNull<IAddStreamingConfig>(true);
+    const StringPtr configConnectionString = addStreamingConfig.assigned() ? addStreamingConfig.getConnectionString() : nullptr;
+    checkDuplicateStreamingSource(configConnectionString.assigned() ? configConnectionString : connectionString);
 
     // Manufacturer/serial number/model all come from this device's own `IDeviceInfo` - handing the device
     // itself down lets the module resolve them.
@@ -412,7 +414,10 @@ AddStreamingConfigPtr MirroredDeviceBase<Interfaces...>::onCreateAddStreamingCon
         {
             DAQ_THROW_EXCEPTION(NotFoundException, R"(No loaded streaming type for the connection string "{}")", connectionString);
         }
-        return AddStreamingConfig(streamingType, capabilities);
+        const std::string str = connectionString;
+        const auto addressStart = str.find("://");
+        const bool hasAddress = (addressStart != std::string::npos) && (str.size() > addressStart + 3);
+        return AddStreamingConfig(streamingType, capabilities, hasAddress ? connectionString : nullptr);
     }
 
     auto streamingType = selectStreamingType(onGetAvailableStreamingTypes(), mirroredDeviceType);

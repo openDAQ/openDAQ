@@ -65,7 +65,7 @@ ErrCode AddStreamingConfigImpl::getTransportConfig(IAddTransportConfig** config)
     return nested_transport_config::get(objPtr, config);
 }
 
-ErrCode AddStreamingConfigImpl::bind(IDict* streamingTypes, IAddStreamingConfig** bound)
+ErrCode AddStreamingConfigImpl::bind(IDict* streamingTypes, IList* capabilities, IAddStreamingConfig** bound)
 {
     OPENDAQ_PARAM_NOT_NULL(bound);
 
@@ -78,9 +78,9 @@ ErrCode AddStreamingConfigImpl::bind(IDict* streamingTypes, IAddStreamingConfig*
 
         // A JSON round trip applies the values of this config to one created for the given type, as the bind of an add device config does.
         const auto serializer = JsonSerializer();
-        checkErrorInfo(serializeForUpdate(serializer));
+        checkErrorInfo(objPtr.asPtr<IUpdatable>()->serializeForUpdate(serializer));
 
-        auto config = AddStreamingConfig(types.get(typeId));
+        auto config = createWithImplementation<IAddStreamingConfig, AddStreamingConfigImpl>(types.get(typeId), capabilities);
         const auto update = [&config](const SerializedObjectPtr& saved)
         {
             checkErrorInfo(config.asPtr<IUpdatable>()->updateInternal(saved, nullptr));
@@ -88,6 +88,8 @@ ErrCode AddStreamingConfigImpl::bind(IDict* streamingTypes, IAddStreamingConfig*
 
         JsonDeserializer().callCustomProc(update, serializer.getOutput());
 
+        nested_transport_config::followCapabilityPort(
+            config, findCapabilityWithPrefix(capabilities, streamingType.getConnectionStringPrefix()), -1);
         ClearLegacyCredentials(config.getTypeConfig(), config.getAuthenticationConfig());
         *bound = config.detach();
     });

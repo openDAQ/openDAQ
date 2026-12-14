@@ -59,7 +59,7 @@ public:
     ErrCode INTERFACE_FUNC getTransportConfig(IAddTransportConfig** config) override;
 
     // IAddDeviceConfigPrivate
-    ErrCode INTERFACE_FUNC bind(IDict* deviceTypes, IDict* streamingTypes, IAddDeviceConfig** bound) override;
+    ErrCode INTERFACE_FUNC bind(IDict* deviceTypes, IDict* streamingTypes, IList* capabilities, IAddDeviceConfig** bound) override;
     ErrCode INTERFACE_FUNC setRemote(Bool remote) override;
     ErrCode INTERFACE_FUNC getRemote(Bool* remote) override;
 
@@ -76,7 +76,8 @@ public:
     static AddDeviceConfigPtr Bind(const SerializedObjectPtr& saved,
                                    const DictPtr<IString, IDeviceType>& deviceTypes,
                                    const DictPtr<IString, IStreamingType>& streamingTypes,
-                                   Bool scanOnAdd);
+                                   Bool scanOnAdd,
+                                   const ListPtr<IServerCapability>& capabilities = nullptr);
 
 protected:
     ErrCode serializeCustomValues(ISerializer* serializer, bool forUpdate) override;

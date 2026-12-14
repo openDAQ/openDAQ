@@ -44,7 +44,7 @@ public:
     ErrCode INTERFACE_FUNC getAuthenticationConfig(IAuthenticationConfig** config) override;
     ErrCode INTERFACE_FUNC getTransportConfig(IAddTransportConfig** config) override;
 
-    ErrCode INTERFACE_FUNC bind(IDict* streamingTypes, IAddStreamingConfig** bound) override;
+    ErrCode INTERFACE_FUNC bind(IDict* streamingTypes, IList* capabilities, IAddStreamingConfig** bound) override;
 
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
 

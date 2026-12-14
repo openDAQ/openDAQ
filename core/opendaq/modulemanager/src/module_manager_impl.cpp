@@ -939,7 +939,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
         streamingCredentials = GetSuppliedCredential(options.getStreamingConfig());
 
     const AddDeviceConfigPtr addDeviceConfig =
-        unboundAddDeviceConfig.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, streamingTypes);
+        unboundAddDeviceConfig.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, streamingTypes, capabilities);
 
     // Check the device type and resolve the address
     const auto resolveConnectionString = [&](const AddDeviceConfigPtr& config) -> StringPtr
@@ -1702,10 +1702,15 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
     if (!streamingTypes.hasKey(configType.getId()))
         return nullptr;
 
+    ListPtr<IServerCapability> capabilities;
+    if (owner.assigned())
+        if (const DeviceInfoPtr ownerInfo = owner.getInfo(); ownerInfo.assigned())
+            capabilities = ownerInfo.getServerCapabilities();
+
     // Binding drops the supplied credentials, so they are taken before.
     const DictPtr<IString, IString> userCredentials = GetSuppliedCredential(unboundAddStreamingConfig);
     const AddStreamingConfigPtr addStreamingConfig =
-        unboundAddStreamingConfig.asPtr<IAddStreamingConfigPrivate>().bind(streamingTypes);
+        unboundAddStreamingConfig.asPtr<IAddStreamingConfigPrivate>().bind(streamingTypes, capabilities);
     const PropertyObjectPtr streamingTypeConfig = addStreamingConfig.getTypeConfig();
     const AuthenticationConfigPtr authenticationConfig = addStreamingConfig.getAuthenticationConfig();
 

@@ -65,7 +65,7 @@ public:
         auto config = test_helpers::createAddDeviceConfig(instance, connectionString, GetParam());
         test_helpers::setCredentials(config, username, password, GetParam());
 
-        instance.addDevice(connectionString, config);
+        instance.addDevice(GetParam() ? connectionString : "", config);
         instance.addDevice("daqmock://phys_device");
         instance.addDevice("daqmock://phys_device");
         return instance;

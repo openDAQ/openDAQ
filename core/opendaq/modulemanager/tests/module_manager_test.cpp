@@ -1044,7 +1044,7 @@ TEST_F(ModuleManagerAddConfigTest, SmartReachabilityWinsOverPrimaryAddressType)
         capability.addAddressInfo(
             AddressInfoBuilder().setAddress(type).setConnectionString(std::string("extdev://") + type).setType(type).build());
 
-    const auto info = DeviceInfo("x://s");
+    const auto info = DeviceInfo("daq://m_s");
     info.setManufacturer("m");
     info.setSerialNumber("s");
     info.asPtr<IDeviceInfoInternal>().addServerCapability(capability);
@@ -1075,7 +1075,7 @@ TEST_F(ModuleManagerAddConfigTest, SmartReachabilityWinsOverPrimaryAddressType)
         for (const auto& addressInfo : capability.getAddressInfo())
             addressInfo.asPtr<IAddressInfoPrivate>().setReachabilityStatusPrivate((addressInfo.getType() == "IPv4") ? row.ipv4 : row.ipv6);
 
-        utils.createDevice("daq://m_s", parent, config);
+        utils.createDevice("", parent, config);
         ASSERT_EQ(module->createdConnectionStrings[module->createdConnectionStrings.getCount() - 1], row.expected);
     }
 }
@@ -1253,7 +1253,7 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceParsesConnectionString)
 
 TEST_F(ModuleManagerAddConfigTest, CreateDeviceResolvesSmartForConfigType)
 {
-    const auto info = deviceInfo("x://smart", {{"mockdev", cfg}, {"extdev", cfg}});
+    const auto info = deviceInfo("daq://m_smart", {{"mockdev", cfg}, {"extdev", cfg}});
     info.setManufacturer("m");
     info.setSerialNumber("smart");
     module->availableDevices.pushBack(info);
@@ -1261,7 +1261,7 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceResolvesSmartForConfigType)
     const ModuleManagerUtilsPtr utils = manager;
     const auto parent = Component(NullContext(), nullptr, "parent");
 
-    utils.createDevice("daq://m_smart", parent, create(info, "extdev"));
+    utils.createDevice("", parent, create(info, "extdev"));
     ASSERT_EQ(module->createdConnectionStrings, List<IString>("extdev://extdev1"));
 
     DevicePtr device;
@@ -1278,7 +1278,7 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceStoresAuto)
     const auto parent = Component(NullContext(), nullptr, "parent");
     const auto storedConfig = [&](const AddDeviceConfigPtr& config = nullptr)
     {
-        const auto device = utils.createDevice("mockdev://dev", parent, config);
+        const auto device = utils.createDevice(config.assigned() ? "" : "mockdev://dev", parent, config);
         return device.asPtr<IComponentPrivate>(true).getComponentConfig().asPtr<IAddDeviceConfig>();
     };
 

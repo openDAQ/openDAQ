@@ -420,7 +420,7 @@ TEST_F(NativeTlsTest, ConnectThroughInstance)
     auto config = client.createAddDeviceConfig(DeviceInfo(deviceConnectionString));
     config.getTypeConfig().setPropertyValue("TransportOption", WssOption);
 
-    auto device = client.addDevice(deviceConnectionString, config);
+    auto device = client.addDevice("", config);
     expectConnectedOver(device, WssOption, TlsPort);
 }
 

@@ -50,7 +50,7 @@ static InstancePtr CreateClientInstance(const std::string& username, const std::
     auto config = test_helpers::createAddDeviceConfig(instance, "daq.ns://127.0.0.1/", useLegacyConfig);
     test_helpers::setCredentials(config, username, password, useLegacyConfig);
 
-    auto refDevice = instance.addDevice("daq.ns://127.0.0.1/", config);
+    auto refDevice = instance.addDevice(useLegacyConfig ? "daq.ns://127.0.0.1/" : "", config);
     return instance;
 }
 

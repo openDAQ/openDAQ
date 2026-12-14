@@ -1244,7 +1244,7 @@ TEST_P(OpcuaDeviceModulesCredentialsTest, AuthenticationDefault)
     auto config = CreateAddDeviceConfig(clientInstance, GetParam());
     SetCredentials(config, "", "", GetParam());
 
-    auto device = clientInstance.addDevice("daq.opcua://127.0.0.1", config);
+    auto device = clientInstance.addDevice(GetParam() ? "daq.opcua://127.0.0.1" : "", config);
     ASSERT_TRUE(device.assigned());
 }
 
@@ -1265,7 +1265,7 @@ TEST_P(OpcuaDeviceModulesCredentialsTest, AuthenticationDefinedUsers)
 
     auto config = CreateAddDeviceConfig(clientInstance, GetParam());
 
-    ASSERT_THROW(clientInstance.addDevice("daq.opcua://127.0.0.1", config), AuthenticationFailedException);
+    ASSERT_THROW(clientInstance.addDevice(GetParam() ? "daq.opcua://127.0.0.1" : "", config), AuthenticationFailedException);
 
     SetCredentials(config, "jure", "wrongPass", GetParam());
     ASSERT_THROW(clientInstance.addDevice("daq.opcua://127.0.0.1", config), AuthenticationFailedException);
@@ -1296,7 +1296,7 @@ TEST_P(OpcuaDeviceModulesCredentialsTest, AuthenticationAllowNoOne)
 
     auto config = CreateAddDeviceConfig(clientInstance, GetParam());
 
-    ASSERT_THROW(clientInstance.addDevice("daq.opcua://127.0.0.1", config), AuthenticationFailedException);
+    ASSERT_THROW(clientInstance.addDevice(GetParam() ? "daq.opcua://127.0.0.1" : "", config), AuthenticationFailedException);
 
     SetCredentials(config, "jure", "jure123", GetParam());
     ASSERT_THROW(clientInstance.addDevice("daq.opcua://127.0.0.1", config), AuthenticationFailedException);

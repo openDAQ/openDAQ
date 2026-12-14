@@ -39,6 +39,7 @@ public:
     explicit AddStreamingConfigImpl(const StreamingTypePtr& streamingType,
                                     const ListPtr<IServerCapability>& capabilities = nullptr,
                                     const StringPtr& connectionString = nullptr);
+    AddStreamingConfigImpl(const StreamingTypePtr& streamingType, const ListPtr<IServerCapability>& capabilities, Int addressPort);
     AddStreamingConfigImpl(const StreamingTypePtr& streamingType, Partial);
 
     ErrCode INTERFACE_FUNC getStreamingType(IStreamingType** type) override;

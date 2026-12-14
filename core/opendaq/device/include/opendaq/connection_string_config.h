@@ -15,7 +15,9 @@
  */
 #pragma once
 #include <opendaq/utils/connection_string_fields.h>
+#include <opendaq/server_capability_ptr.h>
 #include <coreobjects/property_object_ptr.h>
+#include <coretypes/list_ptr.h>
 #include <coretypes/stringobject.h>
 
 BEGIN_NAMESPACE_OPENDAQ
@@ -25,15 +27,18 @@ BEGIN_NAMESPACE_OPENDAQ
  * @param config The add config
  * @param prefix The connection string prefix of the config's type
  * @param connectionString The connection string
+ * @param capabilities The server capabilities of the device
  * @returns The fields of the normalised connection string
  * @throws InvalidParameterException when the connection string can't be parsed.
  *
  * An unassigned, empty or prefix-only connection string leaves the config unchanged.
+ * The transport config is resolved against the capability and the connection string's port as a bind resolves it.
  * `PrimaryAddressType` is left to the caller.
  */
 utils::ConnectionStringFields initConnectionString(const PropertyObjectPtr& config,
                                                    const StringPtr& prefix,
-                                                   const StringPtr& connectionString);
+                                                   const StringPtr& connectionString,
+                                                   const ListPtr<IServerCapability>& capabilities);
 
 /*!
  * @brief Sets the `ConnectionString` and the values of an add device or add streaming config from a connection string.
@@ -48,5 +53,12 @@ utils::ConnectionStringFields initConnectionString(const PropertyObjectPtr& conf
 utils::ConnectionStringFields applyConnectionString(const PropertyObjectPtr& config,
                                                     const StringPtr& prefix,
                                                     const StringPtr& connectionString);
+
+/*!
+ * @brief Gets the port of a connection string that addresses a device or a streaming.
+ * @param connectionString The connection string
+ * @returns The port, or -1 when the connection string has none, is a `daq://` address or can't be parsed
+ */
+Int getAddressPort(const StringPtr& connectionString);
 
 END_NAMESPACE_OPENDAQ

@@ -44,7 +44,7 @@ BEGIN_NAMESPACE_OPENDAQ
  * The `TransportConfig` child object lists the type's transport options that its server capability also lists, in the type's order.
  * The listed options have the capability's ports.
  * Without a capability, or when it lists none of them, it lists all of the type's options.
- * The first of them is then at the capability's port, when it has one.
+ * The first of them is then at the capability's port, or else at the port of `ConnectionString`, when there is one.
  * It exists only when the type has transport options.
  */
 DECLARE_OPENDAQ_INTERFACE(IAddStreamingConfig, IBaseObject)

@@ -45,6 +45,15 @@ void validateConnectionString(const StringPtr& connectionString)
 AddStreamingConfigImpl::AddStreamingConfigImpl(const StreamingTypePtr& streamingType,
                                                const ListPtr<IServerCapability>& capabilities,
                                                const StringPtr& connectionString)
+    : AddStreamingConfigImpl(streamingType, capabilities, getAddressPort(connectionString))
+{
+    add_streaming_config::validateConnectionString(connectionString);
+    initConnectionString(objPtr, streamingType.getConnectionStringPrefix(), connectionString, capabilities);
+}
+
+AddStreamingConfigImpl::AddStreamingConfigImpl(const StreamingTypePtr& streamingType,
+                                               const ListPtr<IServerCapability>& capabilities,
+                                               Int addressPort)
     : AddStreamingConfigImpl(streamingType, Partial())
 {
     Super::addProperty(StringPropertyBuilder(add_streaming_config::ConnectionString, "").setReadOnly(true).build());
@@ -52,10 +61,7 @@ AddStreamingConfigImpl::AddStreamingConfigImpl(const StreamingTypePtr& streaming
     if (const auto authenticationConfig = streamingType.createAuthenticationConfig(); authenticationConfig.assigned())
         Super::addProperty(ObjectProperty(add_streaming_config::AuthenticationConfig, authenticationConfig));
     nested_transport_config::add(
-        objPtr, streamingType, findCapabilityWithPrefix(capabilities, streamingType.getConnectionStringPrefix()), -1);
-
-    add_streaming_config::validateConnectionString(connectionString);
-    initConnectionString(objPtr, streamingType.getConnectionStringPrefix(), connectionString);
+        objPtr, streamingType, findCapabilityWithPrefix(capabilities, streamingType.getConnectionStringPrefix()), addressPort);
 }
 
 AddStreamingConfigImpl::AddStreamingConfigImpl(const StreamingTypePtr& streamingType, Partial)
@@ -122,7 +128,8 @@ ErrCode AddStreamingConfigImpl::bind(IDict* streamingTypes, IList* capabilities,
         const auto serializer = JsonSerializer();
         checkErrorInfo(objPtr.asPtr<IUpdatable>()->serializeForUpdate(serializer));
 
-        auto config = createWithImplementation<IAddStreamingConfig, AddStreamingConfigImpl>(types.get(typeId), capabilities);
+        const Int addressPort = getAddressPort(objPtr.getPropertyValue(add_streaming_config::ConnectionString));
+        auto config = createWithImplementation<IAddStreamingConfig, AddStreamingConfigImpl>(types.get(typeId), capabilities, addressPort);
         const auto update = [&config](const SerializedObjectPtr& saved)
         {
             checkErrorInfo(config.asPtr<IUpdatable>()->updateInternal(saved, nullptr));
@@ -131,7 +138,7 @@ ErrCode AddStreamingConfigImpl::bind(IDict* streamingTypes, IList* capabilities,
         JsonDeserializer().callCustomProc(update, serializer.getOutput());
 
         nested_transport_config::followCapabilityPort(
-            config, findCapabilityWithPrefix(capabilities, streamingType.getConnectionStringPrefix()), -1);
+            config, findCapabilityWithPrefix(capabilities, streamingType.getConnectionStringPrefix()), addressPort);
         ClearLegacyCredentials(config.getTypeConfig(), config.getAuthenticationConfig());
         *bound = config.detach();
     });

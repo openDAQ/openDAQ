@@ -47,7 +47,8 @@ DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfigPrivate, IBaseObject)
      * @retval OPENDAQ_ERR_INVALIDVALUE when the values of this config don't fit the given types.
      *
      * The bound config is created from the default configs of the given types and the capabilities, with the values of this config applied.
-     * The transport config lists its options with the capabilities.
+     * The transport config lists its options with the capabilities and the port of this config's `ConnectionString`.
+     * The port of `ConnectionString` selects the option that the capability advertises at it, unless the option or the port is explicit.
      * Unset values take the current defaults of the given types.
      * A Mirrored Device type lists only the selected Streaming type.
      * It selects `None` when the selected Streaming type is not among the given types.

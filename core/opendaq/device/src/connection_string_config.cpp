@@ -1,4 +1,6 @@
 #include <opendaq/connection_string_config.h>
+#include <opendaq/add_transport_config_impl.h>
+#include <opendaq/streaming_type_utils.h>
 #include <coreobjects/property_object_protected_ptr.h>
 
 BEGIN_NAMESPACE_OPENDAQ
@@ -38,12 +40,15 @@ static utils::ConnectionStringFields apply(const PropertyObjectPtr& config, cons
 
 utils::ConnectionStringFields initConnectionString(const PropertyObjectPtr& config,
                                                    const StringPtr& prefix,
-                                                   const StringPtr& connectionString)
+                                                   const StringPtr& connectionString,
+                                                   const ListPtr<IServerCapability>& capabilities)
 {
     if (!connectionString.assigned() || connectionString.getLength() == 0 || utils::isPrefix(connectionString))
         return utils::ConnectionStringFields();
 
-    return connection_string_config::apply(config, prefix, connectionString);
+    const auto fields = connection_string_config::apply(config, prefix, connectionString);
+    nested_transport_config::followCapabilityPort(config, findCapabilityWithPrefix(capabilities, prefix), getAddressPort(connectionString));
+    return fields;
 }
 
 utils::ConnectionStringFields applyConnectionString(const PropertyObjectPtr& config,
@@ -51,6 +56,15 @@ utils::ConnectionStringFields applyConnectionString(const PropertyObjectPtr& con
                                                     const StringPtr& connectionString)
 {
     return connection_string_config::apply(config, prefix, connectionString);
+}
+
+Int getAddressPort(const StringPtr& connectionString)
+{
+    if (!connectionString.assigned())
+        return -1;
+
+    const auto fields = utils::ConnectionStringFields::tryParse(connectionString.toStdString());
+    return (fields.has_value() && !fields->isSmart() && fields->port.has_value()) ? fields->port.value() : -1;
 }
 
 END_NAMESPACE_OPENDAQ

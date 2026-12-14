@@ -43,7 +43,8 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingConfigPrivate, IBaseObject)
      * @retval OPENDAQ_ERR_NOTFOUND when the Streaming type is not among the given types.
      *
      * The bound config is created from the default configs of the given type and the capabilities, with the values of this config applied.
-     * The transport config lists its options with the capabilities.
+     * The transport config lists its options with the capabilities and the port of this config's `ConnectionString`.
+     * The port of `ConnectionString` selects the option that the capability advertises at it, unless the option or the port is explicit.
      * Unset values take the current defaults of the given type.
      * The supplied credential of the authentication config is not kept.
      * The deprecated `Username` and `Password` of the type config are reset to their defaults when the authentication config

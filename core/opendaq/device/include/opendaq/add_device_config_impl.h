@@ -44,7 +44,8 @@ public:
     AddDeviceConfigImpl(const DeviceTypePtr& deviceType,
                         const DictPtr<IString, IStreamingType>& streamingTypes,
                         Bool scanOnAdd,
-                        const ListPtr<IServerCapability>& capabilities);
+                        const ListPtr<IServerCapability>& capabilities,
+                        Int addressPort = -1);
     AddDeviceConfigImpl(const DeviceTypePtr& deviceType, Partial);
 
     // IAddDeviceConfig
@@ -79,7 +80,8 @@ public:
                                    const DictPtr<IString, IDeviceType>& deviceTypes,
                                    const DictPtr<IString, IStreamingType>& streamingTypes,
                                    Bool scanOnAdd,
-                                   const ListPtr<IServerCapability>& capabilities = nullptr);
+                                   const ListPtr<IServerCapability>& capabilities = nullptr,
+                                   Int addressPort = -1);
 
 protected:
     ErrCode serializeCustomValues(ISerializer* serializer, bool forUpdate) override;

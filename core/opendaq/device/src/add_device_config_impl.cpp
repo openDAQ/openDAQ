@@ -9,6 +9,7 @@
 #include <coretypes/json_serializer_factory.h>
 #include <coretypes/json_deserializer_factory.h>
 #include <opendaq/authentication_config_ptr.h>
+#include <opendaq/utils/connection_string_fields.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -44,6 +45,13 @@ AddDeviceConfigImpl::AddDeviceConfigImpl(const DeviceTypePtr& deviceType,
                           scanOnAdd,
                           deviceInfo.assigned() ? deviceInfo.getServerCapabilities() : ListPtr<IServerCapability>())
 {
+    if (!deviceInfo.assigned())
+        return;
+
+    const StringPtr prefix = deviceType.getConnectionStringPrefix();
+    const auto fields = initConnectionString(objPtr, prefix, selectConnectionString(deviceType, deviceInfo));
+    if (const auto addressType = toAddressType(fields.addressKind); addressType.has_value())
+        checkErrorInfo(setPrimaryAddressType(addressType.value()));
 }
 
 AddDeviceConfigImpl::AddDeviceConfigImpl(const DeviceTypePtr& deviceType,
@@ -360,6 +368,24 @@ ErrCode AddDeviceConfigImpl::serializePropertyValue(const StringPtr& name,
         return OPENDAQ_SUCCESS;
 
     return Super::serializePropertyValue(name, value, serializer, forUpdate);
+}
+
+StringPtr AddDeviceConfigImpl::selectConnectionString(const DeviceTypePtr& deviceType, const DeviceInfoPtr& deviceInfo)
+{
+    if (!deviceInfo.assigned())
+        return nullptr;
+
+    // A device discovered under another prefix is reached at the address of the capability with the type's prefix
+    const StringPtr prefix = deviceType.getConnectionStringPrefix();
+    const StringPtr infoConnectionString = deviceInfo.getConnectionString();
+    const auto fields = utils::ConnectionStringFields::tryParse(infoConnectionString.toStdString());
+    if (!fields.has_value() || fields->isSmart() || fields->prefix == prefix.toStdString())
+        return infoConnectionString;
+
+    for (const auto& capability : deviceInfo.getServerCapabilities())
+        if (getServerCapabilityPrefix(capability) == prefix)
+            return (capability.getConnectionString().getLength() > 0) ? capability.getConnectionString() : infoConnectionString;
+    return infoConnectionString;
 }
 
 bool AddDeviceConfigImpl::takesStreamings(const DeviceTypePtr& deviceType)

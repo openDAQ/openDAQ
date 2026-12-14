@@ -21,6 +21,21 @@
 BEGIN_NAMESPACE_OPENDAQ
 
 /*!
+ * @brief Sets the `ConnectionString` and the values of a new add device or add streaming config from a connection string.
+ * @param config The add config
+ * @param prefix The connection string prefix of the config's type
+ * @param connectionString The connection string
+ * @returns The fields of the normalised connection string
+ * @throws InvalidParameterException when the connection string can't be parsed.
+ *
+ * An unassigned, empty or prefix-only connection string leaves the config unchanged.
+ * `PrimaryAddressType` is left to the caller.
+ */
+utils::ConnectionStringFields initConnectionString(const PropertyObjectPtr& config,
+                                                   const StringPtr& prefix,
+                                                   const StringPtr& connectionString);
+
+/*!
  * @brief Sets the `ConnectionString` and the values of an add device or add streaming config from a connection string.
  * @param config The add config
  * @param prefix The connection string prefix of the config's type

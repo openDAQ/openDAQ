@@ -89,6 +89,7 @@ protected:
                                    bool forUpdate) override;
 
 private:
+    static StringPtr selectConnectionString(const DeviceTypePtr& deviceType, const DeviceInfoPtr& deviceInfo);
     static bool takesStreamings(const DeviceTypePtr& deviceType);
     DeviceTypePtr deviceType;
     // Marked by the server that receives the config - not a property, so it's never serialized nor compared

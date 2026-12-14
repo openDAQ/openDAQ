@@ -45,6 +45,7 @@ class TestAddDeviceConfig(opendaq_test.TestCase):
         config = instance.create_add_device_config(opendaq.DeviceInfoConfig('dev', 'daqref://device0'))
 
         self.assertEqual(config.device_type.id, 'daqref')
+        self.assertEqual(config.connection_string, 'daqref://device0')
         self.assertIsNotNone(config.type_config)
         self.assertIsNone(config.streaming_options)
         self.assertIsNone(config.transport_config)

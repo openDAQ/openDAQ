@@ -289,6 +289,16 @@ TEST_F(COpendaqDeviceTest, AddStreamingConfigTransportConfig)
     ASSERT_EQ(daq::AddTransportConfigPtr::Adopt((daq::IAddTransportConfig*) transportConfig), configPtr.getTransportConfig());
 }
 
+TEST_F(COpendaqDeviceTest, AddStreamingConfigConnectionString)
+{
+    const auto streamingType = daq::StreamingTypeBuilder().setId("str").setConnectionStringPrefix("str").build();
+    const auto configPtr = daq::AddStreamingConfig(streamingType, nullptr, "str://host");
+
+    daqString* connectionString = nullptr;
+    daqAddStreamingConfig_getConnectionString((daqAddStreamingConfig*) configPtr.getObject(), &connectionString);
+    ASSERT_EQ(daq::StringPtr::Adopt((daq::IString*) connectionString), configPtr.getConnectionString());
+}
+
 TEST_F(COpendaqDeviceTest, CreateAddDeviceConfig)
 {
     const auto instance = daq::Instance();

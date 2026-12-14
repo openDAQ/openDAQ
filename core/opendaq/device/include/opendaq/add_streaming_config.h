@@ -96,7 +96,8 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingConfig, IBaseObject)
 OPENDAQ_DECLARE_CLASS_FACTORY(
     LIBRARY_FACTORY, AddStreamingConfig,
     IStreamingType*, streamingType,
-    IList*, capabilities
+    IList*, capabilities,
+    IString*, connectionString
 )
 
 /*!@}*/

@@ -36,6 +36,16 @@ static utils::ConnectionStringFields apply(const PropertyObjectPtr& config, cons
 }
 }
 
+utils::ConnectionStringFields initConnectionString(const PropertyObjectPtr& config,
+                                                   const StringPtr& prefix,
+                                                   const StringPtr& connectionString)
+{
+    if (!connectionString.assigned() || connectionString.getLength() == 0 || utils::isPrefix(connectionString))
+        return utils::ConnectionStringFields();
+
+    return connection_string_config::apply(config, prefix, connectionString);
+}
+
 utils::ConnectionStringFields applyConnectionString(const PropertyObjectPtr& config,
                                                     const StringPtr& prefix,
                                                     const StringPtr& connectionString)

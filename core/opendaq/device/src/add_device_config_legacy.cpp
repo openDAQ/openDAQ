@@ -244,9 +244,11 @@ AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectPtr& input,
     const StringPtr addressType = general.getPropertyValue(LegacyAddDeviceConfig::PrimaryAddressType);
     if (addressType == LegacyAddDeviceConfig::IPv6)
         config.setPrimaryAddressType(AddressType::IPv6);
-    else if (addressType.getLength() > 0 && addressType != LegacyAddDeviceConfig::IPv4)
+    else if (addressType == LegacyAddDeviceConfig::IPv4)
+        config.setPrimaryAddressType(AddressType::IPv4);
+    else if (addressType.getLength() > 0)
     {
-        LOG_W(R"(Primary address type "{}" is unknown, IPv4 is used)", addressType);
+        LOG_W(R"(Primary address type "{}" is unknown, the default is used)", addressType);
     }
 
     if (!options.assigned())

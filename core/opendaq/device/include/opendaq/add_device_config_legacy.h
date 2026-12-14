@@ -71,7 +71,7 @@ PUBLIC_EXPORT PropertyObjectPtr createLegacyAddDeviceConfig(const DictPtr<IStrin
  * They replace only values that equal the `General` default.
  * A non-empty `Username` of a type config selects the `UserNamePassword` method of its authentication config, if it has one.
  * The `Username` and `Password` are then supplied as the credential of that method.
- * `PrimaryAddressType` `IPv6` gives IPv6, and any other value gives IPv4.
+ * `PrimaryAddressType` `IPv4` or `IPv6` selects that type, and any other value keeps the Add device config's default.
  * A `PrimaryAddressType` other than `IPv4`, `IPv6` or blank logs a warning.
  *
  * Adapter and Root Device types get no streaming options, and the streaming keys of `General` are ignored.

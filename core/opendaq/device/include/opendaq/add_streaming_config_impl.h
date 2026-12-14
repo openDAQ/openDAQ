@@ -36,7 +36,9 @@ class AddStreamingConfigImpl : public GenericPropertyObjectImpl<IPropertyObject,
 public:
     using Super = GenericPropertyObjectImpl<IPropertyObject, IAddStreamingConfig, IAddStreamingConfigPrivate>;
 
-    explicit AddStreamingConfigImpl(const StreamingTypePtr& streamingType, const ListPtr<IServerCapability>& capabilities = nullptr);
+    explicit AddStreamingConfigImpl(const StreamingTypePtr& streamingType,
+                                    const ListPtr<IServerCapability>& capabilities = nullptr,
+                                    const StringPtr& connectionString = nullptr);
     AddStreamingConfigImpl(const StreamingTypePtr& streamingType, Partial);
 
     ErrCode INTERFACE_FUNC getStreamingType(IStreamingType** type) override;

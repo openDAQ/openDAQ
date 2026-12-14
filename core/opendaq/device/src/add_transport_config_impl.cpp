@@ -1,5 +1,6 @@
 #include <opendaq/add_transport_config_impl.h>
 #include <opendaq/container_utils.h>
+#include <opendaq/transport_option_factory.h>
 #include <opendaq/transport_option_impl.h>
 #include <coreobjects/eval_value_factory.h>
 #include <coreobjects/property_factory.h>
@@ -16,6 +17,21 @@ static const char* Port = "Port";
 static constexpr const char* UnsetTransportOption = "";
 static constexpr Int UnsetPort = -1;
 static constexpr Int MaxPort = 65535;
+
+static DictPtr<IString, ITransportOption> listedIn(const DictPtr<IString, ITransportOption>& options,
+                                                   const DictPtr<IString, ITransportOption>& listing)
+{
+    auto listed = Dict<IString, ITransportOption>();
+    for (const auto& id : options.getKeyList())
+        if (listing.hasKey(id))
+            listed.set(id, listing.get(id));
+    return listed;
+}
+
+static bool hasOptions(const ServerCapabilityPtr& capability)
+{
+    return capability.assigned() && capability.getAvailableTransportOptions().getCount() > 0;
+}
 }
 
 AddTransportConfigImpl::AddTransportConfigImpl(const DictPtr<IString, ITransportOption>& transportOptions)
@@ -166,6 +182,49 @@ ErrCode AddTransportConfigImpl::Deserialize(ISerializedObject* serialized,
         impl->readUnsetPortAsSelectedOptionPort();
         *obj = config.detach();
     });
+}
+
+AddTransportConfigPtr AddTransportConfigImpl::Create(const DictPtr<IString, ITransportOption>& typeOptions,
+                                                     const ServerCapabilityPtr& capability)
+{
+    const auto options = listedOptions(typeOptions, capability);
+    return (options.getCount() > 0) ? createWithImplementation<IAddTransportConfig, AddTransportConfigImpl>(options) : nullptr;
+}
+
+DictPtr<IString, ITransportOption> AddTransportConfigImpl::advertisedOptions(const DictPtr<IString, ITransportOption>& options,
+                                                                             const ServerCapabilityPtr& capability)
+{
+    if (!options.assigned() || options.getCount() == 0)
+        return Dict<IString, ITransportOption>();
+
+    if (add_transport_config::hasOptions(capability))
+        return add_transport_config::listedIn(options, capability.getAvailableTransportOptions());
+
+    auto advertised = Dict<IString, ITransportOption>();
+    if (const Int port = capability.assigned() ? static_cast<Int>(capability.getPort()) : -1; port >= 0)
+    {
+        const StringPtr first = options.getKeyList().getItemAt(0);
+        advertised.set(first, TransportOptionBuilderCopy(options.get(first)).setPort(port).build());
+    }
+    return advertised;
+}
+
+DictPtr<IString, ITransportOption> AddTransportConfigImpl::listedOptions(const DictPtr<IString, ITransportOption>& typeOptions,
+                                                                         const ServerCapabilityPtr& capability)
+{
+    if (!typeOptions.assigned())
+        return Dict<IString, ITransportOption>();
+
+    const auto advertised = advertisedOptions(typeOptions, capability);
+    if (advertised.getCount() == 0)
+        return typeOptions;
+    if (add_transport_config::hasOptions(capability))
+        return advertised;
+
+    auto options = Dict<IString, ITransportOption>();
+    for (const auto& [id, option] : typeOptions)
+        options.set(id, advertised.hasKey(id) ? advertised.get(id) : option);
+    return options;
 }
 
 bool AddTransportConfigImpl::portSet()

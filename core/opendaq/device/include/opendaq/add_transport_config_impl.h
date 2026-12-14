@@ -16,6 +16,7 @@
 #pragma once
 #include <opendaq/add_transport_config_ptr.h>
 #include <opendaq/add_transport_config_private.h>
+#include <opendaq/server_capability_ptr.h>
 #include <coreobjects/property_object_impl.h>
 
 BEGIN_NAMESPACE_OPENDAQ
@@ -51,8 +52,27 @@ public:
 
     static ConstCharPtr SerializeId();
     static ErrCode Deserialize(ISerializedObject* serialized, IBaseObject* context, IFunction* factoryCallback, IBaseObject** obj);
+    /*!
+     * @brief Creates a config that lists the type's options the capability advertises.
+     * @param typeOptions The transport options of the type, keyed by ID
+     * @param capability The server capability that matches the type, or null
+     *
+     * A capability with transport options advertises the type's options it lists, at its ports.
+     * A capability without transport options advertises the type's first option at its port, when it has one.
+     * The config lists the advertised options in the type's order.
+     * Unless the capability has transport options, the config lists the type's other options too.
+     * The config lists all of the type's options when nothing is advertised.
+     * The result is null only when the type has no options.
+     */
+    static AddTransportConfigPtr Create(const DictPtr<IString, ITransportOption>& typeOptions,
+                                        const ServerCapabilityPtr& capability = nullptr);
 
 private:
+    static DictPtr<IString, ITransportOption> advertisedOptions(const DictPtr<IString, ITransportOption>& options,
+                                                                const ServerCapabilityPtr& capability);
+    static DictPtr<IString, ITransportOption> listedOptions(const DictPtr<IString, ITransportOption>& typeOptions,
+                                                            const ServerCapabilityPtr& capability);
+
     bool portSet();
     bool transportOptionSet();
     void freezeTransportOptions();

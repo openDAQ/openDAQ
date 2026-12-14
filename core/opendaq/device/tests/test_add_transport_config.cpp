@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include <opendaq/add_transport_config_impl.h>
 #include <opendaq/add_transport_config_private_ptr.h>
+#include <opendaq/device_info_factory.h>
 #include <opendaq/transport_option_factory.h>
 #include <coreobjects/property_factory.h>
 #include <coreobjects/property_object_internal_ptr.h>
@@ -25,6 +26,13 @@ protected:
         for (const auto& [id, port] : idsAndPorts)
             options.set(id, TransportOptionBuilder(id).setPort(port).build());
         return options;
+    }
+
+    static ServerCapabilityPtr createCapability(const DictPtr<IString, ITransportOption>& transportOptions)
+    {
+        if (!transportOptions.assigned())
+            return nullptr;
+        return ServerCapability("cap", "cap", ProtocolType::Configuration).setAvailableTransportOptions(transportOptions);
     }
 
     static void expectSelection(const AddTransportConfigPtr& config, const std::string& id, Int port)
@@ -164,6 +172,30 @@ TEST_F(AddTransportConfigTest, InvalidOptions)
     auto options = Dict<IString, ITransportOption>();
     options.set("plain", TransportOptionBuilder("ws-tls").build());
     ASSERT_THROW(createConfig(options), InvalidParameterException);
+}
+
+TEST_F(AddTransportConfigTest, CreateListsTypeOptionsFilteredByCapability)
+{
+    const auto typeOptions = createOptions({{"plain", 7420}, {"ws-tls", 7421}, {"wss", 7414}});
+    for (const auto& capabilityOptions :
+         {DictPtr<IString, ITransportOption>(), Dict<IString, ITransportOption>(), createOptions({{"other", 9000}})})
+        ASSERT_EQ(
+            AddTransportConfigImpl::Create(typeOptions, createCapability(capabilityOptions)).getAvailableTransportOptions().getKeyList(),
+            List<IString>("plain", "ws-tls", "wss"));
+
+    const auto created =
+        AddTransportConfigImpl::Create(typeOptions, createCapability(createOptions({{"wss", 8414}, {"other", 9000}, {"plain", 8420}})));
+
+    const auto options = created.getAvailableTransportOptions();
+    ASSERT_EQ(options.getKeyList(), List<IString>("plain", "wss"));
+    ASSERT_EQ(options.get("wss").getPort(), 8414);
+    expectSelection(created, "plain", 8420);
+}
+
+TEST_F(AddTransportConfigTest, CreateWithoutTypeOptionsReturnsNull)
+{
+    ASSERT_FALSE(AddTransportConfigImpl::Create(Dict<IString, ITransportOption>()).assigned());
+    ASSERT_FALSE(AddTransportConfigImpl::Create(nullptr).assigned());
 }
 
 TEST_F(AddTransportConfigTest, Clone)

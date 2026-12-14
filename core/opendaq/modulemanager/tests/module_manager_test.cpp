@@ -814,16 +814,16 @@ TEST_F(ModuleManagerTypesTest, DeviceKindChecksParent)
         return errCode;
     };
 
-    ASSERT_EQ(create("rootdev://", parent), OPENDAQ_ERR_INVALIDPARAMETER);
-    ASSERT_EQ(create("extdev://", nullptr), OPENDAQ_ERR_INVALIDPARAMETER);
-    ASSERT_EQ(create("mirdev://", nullptr), OPENDAQ_ERR_INVALIDPARAMETER);
+    ASSERT_EQ(create("rootdev://x", parent), OPENDAQ_ERR_INVALIDPARAMETER);
+    ASSERT_EQ(create("extdev://x", nullptr), OPENDAQ_ERR_INVALIDPARAMETER);
+    ASSERT_EQ(create("mirdev://x", nullptr), OPENDAQ_ERR_INVALIDPARAMETER);
     ASSERT_EQ(lib.impl->createdConnectionStrings.getCount(), 0u);
 
-    ASSERT_EQ(create("rootdev://", nullptr), OPENDAQ_SUCCESS);
-    ASSERT_EQ(create("extdev://", parent), OPENDAQ_SUCCESS);
-    ASSERT_EQ(create("mirdev://", parent), OPENDAQ_SUCCESS);
-    ASSERT_EQ(create("unspecdev://", nullptr), OPENDAQ_SUCCESS);
-    ASSERT_EQ(create("unspecdev://", parent), OPENDAQ_SUCCESS);
+    ASSERT_EQ(create("rootdev://x", nullptr), OPENDAQ_SUCCESS);
+    ASSERT_EQ(create("extdev://x", parent), OPENDAQ_SUCCESS);
+    ASSERT_EQ(create("mirdev://x", parent), OPENDAQ_SUCCESS);
+    ASSERT_EQ(create("unspecdev://x", nullptr), OPENDAQ_SUCCESS);
+    ASSERT_EQ(create("unspecdev://x", parent), OPENDAQ_SUCCESS);
     ASSERT_EQ(lib.impl->createdConnectionStrings.getCount(), 5u);
 }
 

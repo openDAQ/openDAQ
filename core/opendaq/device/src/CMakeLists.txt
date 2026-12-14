@@ -26,6 +26,8 @@ function(rtgen_component_${BASE_NAME})
     rtgen(SRC_AddStreamingOptions add_streaming_options.h)
     rtgen(SRC_AddStreamingConfig add_streaming_config.h)
     rtgen(SRC_AddStreamingConfigPrivate add_streaming_config_private.h)
+    rtgen(SRC_AddTransportConfig add_transport_config.h)
+    rtgen(SRC_AddTransportConfigPrivate add_transport_config_private.h INTERNAL)
     
     set(SRC_PublicHeaders_Component_Generated
         ${SRC_Device_PublicHeaders}
@@ -53,6 +55,8 @@ function(rtgen_component_${BASE_NAME})
         ${SRC_AddStreamingConfigPrivate_PublicHeaders}
         ${SRC_AddStreamingOptions_PublicHeaders}
         ${SRC_AddStreamingConfig_PublicHeaders}
+        ${SRC_AddTransportConfig_PublicHeaders}
+        ${SRC_AddTransportConfigPrivate_PublicHeaders}
         PARENT_SCOPE
     )
     
@@ -81,6 +85,8 @@ function(rtgen_component_${BASE_NAME})
         ${SRC_AddStreamingConfigPrivate_PrivateHeaders}
         ${SRC_AddStreamingOptions_PrivateHeaders}
         ${SRC_AddStreamingConfig_PrivateHeaders}
+        ${SRC_AddTransportConfig_PrivateHeaders}
+        ${SRC_AddTransportConfigPrivate_PrivateHeaders}
         PARENT_SCOPE
     )
     
@@ -109,6 +115,8 @@ function(rtgen_component_${BASE_NAME})
         ${SRC_AddStreamingConfigPrivate_Cpp}
         ${SRC_AddStreamingOptions_Cpp}
         ${SRC_AddStreamingConfig_Cpp}
+        ${SRC_AddTransportConfig_Cpp}
+        ${SRC_AddTransportConfigPrivate_Cpp}
         PARENT_SCOPE
     )
 endfunction()
@@ -189,6 +197,8 @@ function(create_component_source_groups_${BASE_NAME})
         ${SDK_HEADERS_DIR}/add_streaming_options.h
         ${SDK_HEADERS_DIR}/add_streaming_config.h
         ${SDK_HEADERS_DIR}/add_streaming_config_private.h
+        ${SDK_HEADERS_DIR}/add_transport_config.h
+        ${SDK_HEADERS_DIR}/add_transport_config_private.h
         ${SDK_HEADERS_DIR}/add_component_config_factory.h
         ${SDK_HEADERS_DIR}/add_device_config_legacy.h
         ${SDK_HEADERS_DIR}/add_device_config_impl.h

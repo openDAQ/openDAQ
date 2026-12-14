@@ -53,6 +53,7 @@ void wrapDaqComponentOpenDaq(pybind11::module_ m)
     auto classIDeviceType = declareIDeviceType(m);
     auto classIAddDeviceConfig = declareIAddDeviceConfig(m);
     auto classIAddStreamingOptions = declareIAddStreamingOptions(m);
+    auto classIAddTransportConfig = declareIAddTransportConfig(m);
     auto classIAddStreamingConfig = declareIAddStreamingConfig(m);
     auto classIFunctionBlock = declareIFunctionBlock(m);
     auto classIChannel = declareIChannel(m);
@@ -176,6 +177,7 @@ void wrapDaqComponentOpenDaq(pybind11::module_ m)
     defineIDeviceType(m, classIDeviceType);
     defineIAddDeviceConfig(m, classIAddDeviceConfig);
     defineIAddStreamingOptions(m, classIAddStreamingOptions);
+    defineIAddTransportConfig(m, classIAddTransportConfig);
     defineIAddStreamingConfig(m, classIAddStreamingConfig);
     defineIFunctionBlock(m, classIFunctionBlock);
     defineIChannel(m, classIChannel);

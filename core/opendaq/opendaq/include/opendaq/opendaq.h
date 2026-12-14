@@ -46,6 +46,7 @@
 #include <opendaq/device_info_factory.h>
 #include <opendaq/address_info_factory.h>
 #include <opendaq/add_component_config_factory.h>
+#include <opendaq/add_transport_config_ptr.h>
 #include <opendaq/transport_option_factory.h>
 #include <opendaq/network_interface_factory.h>
 

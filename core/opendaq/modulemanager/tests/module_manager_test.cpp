@@ -1,4 +1,5 @@
 #include <testutils/testutils.h>
+#include <testutils/transport_options.h>
 #include <opendaq/module_manager_factory.h>
 #include <opendaq/context_factory.h>
 #include <opendaq/logger_factory.h>
@@ -542,13 +543,18 @@ public:
         return OPENDAQ_SUCCESS;
     }
 
-    void addDeviceType(const StringPtr& id, const PropertyObjectPtr& config, DeviceKind kind = DeviceKind::Adapter)
+    void addDeviceType(const StringPtr& id,
+                       const PropertyObjectPtr& config,
+                       DeviceKind kind = DeviceKind::Adapter,
+                       const DictPtr<IString, ITransportOption>& transportOptions = nullptr)
     {
         auto builder = DeviceTypeBuilder().setId(id).setName(id).setConnectionStringPrefix(id);
         if (kind != DeviceKind::Unspecified)
             builder.setDeviceKind(kind);
         if (config.assigned())
             builder.setDefaultConfig(config);
+        if (transportOptions.assigned())
+            builder.setAvailableTransportOptions(transportOptions);
         deviceTypes.set(id, builder.build());
     }
 
@@ -864,6 +870,7 @@ protected:
         std::string prefix;
         ProtocolType type;
         std::string protocolId = "";
+        DictPtr<IString, ITransportOption> transportOptions = nullptr;
     };
 
     using Caps = std::vector<Cap>;
@@ -873,6 +880,11 @@ protected:
     static constexpr auto streaming = ProtocolType::Streaming;
     static constexpr auto both = ProtocolType::ConfigurationAndStreaming;
 
+    static DictPtr<IString, ITransportOption> typeTransportOptions()
+    {
+        return TransportOptionsById({TestTransportOption("plain", 7420), TestTransportOption("ws-tls", 7421, SecurityMode::Encrypted)});
+    }
+
     static DeviceInfoConfigPtr deviceInfo(const std::string& connectionString, const Caps& capabilities = {})
     {
         auto info = DeviceInfo(connectionString);
@@ -880,8 +892,10 @@ protected:
         {
             const auto& cap = capabilities[i];
             const auto id = cap.protocolId.empty() ? cap.prefix + std::to_string(i) : cap.protocolId;
-            info.asPtr<IDeviceInfoInternal>().addServerCapability(
-                ServerCapability(id, id, cap.type).setPrefix(cap.prefix).setConnectionString(cap.prefix + "://" + id));
+            auto capability = ServerCapability(id, id, cap.type).setPrefix(cap.prefix).setConnectionString(cap.prefix + "://" + id);
+            if (cap.transportOptions.assigned())
+                capability.setAvailableTransportOptions(cap.transportOptions);
+            info.asPtr<IDeviceInfoInternal>().addServerCapability(capability);
         }
         return info;
     }
@@ -1100,6 +1114,16 @@ TEST_F(ModuleManagerAddConfigTest, NativeSelectedWithoutLinkedType)
     ASSERT_EQ(selected(create(deviceInfo("unlinked://"))), "OpenDAQNativeStreaming");
     ASSERT_EQ(selected(create(deviceInfo("mockdev://"))), "mockstr");
     ASSERT_EQ(selected(create(deviceInfo("daq://x", {{"unlinked", cfg}, {"free", streaming}}))), "free");
+}
+
+TEST_F(ModuleManagerAddConfigTest, TransportConfigListsOptionsOfDiscoveredCapability)
+{
+    module->addDeviceType("tlsdev", nullptr, DeviceKind::Adapter, typeTransportOptions());
+
+    const auto info = deviceInfo("daq://x", {{"tlsdev", cfg, "", TransportOptionsById({TestTransportOption("ws-tls", 8421)})}});
+    const auto transportConfig = create(info, "tlsdev").getTransportConfig();
+    ASSERT_EQ(transportConfig.getAvailableTransportOptions().getKeyList(), List<IString>("ws-tls"));
+    ASSERT_EQ(transportConfig.getPort(), 8421);
 }
 
 class ParentTypesTestDevice : public Device

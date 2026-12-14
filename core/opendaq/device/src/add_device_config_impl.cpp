@@ -2,6 +2,7 @@
 #include <opendaq/address_info_utils.h>
 #include <opendaq/add_streaming_config_impl.h>
 #include <opendaq/add_streaming_options_impl.h>
+#include <opendaq/add_transport_config_impl.h>
 #include <opendaq/add_device_config_legacy.h>
 #include <coreobjects/property_factory.h>
 #include <coretypes/json_serializer_factory.h>
@@ -34,7 +35,19 @@ DictPtr<Int, IString> addressTypeNames()
 
 AddDeviceConfigImpl::AddDeviceConfigImpl(const DeviceTypePtr& deviceType,
                                          const DictPtr<IString, IStreamingType>& streamingTypes,
-                                         Bool scanOnAdd)
+                                         Bool scanOnAdd,
+                                         const DeviceInfoPtr& deviceInfo)
+    : AddDeviceConfigImpl(deviceType,
+                          streamingTypes,
+                          scanOnAdd,
+                          deviceInfo.assigned() ? deviceInfo.getServerCapabilities() : ListPtr<IServerCapability>())
+{
+}
+
+AddDeviceConfigImpl::AddDeviceConfigImpl(const DeviceTypePtr& deviceType,
+                                         const DictPtr<IString, IStreamingType>& streamingTypes,
+                                         Bool scanOnAdd,
+                                         const ListPtr<IServerCapability>& capabilities)
     : AddDeviceConfigImpl(deviceType, Partial())
 {
     Super::addProperty(StringPropertyBuilder(add_device_config::DeviceType, deviceType.getId()).setReadOnly(true).build());
@@ -44,11 +57,15 @@ AddDeviceConfigImpl::AddDeviceConfigImpl(const DeviceTypePtr& deviceType,
     Super::addProperty(BoolProperty(add_device_config::ScanOnAdd, scanOnAdd));
     if (const auto authenticationConfig = deviceType.createAuthenticationConfig(); authenticationConfig.assigned())
         Super::addProperty(ObjectProperty(add_device_config::AuthenticationConfig, authenticationConfig));
+    nested_transport_config::add(objPtr, deviceType, findCapabilityWithPrefix(capabilities, deviceType.getConnectionStringPrefix()), -1);
 
     if (!takesStreamings(deviceType))
         return;
 
-    const auto options = createWithImplementation<IAddStreamingOptions, AddStreamingOptionsImpl>(streamingTypes);
+    const auto listedTypes = (streamingTypes.assigned() && capabilities.assigned() && capabilities.getCount() > 0)
+                                 ? getAdvertisedStreamingTypes(capabilities, streamingTypes)
+                                 : streamingTypes;
+    const auto options = createWithImplementation<IAddStreamingOptions, AddStreamingOptionsImpl>(listedTypes, capabilities);
     Super::addProperty(ObjectProperty(add_device_config::Streaming, options));
 }
 
@@ -129,6 +146,11 @@ ErrCode AddDeviceConfigImpl::getAuthenticationConfig(IAuthenticationConfig** con
     });
 }
 
+ErrCode AddDeviceConfigImpl::getTransportConfig(IAddTransportConfig** config)
+{
+    return nested_transport_config::get(objPtr, config);
+}
+
 ErrCode AddDeviceConfigImpl::clone(IPropertyObject** cloned)
 {
     OPENDAQ_PARAM_NOT_NULL(cloned);
@@ -144,7 +166,7 @@ ErrCode AddDeviceConfigImpl::clone(IPropertyObject** cloned)
     });
 }
 
-ErrCode AddDeviceConfigImpl::bind(IDict* deviceTypes, IDict* streamingTypes, IAddDeviceConfig** bound)
+ErrCode AddDeviceConfigImpl::bind(IDict* deviceTypes, IDict* streamingTypes, IList* capabilities, IAddDeviceConfig** bound)
 {
     OPENDAQ_PARAM_NOT_NULL(bound);
 
@@ -152,15 +174,26 @@ ErrCode AddDeviceConfigImpl::bind(IDict* deviceTypes, IDict* streamingTypes, IAd
     {
         // A JSON round trip through the save form reuses the bind of a saved config instead of a separate copy path.
         const auto serializer = JsonSerializer();
-        checkErrorInfo(serializeForUpdate(serializer));
+        checkErrorInfo(objPtr.asPtr<IUpdatable>()->serializeForUpdate(serializer));
 
         const Bool scanOnAddDefault = objPtr.getProperty(add_device_config::ScanOnAdd).getDefaultValue();
         AddDeviceConfigPtr config;
         const auto bindSaved = [&](const SerializedObjectPtr& saved)
         {
-            config = Bind(saved, deviceTypes, streamingTypes, scanOnAddDefault);
+            config = Bind(saved, deviceTypes, streamingTypes, scanOnAddDefault, capabilities);
         };
         JsonDeserializer().callCustomProc(bindSaved, serializer.getOutput());
+
+        nested_transport_config::followCapabilityPort(
+            config, findCapabilityWithPrefix(capabilities, deviceType.getConnectionStringPrefix()), -1);
+        if (const auto streamingOptions = config.getStreamingOptions(); streamingOptions.assigned())
+            for (const auto& [_, streamingConfig] : streamingOptions.getAvailableStreamingConfigs())
+                if (streamingConfig.assigned())
+                {
+                    const StringPtr streamingPrefix = streamingConfig.getStreamingType().getConnectionStringPrefix();
+                    nested_transport_config::followCapabilityPort(
+                        streamingConfig, findCapabilityWithPrefix(capabilities, streamingPrefix), -1);
+                }
 
         AddStreamingConfigImpl::ClearLegacyCredentials(config.getTypeConfig(), config.getAuthenticationConfig());
         if (const auto options = config.getStreamingOptions(); options.assigned())
@@ -183,6 +216,15 @@ ErrCode AddDeviceConfigImpl::getRemote(Bool* remote)
 
     *remote = this->remote;
     return OPENDAQ_SUCCESS;
+}
+
+ErrCode AddDeviceConfigImpl::updateInternal(ISerializedObject* obj, IBaseObject* context)
+{
+    const ErrCode errCode = Super::updateInternal(obj, context);
+    if (OPENDAQ_FAILED(errCode) || errCode == OPENDAQ_IGNORED)
+        return errCode;
+
+    return nested_transport_config::loadSelection(obj, objPtr, deviceType);
 }
 
 ErrCode AddDeviceConfigImpl::serialize(ISerializer* serializer)
@@ -230,7 +272,8 @@ ErrCode AddDeviceConfigImpl::Deserialize(ISerializedObject* serialized, IBaseObj
 AddDeviceConfigPtr AddDeviceConfigImpl::Bind(const SerializedObjectPtr& saved,
                                              const DictPtr<IString, IDeviceType>& deviceTypes,
                                              const DictPtr<IString, IStreamingType>& streamingTypes,
-                                             Bool scanOnAdd)
+                                             Bool scanOnAdd,
+                                             const ListPtr<IServerCapability>& capabilities)
 {
     if (!saved.hasKey("__type") || saved.readString("__type") != SerializeId())
         return nullptr;
@@ -253,7 +296,8 @@ AddDeviceConfigPtr AddDeviceConfigImpl::Bind(const SerializedObjectPtr& saved,
                 selectedStreamingType.set(typeId, givenStreamingTypes.get(typeId));
         }
 
-        auto config = createWithImplementation<IAddDeviceConfig, AddDeviceConfigImpl>(deviceType, selectedStreamingType, scanOnAdd);
+        auto config =
+            createWithImplementation<IAddDeviceConfig, AddDeviceConfigImpl>(deviceType, selectedStreamingType, scanOnAdd, capabilities);
         checkErrorInfo(config.asPtr<IUpdatable>()->updateInternal(saved, nullptr));
         return config;
     }
@@ -302,9 +346,11 @@ bool AddDeviceConfigImpl::takesStreamings(const DeviceTypePtr& deviceType)
 extern "C" ErrCode PUBLIC_EXPORT createAddDeviceConfig(IAddDeviceConfig** objTmp,
                                                        IDeviceType* deviceType,
                                                        IDict* streamingTypes,
-                                                       Bool scanOnAdd)
+                                                       Bool scanOnAdd,
+                                                       IDeviceInfo* deviceInfo)
 {
-    return daq::createObject<IAddDeviceConfig, AddDeviceConfigImpl>(objTmp, deviceType, streamingTypes, scanOnAdd);
+    return daq::createObject<IAddDeviceConfig, AddDeviceConfigImpl>(
+        objTmp, deviceType, streamingTypes, scanOnAdd, DeviceInfoPtr::Borrow(deviceInfo));
 }
 
 extern "C" ErrCode PUBLIC_EXPORT createBoundAddDeviceConfig(IAddDeviceConfig** objTmp,

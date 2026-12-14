@@ -384,4 +384,61 @@ void AddTransportConfigImpl::readUnsetPortAsSelectedOptionPort()
 
 OPENDAQ_REGISTER_DESERIALIZE_FACTORY(AddTransportConfigImpl)
 
+namespace nested_transport_config
+{
+void add(const PropertyObjectPtr& owner,
+         const ComponentTypePtr& type,
+         const ServerCapabilityPtr& capability,
+         Int addressPort,
+         const StringPtr& propertyName)
+{
+    if (const auto config = AddTransportConfigImpl::Create(type.getAvailableTransportOptions(), capability, addressPort); config.assigned())
+        owner.addProperty(ObjectProperty(propertyName, config));
+}
+
+ErrCode get(const PropertyObjectPtr& owner, IAddTransportConfig** config, const StringPtr& propertyName)
+{
+    OPENDAQ_PARAM_NOT_NULL(config);
+
+    return daqTry([&]
+    {
+        *config = owner.hasProperty(propertyName) ? owner.getPropertyValue(propertyName).asPtr<IAddTransportConfig>().detach() : nullptr;
+    });
+}
+
+ErrCode loadSelection(ISerializedObject* nestingSaved,
+                      const PropertyObjectPtr& owner,
+                      const ComponentTypePtr& type,
+                      const StringPtr& propertyName)
+{
+    OPENDAQ_PARAM_NOT_NULL(nestingSaved);
+
+    return daqTry([&]
+    {
+        const auto nestingSavedPtr = SerializedObjectPtr::Borrow(nestingSaved);
+        SerializedObjectPtr saved;
+        if (nestingSavedPtr.hasKey(add_transport_config::PropValuesKey))
+        {
+            const auto values = nestingSavedPtr.readSerializedObject(add_transport_config::PropValuesKey);
+            if (values.hasKey(propertyName))
+                saved = values.readSerializedObject(propertyName);
+        }
+
+        AddTransportConfigPtr config;
+        checkErrorInfo(get(owner, &config, propertyName));
+        AddTransportConfigImpl::LoadSelection(saved, config, type.getAvailableTransportOptions());
+    });
+}
+
+void followCapabilityPort(const PropertyObjectPtr& owner,
+                          const ServerCapabilityPtr& capability,
+                          Int addressPort,
+                          const StringPtr& propertyName)
+{
+    AddTransportConfigPtr config;
+    checkErrorInfo(get(owner, &config, propertyName));
+    AddTransportConfigImpl::FollowCapabilityPort(config, capability, addressPort);
+}
+}
+
 END_NAMESPACE_OPENDAQ

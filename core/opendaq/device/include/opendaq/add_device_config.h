@@ -18,7 +18,9 @@
 #include <coretypes/dictobject.h>
 #include <opendaq/device_type.h>
 #include <opendaq/add_streaming_options.h>
+#include <opendaq/add_transport_config.h>
 #include <opendaq/address_info.h>
+#include <opendaq/device_info.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -32,6 +34,7 @@ BEGIN_NAMESPACE_OPENDAQ
  * [interfaceSmartPtr(IAddDeviceConfig, GenericAddDeviceConfigPtr)]
  * [interfaceLibrary(IPropertyObject, "coreobjects")]
  * [interfaceSmartPtr(IDeviceType, GenericDeviceTypePtr, "<opendaq/device_type_ptr.h>", true)]
+ * [interfaceSmartPtr(IAddTransportConfig, AddTransportConfigPtr, "<opendaq/add_transport_config_ptr.h>")]
  */
 
 /*!
@@ -41,6 +44,11 @@ BEGIN_NAMESPACE_OPENDAQ
  * The nested config objects are created with the config and never replaced.
  * The `Streaming` child object holds the streaming options.
  * It exists only for Mirrored and Unspecified Device types.
+ * The `TransportConfig` child object lists the Device type's transport options that its server capability also lists, in the type's order.
+ * The listed options have the capability's ports.
+ * Without a capability, or when it lists none of them, it lists all of the type's options.
+ * The first of them is then at the capability's port, when it has one.
+ * It exists only when the type has transport options.
  */
 DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfig, IBaseObject)
 {
@@ -94,6 +102,12 @@ DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfig, IBaseObject)
      * @param[out] config The authentication config, or null when the Device type supports no authentication method
      */
     virtual ErrCode INTERFACE_FUNC getAuthenticationConfig(IAuthenticationConfig** config) = 0;
+
+    /*!
+     * @brief Gets the transport config used when adding the device.
+     * @param[out] config The transport config, or null when the config has no `TransportConfig` child object
+     */
+    virtual ErrCode INTERFACE_FUNC getTransportConfig(IAddTransportConfig** config) = 0;
 };
 
 /*!@}*/
@@ -107,14 +121,15 @@ DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfig, IBaseObject)
 // [templateType(streamingTypes, IString, IStreamingType)]
 /*!
  * @brief Creates an add device config with the default config of the Device type.
- * @retval OPENDAQ_ERR_INVALIDPARAMETER when the Device type is Mirrored or Unspecified and a Streaming type ID is reserved.
+ * @retval OPENDAQ_ERR_INVALIDPARAMETER when the Device type is Mirrored or Unspecified and a listed Streaming type ID is reserved.
  */
 //[factory(Hide)]
 OPENDAQ_DECLARE_CLASS_FACTORY(
     LIBRARY_FACTORY, AddDeviceConfig,
     IDeviceType*, deviceType,
     IDict*, streamingTypes,
-    Bool, scanOnAdd
+    Bool, scanOnAdd,
+    IDeviceInfo*, deviceInfo
 )
 
 /*!@}*/

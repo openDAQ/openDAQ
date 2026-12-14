@@ -104,4 +104,13 @@ void defineIAddDeviceConfig(pybind11::module_ m, PyDaqIntf<daq::IAddDeviceConfig
         },
         py::return_value_policy::take_ownership,
         "Gets the authentication config used when adding the device.");
+    cls.def_property_readonly("transport_config",
+        [](daq::IAddDeviceConfig *object)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::AddDeviceConfigPtr::Borrow(object);
+            return objectPtr.getTransportConfig().detach();
+        },
+        py::return_value_policy::take_ownership,
+        "Gets the transport config used when adding the device.");
 }

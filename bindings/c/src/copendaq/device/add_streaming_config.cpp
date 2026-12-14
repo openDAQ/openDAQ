@@ -36,3 +36,8 @@ daqErrCode daqAddStreamingConfig_getAuthenticationConfig(daqAddStreamingConfig* 
 {
     return reinterpret_cast<daq::IAddStreamingConfig*>(self)->getAuthenticationConfig(reinterpret_cast<daq::IAuthenticationConfig**>(config));
 }
+
+daqErrCode daqAddStreamingConfig_getTransportConfig(daqAddStreamingConfig* self, daqAddTransportConfig** config)
+{
+    return reinterpret_cast<daq::IAddStreamingConfig*>(self)->getTransportConfig(reinterpret_cast<daq::IAddTransportConfig**>(config));
+}

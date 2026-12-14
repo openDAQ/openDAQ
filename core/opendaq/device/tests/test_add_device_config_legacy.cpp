@@ -343,6 +343,18 @@ INSTANTIATE_TEST_SUITE_P(
         StreamingCase{"AutoConnectOff", {"OpenDAQLTStreaming"}, {}, 0, false, "None", StreamingTopology::MinConnections}),
     [](const testing::TestParamInfo<StreamingCase>& info) { return info.param.name; });
 
+TEST_F(AddDeviceConfigLegacyTest, OnlyAdvertisedStreamingTypesAreListed)
+{
+    const auto legacy = createLegacyConfig();
+    section(legacy, "General").setPropertyValue("PrioritizedStreamingProtocols", toList({NativeId, LtId}));
+    const auto deviceInfo = DeviceInfo("");
+    deviceInfo.asPtr<IDeviceInfoInternal>().addServerCapability(ServerCapability(LtId, LtId, ProtocolType::Streaming).setPrefix(LtId));
+
+    const auto config = fromLegacyAddDeviceConfig(legacy, createDeviceType(), streamingTypes, True, loggerComponent, deviceInfo);
+    ASSERT_EQ(config.getStreamingOptions().getAvailableStreamingConfigs().getKeyList(), List<IString>(LtId));
+    ASSERT_EQ(selectedStreamingType(config), LtId);
+}
+
 TEST_F(AddDeviceConfigLegacyTest, UnknownPrimaryAddressTypeIsIPv4AndWarns)
 {
     const auto legacy = createLegacyConfig();
@@ -799,7 +811,8 @@ TEST_F(AddDeviceConfigLegacyTest, BindClearsCredsAndPropsOfAuthenticatedTypes)
     streamingConfig.getAuthenticationConfig().setAuthenticationMethod(StandardUserNamePasswordId);
     streamingConfig.getAuthenticationConfig().setSuppliedCredential(credential("streaminguser", "streamingpw"));
 
-    const auto bound = config.asPtr<IAddDeviceConfigPrivate>().bind(Dict<IString, IDeviceType>({{"dev", deviceType}}), authenticatedTypes);
+    const auto bound =
+        config.asPtr<IAddDeviceConfigPrivate>().bind(Dict<IString, IDeviceType>({{"dev", deviceType}}), authenticatedTypes, nullptr);
 
     const auto boundTypeConfig = bound.getTypeConfig();
     ASSERT_EQ(boundTypeConfig.getPropertyValue("Username"), "");
@@ -825,7 +838,8 @@ TEST_F(AddDeviceConfigLegacyTest, BindKeepsCredPropsOfTypesWithoutModernAuth)
     streamingTypeConfig.setPropertyValue("Username", "streaminguser");
     streamingTypeConfig.setPropertyValue("Password", "streamingpw");
 
-    const auto bound = config.asPtr<IAddDeviceConfigPrivate>().bind(Dict<IString, IDeviceType>({{"dev", deviceType}}), streamingTypes);
+    const auto bound =
+        config.asPtr<IAddDeviceConfigPrivate>().bind(Dict<IString, IDeviceType>({{"dev", deviceType}}), streamingTypes, nullptr);
 
     const auto boundTypeConfig = bound.getTypeConfig();
     ASSERT_EQ(boundTypeConfig.getPropertyValue("Username"), "user");

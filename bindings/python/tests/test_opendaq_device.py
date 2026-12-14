@@ -47,6 +47,7 @@ class TestAddDeviceConfig(opendaq_test.TestCase):
         self.assertEqual(config.device_type.id, 'daqref')
         self.assertIsNotNone(config.type_config)
         self.assertIsNone(config.streaming_options)
+        self.assertIsNone(config.transport_config)
         config.primary_address_type = opendaq.AddressType.IPv6
         self.assertEqual(config.primary_address_type, opendaq.AddressType.IPv6)
         config.scan_on_add = False
@@ -64,6 +65,7 @@ class TestAddDeviceConfig(opendaq_test.TestCase):
         self.assertEqual(options.streaming_type, 'OpenDAQNativeStreaming')
         self.assertEqual(options.streaming_config.streaming_type.id, 'OpenDAQNativeStreaming')
         self.assertIsNotNone(options.streaming_config.type_config)
+        self.assertIsNotNone(options.streaming_config.transport_config)
         options.streaming_topology = opendaq.StreamingTopology.MinHops
         self.assertEqual(options.streaming_topology, opendaq.StreamingTopology.MinHops)
 

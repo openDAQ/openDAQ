@@ -16,6 +16,7 @@
 #pragma once
 #include <opendaq/add_transport_config_ptr.h>
 #include <opendaq/add_transport_config_private.h>
+#include <opendaq/component_type_ptr.h>
 #include <opendaq/server_capability_ptr.h>
 #include <coreobjects/property_object_impl.h>
 
@@ -140,5 +141,27 @@ private:
     void readUnsetOptionAsFirstListedOption();
     void readUnsetPortAsSelectedOptionPort();
 };
+
+namespace nested_transport_config
+{
+inline constexpr const char* TransportConfig = "TransportConfig";
+
+PUBLIC_EXPORT void add(const PropertyObjectPtr& owner,
+                       const ComponentTypePtr& type,
+                       const ServerCapabilityPtr& capability,
+                       Int addressPort,
+                       const StringPtr& propertyName = TransportConfig);
+PUBLIC_EXPORT ErrCode get(const PropertyObjectPtr& owner,
+                          IAddTransportConfig** config,
+                          const StringPtr& propertyName = TransportConfig);
+PUBLIC_EXPORT ErrCode loadSelection(ISerializedObject* nestingSaved,
+                                    const PropertyObjectPtr& owner,
+                                    const ComponentTypePtr& type,
+                                    const StringPtr& propertyName = TransportConfig);
+PUBLIC_EXPORT void followCapabilityPort(const PropertyObjectPtr& owner,
+                                        const ServerCapabilityPtr& capability,
+                                        Int addressPort,
+                                        const StringPtr& propertyName = TransportConfig);
+}
 
 END_NAMESPACE_OPENDAQ

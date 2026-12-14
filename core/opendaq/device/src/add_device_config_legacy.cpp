@@ -213,7 +213,8 @@ AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectPtr& input,
                                              const DeviceTypePtr& deviceType,
                                              const DictPtr<IString, IStreamingType>& streamingTypes,
                                              Bool scanOnAdd,
-                                             const LoggerComponentPtr& loggerComponent)
+                                             const LoggerComponentPtr& loggerComponent,
+                                             const DeviceInfoPtr& deviceInfo)
 {
     const auto legacyConfig = input.assigned() ? input : PropertyObject();
     const auto general = detail::generalOf(legacyConfig, scanOnAdd);
@@ -226,7 +227,7 @@ AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectPtr& input,
         if (!hasStreamingSection || streamingSection.hasProperty(typeId))
             candidates.set(typeId, streamingType);
 
-    auto config = AddDeviceConfig(deviceType, getListableStreamingTypes(candidates, loggerComponent), scanOnAdd);
+    auto config = AddDeviceConfig(deviceType, getListableStreamingTypes(candidates, loggerComponent), scanOnAdd, deviceInfo);
     config.setScanOnAdd(general.getPropertyValue(LegacyAddDeviceConfig::ScanOnAdd));
     const auto options = config.getStreamingOptions();
     const auto streamingConfigs = options.assigned() ? options.getAvailableStreamingConfigs() : Dict<IString, IAddStreamingConfig>();

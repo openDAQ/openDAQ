@@ -18,6 +18,7 @@
 #include <opendaq/add_streaming_config_private.h>
 #include <opendaq/authentication_config_ptr.h>
 #include <opendaq/streaming_type_ptr.h>
+#include <opendaq/server_capability_ptr.h>
 #include <coreobjects/property_object_impl.h>
 
 BEGIN_NAMESPACE_OPENDAQ
@@ -35,7 +36,7 @@ class AddStreamingConfigImpl : public GenericPropertyObjectImpl<IPropertyObject,
 public:
     using Super = GenericPropertyObjectImpl<IPropertyObject, IAddStreamingConfig, IAddStreamingConfigPrivate>;
 
-    explicit AddStreamingConfigImpl(const StreamingTypePtr& streamingType);
+    explicit AddStreamingConfigImpl(const StreamingTypePtr& streamingType, const ListPtr<IServerCapability>& capabilities = nullptr);
     AddStreamingConfigImpl(const StreamingTypePtr& streamingType, Partial);
 
     ErrCode INTERFACE_FUNC getStreamingType(IStreamingType** type) override;

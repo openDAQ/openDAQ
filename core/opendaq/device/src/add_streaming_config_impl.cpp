@@ -15,7 +15,7 @@ static const char* AuthenticationConfig = "AuthenticationConfig";
 static const char* StreamingTypeKey = "streamingType";
 }
 
-AddStreamingConfigImpl::AddStreamingConfigImpl(const StreamingTypePtr& streamingType)
+AddStreamingConfigImpl::AddStreamingConfigImpl(const StreamingTypePtr& streamingType, const ListPtr<IServerCapability>& capabilities)
     : AddStreamingConfigImpl(streamingType, Partial())
 {
     Super::addProperty(ObjectProperty(add_streaming_config::TypeConfig, streamingType.createDefaultConfig()));
@@ -158,9 +158,9 @@ ErrCode AddStreamingConfigImpl::serializeCustomValues(ISerializer* serializer, b
 
 #if !defined(BUILDING_STATIC_LIBRARY)
 
-extern "C" ErrCode PUBLIC_EXPORT createAddStreamingConfig(IAddStreamingConfig** objTmp, IStreamingType* streamingType)
+extern "C" ErrCode PUBLIC_EXPORT createAddStreamingConfig(IAddStreamingConfig** objTmp, IStreamingType* streamingType, IList* capabilities)
 {
-    return daq::createObject<IAddStreamingConfig, AddStreamingConfigImpl>(objTmp, streamingType);
+    return daq::createObject<IAddStreamingConfig, AddStreamingConfigImpl>(objTmp, streamingType, capabilities);
 }
 
 #endif

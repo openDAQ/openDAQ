@@ -17,6 +17,7 @@
 #include <opendaq/add_streaming_options_ptr.h>
 #include <opendaq/add_streaming_config_ptr.h>
 #include <opendaq/streaming_type_ptr.h>
+#include <opendaq/server_capability_ptr.h>
 #include <opendaq/streaming_type_utils.h>
 #include <coreobjects/property_object_impl.h>
 
@@ -37,7 +38,8 @@ public:
 
     static constexpr StreamingTopology DefaultStreamingTopology = StreamingTopology::MinConnections;
 
-    explicit AddStreamingOptionsImpl(const DictPtr<IString, IStreamingType>& streamingTypes);
+    explicit AddStreamingOptionsImpl(const DictPtr<IString, IStreamingType>& streamingTypes,
+                                     const ListPtr<IServerCapability>& capabilities = nullptr);
     explicit AddStreamingOptionsImpl(Partial);
 
     ErrCode INTERFACE_FUNC getAvailableStreamingConfigs(IDict** configs) override;

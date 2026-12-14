@@ -18,6 +18,8 @@
 #include <opendaq/add_device_config_private.h>
 #include <opendaq/device_type_ptr.h>
 #include <opendaq/streaming_type_ptr.h>
+#include <opendaq/device_info_ptr.h>
+#include <opendaq/server_capability_ptr.h>
 #include <coreobjects/property_object_impl.h>
 
 BEGIN_NAMESPACE_OPENDAQ
@@ -35,7 +37,14 @@ class AddDeviceConfigImpl : public GenericPropertyObjectImpl<IPropertyObject, IA
 public:
     using Super = GenericPropertyObjectImpl<IPropertyObject, IAddDeviceConfig, IAddDeviceConfigPrivate>;
 
-    AddDeviceConfigImpl(const DeviceTypePtr& deviceType, const DictPtr<IString, IStreamingType>& streamingTypes, Bool scanOnAdd);
+    AddDeviceConfigImpl(const DeviceTypePtr& deviceType,
+                        const DictPtr<IString, IStreamingType>& streamingTypes,
+                        Bool scanOnAdd,
+                        const DeviceInfoPtr& deviceInfo = nullptr);
+    AddDeviceConfigImpl(const DeviceTypePtr& deviceType,
+                        const DictPtr<IString, IStreamingType>& streamingTypes,
+                        Bool scanOnAdd,
+                        const ListPtr<IServerCapability>& capabilities);
     AddDeviceConfigImpl(const DeviceTypePtr& deviceType, Partial);
 
     // IAddDeviceConfig

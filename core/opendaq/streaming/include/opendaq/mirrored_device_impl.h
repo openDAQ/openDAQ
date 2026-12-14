@@ -391,6 +391,11 @@ AddStreamingConfigPtr MirroredDeviceBase<Interfaces...>::onCreateAddStreamingCon
     auto lock = this->getRecursiveConfigLock2();
     const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
     const auto loadedTypes = managerUtils.getAvailableStreamingTypes();
+
+    DeviceInfoPtr info;
+    checkErrorInfo(this->getInfo(&info));
+    const auto capabilities = info.assigned() ? info.getServerCapabilities() : nullptr;
+
     if (connectionString.assigned())
     {
         const auto findTypeByConnectionString = [&loadedTypes](const std::string& str) -> StreamingTypePtr
@@ -407,7 +412,7 @@ AddStreamingConfigPtr MirroredDeviceBase<Interfaces...>::onCreateAddStreamingCon
         {
             DAQ_THROW_EXCEPTION(NotFoundException, R"(No loaded streaming type for the connection string "{}")", connectionString);
         }
-        return AddStreamingConfig(streamingType);
+        return AddStreamingConfig(streamingType, capabilities);
     }
 
     auto streamingType = selectStreamingType(onGetAvailableStreamingTypes(), mirroredDeviceType);
@@ -417,7 +422,7 @@ AddStreamingConfigPtr MirroredDeviceBase<Interfaces...>::onCreateAddStreamingCon
     {
         DAQ_THROW_EXCEPTION(NotFoundException, "The device has no available or linked streaming type");
     }
-    return AddStreamingConfig(streamingType);
+    return AddStreamingConfig(streamingType, capabilities);
 }
 
 template <typename... Interfaces>

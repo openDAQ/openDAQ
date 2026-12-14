@@ -166,6 +166,9 @@ Read its values through the `IAddDeviceConfig` getters instead of property names
 - The module manager no longer calls `IModule::createDevice` or `IModule::createStreaming`.
 - `IModule` implementations not derived from `Module` implement `createDevice2` and `createStreaming2`.
 - Modules that override `createDevice` or `createStreaming` of `Module` override `onCreateDevice2` or `onCreateStreaming2` instead.
+- Code that calls `createDevice2` or `createStreaming2` directly sets the component type with `IConnectionParamsBuilder::setComponentType`.
+  `Module` rejects parameters whose type, prefix, transport option or authentication method the module's type doesn't have.
+- `Module::createDevice` fails with `OPENDAQ_ERR_INVALIDPARAMETER` when no device type of the module matches the prefix of the connection string, as `createStreaming` already did.
 
 ## Interface API changes
 

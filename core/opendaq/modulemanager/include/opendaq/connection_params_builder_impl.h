@@ -20,6 +20,7 @@
 #include <coreobjects/property_object_ptr.h>
 #include <opendaq/transport_option_ptr.h>
 #include <opendaq/login_parameters_ptr.h>
+#include <opendaq/component_type_ptr.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -27,6 +28,9 @@ class ConnectionParamsBuilderImpl : public ImplementationOf<IConnectionParamsBui
 {
 public:
     ErrCode INTERFACE_FUNC build(IConnectionParams** params) override;
+
+    ErrCode INTERFACE_FUNC setComponentType(IComponentType* componentType) override;
+    ErrCode INTERFACE_FUNC getComponentType(IComponentType** componentType) override;
 
     ErrCode INTERFACE_FUNC setConnectionString(IString* connectionString) override;
     ErrCode INTERFACE_FUNC getConnectionString(IString** connectionString) override;
@@ -41,6 +45,7 @@ public:
     ErrCode INTERFACE_FUNC getLoginParameters(ILoginParameters** loginParameters) override;
 
 private:
+    ComponentTypePtr componentType;
     StringPtr connectionString;
     PropertyObjectPtr config;
     TransportOptionPtr transportOption;

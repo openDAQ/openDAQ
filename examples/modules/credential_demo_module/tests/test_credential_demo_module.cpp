@@ -79,9 +79,22 @@ static ContextPtr contextWithModuleOptions(const DictPtr<IString, IBaseObject>& 
     return NullContext(Logger(), TypeManager(), options);
 }
 
-static ConnectionParamsPtr loginConnectionParams(const StringPtr& connectionString, const LoginParametersPtr& loginParameters)
+static ConnectionParamsPtr deviceLoginParams(const ModulePtr& module, const LoginParametersPtr& loginParameters)
 {
-    return ConnectionParamsBuilder().setConnectionString(connectionString).setLoginParameters(loginParameters).build();
+    return ConnectionParamsBuilder()
+        .setComponentType(module.getAvailableDeviceTypes().get("CredentialDemoDevice"))
+        .setConnectionString(DeviceConnectionString)
+        .setLoginParameters(loginParameters)
+        .build();
+}
+
+static ConnectionParamsPtr streamingLoginParams(const ModulePtr& module, const LoginParametersPtr& loginParameters)
+{
+    return ConnectionParamsBuilder()
+        .setComponentType(module.getAvailableStreamingTypes().get("CredentialDemoStreaming"))
+        .setConnectionString(StreamingConnectionString)
+        .setLoginParameters(loginParameters)
+        .build();
 }
 
 static ModulePtr createModule(const ContextPtr& context = NullContext())
@@ -211,7 +224,7 @@ TEST_F(CredentialDemoModuleTest, AuthenticatedDeviceSucceedsAnonymously)
     const auto loginParameters = LoginParametersBuilder().setAuthenticationMethod(StandardAnonymousAuthenticationMethod()).build();
 
     DevicePtr device;
-    ASSERT_NO_THROW(device = module.createDevice2(nullptr, loginConnectionParams(DeviceConnectionString, loginParameters)));
+    ASSERT_NO_THROW(device = module.createDevice2(nullptr, deviceLoginParams(module, loginParameters)));
     ASSERT_TRUE(device.assigned());
 }
 
@@ -225,7 +238,7 @@ TEST_F(CredentialDemoModuleTest, AuthenticatedDeviceSucceedsWithCorrectUserNameP
                                       .build();
 
     DevicePtr device;
-    ASSERT_NO_THROW(device = module.createDevice2(nullptr, loginConnectionParams(DeviceConnectionString, loginParameters)));
+    ASSERT_NO_THROW(device = module.createDevice2(nullptr, deviceLoginParams(module, loginParameters)));
     ASSERT_TRUE(device.assigned());
 }
 
@@ -238,8 +251,7 @@ TEST_F(CredentialDemoModuleTest, AuthenticatedDeviceThrowsWithWrongPassword)
                                       .setCredentials(Dict<IString, IString>({{"UserName", "user"}, {"Password", "wrong"}}))
                                       .build();
 
-    ASSERT_THROW(module.createDevice2(nullptr, loginConnectionParams(DeviceConnectionString, loginParameters)),
-                 AuthenticationFailedException);
+    ASSERT_THROW(module.createDevice2(nullptr, deviceLoginParams(module, loginParameters)), AuthenticationFailedException);
 }
 
 TEST_F(CredentialDemoModuleTest, AuthenticatedDeviceThrowsWithWrongUserName)
@@ -251,8 +263,7 @@ TEST_F(CredentialDemoModuleTest, AuthenticatedDeviceThrowsWithWrongUserName)
                                       .setCredentials(Dict<IString, IString>({{"UserName", "wrong"}, {"Password", "pass"}}))
                                       .build();
 
-    ASSERT_THROW(module.createDevice2(nullptr, loginConnectionParams(DeviceConnectionString, loginParameters)),
-                 AuthenticationFailedException);
+    ASSERT_THROW(module.createDevice2(nullptr, deviceLoginParams(module, loginParameters)), AuthenticationFailedException);
 }
 
 TEST_F(CredentialDemoModuleTest, AuthenticatedDeviceSucceedsWithCorrectPin)
@@ -265,7 +276,7 @@ TEST_F(CredentialDemoModuleTest, AuthenticatedDeviceSucceedsWithCorrectPin)
                                       .build();
 
     DevicePtr device;
-    ASSERT_NO_THROW(device = module.createDevice2(nullptr, loginConnectionParams(DeviceConnectionString, loginParameters)));
+    ASSERT_NO_THROW(device = module.createDevice2(nullptr, deviceLoginParams(module, loginParameters)));
     ASSERT_TRUE(device.assigned());
 }
 
@@ -278,8 +289,7 @@ TEST_F(CredentialDemoModuleTest, AuthenticatedDeviceThrowsWithWrongPin)
                                       .setCredentials(Dict<IString, IString>({{"Pin", "0000"}}))
                                       .build();
 
-    ASSERT_THROW(module.createDevice2(nullptr, loginConnectionParams(DeviceConnectionString, loginParameters)),
-                 AuthenticationFailedException);
+    ASSERT_THROW(module.createDevice2(nullptr, deviceLoginParams(module, loginParameters)), AuthenticationFailedException);
 }
 
 #ifdef DAQMODULES_CREDENTIAL_DEMO_MODULE_ENABLE_PRIVATE_KEY_AUTH
@@ -297,7 +307,7 @@ TEST_F(CredentialDemoModuleTest, AuthenticatedDeviceSucceedsWithValidPrivateKey)
                                       .build();
 
     DevicePtr device;
-    ASSERT_NO_THROW(device = module.createDevice2(nullptr, loginConnectionParams(DeviceConnectionString, loginParameters)));
+    ASSERT_NO_THROW(device = module.createDevice2(nullptr, deviceLoginParams(module, loginParameters)));
     ASSERT_TRUE(device.assigned());
 }
 
@@ -313,8 +323,7 @@ TEST_F(CredentialDemoModuleTest, AuthenticatedDeviceThrowsWithMismatchedPrivateK
                                       .setCredentials(Dict<IString, IString>({{"PrivateKeyFilePath", privateKeyFile.path}}))
                                       .build();
 
-    ASSERT_THROW(module.createDevice2(nullptr, loginConnectionParams(DeviceConnectionString, loginParameters)),
-                 AuthenticationFailedException);
+    ASSERT_THROW(module.createDevice2(nullptr, deviceLoginParams(module, loginParameters)), AuthenticationFailedException);
 }
 
 TEST_F(CredentialDemoModuleTest, AuthenticatedDeviceThrowsWithNonexistentPrivateKeyFile)
@@ -328,8 +337,7 @@ TEST_F(CredentialDemoModuleTest, AuthenticatedDeviceThrowsWithNonexistentPrivate
                                       .setCredentials(Dict<IString, IString>({{"PrivateKeyFilePath", "/no/such/private_key.pem"}}))
                                       .build();
 
-    ASSERT_THROW(module.createDevice2(nullptr, loginConnectionParams(DeviceConnectionString, loginParameters)),
-                 AuthenticationFailedException);
+    ASSERT_THROW(module.createDevice2(nullptr, deviceLoginParams(module, loginParameters)), AuthenticationFailedException);
 }
 
 TEST_F(CredentialDemoModuleTest, AuthenticatedDeviceThrowsWhenModuleHasNoPublicKeyConfigured)
@@ -343,8 +351,7 @@ TEST_F(CredentialDemoModuleTest, AuthenticatedDeviceThrowsWhenModuleHasNoPublicK
                                       .setCredentials(Dict<IString, IString>({{"PrivateKeyFilePath", privateKeyFile.path}}))
                                       .build();
 
-    ASSERT_THROW(module.createDevice2(nullptr, loginConnectionParams(DeviceConnectionString, loginParameters)),
-                 AuthenticationFailedException);
+    ASSERT_THROW(module.createDevice2(nullptr, deviceLoginParams(module, loginParameters)), AuthenticationFailedException);
 }
 
 #endif // DAQMODULES_CREDENTIAL_DEMO_MODULE_ENABLE_PRIVATE_KEY_AUTH
@@ -356,7 +363,7 @@ TEST_F(CredentialDemoModuleTest, AuthenticatedStreamingSucceedsAnonymously)
     const auto loginParameters = LoginParametersBuilder().setAuthenticationMethod(StandardAnonymousAuthenticationMethod()).build();
 
     StreamingPtr streaming;
-    ASSERT_NO_THROW(streaming = module.createStreaming2(loginConnectionParams(StreamingConnectionString, loginParameters)));
+    ASSERT_NO_THROW(streaming = module.createStreaming2(streamingLoginParams(module, loginParameters)));
     ASSERT_TRUE(streaming.assigned());
 }
 
@@ -370,7 +377,7 @@ TEST_F(CredentialDemoModuleTest, AuthenticatedStreamingSucceedsWithCorrectUserNa
                                       .build();
 
     StreamingPtr streaming;
-    ASSERT_NO_THROW(streaming = module.createStreaming2(loginConnectionParams(StreamingConnectionString, loginParameters)));
+    ASSERT_NO_THROW(streaming = module.createStreaming2(streamingLoginParams(module, loginParameters)));
     ASSERT_TRUE(streaming.assigned());
 }
 
@@ -383,7 +390,7 @@ TEST_F(CredentialDemoModuleTest, AuthenticatedStreamingThrowsWithWrongPassword)
                                       .setCredentials(Dict<IString, IString>({{"UserName", "user"}, {"Password", "wrong"}}))
                                       .build();
 
-    ASSERT_THROW(module.createStreaming2(loginConnectionParams(StreamingConnectionString, loginParameters)), AuthenticationFailedException);
+    ASSERT_THROW(module.createStreaming2(streamingLoginParams(module, loginParameters)), AuthenticationFailedException);
 }
 
 TEST_F(CredentialDemoModuleTest, AuthenticatedStreamingSucceedsWithCorrectPin)
@@ -396,7 +403,7 @@ TEST_F(CredentialDemoModuleTest, AuthenticatedStreamingSucceedsWithCorrectPin)
                                       .build();
 
     StreamingPtr streaming;
-    ASSERT_NO_THROW(streaming = module.createStreaming2(loginConnectionParams(StreamingConnectionString, loginParameters)));
+    ASSERT_NO_THROW(streaming = module.createStreaming2(streamingLoginParams(module, loginParameters)));
     ASSERT_TRUE(streaming.assigned());
 }
 
@@ -409,7 +416,7 @@ TEST_F(CredentialDemoModuleTest, AuthenticatedStreamingThrowsWithWrongPin)
                                       .setCredentials(Dict<IString, IString>({{"Pin", "0000"}}))
                                       .build();
 
-    ASSERT_THROW(module.createStreaming2(loginConnectionParams(StreamingConnectionString, loginParameters)), AuthenticationFailedException);
+    ASSERT_THROW(module.createStreaming2(streamingLoginParams(module, loginParameters)), AuthenticationFailedException);
 }
 
 #ifdef DAQMODULES_CREDENTIAL_DEMO_MODULE_ENABLE_PRIVATE_KEY_AUTH
@@ -427,7 +434,7 @@ TEST_F(CredentialDemoModuleTest, AuthenticatedStreamingSucceedsWithValidPrivateK
                                       .build();
 
     StreamingPtr streaming;
-    ASSERT_NO_THROW(streaming = module.createStreaming2(loginConnectionParams(StreamingConnectionString, loginParameters)));
+    ASSERT_NO_THROW(streaming = module.createStreaming2(streamingLoginParams(module, loginParameters)));
     ASSERT_TRUE(streaming.assigned());
 }
 
@@ -443,7 +450,7 @@ TEST_F(CredentialDemoModuleTest, AuthenticatedStreamingThrowsWithMismatchedPriva
                                       .setCredentials(Dict<IString, IString>({{"PrivateKeyFilePath", privateKeyFile.path}}))
                                       .build();
 
-    ASSERT_THROW(module.createStreaming2(loginConnectionParams(StreamingConnectionString, loginParameters)), AuthenticationFailedException);
+    ASSERT_THROW(module.createStreaming2(streamingLoginParams(module, loginParameters)), AuthenticationFailedException);
 }
 
 #endif // DAQMODULES_CREDENTIAL_DEMO_MODULE_ENABLE_PRIVATE_KEY_AUTH

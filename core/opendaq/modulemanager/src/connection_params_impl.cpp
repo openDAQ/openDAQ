@@ -9,6 +9,12 @@ ConnectionParamsImpl::ConnectionParamsImpl(IConnectionParamsBuilder* builder)
 {
     const auto builderPtr = ConnectionParamsBuilderPtr::Borrow(builder);
 
+    componentType = builderPtr.getComponentType();
+    if (!componentType.assigned())
+    {
+        DAQ_THROW_EXCEPTION(InvalidParameterException, "Component type must be assigned when creating connection parameters");
+    }
+
     connectionString = builderPtr.getConnectionString();
     if (!connectionString.assigned())
     {
@@ -19,6 +25,14 @@ ConnectionParamsImpl::ConnectionParamsImpl(IConnectionParamsBuilder* builder)
     config = builderConfig.assigned() ? builderConfig : PropertyObject();
     transportOption = builderPtr.getTransportOption();
     loginParameters = builderPtr.getLoginParameters();
+}
+
+ErrCode ConnectionParamsImpl::getComponentType(IComponentType** componentType)
+{
+    OPENDAQ_PARAM_NOT_NULL(componentType);
+
+    *componentType = this->componentType.addRefAndReturn();
+    return OPENDAQ_SUCCESS;
 }
 
 ErrCode ConnectionParamsImpl::getConnectionString(IString** connectionString)

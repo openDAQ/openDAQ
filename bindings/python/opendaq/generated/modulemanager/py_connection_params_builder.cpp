@@ -50,6 +50,21 @@ void defineIConnectionParamsBuilder(pybind11::module_ m, PyDaqIntf<daq::IConnect
             return objectPtr.build().detach();
         },
         "Builds the connection parameters from the values set on the builder.");
+    cls.def_property("component_type",
+        [](daq::IConnectionParamsBuilder *object)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::ConnectionParamsBuilderPtr::Borrow(object);
+            return objectPtr.getComponentType().detach();
+        },
+        [](daq::IConnectionParamsBuilder *object, daq::IComponentType* componentType)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::ConnectionParamsBuilderPtr::Borrow(object);
+            objectPtr.setComponentType(componentType);
+        },
+        py::return_value_policy::take_ownership,
+        "Gets the type of the device or streaming to connect. / Sets the type of the device or streaming to connect.");
     cls.def_property("connection_string",
         [](daq::IConnectionParamsBuilder *object)
         {

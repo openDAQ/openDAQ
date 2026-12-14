@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <opendaq/opendaq.h>
+#include <opendaq/component_type_builder_factory.h>
 
 class COpendaqModuleManagerTest : public testing::Test
 {
@@ -86,6 +87,7 @@ TEST_F(COpendaqModuleManagerTest, DISABLED_ModuleManager)
 
 TEST_F(COpendaqModuleManagerTest, ConnectionParams)
 {
+    const daq::ComponentTypePtr type = daq::DeviceTypeBuilder().setId("OpenDAQNativeConfiguration").setName("Native").build();
     const daq::StringPtr connectionString = "daq.nd://127.0.0.1:7443";
     const auto config = daq::PropertyObject();
     const auto option = daq::TransportOptionBuilder("tls").setPort(7443).build();
@@ -95,6 +97,7 @@ TEST_F(COpendaqModuleManagerTest, ConnectionParams)
     daqConnectionParamsBuilder* builder = nullptr;
     ASSERT_EQ(daqConnectionParamsBuilder_createConnectionParamsBuilder(&builder), DAQ_SUCCESS);
     const auto builderPtr = daq::ConnectionParamsBuilderPtr::Adopt((daq::IConnectionParamsBuilder*) builder);
+    daqConnectionParamsBuilder_setComponentType(builder, (daqComponentType*) type.getObject());
     daqConnectionParamsBuilder_setConnectionString(builder, (daqString*) connectionString.getObject());
     daqConnectionParamsBuilder_setConfig(builder, (daqPropertyObject*) config.getObject());
     daqConnectionParamsBuilder_setTransportOption(builder, (daqTransportOption*) option.getObject());
@@ -103,6 +106,10 @@ TEST_F(COpendaqModuleManagerTest, ConnectionParams)
     daqConnectionParams* params = nullptr;
     ASSERT_EQ(daqConnectionParamsBuilder_build(builder, &params), DAQ_SUCCESS);
     const auto paramsPtr = daq::ConnectionParamsPtr::Adopt((daq::IConnectionParams*) params);
+
+    daqComponentType* paramsType = nullptr;
+    daqConnectionParams_getComponentType(params, &paramsType);
+    ASSERT_EQ(daq::ComponentTypePtr::Adopt((daq::IComponentType*) paramsType), type);
 
     daqString* paramsConnectionString = nullptr;
     daqConnectionParams_getConnectionString(params, &paramsConnectionString);
@@ -133,7 +140,10 @@ TEST_F(COpendaqModuleManagerTest, CreateDevice2AndCreateStreaming2)
     }
     ASSERT_TRUE(refModule.assigned());
 
-    const auto params = daq::ConnectionParamsBuilder().setConnectionString("daqref://device0").build();
+    const auto params = daq::ConnectionParamsBuilder()
+                            .setComponentType(refModule.getAvailableDeviceTypes().get("daqref"))
+                            .setConnectionString("daqref://device0")
+                            .build();
     auto* module = (daqModule*) refModule.getObject();
 
     daqDevice* device = nullptr;

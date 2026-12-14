@@ -40,6 +40,15 @@ void defineIConnectionParams(pybind11::module_ m, PyDaqIntf<daq::IConnectionPara
 {
     cls.doc() = "The parameters a module connects a device or a streaming with.";
 
+    cls.def_property_readonly("component_type",
+        [](daq::IConnectionParams *object)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::ConnectionParamsPtr::Borrow(object);
+            return objectPtr.getComponentType().detach();
+        },
+        py::return_value_policy::take_ownership,
+        "Gets the type of the device or streaming to connect.");
     cls.def_property_readonly("connection_string",
         [](daq::IConnectionParams *object)
         {

@@ -38,6 +38,7 @@
 #include <coretypes/dictobject_factory.h>
 #include <opendaq/authentication_method_ptr.h>
 #include <opendaq/login_parameters_ptr.h>
+#include <opendaq/authentication_config_ptr.h>
 #include <opendaq/transport_selection_utils.h>
 #include <opendaq/connection_params_factory.h>
 #include <coreobjects/exceptions.h>
@@ -119,14 +120,19 @@ public:
      * @param parent The parent component/device to which the device attaches.
      * @param config A configuration object that contains parameters used to configure a connection and/or device.
      * @param[out] device The device object created to communicate with and control the device.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when no device type of the module matches the prefix of the connection string.
      */
     ErrCode INTERFACE_FUNC createDevice(IDevice** device, IString* connectionString, IComponent* parent, IPropertyObject* config) override
     {
         OPENDAQ_PARAM_NOT_NULL(connectionString);
         OPENDAQ_PARAM_NOT_NULL(device);
 
+        DictPtr<IString, IDeviceType> types;
+        ErrCode errCode = wrapHandlerReturn(this, &Module::onGetAvailableDeviceTypes, types);
+        OPENDAQ_RETURN_IF_FAILED_EXCEPT(errCode, OPENDAQ_ERR_NOTIMPLEMENTED);
+
         ConnectionParamsPtr params;
-        const ErrCode errCode = wrapHandlerReturn(this, &Module::createConnectionParams, params, connectionString, config);
+        errCode = wrapHandlerReturn(this, &Module::createConnectionParams<IDeviceType>, params, connectionString, config, types);
         OPENDAQ_RETURN_IF_FAILED(errCode);
 
         return createDevice2(device, parent, params);
@@ -138,6 +144,7 @@ public:
      * @param[out] device The created device
      * @param parent The parent component of the device
      * @param params The connection parameters
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the parameters don't fit a device type of the module.
      */
     ErrCode INTERFACE_FUNC createDevice2(IDevice** device, IComponent* parent, IConnectionParams* params) override
     {
@@ -150,7 +157,9 @@ public:
         ErrCode errCode = wrapHandlerReturn(this, &Module::onGetAvailableDeviceTypes, types);
         OPENDAQ_RETURN_IF_FAILED_EXCEPT(errCode, OPENDAQ_ERR_NOTIMPLEMENTED);
 
-        const ComponentTypePtr deviceType = findTypeByConnectionStringPrefix(paramsPtr.getConnectionString(), types);
+        ComponentTypePtr deviceType;
+        errCode = wrapHandlerReturn(this, &Module::checkConnectionParams<IDeviceType>, deviceType, paramsPtr, types);
+        OPENDAQ_RETURN_IF_FAILED(errCode);
 
         ConnectionParamsPtr mergedParams;
         errCode = wrapHandlerReturn(this, &Module::mergeConnectionParamsConfig, mergedParams, paramsPtr, deviceType);
@@ -302,14 +311,19 @@ public:
      * @param config A config object that contains parameters used to configure a streaming connection.
      * In case of a null value, implementation should use default configuration.
      * @param[out] streaming The created streaming object.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when no streaming type of the module matches the prefix of the connection string.
      */
     ErrCode INTERFACE_FUNC createStreaming(IStreaming** streaming, IString* connectionString, IPropertyObject* config = nullptr) override
     {
         OPENDAQ_PARAM_NOT_NULL(streaming);
         OPENDAQ_PARAM_NOT_NULL(connectionString);
 
+        DictPtr<IString, IStreamingType> types;
+        ErrCode errCode = wrapHandlerReturn(this, &Module::onGetAvailableStreamingTypes, types);
+        OPENDAQ_RETURN_IF_FAILED_EXCEPT(errCode, OPENDAQ_ERR_NOTIMPLEMENTED);
+
         ConnectionParamsPtr params;
-        const ErrCode errCode = wrapHandlerReturn(this, &Module::createConnectionParams, params, connectionString, config);
+        errCode = wrapHandlerReturn(this, &Module::createConnectionParams<IStreamingType>, params, connectionString, config, types);
         OPENDAQ_RETURN_IF_FAILED(errCode);
 
         return createStreaming2(streaming, params);
@@ -319,7 +333,7 @@ public:
      * @brief Creates a streaming object that connects to the streaming the connection parameters describe.
      * @param[out] streaming The created streaming
      * @param params The connection parameters
-     * @retval OPENDAQ_ERR_INVALIDPARAMETER when no streaming type matches the connection string.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the parameters don't fit a streaming type of the module.
      */
     ErrCode INTERFACE_FUNC createStreaming2(IStreaming** streaming, IConnectionParams* params) override
     {
@@ -332,9 +346,9 @@ public:
         ErrCode errCode = wrapHandlerReturn(this, &Module::onGetAvailableStreamingTypes, types);
         OPENDAQ_RETURN_IF_FAILED_EXCEPT(errCode, OPENDAQ_ERR_NOTIMPLEMENTED);
 
-        const ComponentTypePtr streamingType = findTypeByConnectionStringPrefix(paramsPtr.getConnectionString(), types);
-        if (!streamingType.assigned())
-            return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDPARAMETER, "No streaming type matching connection string was found");
+        ComponentTypePtr streamingType;
+        errCode = wrapHandlerReturn(this, &Module::checkConnectionParams<IStreamingType>, streamingType, paramsPtr, types);
+        OPENDAQ_RETURN_IF_FAILED(errCode);
 
         ConnectionParamsPtr mergedParams;
         errCode = wrapHandlerReturn(this, &Module::mergeConnectionParamsConfig, mergedParams, paramsPtr, streamingType);
@@ -604,22 +618,52 @@ protected:
     }
 
 private:
-    // Looks up `types` for the one whose `getConnectionStringPrefix()` matches `connectionString`'s own prefix -
-    // unassigned if `connectionString` has none, or no entry's prefix matches. Shared by `createDevice2`
-    // (over device types) and `createStreaming2` (over streaming types).
     template <typename ComponentTypeT>
-    ComponentTypePtr findTypeByConnectionStringPrefix(const StringPtr& connectionString, const DictPtr<IString, ComponentTypeT>& types) const
+    ComponentTypePtr checkConnectionParams(const ConnectionParamsPtr& params, const DictPtr<IString, ComponentTypeT>& types) const
     {
-        const StringPtr prefix = getPrefixFromConnectionString(connectionString);
-        if (prefix.assigned() && prefix.getLength() != 0)
+        const ComponentTypePtr type = params.getComponentType();
+        const StringPtr typeId = type.getId();
+        if (!type.supportsInterface<ComponentTypeT>())
         {
-            for (const auto& [_, type] : types)
+            const auto kind = (std::is_same_v<ComponentTypeT, IDeviceType>) ? "device" : "streaming";
+            DAQ_THROW_EXCEPTION(InvalidParameterException, R"(The type "{}" is not a {} type)", typeId, kind);
+        }
+
+        if (!types.assigned() || !types.hasKey(typeId))
+        {
+            DAQ_THROW_EXCEPTION(InvalidParameterException, R"(The module has no type "{}")", typeId);
+        }
+
+        const auto moduleType = types.get(typeId);
+        const StringPtr prefix = getPrefixFromConnectionString(params.getConnectionString());
+        if (prefix != moduleType.getConnectionStringPrefix())
+        {
+            DAQ_THROW_EXCEPTION(InvalidParameterException,
+                                R"(Prefix "{}" differs from the prefix "{}" of the type "{}")",
+                                prefix,
+                                moduleType.getConnectionStringPrefix(),
+                                typeId);
+        }
+
+        const TransportOptionPtr transportOption = params.getTransportOption();
+        if (transportOption.assigned() && !moduleType.getAvailableTransportOptions().hasKey(transportOption.getId()))
+        {
+            DAQ_THROW_EXCEPTION(
+                InvalidParameterException, R"(The type "{}" has no transport option "{}")", typeId, transportOption.getId());
+        }
+
+        const LoginParametersPtr loginParameters = params.getLoginParameters();
+        if (loginParameters.assigned())
+        {
+            const StringPtr methodId = loginParameters.getAuthenticationMethod().getId();
+            const AuthenticationConfigPtr authenticationConfig = moduleType.createAuthenticationConfig();
+            if (!authenticationConfig.assigned() || !authenticationConfig.getAvailableAuthenticationMethods().hasKey(methodId))
             {
-                if (type.getConnectionStringPrefix() == prefix)
-                    return type;
+                DAQ_THROW_EXCEPTION(InvalidParameterException, R"(The type "{}" has no authentication method "{}")", typeId, methodId);
             }
         }
-        return nullptr;
+
+        return moduleType;
     }
 
     StringPtr getPrefixFromConnectionString(const StringPtr& connectionString) const
@@ -696,14 +740,37 @@ private:
         }
     }
 
-    ConnectionParamsPtr createConnectionParams(const StringPtr& connectionString, const PropertyObjectPtr& config) const
+    template <typename ComponentTypeT>
+    ConnectionParamsPtr createConnectionParams(const StringPtr& connectionString,
+                                               const PropertyObjectPtr& config,
+                                               const DictPtr<IString, ComponentTypeT>& types) const
     {
-        return ConnectionParamsBuilder().setConnectionString(connectionString).setConfig(config).build();
+        const StringPtr prefix = getPrefixFromConnectionString(connectionString);
+        ComponentTypePtr type;
+        if (types.assigned() && prefix.getLength() != 0)
+        {
+            for (const auto& [_, candidate] : types)
+            {
+                if (candidate.getConnectionStringPrefix() == prefix)
+                {
+                    type = candidate;
+                    break;
+                }
+            }
+        }
+
+        if (!type.assigned())
+        {
+            DAQ_THROW_EXCEPTION(InvalidParameterException, R"(No type matches the connection string "{}")", connectionString);
+        }
+
+        return ConnectionParamsBuilder().setComponentType(type).setConnectionString(connectionString).setConfig(config).build();
     }
 
     ConnectionParamsPtr mergeConnectionParamsConfig(const ConnectionParamsPtr& params, const ComponentTypePtr& type) const
     {
         return ConnectionParamsBuilder()
+            .setComponentType(type)
             .setConnectionString(params.getConnectionString())
             .setConfig(mergeConfig(params.getConfig(), type))
             .setTransportOption(params.getTransportOption())

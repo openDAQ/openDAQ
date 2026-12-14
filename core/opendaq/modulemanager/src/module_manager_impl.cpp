@@ -1096,6 +1096,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
         connectionStringPtr = transport_selection::WithConnectionPort(connectionStringPtr, port.value());
     }
     const auto paramsBuilder = ConnectionParamsBuilder()
+                                   .setComponentType(deviceType)
                                    .setConnectionString(connectionStringPtr)
                                    .setConfig(CreateConnectionConfig(deviceTypeConfig, port))
                                    .setTransportOption(CreateConnectionTransportOption(addDeviceConfig, port));
@@ -1849,6 +1850,7 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
         try
         {
             const auto paramsBuilder = ConnectionParamsBuilder()
+                                           .setComponentType(streamingType)
                                            .setConnectionString(streamingConnectionString)
                                            .setConfig(streamingTypeConfig)
                                            .setTransportOption(transportOption);

@@ -16,6 +16,20 @@ ErrCode ConnectionParamsBuilderImpl::build(IConnectionParams** params)
     });
 }
 
+ErrCode ConnectionParamsBuilderImpl::setComponentType(IComponentType* componentType)
+{
+    this->componentType = componentType;
+    return OPENDAQ_SUCCESS;
+}
+
+ErrCode ConnectionParamsBuilderImpl::getComponentType(IComponentType** componentType)
+{
+    OPENDAQ_PARAM_NOT_NULL(componentType);
+
+    *componentType = this->componentType.addRefAndReturn();
+    return OPENDAQ_SUCCESS;
+}
+
 ErrCode ConnectionParamsBuilderImpl::setConnectionString(IString* connectionString)
 {
     this->connectionString = connectionString;

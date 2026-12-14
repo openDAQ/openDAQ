@@ -178,12 +178,17 @@ protected:
         return module.getAvailableStreamingTypes().get(PlainStreamingId).createDefaultConfig();
     }
 
-    DevicePtr createDevice(const std::string& connectionString,
+    DevicePtr createDevice(const char* typeId,
+                           const std::string& connectionString,
                            const PropertyObjectPtr& config,
                            const LoginParametersPtr& login = anonymousLogin()) const
     {
-        const auto params =
-            ConnectionParamsBuilder().setConnectionString(connectionString).setConfig(config).setLoginParameters(login).build();
+        const auto params = ConnectionParamsBuilder()
+                                .setComponentType(module.getAvailableDeviceTypes().get(typeId))
+                                .setConnectionString(connectionString)
+                                .setConfig(config)
+                                .setLoginParameters(login)
+                                .build();
         return module.createDevice2(nullptr, params);
     }
 
@@ -212,7 +217,7 @@ TEST_F(NativeTlsTest, ConnectDevice)
 {
     auto server = createServerInstance();
 
-    auto device = createDevice(connectionString("daq.nd", TlsPort), selectTls(deviceConfig(PlainConfigId)));
+    auto device = createDevice(PlainConfigId, connectionString("daq.nd", TlsPort), selectTls(deviceConfig(PlainConfigId)));
 
     ASSERT_GT(device.getSignalsRecursive().getCount(), 0u);
 
@@ -240,9 +245,10 @@ TEST_F(NativeTlsTest, ConnectWithCredentials)
     const auto deviceConnectionString = connectionString("daq.nd", TlsPort);
     const auto config = selectTls(deviceConfig(PlainConfigId));
 
-    ASSERT_THROW(createDevice(deviceConnectionString, config, userLogin("jure", "wrongPass")), AuthenticationFailedException);
+    ASSERT_THROW(createDevice(PlainConfigId, deviceConnectionString, config, userLogin("jure", "wrongPass")),
+                 AuthenticationFailedException);
 
-    auto device = createDevice(deviceConnectionString, config, userLogin("jure", "jure123"));
+    auto device = createDevice(PlainConfigId, deviceConnectionString, config, userLogin("jure", "jure123"));
     expectConnectedOver(device, WssOption, TlsPort);
 }
 
@@ -250,7 +256,7 @@ TEST_F(NativeTlsTest, ConnectPseudoDevice)
 {
     auto server = createServerInstance();
 
-    auto device = createDevice(connectionString("daq.ns", TlsPort), selectTls(deviceConfig(PlainStreamingId)));
+    auto device = createDevice(PlainStreamingId, connectionString("daq.ns", TlsPort), selectTls(deviceConfig(PlainStreamingId)));
 
     ASSERT_GT(device.getSignals(search::Recursive(search::Any())).getCount(), 0u);
     expectConnectedOver(device, WssOption, TlsPort);
@@ -270,7 +276,7 @@ TEST_F(NativeTlsTest, AcceptsServerOfAnyAuthority)
     serverConfig.setPropertyValue("TlsPrivateKeyPath", OtherCaKey);
     server.addServer(ServerTypeId, serverConfig);
 
-    auto device = createDevice(connectionString("daq.nd", TlsPort), selectTls(deviceConfig(PlainConfigId)));
+    auto device = createDevice(PlainConfigId, connectionString("daq.nd", TlsPort), selectTls(deviceConfig(PlainConfigId)));
     ASSERT_GT(device.getSignalsRecursive().getCount(), 0u);
 }
 
@@ -279,8 +285,8 @@ TEST_F(NativeTlsTest, PlaintextChannelStillWorksAlongside)
 {
     auto server = createServerInstance();
 
-    auto secureDevice = createDevice(connectionString("daq.nd", TlsPort), selectTls(deviceConfig(PlainConfigId)));
-    auto plainDevice = createDevice(connectionString("daq.nd", PlainPort), nullptr);
+    auto secureDevice = createDevice(PlainConfigId, connectionString("daq.nd", TlsPort), selectTls(deviceConfig(PlainConfigId)));
+    auto plainDevice = createDevice(PlainConfigId, connectionString("daq.nd", PlainPort), nullptr);
 
     expectConnectedOver(secureDevice, WssOption, TlsPort);
     expectConnectedOver(plainDevice, WsOption, PlainPort);
@@ -299,7 +305,7 @@ TEST_F(NativeTlsTest, TlsOnlyServer)
     }
     ASSERT_EQ(ids, (std::set<std::string>{PlainStreamingId, PlainConfigId}));
 
-    auto device = createDevice(connectionString("daq.nd", TlsPort), selectTls(deviceConfig(PlainConfigId)));
+    auto device = createDevice(PlainConfigId, connectionString("daq.nd", TlsPort), selectTls(deviceConfig(PlainConfigId)));
     expectConnectedOver(device, WssOption, TlsPort);
 }
 
@@ -309,7 +315,7 @@ TEST_F(NativeTlsTest, ConnectsAtPortOfConfig)
     constexpr uint16_t listeningPort = 7500;
     auto server = createServerInstance(/*plainPortEnabled*/ false, listeningPort);
 
-    auto device = createDevice(connectionString("daq.nd", TlsPort), selectTls(deviceConfig(PlainConfigId), listeningPort));
+    auto device = createDevice(PlainConfigId, connectionString("daq.nd", TlsPort), selectTls(deviceConfig(PlainConfigId), listeningPort));
 
     ASSERT_GT(device.getSignalsRecursive().getCount(), 0u);
     expectConnectedOver(device, WssOption, listeningPort);
@@ -346,7 +352,7 @@ TEST_F(NativeTlsTest, SubscribeReadUnsubscribeOverTls)
     SKIP_TEST_MAC_CI;
     auto server = createServerInstance();
 
-    auto device = createDevice(connectionString("daq.ns", TlsPort), selectTls(deviceConfig(PlainStreamingId)));
+    auto device = createDevice(PlainStreamingId, connectionString("daq.ns", TlsPort), selectTls(deviceConfig(PlainStreamingId)));
 
     auto signal = device.getSignalsRecursive()[0].template asPtr<IMirroredSignalConfig>();
     auto domainSignal = signal.getDomainSignal().template asPtr<IMirroredSignalConfig>();
@@ -394,6 +400,7 @@ TEST_F(NativeTlsTest, StreamingOverTls)
 
     const auto streamingConnectionString = connectionString("daq.ns", TlsPort);
     const auto params = ConnectionParamsBuilder()
+                            .setComponentType(module.getAvailableStreamingTypes().get(PlainStreamingId))
                             .setConnectionString(streamingConnectionString)
                             .setConfig(selectTls(streamingConfig()))
                             .setLoginParameters(anonymousLogin())
@@ -423,7 +430,7 @@ TEST_F(NativeTlsTest, ReconnectsOverTls)
     SKIP_TEST_MAC_CI;
     auto server = createServerInstance(/*plainPortEnabled*/ false);
 
-    auto device = createDevice(connectionString("daq.nd", TlsPort), selectTls(deviceConfig(PlainConfigId)));
+    auto device = createDevice(PlainConfigId, connectionString("daq.nd", TlsPort), selectTls(deviceConfig(PlainConfigId)));
 
     server.release();
     ASSERT_TRUE(waitForConnectionStatus(device, "ConfigurationStatus", "Reconnecting"));

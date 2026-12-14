@@ -22,6 +22,11 @@ void daqConnectionParams_getInterfaceId(daqIntfID* intfId)
     *intfId = DAQ_CONNECTION_PARAMS_INTF_ID;
 }
 
+daqErrCode daqConnectionParams_getComponentType(daqConnectionParams* self, daqComponentType** componentType)
+{
+    return reinterpret_cast<daq::IConnectionParams*>(self)->getComponentType(reinterpret_cast<daq::IComponentType**>(componentType));
+}
+
 daqErrCode daqConnectionParams_getConnectionString(daqConnectionParams* self, daqString** connectionString)
 {
     return reinterpret_cast<daq::IConnectionParams*>(self)->getConnectionString(reinterpret_cast<daq::IString**>(connectionString));

@@ -20,6 +20,7 @@
 #include <coreobjects/property_object.h>
 #include <opendaq/transport_option.h>
 #include <opendaq/login_parameters.h>
+#include <opendaq/component_type.h>
 #include <opendaq/connection_params.h>
 
 BEGIN_NAMESPACE_OPENDAQ
@@ -31,6 +32,8 @@ BEGIN_NAMESPACE_OPENDAQ
  * [interfaceSmartPtr(ITransportOption, TransportOptionPtr, "<opendaq/transport_option_ptr.h>")]
  * [interfaceLibrary(ILoginParameters, "opendaq")]
  * [interfaceSmartPtr(ILoginParameters, LoginParametersPtr, "<opendaq/login_parameters_ptr.h>")]
+ * [interfaceLibrary(IComponentType, "opendaq")]
+ * [interfaceSmartPtr(IComponentType, GenericComponentTypePtr, "<opendaq/component_type_ptr.h>")]
  */
 
 /*!
@@ -47,9 +50,24 @@ DECLARE_OPENDAQ_INTERFACE(IConnectionParamsBuilder, IBaseObject)
     /*!
      * @brief Builds the connection parameters from the values set on the builder.
      * @param[out] params The connection parameters
-     * @retval OPENDAQ_ERR_INVALIDPARAMETER when no connection string is set.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when no component type or connection string is set.
      */
     virtual ErrCode INTERFACE_FUNC build(IConnectionParams** params) = 0;
+
+    /*!
+     * @brief Sets the type of the device or streaming to connect.
+     * @param componentType The component type
+     */
+    // [returnSelf]
+    // [templateType(componentType, IComponentType)]
+    virtual ErrCode INTERFACE_FUNC setComponentType(IComponentType* componentType) = 0;
+
+    /*!
+     * @brief Gets the type of the device or streaming to connect.
+     * @param[out] componentType The component type
+     */
+    // [templateType(componentType, IComponentType)]
+    virtual ErrCode INTERFACE_FUNC getComponentType(IComponentType** componentType) = 0;
 
     /*!
      * @brief Sets the connection string to connect to.

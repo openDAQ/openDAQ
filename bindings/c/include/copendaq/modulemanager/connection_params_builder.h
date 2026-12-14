@@ -40,11 +40,14 @@ extern "C"
     typedef struct daqPropertyObject daqPropertyObject;
     typedef struct daqTransportOption daqTransportOption;
     typedef struct daqLoginParameters daqLoginParameters;
+    typedef struct daqComponentType daqComponentType;
 
     EXPORTED extern const daqIntfID DAQ_CONNECTION_PARAMS_BUILDER_INTF_ID;
     void EXPORTED daqConnectionParamsBuilder_getInterfaceId(daqIntfID* intfId);
 
     daqErrCode EXPORTED daqConnectionParamsBuilder_build(daqConnectionParamsBuilder* self, daqConnectionParams** params);
+    daqErrCode EXPORTED daqConnectionParamsBuilder_setComponentType(daqConnectionParamsBuilder* self, daqComponentType* componentType);
+    daqErrCode EXPORTED daqConnectionParamsBuilder_getComponentType(daqConnectionParamsBuilder* self, daqComponentType** componentType);
     daqErrCode EXPORTED daqConnectionParamsBuilder_setConnectionString(daqConnectionParamsBuilder* self, daqString* connectionString);
     daqErrCode EXPORTED daqConnectionParamsBuilder_getConnectionString(daqConnectionParamsBuilder* self, daqString** connectionString);
     daqErrCode EXPORTED daqConnectionParamsBuilder_setConfig(daqConnectionParamsBuilder* self, daqPropertyObject* config);

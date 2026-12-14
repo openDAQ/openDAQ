@@ -20,6 +20,7 @@
 #include <coreobjects/property_object.h>
 #include <opendaq/transport_option.h>
 #include <opendaq/login_parameters.h>
+#include <opendaq/component_type.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -30,6 +31,8 @@ BEGIN_NAMESPACE_OPENDAQ
  * [interfaceSmartPtr(ITransportOption, TransportOptionPtr, "<opendaq/transport_option_ptr.h>")]
  * [interfaceLibrary(ILoginParameters, "opendaq")]
  * [interfaceSmartPtr(ILoginParameters, LoginParametersPtr, "<opendaq/login_parameters_ptr.h>")]
+ * [interfaceLibrary(IComponentType, "opendaq")]
+ * [interfaceSmartPtr(IComponentType, GenericComponentTypePtr, "<opendaq/component_type_ptr.h>")]
  */
 
 struct IConnectionParamsBuilder;
@@ -48,6 +51,13 @@ struct IConnectionParamsBuilder;
  */
 DECLARE_OPENDAQ_INTERFACE(IConnectionParams, IBaseObject)
 {
+    /*!
+     * @brief Gets the type of the device or streaming to connect.
+     * @param[out] componentType The component type
+     */
+    // [templateType(componentType, IComponentType)]
+    virtual ErrCode INTERFACE_FUNC getComponentType(IComponentType** componentType) = 0;
+
     /*!
      * @brief Gets the connection string to connect to.
      * @param[out] connectionString The connection string

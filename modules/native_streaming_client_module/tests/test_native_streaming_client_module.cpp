@@ -76,10 +76,14 @@ TEST_F(NativeStreamingClientModuleTest, EnumerateDevices)
     ASSERT_NO_THROW(deviceInfo = module.getAvailableDevices());
 }
 
-static ConnectionParamsPtr anonymousParams(const StringPtr& connectionString)
+static ConnectionParamsPtr anonymousParams(const ComponentTypePtr& type, const StringPtr& connectionString)
 {
     const auto loginParameters = LoginParametersBuilder().setAuthenticationMethod(StandardAnonymousAuthenticationMethod()).build();
-    return ConnectionParamsBuilder().setConnectionString(connectionString).setLoginParameters(loginParameters).build();
+    return ConnectionParamsBuilder()
+        .setComponentType(type)
+        .setConnectionString(connectionString)
+        .setLoginParameters(loginParameters)
+        .build();
 }
 
 TEST_F(NativeStreamingClientModuleTest, CreateDeviceConnectionStringNull)
@@ -94,8 +98,11 @@ TEST_F(NativeStreamingClientModuleTest, CreateDeviceConnectionFailed)
 {
     auto module = CreateModule();
 
-    ASSERT_THROW(module.createDevice2(nullptr, anonymousParams("daq.ns://127.0.0.1")), NotFoundException);
-    ASSERT_THROW(module.createDevice2(nullptr, anonymousParams("daq.nd://127.0.0.1")), NotFoundException);
+    const auto deviceTypes = module.getAvailableDeviceTypes();
+    ASSERT_THROW(module.createDevice2(nullptr, anonymousParams(deviceTypes.get("OpenDAQNativeStreaming"), "daq.ns://127.0.0.1")),
+                 NotFoundException);
+    ASSERT_THROW(module.createDevice2(nullptr, anonymousParams(deviceTypes.get("OpenDAQNativeConfiguration"), "daq.nd://127.0.0.1")),
+                 NotFoundException);
 }
 
 TEST_F(NativeStreamingClientModuleTest, PlainCreateNotImplemented)
@@ -405,7 +412,8 @@ TEST_P(ConnectionStringTest, CreateDeviceWrongConnectionString)
 
     StringPtr connectionString = GetParam();
 
-    ASSERT_THROW(module.createDevice2(nullptr, anonymousParams(connectionString)), InvalidParameterException);
+    const ComponentTypePtr type = module.getAvailableDeviceTypes().get("OpenDAQNativeStreaming");
+    ASSERT_THROW(module.createDevice2(nullptr, anonymousParams(type, connectionString)), InvalidParameterException);
 }
 
 TEST_P(ConnectionStringTest, CreateStreamingWrongConnectionString)
@@ -414,7 +422,8 @@ TEST_P(ConnectionStringTest, CreateStreamingWrongConnectionString)
 
     StringPtr connectionString = GetParam();
 
-    ASSERT_THROW(module.createStreaming2(anonymousParams(connectionString)), InvalidParameterException);
+    const ComponentTypePtr type = module.getAvailableStreamingTypes().get("OpenDAQNativeStreaming");
+    ASSERT_THROW(module.createStreaming2(anonymousParams(type, connectionString)), InvalidParameterException);
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -425,7 +434,7 @@ INSTANTIATE_TEST_SUITE_P(
         "drfrfgt",
         "daq.opcua://device8",
         "daqref://devicett3axxr1",
-        "daq.opcua://devicett3axxr1"
+        "daq.opcua://devicett3axxr1",
         "daq.ns://",
         "daq.ns:///",
         "daq.opcua://[::1]"

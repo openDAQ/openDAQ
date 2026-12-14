@@ -27,6 +27,16 @@ daqErrCode daqConnectionParamsBuilder_build(daqConnectionParamsBuilder* self, da
     return reinterpret_cast<daq::IConnectionParamsBuilder*>(self)->build(reinterpret_cast<daq::IConnectionParams**>(params));
 }
 
+daqErrCode daqConnectionParamsBuilder_setComponentType(daqConnectionParamsBuilder* self, daqComponentType* componentType)
+{
+    return reinterpret_cast<daq::IConnectionParamsBuilder*>(self)->setComponentType(reinterpret_cast<daq::IComponentType*>(componentType));
+}
+
+daqErrCode daqConnectionParamsBuilder_getComponentType(daqConnectionParamsBuilder* self, daqComponentType** componentType)
+{
+    return reinterpret_cast<daq::IConnectionParamsBuilder*>(self)->getComponentType(reinterpret_cast<daq::IComponentType**>(componentType));
+}
+
 daqErrCode daqConnectionParamsBuilder_setConnectionString(daqConnectionParamsBuilder* self, daqString* connectionString)
 {
     return reinterpret_cast<daq::IConnectionParamsBuilder*>(self)->setConnectionString(reinterpret_cast<daq::IString*>(connectionString));

@@ -12,7 +12,10 @@ class TestConnectionParams(opendaq_test.TestCase):
         login_builder = opendaq.LoginParametersBuilder()
         login_builder.authentication_method = opendaq.AuthenticationMethod('Anonymous', {}, '')
 
+        device_type = opendaq.DeviceType('OpenDAQNativeConfiguration', 'Native', '', None, 'daq.nd', {})
+
         builder = opendaq.ConnectionParamsBuilder()
+        builder.component_type = device_type
         builder.connection_string = 'daq.nd://127.0.0.1:7443'
         builder.config = config
         builder.transport_option = opendaq.TransportOptionBuilder('tls').build()
@@ -20,12 +23,14 @@ class TestConnectionParams(opendaq_test.TestCase):
         # A getter leaks a reference to an object Python still holds
         del config, login_builder
 
+        self.assertEqual(builder.component_type.id, 'OpenDAQNativeConfiguration')
         self.assertEqual(builder.connection_string, 'daq.nd://127.0.0.1:7443')
         self.assertTrue(builder.config.has_property('Name'))
         self.assertEqual(builder.transport_option.id, 'tls')
         self.assertEqual(builder.login_parameters.authentication_method.id, 'Anonymous')
 
         params = builder.build()
+        self.assertEqual(params.component_type.id, 'OpenDAQNativeConfiguration')
         self.assertEqual(params.connection_string, 'daq.nd://127.0.0.1:7443')
         self.assertTrue(params.config.has_property('Name'))
         self.assertEqual(params.transport_option.id, 'tls')
@@ -39,6 +44,7 @@ class TestModule(opendaq_test.TestCase):
                       if m.module_info.id == 'ReferenceDevice')
 
         builder = opendaq.ConnectionParamsBuilder()
+        builder.component_type = module.available_device_types['daqref']
         builder.connection_string = 'daqref://device0'
         params = builder.build()
 

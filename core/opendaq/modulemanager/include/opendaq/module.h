@@ -180,6 +180,7 @@ DECLARE_OPENDAQ_INTERFACE(IModule, IBaseObject)
      * @param[out] device The created device
      * @param parent The parent component of the device
      * @param params The connection parameters
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the parameters don't fit a device type of the module.
      * @retval OPENDAQ_ERR_AUTHENTICATION_FAILED when the endpoint rejects the login parameters.
      *
      * The device is not added as a sub-device of the parent, only returned.
@@ -190,7 +191,7 @@ DECLARE_OPENDAQ_INTERFACE(IModule, IBaseObject)
      * @brief Creates a streaming object that connects to the streaming the connection parameters describe.
      * @param[out] streaming The created streaming
      * @param params The connection parameters
-     * @retval OPENDAQ_ERR_INVALIDPARAMETER when no streaming type matches the connection string.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the parameters don't fit a streaming type of the module.
      * @retval OPENDAQ_ERR_AUTHENTICATION_FAILED when the endpoint rejects the login parameters.
      */
     virtual ErrCode INTERFACE_FUNC createStreaming2(IStreaming** streaming, IConnectionParams* params) = 0;

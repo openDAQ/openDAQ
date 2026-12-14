@@ -88,9 +88,6 @@ private:
                             const DictPtr<IString, IString>& userCredentials,
                             Bool remote);
 
-    static void PopulateDeviceTypeConfigFromConnStrOptions(PropertyObjectPtr& deviceTypeConfig,
-                                                           const std::vector<std::pair<std::string, std::string>>& options);
-
     DeviceInfoPtr getSmartConnectionDeviceInfo(const StringPtr& inputConnectionString) const;
     DeviceInfoPtr getDiscoveredDeviceInfo(const DeviceInfoPtr& deviceInfo) const;
     DeviceTypePtr chooseDeviceType(const DeviceInfoPtr& info,

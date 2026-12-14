@@ -137,6 +137,18 @@ StringPtr SelectConnectionString(const StringPtr& connectionString, const AddCon
     return configConnectionString;
 }
 
+// An add config without a connection string is a template, applied to a clone with the connection string
+template <typename PrivateInterface, typename AddConfigPtr>
+AddConfigPtr WithConnectionString(const AddConfigPtr& addConfig, const StringPtr& connectionString)
+{
+    if (addConfig.getConnectionString().assigned())
+        return addConfig;
+
+    const AddConfigPtr clone = addConfig.template asPtr<IPropertyObjectInternal>(true).clone();
+    clone.template asPtr<PrivateInterface>().setConnectionString(connectionString);
+    return clone;
+}
+
 ModuleManagerImpl::ModuleManagerImpl(const BaseObjectPtr& path, const CredentialProviderPtr& credentialProvider)
     : authenticatedModulesOnly(false)
     , moduleAuthenticator(nullptr)
@@ -930,7 +942,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     else if (const auto info = findDiscoveredDeviceInfo(connectionStringPtr); info.assigned())
         capabilities = info.getServerCapabilities();
 
-    const DeviceInfoConfigPtr deviceInfo = DeviceInfo(connectionStringPtr);
+    const DeviceInfoConfigPtr deviceInfo = DeviceInfo(fields.toString());
     for (const auto& capability : capabilities)
         deviceInfo.asPtr<IDeviceInfoInternal>().addServerCapability(capability);
 
@@ -960,7 +972,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     const auto toAddDeviceConfig = [&]() -> AddDeviceConfigPtr
     {
         if (inputAddDeviceConfig.assigned())
-            return inputAddDeviceConfig;
+            return WithConnectionString<IAddDeviceConfigPrivate>(inputAddDeviceConfig, deviceInfo.getConnectionString());
 
         const auto deviceType = selectDeviceType();
         if (inputConfig.assigned())
@@ -1013,8 +1025,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     connectionStringPtr = resolveConnectionString(addDeviceConfig);
 
     // Connect through the module that has the device type
-    PropertyObjectPtr deviceTypeConfig = addDeviceConfig.getTypeConfig();
-    PopulateDeviceTypeConfigFromConnStrOptions(deviceTypeConfig, fields.options);
+    const PropertyObjectPtr deviceTypeConfig = addDeviceConfig.getTypeConfig();
 
     const AuthenticationConfigPtr authenticationConfig = addDeviceConfig.getAuthenticationConfig();
     const auto paramsBuilder =
@@ -1263,16 +1274,6 @@ StringPtr ModuleManagerImpl::ConvertIfOldIdProtocol(const StringPtr& id)
     if (id == "openDAQ OpcUa")
         return "OpenDAQOPCUA";
     return id;
-}
-
-void ModuleManagerImpl::PopulateDeviceTypeConfigFromConnStrOptions(PropertyObjectPtr& deviceTypeConfig,
-                                                                   const std::vector<std::pair<std::string, std::string>>& options)
-{
-    for (const auto& [key, value] : options)
-    {
-        if (deviceTypeConfig.hasProperty(key))
-            deviceTypeConfig.setPropertyValue(key, EvalValue(value));
-    }
 }
 
 ErrCode ModuleManagerImpl::createFunctionBlock(IFunctionBlock** functionBlock, IString* id, IComponent* parent, IPropertyObject* config, IString* localId)
@@ -1746,7 +1747,7 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
     const auto toAddStreamingConfig = [&]() -> AddStreamingConfigPtr
     {
         if (inputAddStreamingConfig.assigned())
-            return inputAddStreamingConfig;
+            return WithConnectionString<IAddStreamingConfigPrivate>(inputAddStreamingConfig, inputConnectionString);
 
         if (!config.assigned())
             return AddStreamingConfig(configType, capabilities, inputConnectionString);
@@ -1757,6 +1758,7 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
     };
 
     const AddStreamingConfigPtr unboundAddStreamingConfig = toAddStreamingConfig();
+    const StringPtr streamingConnectionString = unboundAddStreamingConfig.getConnectionString();
 
     // Binding drops the supplied credentials, so they are taken before.
     const DictPtr<IString, IString> userCredentials = GetSuppliedCredential(unboundAddStreamingConfig);
@@ -1783,7 +1785,7 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
         try
         {
             const auto paramsBuilder =
-                ConnectionParamsBuilder().setComponentType(streamingType).setConnectionString(inputConnectionString).setConfig(streamingTypeConfig);
+                ConnectionParamsBuilder().setComponentType(streamingType).setConnectionString(streamingConnectionString).setConfig(streamingTypeConfig);
             if (authenticationConfig.assigned())
             {
                 StringPtr manufacturer, serialNumber, model, displayName;

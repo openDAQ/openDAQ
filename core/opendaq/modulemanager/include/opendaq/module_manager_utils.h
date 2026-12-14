@@ -113,6 +113,7 @@ DECLARE_OPENDAQ_INTERFACE(IModuleManagerUtils, IBaseObject)
      * @retval OPENDAQ_ERR_INVALIDPARAMETER when a connection string is given with an `IAddStreamingConfig` that has one.
      *
      * The connection string of an `IAddStreamingConfig` takes the place of the connection string, which is then empty.
+     * An `IAddStreamingConfig` without one is applied to a copy of the config.
      * With an add streaming config, the module that has its Streaming type creates the streaming connection.
      * Otherwise the first module that has a Streaming type with the connection string's prefix creates it.
      * Streaming connection strings are always protocol-specific, never `daq://`.

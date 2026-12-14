@@ -82,6 +82,7 @@ public:
                                    Bool scanOnAdd,
                                    const ListPtr<IServerCapability>& capabilities = nullptr,
                                    Int addressPort = -1);
+    static StringPtr selectConnectionString(const DeviceTypePtr& deviceType, const DeviceInfoPtr& deviceInfo);
 
 protected:
     ErrCode serializeCustomValues(ISerializer* serializer, bool forUpdate) override;
@@ -91,7 +92,6 @@ protected:
                                    bool forUpdate) override;
 
 private:
-    static StringPtr selectConnectionString(const DeviceTypePtr& deviceType, const DeviceInfoPtr& deviceInfo);
     static bool takesStreamings(const DeviceTypePtr& deviceType);
     DeviceTypePtr deviceType;
     // Marked by the server that receives the config - not a property, so it's never serialized nor compared

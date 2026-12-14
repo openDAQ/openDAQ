@@ -1,4 +1,6 @@
 #include <opendaq/add_device_config_legacy.h>
+#include <opendaq/add_device_config_impl.h>
+#include <opendaq/add_device_config_private_ptr.h>
 #include <opendaq/address_info_utils.h>
 #include <opendaq/add_component_config_factory.h>
 #include <opendaq/streaming_type_utils.h>
@@ -240,6 +242,11 @@ AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectPtr& input,
         detail::translateTypeConfig(streamingConfig.getTypeConfig(), detail::sectionOf(streamingSection, typeId), general);
         applyLegacyCredentials(streamingConfig.getAuthenticationConfig(), streamingConfig.getTypeConfig());
     }
+
+    // Applied again, as the translated legacy values replaced the options the Add device config was created with
+    const StringPtr connectionString = AddDeviceConfigImpl::selectConnectionString(deviceType, deviceInfo);
+    if (connectionString.assigned() && connectionString.getLength() > 0 && !utils::isPrefix(connectionString))
+        config.asPtr<IAddDeviceConfigPrivate>().setConnectionString(connectionString);
 
     const StringPtr addressType = general.getPropertyValue(LegacyAddDeviceConfig::PrimaryAddressType);
     if (addressType == LegacyAddDeviceConfig::IPv6)

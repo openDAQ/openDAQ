@@ -334,6 +334,8 @@ Those <<device>>s are assumed to be running a {mdns-wiki}[mDNS] discovery servic
 advertising the `_opcua-tcp._tcp.local.` service, with a `TXT` record entry of `caps=TMS` if device is openDAQ(TM) OPC UA-supported,
 a {mdns-wiki}[mDNS] discovery service, advertising the `_opendaq-streaming-native._tcp.local.` service, with a `TXT` record entry of `caps=OPENDAQ_NS` if device is Native-streaming-supported.
 and a {mdns-wiki}[mDNS] discovery service, advertising the `_streaming-lt._tcp.local.` service, with a `TXT` record entry of `caps=LT` if device is Websocket-streaming-supported.
+A discovered service lists every address announced for its host.
+Devices that announce a service under the same instance name, such as devices without a manufacturer and serial number on hosts with the same name, appear as one device with the addresses of all of them and the port and `TXT` record of only one of them.
 
 [#opc_foundation]
 == OPC Foundation

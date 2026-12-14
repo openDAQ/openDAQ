@@ -30,7 +30,9 @@ public:
     static AddDeviceConfigPtr bound(const InstancePtr& instance, const AddDeviceConfigPtr& config)
     {
         return config.asPtr<IAddDeviceConfigPrivate>().bind(
-            instance.getAvailableDeviceTypes(), instance.getModuleManager().asPtr<IModuleManagerUtils>().getAvailableStreamingTypes());
+            instance.getAvailableDeviceTypes(),
+            instance.getModuleManager().asPtr<IModuleManagerUtils>().getAvailableStreamingTypes(),
+            nullptr);
     }
 };
 

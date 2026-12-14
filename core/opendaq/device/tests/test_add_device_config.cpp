@@ -234,7 +234,7 @@ TEST_F(AddDeviceConfigTest, RemoteMarkIsKeptByCloneButNotByBind)
 
     const AddDeviceConfigPtr cloned = config.asPtr<IPropertyObjectInternal>().clone();
     ASSERT_TRUE(cloned.asPtr<IAddDeviceConfigPrivate>().getRemote());
-    const auto bound = configPrivate.bind(Dict<IString, IDeviceType>({{"dev", deviceType}}), Dict<IString, IStreamingType>());
+    const auto bound = configPrivate.bind(Dict<IString, IDeviceType>({{"dev", deviceType}}), Dict<IString, IStreamingType>(), nullptr);
     ASSERT_FALSE(bound.asPtr<IAddDeviceConfigPrivate>().getRemote());
 }
 
@@ -761,7 +761,7 @@ TEST_F(AddDeviceConfigTest, BindDeserializedWireForm)
 
     const AddDeviceConfigPtr deserialized = deserialize(serialize(config)).asPtr<IAddDeviceConfig>();
     const auto bound =
-        deserialized.asPtr<IAddDeviceConfigPrivate>().bind(Dict<IString, IDeviceType>({{"dev", deviceType}}), streamingTypes);
+        deserialized.asPtr<IAddDeviceConfigPrivate>().bind(Dict<IString, IDeviceType>({{"dev", deviceType}}), streamingTypes, nullptr);
     ASSERT_EQ(bound.getDeviceType().getObject(), deviceType.getObject());
 
     const auto boundOptions = bound.getStreamingOptions();
@@ -774,7 +774,7 @@ TEST_F(AddDeviceConfigTest, BindUnknownDeviceType)
     const auto config = createMirroredConfig();
     const auto deviceTypes = Dict<IString, IDeviceType>({{"otherDev", createDeviceType(DeviceKind::Mirrored)}});
 
-    ASSERT_THROW(config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, nullptr), NotFoundException);
+    ASSERT_THROW(config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, nullptr, nullptr), NotFoundException);
 }
 
 TEST_F(AddDeviceConfigTest, BindOtherSavedObjectIsNull)
@@ -833,7 +833,7 @@ TEST_F(AddDeviceConfigTest, BindDropsUnknownStreamingType)
     const auto deviceTypes = Dict<IString, IDeviceType>({{"dev", config.getDeviceType()}});
     const auto streamingTypes = Dict<IString, IStreamingType>({{"linked", createStreamingType("linked", "dev")}});
 
-    const auto boundOptions = config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, streamingTypes).getStreamingOptions();
+    const auto boundOptions = config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, streamingTypes, nullptr).getStreamingOptions();
     ASSERT_FALSE(boundOptions.getStreamingType().assigned());
     ASSERT_EQ(boundOptions.getAvailableStreamingConfigs().getCount(), 0u);
 }
@@ -904,7 +904,7 @@ TEST_F(AddDeviceConfigTest, StreamingConfigBindRebindsToGivenType)
         StreamingTypeBuilder().setId("a").setName("a").setConnectionStringPrefix("a").setDefaultConfig(givenTypeNestedConfig).build();
 
     const AddStreamingConfigPtr boundConfig =
-        unboundConfig.asPtr<IAddStreamingConfigPrivate>().bind(Dict<IString, IStreamingType>({{"a", givenType}}));
+        unboundConfig.asPtr<IAddStreamingConfigPrivate>().bind(Dict<IString, IStreamingType>({{"a", givenType}}), nullptr);
 
     const PropertyObjectPtr boundTypeConfig = boundConfig.getTypeConfig();
     ASSERT_EQ(boundConfig.getStreamingType(), givenType);
@@ -918,8 +918,8 @@ TEST_F(AddDeviceConfigTest, StreamingConfigBindUnknownType)
     const AddStreamingConfigPtr unboundConfig = AddStreamingConfig(createStreamingType("a"));
     const AddStreamingConfigPrivatePtr unboundConfigPrivate = unboundConfig.asPtr<IAddStreamingConfigPrivate>();
 
-    ASSERT_THROW(unboundConfigPrivate.bind(Dict<IString, IStreamingType>({{"b", createStreamingType("b")}})), NotFoundException);
-    ASSERT_THROW(unboundConfigPrivate.bind(nullptr), NotFoundException);
+    ASSERT_THROW(unboundConfigPrivate.bind(Dict<IString, IStreamingType>({{"b", createStreamingType("b")}}), nullptr), NotFoundException);
+    ASSERT_THROW(unboundConfigPrivate.bind(nullptr, nullptr), NotFoundException);
 }
 
 TEST_F(AddDeviceConfigTest, StreamingConfigBindKeepsSetTransportOptionTheCapabilityDoesNotList)
@@ -970,7 +970,7 @@ TEST_F(AddDeviceConfigTest, StreamingConfigBindDropsCredentialsOfAuthenticatedTy
     unboundAuthenticationConfig.setSuppliedCredential(Dict<IString, IString>({{"UserName", "user"}, {"Password", "pw"}}));
 
     const AddStreamingConfigPtr boundConfig =
-        unboundConfig.asPtr<IAddStreamingConfigPrivate>().bind(Dict<IString, IStreamingType>({{"a", streamingType}}));
+        unboundConfig.asPtr<IAddStreamingConfigPrivate>().bind(Dict<IString, IStreamingType>({{"a", streamingType}}), nullptr);
 
     const PropertyObjectPtr boundTypeConfig = boundConfig.getTypeConfig();
     ASSERT_EQ(boundTypeConfig.getPropertyValue("Username"), "");
@@ -990,7 +990,7 @@ TEST_F(AddDeviceConfigTest, StreamingConfigBindKeepsCredentialPropsOfTypeWithout
     unboundTypeConfig.setPropertyValue("Password", "pw");
 
     const AddStreamingConfigPtr boundConfig =
-        unboundConfig.asPtr<IAddStreamingConfigPrivate>().bind(Dict<IString, IStreamingType>({{"a", streamingType}}));
+        unboundConfig.asPtr<IAddStreamingConfigPrivate>().bind(Dict<IString, IStreamingType>({{"a", streamingType}}), nullptr);
 
     const PropertyObjectPtr boundTypeConfig = boundConfig.getTypeConfig();
     ASSERT_EQ(boundTypeConfig.getPropertyValue("Username"), "user");

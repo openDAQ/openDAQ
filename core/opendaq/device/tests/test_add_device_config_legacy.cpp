@@ -811,7 +811,8 @@ TEST_F(AddDeviceConfigLegacyTest, BindClearsCredsAndPropsOfAuthenticatedTypes)
     streamingConfig.getAuthenticationConfig().setAuthenticationMethod(StandardUserNamePasswordId);
     streamingConfig.getAuthenticationConfig().setSuppliedCredential(credential("streaminguser", "streamingpw"));
 
-    const auto bound = config.asPtr<IAddDeviceConfigPrivate>().bind(Dict<IString, IDeviceType>({{"dev", deviceType}}), authenticatedTypes);
+    const auto bound =
+        config.asPtr<IAddDeviceConfigPrivate>().bind(Dict<IString, IDeviceType>({{"dev", deviceType}}), authenticatedTypes, nullptr);
 
     const auto boundTypeConfig = bound.getTypeConfig();
     ASSERT_EQ(boundTypeConfig.getPropertyValue("Username"), "");
@@ -837,7 +838,8 @@ TEST_F(AddDeviceConfigLegacyTest, BindKeepsCredPropsOfTypesWithoutModernAuth)
     streamingTypeConfig.setPropertyValue("Username", "streaminguser");
     streamingTypeConfig.setPropertyValue("Password", "streamingpw");
 
-    const auto bound = config.asPtr<IAddDeviceConfigPrivate>().bind(Dict<IString, IDeviceType>({{"dev", deviceType}}), streamingTypes);
+    const auto bound =
+        config.asPtr<IAddDeviceConfigPrivate>().bind(Dict<IString, IDeviceType>({{"dev", deviceType}}), streamingTypes, nullptr);
 
     const auto boundTypeConfig = bound.getTypeConfig();
     ASSERT_EQ(boundTypeConfig.getPropertyValue("Username"), "user");

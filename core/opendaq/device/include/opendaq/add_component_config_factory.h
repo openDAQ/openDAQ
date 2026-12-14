@@ -80,6 +80,8 @@ inline AddDeviceConfigPtr BoundAddDeviceConfig(const SerializedObjectPtr& saved,
  * @brief Creates a streaming config with the default config of the Streaming type.
  * @param streamingType The Streaming type
  * @param capabilities The server capabilities of the device
+ *
+ * The capabilities filter the transport options as the device info's capabilities do for `AddDeviceConfig`.
  */
 inline AddStreamingConfigPtr AddStreamingConfig(const StreamingTypePtr& streamingType,
                                                 const ListPtr<IServerCapability>& capabilities = nullptr)

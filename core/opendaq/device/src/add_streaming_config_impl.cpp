@@ -1,4 +1,6 @@
 #include <opendaq/add_streaming_config_impl.h>
+#include <opendaq/add_transport_config_impl.h>
+#include <opendaq/streaming_type_utils.h>
 #include <coreobjects/property_factory.h>
 #include <opendaq/add_component_config_factory.h>
 #include <opendaq/authentication_method_factory.h>
@@ -21,6 +23,8 @@ AddStreamingConfigImpl::AddStreamingConfigImpl(const StreamingTypePtr& streaming
     Super::addProperty(ObjectProperty(add_streaming_config::TypeConfig, streamingType.createDefaultConfig()));
     if (const auto authenticationConfig = streamingType.createAuthenticationConfig(); authenticationConfig.assigned())
         Super::addProperty(ObjectProperty(add_streaming_config::AuthenticationConfig, authenticationConfig));
+    nested_transport_config::add(
+        objPtr, streamingType, findCapabilityWithPrefix(capabilities, streamingType.getConnectionStringPrefix()), -1);
 }
 
 AddStreamingConfigImpl::AddStreamingConfigImpl(const StreamingTypePtr& streamingType, Partial)
@@ -54,6 +58,11 @@ ErrCode AddStreamingConfigImpl::getAuthenticationConfig(IAuthenticationConfig** 
                       ? objPtr.getPropertyValue(add_streaming_config::AuthenticationConfig).asPtr<IAuthenticationConfig>().detach()
                       : nullptr;
     });
+}
+
+ErrCode AddStreamingConfigImpl::getTransportConfig(IAddTransportConfig** config)
+{
+    return nested_transport_config::get(objPtr, config);
 }
 
 ErrCode AddStreamingConfigImpl::bind(IDict* streamingTypes, IAddStreamingConfig** bound)
@@ -106,6 +115,15 @@ ErrCode AddStreamingConfigImpl::clone(IPropertyObject** cloned)
         dynamic_cast<AddStreamingConfigImpl*>(obj.getObject())->configureClonedMembers(getCloneParameters());
         *cloned = obj.detach();
     });
+}
+
+ErrCode AddStreamingConfigImpl::updateInternal(ISerializedObject* obj, IBaseObject* context)
+{
+    const ErrCode errCode = Super::updateInternal(obj, context);
+    if (OPENDAQ_FAILED(errCode) || errCode == OPENDAQ_IGNORED)
+        return errCode;
+
+    return nested_transport_config::loadSelection(obj, objPtr, streamingType);
 }
 
 ErrCode AddStreamingConfigImpl::getSerializeId(ConstCharPtr* id) const

@@ -67,4 +67,13 @@ void defineIAddStreamingConfig(pybind11::module_ m, PyDaqIntf<daq::IAddStreaming
         },
         py::return_value_policy::take_ownership,
         "Gets the authentication config used when adding the streaming.");
+    cls.def_property_readonly("transport_config",
+        [](daq::IAddStreamingConfig *object)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::AddStreamingConfigPtr::Borrow(object);
+            return objectPtr.getTransportConfig().detach();
+        },
+        py::return_value_policy::take_ownership,
+        "Gets the transport config used when adding the streaming.");
 }

@@ -1212,6 +1212,18 @@ TEST_F(ModuleManagerAddConfigTest, CreateDevicePassesBoundTypeConfigWithOptions)
     ASSERT_EQ(config.getTypeConfig().getPropertyValue("Port"), 7420);
 }
 
+TEST_F(ModuleManagerAddConfigTest, CreateDeviceParsesConnectionString)
+{
+    const ModuleManagerUtilsPtr utils = manager;
+    const auto parent = Component(NullContext(), nullptr, "parent");
+
+    utils.createDevice("extdev://x:7421/path?Port=1", parent);
+    ASSERT_EQ(module->createdConnectionStrings, List<IString>("extdev://x:7421/path"));
+
+    ASSERT_THROW(utils.createDevice("extdev://x?Port", parent), InvalidParameterException);
+    ASSERT_EQ(module->createdConnectionStrings.getCount(), 1u);
+}
+
 TEST_F(ModuleManagerAddConfigTest, CreateDeviceResolvesSmartForConfigType)
 {
     const auto info = deviceInfo("x://smart", {{"mockdev", cfg}, {"extdev", cfg}});

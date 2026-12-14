@@ -28,7 +28,6 @@
 #include <functional>
 #include <map>
 #include <opendaq/module_ptr.h>
-#include <tsl/ordered_map.h>
 #include <daq_discovery/daq_discovery_client.h>
 #include <opendaq/module_authenticator_ptr.h>
 #include <opendaq/authentication_config_ptr.h>
@@ -90,10 +89,7 @@ private:
                             Bool remote);
 
     static void PopulateDeviceTypeConfigFromConnStrOptions(PropertyObjectPtr& deviceTypeConfig,
-                                                           const tsl::ordered_map<std::string, ObjectPtr<IBaseObject>>& options);
-
-    std::string getPrefixFromConnectionString(std::string connectionString) const;
-    static std::pair<std::string, tsl::ordered_map<std::string, BaseObjectPtr>> SplitConnectionStringAndOptions(const std::string& connectionString);
+                                                           const std::vector<std::pair<std::string, std::string>>& options);
 
     DeviceInfoPtr getSmartConnectionDeviceInfo(const StringPtr& inputConnectionString) const;
     DeviceInfoPtr getDiscoveredDeviceInfo(const DeviceInfoPtr& deviceInfo) const;

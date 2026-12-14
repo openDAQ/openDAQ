@@ -57,6 +57,7 @@
 #include <opendaq/add_streaming_config_ptr.h>
 #include <opendaq/add_streaming_options_ptr.h>
 #include <opendaq/streaming_type_utils.h>
+#include <opendaq/utils/connection_string_fields.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -103,6 +104,14 @@ inline ErrCode CheckKindAllowed(const DeviceTypePtr& deviceType, bool asChild)
     return DAQ_MAKE_ERROR_INFO(
         OPENDAQ_ERR_INVALIDPARAMETER,
         fmt::format(R"(Device type "{}" is not of Root kind and cannot be set as the root device)", deviceType.getId()));
+}
+
+// A connection string the parser rejects, such as a prefix alone, gives the text before "://"
+inline std::string GetConnectionStringPrefix(const std::string& connectionString)
+{
+    if (const auto fields = utils::ConnectionStringFields::tryParse(connectionString))
+        return fields->prefix;
+    return connectionString.substr(0, connectionString.find("://"));
 }
 
 template <typename TypePtr, typename Types>
@@ -822,17 +831,34 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
                                             const ComponentPtr& parent,
                                             const PropertyObjectPtr& inputConfig)
 {
-    // Parse the connection string
-    const auto [pureConnectionString, connectionStringOptions] = SplitConnectionStringAndOptions(connectionString);
-    auto connectionStringPtr = String(pureConnectionString);
-    if (connectionStringPtr.getLength() == 0)
+    if (connectionString.getLength() == 0)
     {
         DAQ_THROW_EXCEPTION(ArgumentNullException, "Connection string is not set or empty");
     }
 
+    // Parse the connection string
+    const auto parseConnectionString = [&connectionString]
+    {
+        try
+        {
+            return utils::ConnectionStringFields::parse(connectionString.toStdString());
+        }
+        catch (const std::invalid_argument& e)
+        {
+            DAQ_THROW_EXCEPTION(InvalidParameterException, "{}", e.what());
+        }
+    };
+    const auto fields = parseConnectionString();
+    const std::string prefix = fields.prefix;
+    const bool useSmartConnection = fields.isSmart();
+    const auto toStrippedConnectionString = [](utils::ConnectionStringFields stripped)
+    {
+        stripped.options.clear();
+        return String(stripped.toString());
+    };
+    StringPtr connectionStringPtr = toStrippedConnectionString(fields);
+
     const bool asChild = parent.assigned();
-    const std::string prefix = getPrefixFromConnectionString(connectionStringPtr);
-    const bool useSmartConnection = (prefix == "daq");
 
     DictPtr<IString, IDeviceType> deviceTypes;
     checkErrorInfo(getAvailableDeviceTypes(&deviceTypes));
@@ -974,7 +1000,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
 
     // Connect through the module that has the device type
     PropertyObjectPtr deviceTypeConfig = addDeviceConfig.getTypeConfig();
-    PopulateDeviceTypeConfigFromConnStrOptions(deviceTypeConfig, connectionStringOptions);
+    PopulateDeviceTypeConfigFromConnStrOptions(deviceTypeConfig, fields.options);
 
     const AuthenticationConfigPtr authenticationConfig = addDeviceConfig.getAuthenticationConfig();
     const auto paramsBuilder =
@@ -1225,14 +1251,13 @@ StringPtr ModuleManagerImpl::ConvertIfOldIdProtocol(const StringPtr& id)
     return id;
 }
 
-void ModuleManagerImpl::PopulateDeviceTypeConfigFromConnStrOptions(
-    PropertyObjectPtr& deviceTypeConfig,
-    const tsl::ordered_map<std::string, ObjectPtr<IBaseObject>>& options)
+void ModuleManagerImpl::PopulateDeviceTypeConfigFromConnStrOptions(PropertyObjectPtr& deviceTypeConfig,
+                                                                   const std::vector<std::pair<std::string, std::string>>& options)
 {
-    for (const auto& item: options)
+    for (const auto& [key, value] : options)
     {
-        if (deviceTypeConfig.hasProperty(item.first))
-            deviceTypeConfig.setPropertyValue(item.first, item.second);
+        if (deviceTypeConfig.hasProperty(key))
+            deviceTypeConfig.setPropertyValue(key, EvalValue(value));
     }
 }
 
@@ -1573,7 +1598,7 @@ DeviceTypePtr ModuleManagerImpl::chooseDeviceType(const DeviceInfoPtr& info,
     const auto capabilities = info.getServerCapabilities();
     if (capabilities.getCount() == 0)
     {
-        const std::string connectionStringPrefix = getPrefixFromConnectionString(info.getConnectionString());
+        const std::string connectionStringPrefix = GetConnectionStringPrefix(info.getConnectionString());
         if (prefix.getLength() > 0 && prefix != connectionStringPrefix)
         {
             DAQ_THROW_EXCEPTION(InvalidParameterException,
@@ -1679,7 +1704,7 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
     checkErrorInfo(getAvailableStreamingTypes(&streamingTypes));
 
     // Turn the input into an add streaming config. No code below reads the input config.
-    const std::string prefix = getPrefixFromConnectionString(connectionString);
+    const std::string prefix = GetConnectionStringPrefix(connectionString);
     AddStreamingConfigPtr unboundAddStreamingConfig = config.asPtrOrNull<IAddStreamingConfig>(true);
     if (!unboundAddStreamingConfig.assigned())
     {
@@ -1898,50 +1923,6 @@ void ModuleManagerImpl::onCompleteCapabilities(const DevicePtr& device, const De
                                             ? discoveredDeviceInfo
                                             : getDiscoveredDeviceInfo(device.getInfo()));
     completeServerCapabilities(device);
-}
-
-std::string ModuleManagerImpl::getPrefixFromConnectionString(std::string connectionString) const
-{
-    try
-    {
-        return connectionString.substr(0, connectionString.find("://"));
-    }
-    catch(...)
-    {
-        LOG_W("Connection string has no prefix denoted by the \"://\" delimiter")
-    }
-
-    return "";
-}
-
-std::pair<std::string, tsl::ordered_map<std::string, BaseObjectPtr>> ModuleManagerImpl::SplitConnectionStringAndOptions(
-    const std::string& connectionString)
-{
-    std::vector<std::string> strs1;
-    boost::split(strs1, connectionString, boost::is_any_of("?"));
-
-    if (strs1.size() == 1)
-        return std::make_pair(strs1[0], tsl::ordered_map<std::string, BaseObjectPtr> {});
-
-    if (strs1.size() != 2)
-        DAQ_THROW_EXCEPTION(InvalidParameterException, "Invalid connection string");
-
-    std::vector<std::string> options;
-    boost::split(options, strs1[1], boost::is_any_of("&"));
-
-    tsl::ordered_map<std::string, BaseObjectPtr> optionsMap;
-    for (const auto& option: options)
-    {
-        std::vector<std::string> keyAndValue;
-        boost::split(keyAndValue, option, boost::is_any_of("="));
-        if (keyAndValue.size() != 2)
-            DAQ_THROW_EXCEPTION(InvalidParameterException, "Invalid connection string");
-
-        BaseObjectPtr value = EvalValue(keyAndValue[1]);
-        optionsMap.insert({keyAndValue[0], value});
-    }
-
-    return std::make_pair(strs1[0], optionsMap);
 }
 
 void ModuleManagerImpl::ReplaceSubDeviceOldProtocolIds(const DevicePtr& device)

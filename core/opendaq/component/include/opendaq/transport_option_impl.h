@@ -49,4 +49,13 @@ public:
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
 };
 
+namespace nested_transport_options
+{
+inline constexpr const char* AvailableTransportOptions = "AvailableTransportOptions";
+
+PUBLIC_EXPORT PropertyObjectPtr create(const DictPtr<IString, ITransportOption>& options);
+PUBLIC_EXPORT DictPtr<IString, ITransportOption> get(const PropertyObjectPtr& owner,
+                                                     const StringPtr& propertyName = AvailableTransportOptions);
+}
+
 END_NAMESPACE_OPENDAQ

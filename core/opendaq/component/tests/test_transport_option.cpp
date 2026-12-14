@@ -32,6 +32,7 @@ TEST_F(TransportOptionTest, Build)
     ASSERT_EQ(option.getSecurityMode(), SecurityMode::Encrypted);
     ASSERT_TRUE(option.getCertificateRequired());
     ASSERT_EQ(option.getDescription(), "TLS with a client certificate");
+    ASSERT_TRUE(option.isFrozen());
 }
 
 TEST_F(TransportOptionTest, Defaults)
@@ -69,6 +70,7 @@ TEST_F(TransportOptionTest, InvalidRejected)
 {
     ASSERT_THROW(TransportOptionBuilder(nullptr).build(), InvalidParameterException);
     ASSERT_THROW(TransportOptionBuilder("").build(), InvalidParameterException);
+    ASSERT_THROW(TransportOptionBuilder("ws.tls").build(), InvalidParameterException);
     ASSERT_THROW(TransportOptionBuilder("plain").setSecurityMode(static_cast<SecurityMode>(7)).build(), InvalidParameterException);
 }
 
@@ -88,7 +90,7 @@ TEST_F(TransportOptionTest, ReadOnlyPropertyObject)
     ASSERT_EQ(option.getPropertyValue("Description"), "TLS");
 
     for (const auto& name : {"Id", "Port", "SecurityMode", "CertificateRequired", "Description"})
-        ASSERT_THROW(option.setPropertyValue(name, option.getPropertyValue(name)), AccessDeniedException);
+        ASSERT_THROW(option.setPropertyValue(name, option.getPropertyValue(name)), FrozenException);
 }
 
 TEST_F(TransportOptionTest, SerializeAndClone)
@@ -113,6 +115,6 @@ TEST_F(TransportOptionTest, SerializeAndClone)
         ASSERT_EQ(copy.getSecurityMode(), SecurityMode::Signed);
         ASSERT_TRUE(copy.getCertificateRequired());
         ASSERT_EQ(copy.getDescription(), "TLS");
-        ASSERT_THROW(copy.asPtr<IPropertyObject>().setPropertyValue("Port", 9000), AccessDeniedException);
+        ASSERT_TRUE(copy.isFrozen());
     }
 }

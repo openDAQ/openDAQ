@@ -17,6 +17,7 @@ TEST_F(DeviceTypeTest, TransportOptions)
 {
     ASSERT_EQ(DeviceType("id", "name", "description", "prefix").getAvailableTransportOptions().getCount(), 0u);
     ASSERT_EQ(DeviceTypeBuilder().setId("id").build().getAvailableTransportOptions().getCount(), 0u);
+    ASSERT_THROW(DeviceTypeBuilder().getAvailableTransportOptions().set("tls", TestTransportOption("tls", 7421)), FrozenException);
 
     auto options = TransportOptionsById({TestTransportOption("tls", 7421, SecurityMode::Encrypted), TestTransportOption("plain", 7420)});
     const auto builder = DeviceTypeBuilder()
@@ -24,9 +25,10 @@ TEST_F(DeviceTypeTest, TransportOptions)
                              .setAvailableTransportOptions(TransportOptionsById({TestTransportOption("https", 443)}))
                              .setAvailableTransportOptions(options);
 
-    // The builder and the type keep a copy: changing the dictionary afterwards changes nothing
+    // The builder keeps a copy: changing the dictionary afterwards changes nothing
     options.set("wss", TestTransportOption("wss", 7443));
     ASSERT_EQ(builder.getAvailableTransportOptions().getKeyList(), List<IString>("tls", "plain"));
+    ASSERT_THROW(builder.getAvailableTransportOptions().set("wss", TestTransportOption("wss", 7443)), FrozenException);
 
     const DeviceTypePtr type = builder.build();
     ASSERT_EQ(type.getAvailableTransportOptions().getKeyList(), List<IString>("tls", "plain"));

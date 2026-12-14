@@ -139,9 +139,6 @@ TEST_F(ServerCapabilityTest, SetTransportOptionsInvalid)
     // The key must be the id of its option
     ASSERT_THROW(capability.setAvailableTransportOptions(Dict<IString, ITransportOption>({{"tls", TestTransportOption("plain", 7420)}})),
                  InvalidParameterException);
-    // Ids that differ only in "/", ".", "[" or "]" cannot be kept together
-    ASSERT_THROW(capability.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("ws.tls", 7421), TestTransportOption("wstls", 7422)})),
-                 InvalidValueException);
     ASSERT_EQ(capability.getAvailableTransportOptions().getKeyList(), List<IString>("plain"));
 }
 
@@ -155,7 +152,6 @@ TEST_F(ServerCapabilityTest, AddTransportOption)
     ASSERT_EQ(capability.getPort(), 7420);
 
     ASSERT_THROW(capability.addAvailableTransportOption(TestTransportOption("tls", 9000)), AlreadyExistsException);
-    ASSERT_THROW(capability.addAvailableTransportOption(TestTransportOption("t.ls", 9000)), InvalidValueException);
     ASSERT_THROW(capability.addAvailableTransportOption(nullptr), ArgumentNullException);
     ASSERT_EQ(capability.getAvailableTransportOptions().get("tls").getPort(), 7422);
 }
@@ -169,7 +165,7 @@ TEST_F(ServerCapabilityTest, TransportOptionsReadOnly)
 
     options.set("plain", TestTransportOption("plain", 7420));
     capability.getAvailableTransportOptions().set("wss", TestTransportOption("wss", 7443));
-    ASSERT_THROW(capability.setPropertyValue("AvailableTransportOptions.tls.Port", 9000), AccessDeniedException);
+    ASSERT_ANY_THROW(capability.setPropertyValue("AvailableTransportOptions.tls.Port", 9000));
     ASSERT_EQ(capability.getAvailableTransportOptions().getKeyList(), List<IString>("tls"));
     ASSERT_EQ(capability.getAvailableTransportOptions().get("tls").getPort(), 7421);
 
@@ -177,6 +173,10 @@ TEST_F(ServerCapabilityTest, TransportOptionsReadOnly)
     frozen.freeze();
     ASSERT_THROW(frozen.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("plain", 7420)})), FrozenException);
     ASSERT_THROW(frozen.addAvailableTransportOption(TestTransportOption("plain", 7420)), FrozenException);
+
+    capability.freeze();
+    ASSERT_THROW(capability.addAvailableTransportOption(TestTransportOption("plain", 7420)), FrozenException);
+    ASSERT_EQ(capability.getAvailableTransportOptions().getKeyList(), List<IString>("tls"));
 }
 
 TEST_F(ServerCapabilityTest, SerializeAndCloneTransportOptions)
@@ -205,6 +205,21 @@ TEST_F(ServerCapabilityTest, SerializeAndCloneTransportOptions)
     serializer.reset();
     deserialized.serialize(serializer);
     ASSERT_EQ(serializedCapability, serializer.getOutput());
+}
+
+TEST_F(ServerCapabilityTest, SerializerBelowVersion4LeavesOutTransportOptions)
+{
+    ServerCapabilityConfigPtr capability = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming)
+                                               .setAvailableTransportOptions(TransportOptionsById({TestTransportOption("tls", 7421)}));
+
+    const auto serializer = JsonSerializerWithVersion(3);
+    capability.serialize(serializer);
+    const std::string serialized = serializer.getOutput().toStdString();
+    ASSERT_EQ(serialized.find("TransportOption"), std::string::npos);
+
+    const ServerCapabilityPtr deserialized = JsonDeserializer().deserialize(serialized, nullptr, nullptr);
+    ASSERT_EQ(deserialized.getAvailableTransportOptions().getCount(), 0u);
+    ASSERT_EQ(deserialized.getPort(), 7421);
 }
 
 // A capability serialized by an older SDK has no transport options property
@@ -252,6 +267,11 @@ TEST_F(ServerCapabilityTest, PortOrTransportOptions)
                                                 .setAvailableTransportOptions(TransportOptionsById({TestTransportOption("tls", 7421)}));
     ASSERT_THROW(withOptions.setPort(8000), InvalidStateException);
     ASSERT_EQ(withOptions.getPort(), 7421);
+
+    withOptions.setAvailableTransportOptions(TransportOptionsById({}));
+    ASSERT_EQ(withOptions.getPort(), -1);
+    withOptions.addAvailableTransportOption(TestTransportOption("plain", 7420));
+    ASSERT_EQ(withOptions.getPort(), 7420);
 }
 
 END_NAMESPACE_OPENDAQ

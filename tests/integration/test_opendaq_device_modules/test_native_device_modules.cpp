@@ -5854,6 +5854,7 @@ struct SaveLoadLeaf
     bool authenticated;
     bool secure;
     std::function<void(const AddDeviceConfigPtr&)> configure;
+    std::function<void(const AddDeviceConfigPtr&)> check;
 };
 
 static PropertyObjectPtr SaveLoadLeafServerConfig(const InstancePtr& leaf, uint16_t port, [[maybe_unused]] bool secure)
@@ -5904,6 +5905,24 @@ static InstancePtr CreateSaveLoadGateway(const CredentialProviderPtr& credential
     return gateway;
 }
 
+static void CheckSaveLoadLeaves(const InstancePtr& gateway, const std::vector<SaveLoadLeaf>& setups, const LeafProtocolVersions& protocols)
+{
+    ASSERT_EQ(gateway.getDevices().getCount(), setups.size());
+    for (const auto& device : gateway.getDevices())
+    {
+        const std::string connectionString = device.getInfo().getConnectionString();
+        const auto setup = std::find_if(setups.begin(),
+                                        setups.end(),
+                                        [&connectionString](const SaveLoadLeaf& leaf)
+                                        { return connectionString == "daq.nd://127.0.0.1:" + std::to_string(leaf.port); });
+        ASSERT_NE(setup, setups.end()) << connectionString;
+        const auto protocol = protocols[setup - setups.begin()];
+        ASSERT_EQ(device.getInfo().getConfigurationConnectionInfo().getProtocolVersion(),
+                  std::to_string(protocol != 0 ? protocol : config_protocol::GetLatestConfigProtocolVersion()));
+        setup->check(device.getAddDeviceConfig());
+    }
+}
+
 static CredentialProviderPtr SaveLoadCredentialProvider()
 {
     return FunctionCredentialProvider(Function(
@@ -5919,9 +5938,26 @@ TEST_P(GatewaySaveLoadTest, TreeSurvivesSaveAndLoad)
 {
     const auto& protocols = GetParam();
     const std::vector<SaveLoadLeaf> setups{
-        {7431, false, false, [](const AddDeviceConfigPtr& config) { config.getStreamingOptions().setStreamingType(nullptr); }},
-        {7432, true, false, [](const AddDeviceConfigPtr& config) { test_helpers::setCredentials(config, "user", "pass", false); }},
-        {7433, false, true, [](const AddDeviceConfigPtr&) {}}};
+        {7431,
+         false,
+         false,
+         [](const AddDeviceConfigPtr& config) { config.getStreamingOptions().setStreamingType(nullptr); },
+         [](const AddDeviceConfigPtr& config) { ASSERT_FALSE(config.getStreamingOptions().getStreamingType().assigned()); }},
+        {7432,
+         true,
+         false,
+         [](const AddDeviceConfigPtr& config) { test_helpers::setCredentials(config, "user", "pass", false); },
+         [](const AddDeviceConfigPtr& config) { ASSERT_EQ(config.getAuthenticationConfig().getAuthenticationMethod().getId(), "UserNamePassword"); }},
+        {7433,
+         false,
+         true,
+         [](const AddDeviceConfigPtr&) {},
+         []([[maybe_unused]] const AddDeviceConfigPtr& config)
+         {
+#if NATIVE_STREAMING_ENABLE_TLS
+             ASSERT_EQ(config.getTransportOption().getId(), test_helpers::native_tls::WssOption);
+#endif
+         }}};
 
     std::vector<InstancePtr> leaves;
     for (const auto& setup : setups)
@@ -5946,15 +5982,7 @@ TEST_P(GatewaySaveLoadTest, TreeSurvivesSaveAndLoad)
         }
 
         ASSERT_EQ(clientGateway.getDevices().getCount(), setups.size());
-        for (const auto& device : gateway.getDevices())
-        {
-            const auto config = device.getAddDeviceConfig();
-            const auto setup = std::find_if(setups.begin(), setups.end(), [&config](const SaveLoadLeaf& leaf) { return leaf.port == config.getPort(); });
-            ASSERT_NE(setup, setups.end());
-            const auto protocol = protocols[setup - setups.begin()];
-            ASSERT_EQ(device.getInfo().getConfigurationConnectionInfo().getProtocolVersion(),
-                      std::to_string(protocol != 0 ? protocol : config_protocol::GetLatestConfigProtocolVersion()));
-        }
+        CheckSaveLoadLeaves(gateway, setups, protocols);
 
         const auto observer = test_helpers::createInstance("[[none]]");
         ASSERT_EQ(AddServerDevice(observer, "daq.nd://127.0.0.1:7421", 26).getDevices().getCount(), setups.size());
@@ -5964,7 +5992,7 @@ TEST_P(GatewaySaveLoadTest, TreeSurvivesSaveAndLoad)
 
     const auto restored = CreateSaveLoadGateway(SaveLoadCredentialProvider());
     restored.loadConfiguration(saved);
-    ASSERT_EQ(restored.getDevices().getCount(), setups.size());
+    CheckSaveLoadLeaves(restored, setups, protocols);
     ASSERT_EQ(restored.saveConfiguration().toStdString(), saved);
 }
 
@@ -5977,6 +6005,34 @@ static std::string LeafProtocolsName(const testing::TestParamInfo<LeafProtocolVe
 }
 
 INSTANTIATE_TEST_SUITE_P(LeafProtocols, GatewaySaveLoadTest, testing::Values(CurrentLeafProtocols, MixedLeafProtocols), LeafProtocolsName);
+
+static const char* GatewaySaveV3404 =
+    R"json({"__type":"Instance","rootDevice":{"gateway":{"__type":"Device","isRootDevice":true,"name":"OpenDAQClient","Dev":{"__type":"Folder","name":"Dev","items":{"leaf7431":{"__type":"Device","__version":{"__type":"VersionInfo","major":3,"minor":40,"patch":4},"isRootDevice":true,"name":"OpenDAQClient","ComponentConfig":{"__type":"PropertyObject","propValues":{"Device":{"__type":"PropertyObject","propValues":{"OpenDAQNativeConfiguration":{"__type":"PropertyObject","propValues":{"TransportLayerConfig":{"__type":"PropertyObject"}}},"OpenDAQNativeStreaming":{"__type":"PropertyObject","propValues":{"TransportLayerConfig":{"__type":"PropertyObject"}}}}},"General":{"__type":"PropertyObject","propValues":{"AutomaticallyConnectStreaming":false}},"Streaming":{"__type":"PropertyObject","propValues":{"OpenDAQNativeStreaming":{"__type":"PropertyObject","propValues":{"TransportLayerConfig":{"__type":"PropertyObject"}}}}}}},"Srv":{"__type":"Folder","name":"Srv","items":{"OpenDAQNativeStreaming":{"__type":"Server","id":"OpenDAQNativeStreaming","name":"OpenDAQNativeStreaming"}}},"connectionString":"daq.nd://127.0.0.1:7431","deviceInfo":{"__type":"DeviceInfo","propValues":{}},"Synchronization":{"__type":"SyncComponent","visible":false,"name":"Synchronization","propValues":{"Interfaces":{"__type":"PropertyObject"}}},"UserLock":{"__type":"UserLock","locked":false},"connectionStatuses":{"__type":"ConnectionStatusContainer","connectionStatuses":{"__type":"Dict","keyIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","valueIntfID":"{5E7D128C-87ED-5FE3-9480-CCB7E7CF8F49}","values":[{"key":"daq.nd://127.0.0.1:7431","value":{"__type":"Enumeration","typeName":"ConnectionStatusType","value":"Connected"}}]},"statusNames":{"__type":"Dict","keyIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","valueIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","values":[{"key":"daq.nd://127.0.0.1:7431","value":"ConfigurationStatus"}]},"messages":{"__type":"Dict","keyIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","valueIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","values":[{"key":"daq.nd://127.0.0.1:7431","value":""}]}}},"leaf7432":{"__type":"Device","__version":{"__type":"VersionInfo","major":3,"minor":40,"patch":4},"isRootDevice":true,"name":"OpenDAQClient","ComponentConfig":{"__type":"PropertyObject","propValues":{"Device":{"__type":"PropertyObject","propValues":{"OpenDAQNativeConfiguration":{"__type":"PropertyObject","propValues":{"Password":"pass","TransportLayerConfig":{"__type":"PropertyObject"},"Username":"user"}},"OpenDAQNativeStreaming":{"__type":"PropertyObject","propValues":{"Password":"pass","TransportLayerConfig":{"__type":"PropertyObject"},"Username":"user"}}}},"General":{"__type":"PropertyObject","propValues":{"Password":"pass","Username":"user"}},"Streaming":{"__type":"PropertyObject","propValues":{"OpenDAQNativeStreaming":{"__type":"PropertyObject","propValues":{"Password":"pass","TransportLayerConfig":{"__type":"PropertyObject"},"Username":"user"}}}}}},"Srv":{"__type":"Folder","name":"Srv","items":{"OpenDAQNativeStreaming":{"__type":"Server","id":"OpenDAQNativeStreaming","name":"OpenDAQNativeStreaming"}}},"connectionString":"daq.nd://127.0.0.1:7432","deviceInfo":{"__type":"DeviceInfo","propValues":{}},"Synchronization":{"__type":"SyncComponent","visible":false,"name":"Synchronization","propValues":{"Interfaces":{"__type":"PropertyObject"}}},"UserLock":{"__type":"UserLock","locked":false},"connectionStatuses":{"__type":"ConnectionStatusContainer","connectionStatuses":{"__type":"Dict","keyIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","valueIntfID":"{5E7D128C-87ED-5FE3-9480-CCB7E7CF8F49}","values":[{"key":"daq.nd://127.0.0.1:7432","value":{"__type":"Enumeration","typeName":"ConnectionStatusType","value":"Connected"}},{"key":"daq.ns://127.0.0.1:7432","value":{"__type":"Enumeration","typeName":"ConnectionStatusType","value":"Connected"}}]},"statusNames":{"__type":"Dict","keyIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","valueIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","values":[{"key":"daq.nd://127.0.0.1:7432","value":"ConfigurationStatus"},{"key":"daq.ns://127.0.0.1:7432","value":"StreamingStatus_OpenDAQNativeStreaming_1"}]},"messages":{"__type":"Dict","keyIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","valueIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","values":[{"key":"daq.nd://127.0.0.1:7432","value":""},{"key":"daq.ns://127.0.0.1:7432","value":""}]}}},"leaf7433":{"__type":"Device","__version":{"__type":"VersionInfo","major":3,"minor":40,"patch":4},"isRootDevice":true,"name":"OpenDAQClient","ComponentConfig":{"__type":"PropertyObject","propValues":{"Device":{"__type":"PropertyObject","propValues":{"OpenDAQNativeConfiguration":{"__type":"PropertyObject","propValues":{"TransportLayerConfig":{"__type":"PropertyObject"}}},"OpenDAQNativeStreaming":{"__type":"PropertyObject","propValues":{"TransportLayerConfig":{"__type":"PropertyObject"}}}}},"General":{"__type":"PropertyObject"},"Streaming":{"__type":"PropertyObject","propValues":{"OpenDAQNativeStreaming":{"__type":"PropertyObject","propValues":{"TransportLayerConfig":{"__type":"PropertyObject"}}}}}}},"Srv":{"__type":"Folder","name":"Srv","items":{"OpenDAQNativeStreaming":{"__type":"Server","id":"OpenDAQNativeStreaming","name":"OpenDAQNativeStreaming"}}},"connectionString":"daq.nd://127.0.0.1:7433","deviceInfo":{"__type":"DeviceInfo","propValues":{}},"Synchronization":{"__type":"SyncComponent","visible":false,"name":"Synchronization","propValues":{"Interfaces":{"__type":"PropertyObject"}}},"UserLock":{"__type":"UserLock","locked":false},"connectionStatuses":{"__type":"ConnectionStatusContainer","connectionStatuses":{"__type":"Dict","keyIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","valueIntfID":"{5E7D128C-87ED-5FE3-9480-CCB7E7CF8F49}","values":[{"key":"daq.nd://127.0.0.1:7433","value":{"__type":"Enumeration","typeName":"ConnectionStatusType","value":"Connected"}},{"key":"daq.ns://127.0.0.1:7433","value":{"__type":"Enumeration","typeName":"ConnectionStatusType","value":"Connected"}}]},"statusNames":{"__type":"Dict","keyIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","valueIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","values":[{"key":"daq.nd://127.0.0.1:7433","value":"ConfigurationStatus"},{"key":"daq.ns://127.0.0.1:7433","value":"StreamingStatus_OpenDAQNativeStreaming_1"}]},"messages":{"__type":"Dict","keyIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","valueIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","values":[{"key":"daq.nd://127.0.0.1:7433","value":""},{"key":"daq.ns://127.0.0.1:7433","value":""}]}}}}},"Srv":{"__type":"Folder","name":"Srv","items":{"OpenDAQNativeStreaming":{"__type":"Server","id":"OpenDAQNativeStreaming","name":"OpenDAQNativeStreaming"}}},"connectionString":"daq.root://default_client","deviceInfo":{"__type":"DeviceInfo","propValues":{}},"Synchronization":{"__type":"SyncComponent","visible":false,"name":"Synchronization","propValues":{"Interfaces":{"__type":"PropertyObject"}}},"UserLock":{"__type":"UserLock","locked":false}}}})json";
+
+TEST_F(NativeDeviceModulesTest, LoadsGatewaySaveFromLastRelease)
+{
+    const std::vector<SaveLoadLeaf> setups{
+        {7431,
+         false,
+         false,
+         {},
+         [](const AddDeviceConfigPtr& config) { ASSERT_FALSE(config.getStreamingOptions().getStreamingType().assigned()); }},
+        {7432,
+         true,
+         false,
+         {},
+         [](const AddDeviceConfigPtr& config) { ASSERT_EQ(config.getAuthenticationConfig().getAuthenticationMethod().getId(), "UserNamePassword"); }},
+        {7433, false, false, {}, [](const AddDeviceConfigPtr&) {}}};
+
+    std::vector<InstancePtr> leaves;
+    for (const auto& setup : setups)
+        leaves.push_back(CreateSaveLoadLeaf(setup));
+
+    const auto gateway = CreateSaveLoadGateway();
+    gateway.loadConfiguration(GatewaySaveV3404);
+    CheckSaveLoadLeaves(gateway, setups, CurrentLeafProtocols);
+    ASSERT_EQ(gateway.saveConfiguration().toStdString().find("\"pass\""), std::string::npos);
+}
 
 // Returns whether a write on the server's second device runs while the handler of a write on the first one waits
 static bool secondRpcRunsDuringFirst(Int rpcWorkerCount, std::chrono::milliseconds firstWriteWait)

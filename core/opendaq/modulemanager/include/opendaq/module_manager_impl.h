@@ -78,6 +78,9 @@ public:
     ErrCode INTERFACE_FUNC createBoundAddDeviceConfig(IAddDeviceConfig** config,
                                                       /* ISerializedObject */ IBaseObject* saved,
                                                       IDevice* parent = nullptr) override;
+    ErrCode INTERFACE_FUNC createAddStreamingConfig(IAddStreamingConfig** config,
+                                                    IString* connectionString = nullptr,
+                                                    IDevice* owner = nullptr) override;
 
 private:
     DevicePtr onCreateDevice(const StringPtr& connectionString, const ComponentPtr& parent, const PropertyObjectPtr& inputConfig);

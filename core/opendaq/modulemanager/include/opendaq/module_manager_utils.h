@@ -17,6 +17,7 @@
 #pragma once
 #include <opendaq/module.h>
 #include <opendaq/add_device_config.h>
+#include <opendaq/add_streaming_config.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -260,6 +261,25 @@ DECLARE_OPENDAQ_INTERFACE(IModuleManagerUtils, IBaseObject)
     virtual ErrCode INTERFACE_FUNC createBoundAddDeviceConfig(IAddDeviceConfig** config,
                                                               /* ISerializedObject */ IBaseObject* saved,
                                                               IDevice* parent = nullptr) = 0;
+
+    /*!
+     * @brief Creates a config for adding a streaming to a device.
+     * @param[out] config The add streaming config
+     * @param connectionString The connection string, or only its prefix
+     * @param owner The device the streaming is added to
+     * @retval OPENDAQ_ERR_NOTFOUND when no loaded Streaming type has the prefix, or none is available or linked.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the connection string can't be parsed or is a Smart connection string.
+     *
+     * With a connection string, the Streaming type is the loaded type with its prefix.
+     * A connection string with an address is set as the config's connection string.
+     * Without a connection string, the Streaming type is chosen by `selectStreamingType` from the owner's available Streaming types.
+     * Without an owner, it is chosen from all loaded types.
+     * When none is chosen, the loaded type linked to the owner's mirrored device type is used.
+     * The transport config lists only the options of the owner's server capability with the type's prefix.
+     */
+    virtual ErrCode INTERFACE_FUNC createAddStreamingConfig(IAddStreamingConfig** config,
+                                                            IString* connectionString = nullptr,
+                                                            IDevice* owner = nullptr) = 0;
 };
 /*!@}*/
 

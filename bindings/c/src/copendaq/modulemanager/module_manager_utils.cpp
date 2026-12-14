@@ -101,3 +101,8 @@ daqErrCode daqModuleManagerUtils_createBoundAddDeviceConfig(daqModuleManagerUtil
 {
     return reinterpret_cast<daq::IModuleManagerUtils*>(self)->createBoundAddDeviceConfig(reinterpret_cast<daq::IAddDeviceConfig**>(config), reinterpret_cast<daq::IBaseObject*>(saved), reinterpret_cast<daq::IDevice*>(parent));
 }
+
+daqErrCode daqModuleManagerUtils_createAddStreamingConfig(daqModuleManagerUtils* self, daqAddStreamingConfig** config, daqString* connectionString, daqDevice* owner)
+{
+    return reinterpret_cast<daq::IModuleManagerUtils*>(self)->createAddStreamingConfig(reinterpret_cast<daq::IAddStreamingConfig**>(config), reinterpret_cast<daq::IString*>(connectionString), reinterpret_cast<daq::IDevice*>(owner));
+}

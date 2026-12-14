@@ -390,44 +390,8 @@ DictPtr<IString, IStreamingType> MirroredDeviceBase<Interfaces...>::onGetAvailab
 template <typename... Interfaces>
 AddStreamingConfigPtr MirroredDeviceBase<Interfaces...>::onCreateAddStreamingConfig(const StringPtr& connectionString)
 {
-    auto lock = this->getRecursiveConfigLock2();
     const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
-    const auto loadedTypes = managerUtils.getAvailableStreamingTypes();
-
-    DeviceInfoPtr info;
-    checkErrorInfo(this->getInfo(&info));
-    const auto capabilities = info.assigned() ? info.getServerCapabilities() : nullptr;
-
-    if (connectionString.assigned())
-    {
-        const auto findTypeByConnectionString = [&loadedTypes](const std::string& str) -> StreamingTypePtr
-        {
-            const StringPtr prefix = str.substr(0, str.find("://"));
-            for (const auto& [_, type] : loadedTypes)
-                if (type.getConnectionStringPrefix() == prefix)
-                    return type;
-            return nullptr;
-        };
-
-        const auto streamingType = findTypeByConnectionString(connectionString);
-        if (!streamingType.assigned())
-        {
-            DAQ_THROW_EXCEPTION(NotFoundException, R"(No loaded streaming type for the connection string "{}")", connectionString);
-        }
-        const std::string str = connectionString;
-        const auto addressStart = str.find("://");
-        const bool hasAddress = (addressStart != std::string::npos) && (str.size() > addressStart + 3);
-        return AddStreamingConfig(streamingType, capabilities, hasAddress ? connectionString : nullptr);
-    }
-
-    auto streamingType = selectStreamingType(onGetAvailableStreamingTypes(), mirroredDeviceType);
-    if (!streamingType.assigned())
-        streamingType = findLinkedStreamingType(loadedTypes, mirroredDeviceType);
-    if (!streamingType.assigned())
-    {
-        DAQ_THROW_EXCEPTION(NotFoundException, "The device has no available or linked streaming type");
-    }
-    return AddStreamingConfig(streamingType, capabilities);
+    return managerUtils.createAddStreamingConfig(connectionString, this->template borrowPtr<DevicePtr>());
 }
 
 template <typename... Interfaces>

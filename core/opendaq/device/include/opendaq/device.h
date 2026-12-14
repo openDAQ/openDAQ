@@ -453,10 +453,7 @@ DECLARE_OPENDAQ_INTERFACE(IDevice, IFolder)
      * @retval OPENDAQ_ERR_NOTFOUND when no loaded Streaming type has the prefix, or the device has no available or linked streaming type.
      * @retval OPENDAQ_ERR_NOT_SUPPORTED when the device can't add streamings.
      *
-     * With a connection string, the Streaming type is the loaded type with its prefix.
-     * A connection string with an address is set as the config's connection string.
-     * Without one, it is chosen from the available streaming types by `selectStreamingType`.
-     * A device without available streaming types gets the loaded type linked to its mirrored device type.
+     * The config is created by `IModuleManagerUtils::createAddStreamingConfig` with the device as owner.
      */
     virtual ErrCode INTERFACE_FUNC createAddStreamingConfig(IAddStreamingConfig** config, IString* connectionString = nullptr) = 0;
 

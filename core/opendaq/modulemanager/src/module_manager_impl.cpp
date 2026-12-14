@@ -12,6 +12,7 @@
 #include <coretypes/ctutils.h>
 #include <coretypes/validation.h>
 #include <opendaq/mirrored_device_internal.h>
+#include <opendaq/mirrored_device_ptr.h>
 #include <opendaq/add_streaming_config_private_ptr.h>
 #include <string>
 #include <future>
@@ -1593,6 +1594,47 @@ ErrCode ModuleManagerImpl::createBoundAddDeviceConfig(IAddDeviceConfig** config,
         checkErrorInfo(getAvailableStreamingTypes(&streamingTypes));
 
         *config = BoundAddDeviceConfig(savedObject, deviceTypes, streamingTypes, scanOnAdd).detach();
+    });
+}
+
+ErrCode ModuleManagerImpl::createAddStreamingConfig(IAddStreamingConfig** config, IString* connectionString, IDevice* owner)
+{
+    OPENDAQ_PARAM_NOT_NULL(config);
+
+    return daqTry([&]()
+    {
+        DictPtr<IString, IStreamingType> loadedTypes;
+        checkErrorInfo(getAvailableStreamingTypes(&loadedTypes));
+
+        const auto ownerPtr = DevicePtr::Borrow(owner);
+        const DeviceInfoPtr ownerInfo = ownerPtr.assigned() ? ownerPtr.getInfo() : nullptr;
+        const ListPtr<IServerCapability> capabilities = ownerInfo.assigned() ? ownerInfo.getServerCapabilities() : nullptr;
+
+        const auto connectionStringPtr = StringPtr::Borrow(connectionString);
+        if (connectionStringPtr.assigned())
+        {
+            const std::string prefix = GetConnectionStringPrefix(connectionStringPtr);
+            const auto streamingType = FindTypeByPrefix<StreamingTypePtr>(loadedTypes, prefix);
+            if (!streamingType.assigned())
+            {
+                DAQ_THROW_EXCEPTION(NotFoundException, R"(No loaded streaming type for the connection string "{}")", connectionStringPtr);
+            }
+            const StringPtr address = utils::isPrefix(connectionStringPtr) ? nullptr : connectionStringPtr;
+            *config = AddStreamingConfig(streamingType, capabilities, address).detach();
+            return;
+        }
+
+        const auto mirroredDevice = ownerPtr.asPtrOrNull<IMirroredDevice>(true);
+        const DeviceTypePtr deviceType = mirroredDevice.assigned() ? mirroredDevice.getMirroredDeviceType() : nullptr;
+        const auto availableTypes = ownerPtr.assigned() ? ownerPtr.getAvailableStreamingTypes() : loadedTypes;
+        auto streamingType = selectStreamingType(availableTypes, deviceType);
+        if (!streamingType.assigned())
+            streamingType = findLinkedStreamingType(loadedTypes, deviceType);
+        if (!streamingType.assigned())
+        {
+            DAQ_THROW_EXCEPTION(NotFoundException, "The device has no available or linked streaming type");
+        }
+        *config = AddStreamingConfig(streamingType, capabilities).detach();
     });
 }
 

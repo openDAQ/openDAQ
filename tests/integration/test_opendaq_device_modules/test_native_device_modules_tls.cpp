@@ -511,7 +511,6 @@ TEST_F(NativeTlsTest, DiscoveredServerWithoutIdentityListsBothTransports)
     auto instance = Instance("[[none]]");
     addNativeClientModule(instance);
 
-    // One config and one streaming entry for each address of the server
     std::map<std::string, size_t> discoveredCount;
     for (const auto& deviceInfo : instance.getAvailableDevices())
     {

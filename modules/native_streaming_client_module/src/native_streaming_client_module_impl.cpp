@@ -51,15 +51,14 @@ TransportOptionPtr ConnectedTransportOption(const TransportOptionPtr& option, In
     return TransportOptionBuilderCopy(option).setPort(port).build();
 }
 
-// The announced options this build of the client can connect over
+// The announced options this build of the client can connect over, in the order of its types
 DictPtr<IString, ITransportOption> SupportedTransportOptions(const DictPtr<IString, ITransportOption>& announced)
 {
-    const auto known = DefaultNativeTransportOptions();
     auto supported = Dict<IString, ITransportOption>();
-    for (const auto& [id, option] : announced)
+    for (const auto& [id, _] : DefaultNativeTransportOptions())
     {
-        if (known.hasKey(id))
-            supported.set(id, option);
+        if (announced.hasKey(id))
+            supported.set(id, announced.get(id));
     }
 
     return supported;
@@ -94,15 +93,10 @@ DictPtr<IString, ITransportOption> DiscoveredTransportOptions(const std::vector<
     return options;
 }
 
-// The service of the default transport, at the addresses of the whole group, with the properties of all its services;
-// on a conflict the default service has its way
+// The service of the default transport with the properties of all services; on a conflict the default service has its way
 MdnsDiscoveredDevice CommonService(const MdnsDiscoveredServiceGroup& group, const MdnsDiscoveredDevice& defaultService)
 {
     auto common = defaultService;
-    common.ipv4Addresses = group.ipv4Addresses;
-    common.ipv6Addresses = group.ipv6Addresses;
-    common.ipv4Address = "";
-    common.ipv6Address = "";
     for (const auto& service : group.services)
         common.properties.insert(service.properties.begin(), service.properties.end());
     return common;
@@ -120,8 +114,7 @@ NativeStreamingClientModule::NativeStreamingClientModule(ContextPtr context)
     , pseudoDeviceIndex(0)
     , transportClientIndex(0)
     , discoveryClient(
-        {CONST_NATIVE_SERVICE_CAPABILITY},
-        [this](const std::string& message) { LOG_W("{}", message); }
+        {CONST_NATIVE_SERVICE_CAPABILITY}
     )
 {
     loggerComponent = this->context.getLogger().getOrAddComponent("NativeClient");
@@ -811,7 +804,7 @@ Bool NativeStreamingClientModule::onCompleteServerCapability(const ServerCapabil
             return true;
         }
 
-        if (supported.getCount() != announced.getCount())
+        if (supported.getKeyList() != announced.getKeyList())
             target.setAvailableTransportOptions(supported);
     }
 

@@ -105,19 +105,18 @@ TEST(GroupMdnsServicesTest, ServicesWithoutIdentityAreGroupedByAddress)
         return device;
     };
 
-    std::vector<std::string> warnings;
     const auto groups = DiscoveryClient::groupMdnsServices({at("_ws._tcp.local.", "192.168.1.50"),
                                                             at("_ws._tcp.local.", "10.0.0.5"),
                                                             at("_wss._tcp.local.", "192.168.1.50"),
-                                                            at("_wss._tcp.local.", "10.0.0.5")},
-                                                           [&warnings](const std::string& message) { warnings.push_back(message); });
+                                                            at("_wss._tcp.local.", "10.0.0.5")});
 
-    ASSERT_TRUE(warnings.empty());
     ASSERT_EQ(groups.size(), 2u);
-    ASSERT_EQ(groups[0].ipv4Addresses, (std::unordered_set<std::string>{"192.168.1.50"}));
     ASSERT_EQ(groups[0].services.size(), 2u);
-    ASSERT_EQ(groups[1].ipv4Addresses, (std::unordered_set<std::string>{"10.0.0.5"}));
+    for (const auto& service : groups[0].services)
+        ASSERT_EQ(service.ipv4Addresses, (std::unordered_set<std::string>{"192.168.1.50"}));
     ASSERT_EQ(groups[1].services.size(), 2u);
+    for (const auto& service : groups[1].services)
+        ASSERT_EQ(service.ipv4Addresses, (std::unordered_set<std::string>{"10.0.0.5"}));
 }
 
 TEST(GroupMdnsServicesTest, OneIdentityOnDifferentHostsIsSeparate)
@@ -148,55 +147,23 @@ TEST(GroupMdnsServicesTest, GroupsKeepTheOrderOfFirstAppearance)
     ASSERT_EQ(identityOf(groups[2]), Identity("Acme", "SN1"));
 }
 
-TEST(GroupMdnsServicesTest, GroupKeepsAddressesCommonToAllServices)
+TEST(GroupMdnsServicesTest, ServicesKeepTheirOwnAddresses)
 {
     auto ws = service("_ws._tcp.local.", "acme_sn1.local.", "Acme", "SN1");
     ws.ipv4Addresses = {"192.168.1.50", "10.0.0.5"};
     ws.ipv6Addresses = {"fe80::1", "fe80::2"};
     auto wss = service("_wss._tcp.local.", "acme_sn1.local.", "Acme", "SN1");
     wss.ipv4Addresses = {"10.0.0.5", "172.16.0.9"};
-    wss.ipv6Addresses = {"fe80::2"};
+    wss.ipv6Addresses = {};
 
     const auto groups = DiscoveryClient::groupMdnsServices({ws, wss});
 
     ASSERT_EQ(groups.size(), 1u);
-    ASSERT_EQ(groups[0].ipv4Addresses, (std::unordered_set<std::string>{"10.0.0.5"}));
-    ASSERT_EQ(groups[0].ipv6Addresses, (std::unordered_set<std::string>{"fe80::2"}));
-}
-
-TEST(GroupMdnsServicesTest, DroppedAddressesAreWarnedAboutOncePerGroup)
-{
-    auto ws1 = service("_ws._tcp.local.", "acme_sn1.local.", "Acme", "SN1");
-    ws1.ipv4Addresses = {"192.168.1.50", "10.0.0.5"};
-    ws1.ipv6Addresses = {"fe80::1", "fe80::2"};
-    auto wss1 = service("_wss._tcp.local.", "acme_sn1.local.", "Acme", "SN1");
-    wss1.ipv4Addresses = {"10.0.0.5", "172.16.0.9"};
-    wss1.ipv6Addresses = {"fe80::1"};
-    auto ws2 = service("_ws._tcp.local.", "acme_sn2.local.", "Acme", "SN2");
-    ws2.ipv4Addresses = {"192.168.1.60", "10.0.0.6"};
-    auto wss2 = service("_wss._tcp.local.", "acme_sn2.local.", "Acme", "SN2");
-    wss2.ipv4Addresses = {"10.0.0.6"};
-
-    std::vector<std::string> warnings;
-    DiscoveryClient::groupMdnsServices({ws1, wss1, ws2, wss2}, [&warnings](const std::string& message) { warnings.push_back(message); });
-
-    ASSERT_EQ(warnings.size(), 2u);
-    for (const auto& dropped : {"acme_sn1.local.", "192.168.1.50", "172.16.0.9", "fe80::2"})
-        ASSERT_NE(warnings[0].find(dropped), std::string::npos) << dropped;
-    for (const auto& kept : {"10.0.0.5", "fe80::1", "acme_sn2.local."})
-        ASSERT_EQ(warnings[0].find(kept), std::string::npos) << kept;
-    ASSERT_NE(warnings[1].find("acme_sn2.local."), std::string::npos);
-    ASSERT_NE(warnings[1].find("192.168.1.60"), std::string::npos);
-}
-
-TEST(GroupMdnsServicesTest, NoWarningWhenAllAddressesAreShared)
-{
-    std::vector<std::string> warnings;
-    DiscoveryClient::groupMdnsServices({service("_ws._tcp.local.", "acme_sn1.local.", "Acme", "SN1"),
-                                        service("_wss._tcp.local.", "acme_sn1.local.", "Acme", "SN1")},
-                                       [&warnings](const std::string& message) { warnings.push_back(message); });
-
-    ASSERT_TRUE(warnings.empty());
+    ASSERT_EQ(groups[0].services.size(), 2u);
+    ASSERT_EQ(groups[0].services[0].ipv4Addresses, ws.ipv4Addresses);
+    ASSERT_EQ(groups[0].services[0].ipv6Addresses, ws.ipv6Addresses);
+    ASSERT_EQ(groups[0].services[1].ipv4Addresses, wss.ipv4Addresses);
+    ASSERT_TRUE(groups[0].services[1].ipv6Addresses.empty());
 }
 
 TEST(GroupMdnsServicesTest, NoServicesNoGroups)

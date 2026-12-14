@@ -27,6 +27,11 @@ daqErrCode daqAddStreamingConfig_getStreamingType(daqAddStreamingConfig* self, d
     return reinterpret_cast<daq::IAddStreamingConfig*>(self)->getStreamingType(reinterpret_cast<daq::IStreamingType**>(type));
 }
 
+daqErrCode daqAddStreamingConfig_getConnectionString(daqAddStreamingConfig* self, daqString** connectionString)
+{
+    return reinterpret_cast<daq::IAddStreamingConfig*>(self)->getConnectionString(reinterpret_cast<daq::IString**>(connectionString));
+}
+
 daqErrCode daqAddStreamingConfig_getTypeConfig(daqAddStreamingConfig* self, daqPropertyObject** config)
 {
     return reinterpret_cast<daq::IAddStreamingConfig*>(self)->getTypeConfig(reinterpret_cast<daq::IPropertyObject**>(config));

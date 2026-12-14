@@ -131,9 +131,11 @@ protected:
         return AddDeviceConfig(createDeviceType(kind), streamingTypes, True);
     }
 
-    AddDeviceConfigPtr fromLegacy(const PropertyObjectPtr& legacy, DeviceKind kind = DeviceKind::Mirrored) const
+    AddDeviceConfigPtr fromLegacy(const PropertyObjectPtr& legacy,
+                                  DeviceKind kind = DeviceKind::Mirrored,
+                                  const DeviceInfoPtr& deviceInfo = nullptr) const
     {
-        return fromLegacyAddDeviceConfig(legacy, createDeviceType(kind), streamingTypes, True, loggerComponent);
+        return fromLegacyAddDeviceConfig(legacy, createDeviceType(kind), streamingTypes, True, loggerComponent, deviceInfo);
     }
 
     static ListPtr<IString> toList(const std::vector<std::string>& ids)
@@ -355,12 +357,18 @@ TEST_F(AddDeviceConfigLegacyTest, OnlyAdvertisedStreamingTypesAreListed)
     ASSERT_EQ(selectedStreamingType(config), LtId);
 }
 
-TEST_F(AddDeviceConfigLegacyTest, UnknownPrimaryAddressTypeIsIPv4AndWarns)
+TEST_F(AddDeviceConfigLegacyTest, PrimaryAddressTypeOverridesConnectionStringAddress)
 {
-    const auto legacy = createLegacyConfig();
-    section(legacy, "General").setPropertyValue("PrimaryAddressType", "IPv5");
+    const auto primaryAddressType = [this](const StringPtr& value)
+    {
+        const auto legacy = createLegacyConfig();
+        section(legacy, "General").setPropertyValue("PrimaryAddressType", value);
+        return fromLegacy(legacy, DeviceKind::Mirrored, DeviceInfo("dev://[::1]")).getPrimaryAddressType();
+    };
 
-    ASSERT_EQ(fromLegacy(legacy).getPrimaryAddressType(), AddressType::IPv4);
+    ASSERT_EQ(primaryAddressType("IPv4"), AddressType::IPv4);
+    ASSERT_EQ(primaryAddressType(""), AddressType::IPv6);
+    ASSERT_EQ(primaryAddressType("IPv5"), AddressType::IPv6);
     ASSERT_TRUE(logged("IPv5"));
 }
 

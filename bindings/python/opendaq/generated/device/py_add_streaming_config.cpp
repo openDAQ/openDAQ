@@ -49,6 +49,14 @@ void defineIAddStreamingConfig(pybind11::module_ m, PyDaqIntf<daq::IAddStreaming
         },
         py::return_value_policy::take_ownership,
         "Gets the Streaming type the config is created for.");
+    cls.def_property_readonly("connection_string",
+        [](daq::IAddStreamingConfig *object)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::AddStreamingConfigPtr::Borrow(object);
+            return objectPtr.getConnectionString().toStdString();
+        },
+        "Gets the connection string of the streaming the config is created for.");
     cls.def_property_readonly("type_config",
         [](daq::IAddStreamingConfig *object)
         {

@@ -206,6 +206,10 @@ TEST_F(COpendaqDeviceTest, AddDeviceConfig)
     daqAddDeviceConfig_getDeviceType(config, &type);
     ASSERT_EQ(daq::DeviceTypePtr::Adopt((daq::IDeviceType*) type), configPtr.getDeviceType());
 
+    daqString* connectionString = nullptr;
+    daqAddDeviceConfig_getConnectionString(config, &connectionString);
+    ASSERT_EQ(daq::StringPtr::Adopt((daq::IString*) connectionString), configPtr.getConnectionString());
+
     daqPropertyObject* typeConfig = nullptr;
     daqAddDeviceConfig_getTypeConfig(config, &typeConfig);
     ASSERT_EQ(daq::PropertyObjectPtr::Adopt((daq::IPropertyObject*) typeConfig), configPtr.getTypeConfig());
@@ -283,6 +287,16 @@ TEST_F(COpendaqDeviceTest, AddStreamingConfigTransportConfig)
     daqAddTransportConfig* transportConfig = nullptr;
     daqAddStreamingConfig_getTransportConfig((daqAddStreamingConfig*) configPtr.getObject(), &transportConfig);
     ASSERT_EQ(daq::AddTransportConfigPtr::Adopt((daq::IAddTransportConfig*) transportConfig), configPtr.getTransportConfig());
+}
+
+TEST_F(COpendaqDeviceTest, AddStreamingConfigConnectionString)
+{
+    const auto streamingType = daq::StreamingTypeBuilder().setId("str").setConnectionStringPrefix("str").build();
+    const auto configPtr = daq::AddStreamingConfig(streamingType, nullptr, "str://host");
+
+    daqString* connectionString = nullptr;
+    daqAddStreamingConfig_getConnectionString((daqAddStreamingConfig*) configPtr.getObject(), &connectionString);
+    ASSERT_EQ(daq::StringPtr::Adopt((daq::IString*) connectionString), configPtr.getConnectionString());
 }
 
 TEST_F(COpendaqDeviceTest, CreateAddDeviceConfig)

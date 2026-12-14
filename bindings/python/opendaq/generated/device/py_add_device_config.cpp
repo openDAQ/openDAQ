@@ -49,6 +49,14 @@ void defineIAddDeviceConfig(pybind11::module_ m, PyDaqIntf<daq::IAddDeviceConfig
         },
         py::return_value_policy::take_ownership,
         "Gets the Device type the config is created for.");
+    cls.def_property_readonly("connection_string",
+        [](daq::IAddDeviceConfig *object)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::AddDeviceConfigPtr::Borrow(object);
+            return objectPtr.getConnectionString().toStdString();
+        },
+        "Gets the connection string of the device the config is created for.");
     cls.def_property_readonly("type_config",
         [](daq::IAddDeviceConfig *object)
         {

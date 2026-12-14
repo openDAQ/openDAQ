@@ -36,15 +36,20 @@ class AddStreamingConfigImpl : public GenericPropertyObjectImpl<IPropertyObject,
 public:
     using Super = GenericPropertyObjectImpl<IPropertyObject, IAddStreamingConfig, IAddStreamingConfigPrivate>;
 
-    explicit AddStreamingConfigImpl(const StreamingTypePtr& streamingType, const ListPtr<IServerCapability>& capabilities = nullptr);
+    explicit AddStreamingConfigImpl(const StreamingTypePtr& streamingType,
+                                    const ListPtr<IServerCapability>& capabilities = nullptr,
+                                    const StringPtr& connectionString = nullptr);
+    AddStreamingConfigImpl(const StreamingTypePtr& streamingType, const ListPtr<IServerCapability>& capabilities, Int addressPort);
     AddStreamingConfigImpl(const StreamingTypePtr& streamingType, Partial);
 
     ErrCode INTERFACE_FUNC getStreamingType(IStreamingType** type) override;
+    ErrCode INTERFACE_FUNC getConnectionString(IString** connectionString) override;
     ErrCode INTERFACE_FUNC getTypeConfig(IPropertyObject** config) override;
     ErrCode INTERFACE_FUNC getAuthenticationConfig(IAuthenticationConfig** config) override;
     ErrCode INTERFACE_FUNC getTransportConfig(IAddTransportConfig** config) override;
 
     ErrCode INTERFACE_FUNC bind(IDict* streamingTypes, IList* capabilities, IAddStreamingConfig** bound) override;
+    ErrCode INTERFACE_FUNC setConnectionString(IString* connectionString) override;
 
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
 
@@ -61,6 +66,10 @@ public:
 
 protected:
     ErrCode serializeCustomValues(ISerializer* serializer, bool forUpdate) override;
+    ErrCode serializePropertyValue(const StringPtr& name,
+                                   const ObjectPtr<IBaseObject>& value,
+                                   ISerializer* serializer,
+                                   bool forUpdate) override;
 
 private:
     StreamingTypePtr streamingType;

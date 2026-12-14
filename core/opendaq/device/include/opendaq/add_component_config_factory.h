@@ -40,9 +40,16 @@ BEGIN_NAMESPACE_OPENDAQ
  * @param scanOnAdd The initial ScanOnAdd value
  * @param deviceInfo The device info
  * @retval OPENDAQ_ERR_INVALIDPARAMETER when the Device type is Mirrored or Unspecified and a listed Streaming type ID is reserved.
+ * @retval OPENDAQ_ERR_INVALIDPARAMETER when the device info's connection string can't be parsed.
  *
  * When the device info has server capabilities, the Streaming types and transport options are filtered by them.
  * A capability without transport options lists all of the type's options, the first at the capability's port when it has one.
+ * The device info's connection string sets the config's defaults.
+ * When its prefix differs from the Device type's, the connection string of the server capability with the type's prefix is used.
+ * An IPv4 or IPv6 address sets `PrimaryAddressType`.
+ * Each option sets the type config property of the same name, if there is one.
+ * `ConnectionString` is set as `IAddDeviceConfigPrivate::setConnectionString` sets it.
+ * A port selects the transport option that the server capability advertises at it.
  * The streaming types are ignored unless the Device type is Mirrored or Unspecified.
  * Such a config has streaming options also when no streaming types are given.
  * Its streaming options select `Auto`.
@@ -80,13 +87,16 @@ inline AddDeviceConfigPtr BoundAddDeviceConfig(const SerializedObjectPtr& saved,
  * @brief Creates a streaming config with the default config of the Streaming type.
  * @param streamingType The Streaming type
  * @param capabilities The server capabilities of the device
+ * @param connectionString The connection string of the streaming
  *
  * The capabilities filter the transport options as the device info's capabilities do for `AddDeviceConfig`.
+ * The connection string sets the config's defaults as the device info's connection string does for `AddDeviceConfig`.
  */
 inline AddStreamingConfigPtr AddStreamingConfig(const StreamingTypePtr& streamingType,
-                                                const ListPtr<IServerCapability>& capabilities = nullptr)
+                                                const ListPtr<IServerCapability>& capabilities = nullptr,
+                                                const StringPtr& connectionString = nullptr)
 {
-    AddStreamingConfigPtr obj(AddStreamingConfig_Create(streamingType, capabilities));
+    AddStreamingConfigPtr obj(AddStreamingConfig_Create(streamingType, capabilities, connectionString));
     return obj;
 }
 

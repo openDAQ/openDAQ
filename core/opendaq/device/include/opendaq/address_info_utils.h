@@ -19,6 +19,7 @@
 #include <opendaq/address_info_factory.h>
 #include <opendaq/server_capability_ptr.h>
 #include <opendaq/streaming_type_utils.h>
+#include <opendaq/utils/connection_string_fields.h>
 #include <coretypes/exceptions.h>
 #include <algorithm>
 #include <optional>
@@ -41,6 +42,45 @@ inline StringPtr getAddressTypeName(AddressType type)
             return "IPv4";
         case AddressType::IPv6:
             return "IPv6";
+    }
+
+    DAQ_THROW_EXCEPTION(InvalidParameterException, "Unknown address type {}", static_cast<Int>(type));
+}
+
+/*!
+ * @brief The address type of a connection string's address kind.
+ * @param kind The address kind
+ * @returns The address type, or none for a Hostname or a Smart address.
+ */
+inline std::optional<AddressType> toAddressType(utils::AddressKind kind)
+{
+    switch (kind)
+    {
+        case utils::AddressKind::IPv4:
+            return AddressType::IPv4;
+        case utils::AddressKind::IPv6:
+            return AddressType::IPv6;
+        case utils::AddressKind::Hostname:
+        case utils::AddressKind::Smart:
+            return std::nullopt;
+    }
+
+    return std::nullopt;
+}
+
+/*!
+ * @brief The address kind of an address type.
+ * @param type The address type
+ * @throws InvalidParameterException when the type is not a known address type.
+ */
+inline utils::AddressKind toAddressKind(AddressType type)
+{
+    switch (type)
+    {
+        case AddressType::IPv4:
+            return utils::AddressKind::IPv4;
+        case AddressType::IPv6:
+            return utils::AddressKind::IPv6;
     }
 
     DAQ_THROW_EXCEPTION(InvalidParameterException, "Unknown address type {}", static_cast<Int>(type));

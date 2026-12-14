@@ -44,11 +44,13 @@ public:
     AddDeviceConfigImpl(const DeviceTypePtr& deviceType,
                         const DictPtr<IString, IStreamingType>& streamingTypes,
                         Bool scanOnAdd,
-                        const ListPtr<IServerCapability>& capabilities);
+                        const ListPtr<IServerCapability>& capabilities,
+                        Int addressPort = -1);
     AddDeviceConfigImpl(const DeviceTypePtr& deviceType, Partial);
 
     // IAddDeviceConfig
     ErrCode INTERFACE_FUNC getDeviceType(IDeviceType** type) override;
+    ErrCode INTERFACE_FUNC getConnectionString(IString** connectionString) override;
     ErrCode INTERFACE_FUNC getTypeConfig(IPropertyObject** config) override;
     ErrCode INTERFACE_FUNC getPrimaryAddressType(AddressType* type) override;
     ErrCode INTERFACE_FUNC setPrimaryAddressType(AddressType type) override;
@@ -62,6 +64,7 @@ public:
     ErrCode INTERFACE_FUNC bind(IDict* deviceTypes, IDict* streamingTypes, IList* capabilities, IAddDeviceConfig** bound) override;
     ErrCode INTERFACE_FUNC setRemote(Bool remote) override;
     ErrCode INTERFACE_FUNC getRemote(Bool* remote) override;
+    ErrCode INTERFACE_FUNC setConnectionString(IString* connectionString) override;
 
     // IPropertyObject
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
@@ -77,12 +80,18 @@ public:
                                    const DictPtr<IString, IDeviceType>& deviceTypes,
                                    const DictPtr<IString, IStreamingType>& streamingTypes,
                                    Bool scanOnAdd,
-                                   const ListPtr<IServerCapability>& capabilities = nullptr);
+                                   const ListPtr<IServerCapability>& capabilities = nullptr,
+                                   Int addressPort = -1);
 
 protected:
     ErrCode serializeCustomValues(ISerializer* serializer, bool forUpdate) override;
+    ErrCode serializePropertyValue(const StringPtr& name,
+                                   const ObjectPtr<IBaseObject>& value,
+                                   ISerializer* serializer,
+                                   bool forUpdate) override;
 
 private:
+    static StringPtr selectConnectionString(const DeviceTypePtr& deviceType, const DeviceInfoPtr& deviceInfo);
     static bool takesStreamings(const DeviceTypePtr& deviceType);
     DeviceTypePtr deviceType;
     // Marked by the server that receives the config - not a property, so it's never serialized nor compared

@@ -21,6 +21,7 @@
 #include <opendaq/server_capability_ptr.h>
 #include <opendaq/logger_component_ptr.h>
 #include <opendaq/add_streaming_config_ptr.h>
+#include <opendaq/authentication_config_ptr.h>
 #include <coreobjects/property_object_ptr.h>
 #include <coretypes/dict_ptr.h>
 
@@ -71,7 +72,7 @@ PUBLIC_EXPORT PropertyObjectPtr createLegacyAddDeviceConfig(const DictPtr<IStrin
  * They replace only values that equal the `General` default.
  * A non-empty `Username` of a type config selects the `UserNamePassword` method of its authentication config, if it has one.
  * The `Username` and `Password` are then supplied as the credential of that method.
- * `PrimaryAddressType` `IPv6` gives IPv6, and any other value gives IPv4.
+ * `PrimaryAddressType` `IPv4` or `IPv6` selects that type, and any other value keeps the Add device config's default.
  * A `PrimaryAddressType` other than `IPv4`, `IPv6` or blank logs a warning.
  *
  * Adapter and Root Device types get no streaming options, and the streaming keys of `General` are ignored.
@@ -156,5 +157,15 @@ PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyO
  * A Mirrored or Unspecified Device type without streaming options turns `AutomaticallyConnectStreaming` off.
  */
 PUBLIC_EXPORT PropertyObjectPtr toLegacyAddDeviceConfig(const AddDeviceConfigPtr& config);
+
+/*!
+ * @brief Supplies the `Username` and `Password` of a type config as the credential of the `UserNamePassword` method.
+ * @param authenticationConfig The authentication config
+ * @param typeConfig The type config
+ *
+ * The `UserNamePassword` method is then selected.
+ * Nothing changes when the `Username` is empty or the authentication config has no `UserNamePassword` method.
+ */
+PUBLIC_EXPORT void applyLegacyCredentials(const AuthenticationConfigPtr& authenticationConfig, const PropertyObjectPtr& typeConfig);
 
 END_NAMESPACE_OPENDAQ

@@ -63,6 +63,7 @@ public:
     ErrCode INTERFACE_FUNC bind(IDict* deviceTypes, IDict* streamingTypes, IList* capabilities, IAddDeviceConfig** bound) override;
     ErrCode INTERFACE_FUNC setRemote(Bool remote) override;
     ErrCode INTERFACE_FUNC getRemote(Bool* remote) override;
+    ErrCode INTERFACE_FUNC setConnectionString(IString* connectionString) override;
 
     // IPropertyObject
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;

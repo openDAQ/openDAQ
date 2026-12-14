@@ -222,6 +222,78 @@ TEST_F(AddDeviceConfigTest, TransportConfigListsFirstTypeOptionAtPortOfCapabilit
     ASSERT_EQ(fromType.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, nullptr, capabilities).getTransportConfig().getPort(), 7500);
 }
 
+TEST_F(AddDeviceConfigTest, ConnectionStringIsReadOnlyAndNotSaved)
+{
+    const auto deviceTypes = Dict<IString, IDeviceType>({{"dev", createDeviceType(DeviceKind::Adapter)}});
+    const auto config = AddDeviceConfig(deviceTypes.get("dev"), nullptr, true);
+    config.asPtr<IAddDeviceConfigPrivate>().setConnectionString("dev://host/path");
+
+    const auto property = config.asPtr<IPropertyObject>().getAllProperties().getItemAt(1);
+    ASSERT_EQ(property.getName(), "ConnectionString");
+    ASSERT_TRUE(property.getReadOnly());
+    ASSERT_EQ(config.asPtr<IPropertyObject>().getPropertyValue("ConnectionString"), "dev://host/path");
+
+    const AddDeviceConfigPtr cloned = config.asPtr<IPropertyObjectInternal>().clone().asPtr<IAddDeviceConfig>();
+    ASSERT_EQ(cloned.getConnectionString(), "dev://host/path");
+    const AddDeviceConfigPtr deserialized = roundTrip(config).asPtr<IAddDeviceConfig>();
+    ASSERT_EQ(deserialized.getConnectionString(), "dev://host/path");
+
+    ASSERT_EQ(serializeForUpdate(config).find("ConnectionString"), std::string::npos);
+    ASSERT_FALSE(config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, nullptr, nullptr).getConnectionString().assigned());
+}
+
+TEST_F(AddDeviceConfigTest, ConnectionStringIsNormalised)
+{
+    const auto deviceType = createDeviceTypeWithTransportOptions(typeTransportOptions());
+    const std::vector<std::pair<std::string, std::string>> cases = {
+        {"dev://127.0.0.1:7420/path?a=1", "dev://127.0.0.1:7420/path"},
+        {"other://[fe80::1%eth0]:7421", "dev://[fe80::1%eth0]:7421"},
+        {"daq://openDAQ_sim01:7420", "daq://openDAQ_sim01"},
+        {"daq://openDAQ_sim01", "daq://openDAQ_sim01"},
+    };
+
+    for (const auto& [connectionString, expected] : cases)
+    {
+        SCOPED_TRACE(connectionString);
+        const auto config = AddDeviceConfig(deviceType, nullptr, true);
+        config.asPtr<IAddDeviceConfigPrivate>().setConnectionString(connectionString);
+        ASSERT_EQ(config.getConnectionString(), expected);
+    }
+}
+
+TEST_F(AddDeviceConfigTest, SetConnectionString)
+{
+    const auto config = AddDeviceConfig(createDeviceTypeWithTransportOptions(typeTransportOptions()), nullptr, true);
+    const auto configPrivate = config.asPtr<IAddDeviceConfigPrivate>();
+    const auto transportConfig = config.getTransportConfig();
+
+    for (const auto& connectionString : {"dev://host:port", "dev://", ""})
+    {
+        SCOPED_TRACE(connectionString);
+        ASSERT_THROW(configPrivate.setConnectionString(connectionString), InvalidParameterException);
+    }
+
+    const auto implicit = AddDeviceConfig(createDeviceTypeWithTransportOptions(typeTransportOptions()), nullptr, true);
+    implicit.asPtr<IAddDeviceConfigPrivate>().setConnectionString("dev://host:7425");
+    ASSERT_EQ(implicit.getTransportConfig().getPort(), 7420);
+    ASSERT_FALSE(implicit.getTransportConfig().asPtr<IAddTransportConfigPrivate>().isPortSet());
+    ASSERT_FALSE(implicit.getTransportConfig().asPtr<IAddTransportConfigPrivate>().isTransportOptionSet());
+
+    transportConfig.setTransportOption("ws-tls");
+    configPrivate.setConnectionString("dev://host");
+    ASSERT_EQ(transportConfig.getTransportOption().getId(), "ws-tls");
+
+    configPrivate.setConnectionString("dev://[::1]:7425");
+    ASSERT_EQ(config.getPrimaryAddressType(), AddressType::IPv4);
+    ASSERT_EQ(transportConfig.getTransportOption().getId(), "ws-tls");
+    ASSERT_EQ(transportConfig.getPort(), 7421);
+
+    transportConfig.setPort(7600);
+    configPrivate.setConnectionString("dev://host:7426");
+    ASSERT_EQ(config.getConnectionString(), "dev://host:7426");
+    ASSERT_EQ(transportConfig.getPort(), 7600);
+}
+
 // The remote mark of an add made by a remote client is kept only by the config it was set on
 TEST_F(AddDeviceConfigTest, RemoteMarkIsKeptByCloneButNotByBind)
 {
@@ -503,6 +575,34 @@ TEST_F(AddDeviceConfigTest, StandaloneStreamingConfig)
     ASSERT_EQ(standalone.getTypeConfig().getPropertyValue("Id"), "a");
     ASSERT_FALSE(standalone.getTransportConfig().assigned());
     ASSERT_FALSE(standalone.getConnectionString().assigned());
+}
+
+TEST_F(AddDeviceConfigTest, StreamingConfigConnectionStringIsReadOnlyAndNotSaved)
+{
+    const auto config = AddStreamingConfig(createStreamingType("a"));
+    config.asPtr<IAddStreamingConfigPrivate>().setConnectionString("a://host");
+    ASSERT_EQ(config.getConnectionString(), "a://host");
+    ASSERT_TRUE(config.asPtr<IPropertyObject>().getProperty("ConnectionString").getReadOnly());
+    ASSERT_EQ(serializeForUpdate(config).find("ConnectionString"), std::string::npos);
+
+    const auto deviceConfig = createMirroredConfig();
+    const auto options = deviceConfig.getStreamingOptions();
+    options.setStreamingType("a");
+    options.getStreamingConfig().asPtr<IAddStreamingConfigPrivate>().setConnectionString("a://host");
+    ASSERT_EQ(serializeForUpdate(deviceConfig).find("ConnectionString"), std::string::npos);
+}
+
+TEST_F(AddDeviceConfigTest, StreamingConfigRejectsPrefixOnlyAndSmartConnectionStrings)
+{
+    const auto config = AddStreamingConfig(createStreamingType("a"));
+    const auto configPrivate = config.asPtr<IAddStreamingConfigPrivate>();
+    for (const auto& connectionString : {"a://", "", "daq://openDAQ_sim01"})
+    {
+        SCOPED_TRACE(connectionString);
+        ASSERT_THROW(configPrivate.setConnectionString(connectionString), InvalidParameterException);
+    }
+
+    ASSERT_FALSE(config.getConnectionString().assigned());
 }
 
 TEST_F(AddDeviceConfigTest, StreamingTransportConfigListsTypeOptionsTheCapabilityLists)

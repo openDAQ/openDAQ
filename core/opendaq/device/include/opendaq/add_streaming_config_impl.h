@@ -46,6 +46,7 @@ public:
     ErrCode INTERFACE_FUNC getTransportConfig(IAddTransportConfig** config) override;
 
     ErrCode INTERFACE_FUNC bind(IDict* streamingTypes, IList* capabilities, IAddStreamingConfig** bound) override;
+    ErrCode INTERFACE_FUNC setConnectionString(IString* connectionString) override;
 
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
 

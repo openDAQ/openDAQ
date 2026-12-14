@@ -205,11 +205,13 @@ function(create_component_source_groups_${BASE_NAME})
         ${SDK_HEADERS_DIR}/add_streaming_options_impl.h
         ${SDK_HEADERS_DIR}/add_streaming_config_impl.h
         ${SDK_HEADERS_DIR}/add_transport_config_impl.h
+        ${SDK_HEADERS_DIR}/connection_string_config.h
         ${SDK_SRC_DIR}/add_device_config_impl.cpp
         ${SDK_SRC_DIR}/add_device_config_legacy.cpp
         ${SDK_SRC_DIR}/add_streaming_options_impl.cpp
         ${SDK_SRC_DIR}/add_streaming_config_impl.cpp
         ${SDK_SRC_DIR}/add_transport_config_impl.cpp
+        ${SDK_SRC_DIR}/connection_string_config.cpp
     )
 
     source_group("device//log_file_info" FILES 
@@ -284,6 +286,7 @@ set(SRC_PrivateHeaders_Component
     add_streaming_config_impl.h
     add_transport_config_impl.h
     add_device_config_legacy.h
+    connection_string_config.h
     PARENT_SCOPE
 )
 
@@ -307,6 +310,7 @@ set(SRC_Cpp_Component
     add_streaming_options_impl.cpp
     add_streaming_config_impl.cpp
     add_transport_config_impl.cpp
+    connection_string_config.cpp
     device.natvis
     PARENT_SCOPE
 )

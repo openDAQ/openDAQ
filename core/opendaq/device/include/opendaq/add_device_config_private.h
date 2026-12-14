@@ -74,6 +74,21 @@ DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfigPrivate, IBaseObject)
      * @param[out] remote True for an add triggered by a remote client; false by default
      */
     virtual ErrCode INTERFACE_FUNC getRemote(Bool* remote) = 0;
+
+    /*!
+     * @brief Sets the config's `ConnectionString` and the config's values from a connection string.
+     * @param connectionString The connection string
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the connection string can't be parsed, is empty or is only a prefix.
+     *
+     * `ConnectionString` is set to the address with no options.
+     * It has the Device type's prefix and keeps the port unless it is a `daq://` address.
+     *
+     * Each connection string option that the type config has sets that property.
+     * Other options are ignored.
+     *
+     * `PrimaryAddressType` and the transport config are kept.
+     */
+    virtual ErrCode INTERFACE_FUNC setConnectionString(IString* connectionString) = 0;
 };
 
 /*!@}*/

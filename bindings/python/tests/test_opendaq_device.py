@@ -47,6 +47,7 @@ class TestAddDeviceConfig(opendaq_test.TestCase):
         self.assertEqual(config.device_type.id, 'daqref')
         self.assertIsNotNone(config.type_config)
         self.assertIsNone(config.streaming_options)
+        self.assertIsNone(config.transport_config)
         config.primary_address_type = opendaq.AddressType.IPv6
         self.assertEqual(config.primary_address_type, opendaq.AddressType.IPv6)
         config.scan_on_add = False

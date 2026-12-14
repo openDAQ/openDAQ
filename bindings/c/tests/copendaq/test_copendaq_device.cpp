@@ -259,6 +259,19 @@ TEST_F(COpendaqDeviceTest, AddDeviceConfig)
     ASSERT_EQ(mode, daqStreamingTopologyMinHops);
 }
 
+TEST_F(COpendaqDeviceTest, AddDeviceConfigTransportConfig)
+{
+    const auto options =
+        daq::Dict<daq::IString, daq::ITransportOption>({{"tls", daq::TransportOptionBuilder("tls").setPort(7422).build()}});
+    const auto deviceType =
+        daq::DeviceTypeBuilder().setId("dev").setConnectionStringPrefix("dev").setAvailableTransportOptions(options).build();
+    const auto configPtr = daq::AddDeviceConfig(deviceType, nullptr, true);
+
+    daqAddTransportConfig* transportConfig = nullptr;
+    daqAddDeviceConfig_getTransportConfig((daqAddDeviceConfig*) configPtr.getObject(), &transportConfig);
+    ASSERT_EQ(daq::AddTransportConfigPtr::Adopt((daq::IAddTransportConfig*) transportConfig), configPtr.getTransportConfig());
+}
+
 TEST_F(COpendaqDeviceTest, CreateAddDeviceConfig)
 {
     const auto instance = daq::Instance();

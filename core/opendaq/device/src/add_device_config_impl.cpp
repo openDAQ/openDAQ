@@ -2,6 +2,7 @@
 #include <opendaq/address_info_utils.h>
 #include <opendaq/add_streaming_config_impl.h>
 #include <opendaq/add_streaming_options_impl.h>
+#include <opendaq/add_transport_config_impl.h>
 #include <opendaq/add_device_config_legacy.h>
 #include <coreobjects/property_factory.h>
 #include <coretypes/json_serializer_factory.h>
@@ -56,6 +57,7 @@ AddDeviceConfigImpl::AddDeviceConfigImpl(const DeviceTypePtr& deviceType,
     Super::addProperty(BoolProperty(add_device_config::ScanOnAdd, scanOnAdd));
     if (const auto authenticationConfig = deviceType.createAuthenticationConfig(); authenticationConfig.assigned())
         Super::addProperty(ObjectProperty(add_device_config::AuthenticationConfig, authenticationConfig));
+    nested_transport_config::add(objPtr, deviceType, findCapabilityWithPrefix(capabilities, deviceType.getConnectionStringPrefix()), -1);
 
     if (!takesStreamings(deviceType))
         return;
@@ -144,6 +146,11 @@ ErrCode AddDeviceConfigImpl::getAuthenticationConfig(IAuthenticationConfig** con
     });
 }
 
+ErrCode AddDeviceConfigImpl::getTransportConfig(IAddTransportConfig** config)
+{
+    return nested_transport_config::get(objPtr, config);
+}
+
 ErrCode AddDeviceConfigImpl::clone(IPropertyObject** cloned)
 {
     OPENDAQ_PARAM_NOT_NULL(cloned);
@@ -198,6 +205,15 @@ ErrCode AddDeviceConfigImpl::getRemote(Bool* remote)
 
     *remote = this->remote;
     return OPENDAQ_SUCCESS;
+}
+
+ErrCode AddDeviceConfigImpl::updateInternal(ISerializedObject* obj, IBaseObject* context)
+{
+    const ErrCode errCode = Super::updateInternal(obj, context);
+    if (OPENDAQ_FAILED(errCode) || errCode == OPENDAQ_IGNORED)
+        return errCode;
+
+    return nested_transport_config::loadSelection(obj, objPtr, deviceType);
 }
 
 ErrCode AddDeviceConfigImpl::serialize(ISerializer* serializer)

@@ -61,3 +61,8 @@ daqErrCode daqAddDeviceConfig_getAuthenticationConfig(daqAddDeviceConfig* self, 
 {
     return reinterpret_cast<daq::IAddDeviceConfig*>(self)->getAuthenticationConfig(reinterpret_cast<daq::IAuthenticationConfig**>(config));
 }
+
+daqErrCode daqAddDeviceConfig_getTransportConfig(daqAddDeviceConfig* self, daqAddTransportConfig** config)
+{
+    return reinterpret_cast<daq::IAddDeviceConfig*>(self)->getTransportConfig(reinterpret_cast<daq::IAddTransportConfig**>(config));
+}

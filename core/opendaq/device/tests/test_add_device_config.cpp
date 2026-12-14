@@ -2,18 +2,22 @@
 #include <opendaq/add_component_config_factory.h>
 #include <opendaq/add_device_config_private_ptr.h>
 #include <opendaq/add_streaming_config_private_ptr.h>
+#include <opendaq/add_transport_config_private_ptr.h>
 #include <opendaq/add_streaming_options_impl.h>
 #include <opendaq/authentication_method_factory.h>
 #include <opendaq/add_device_config_legacy.h>
 #include <opendaq/address_info_factory.h>
 #include <opendaq/address_info_utils.h>
 #include <opendaq/component_type_builder_factory.h>
+#include <opendaq/device_info_factory.h>
+#include <opendaq/device_info_internal_ptr.h>
 #include <coreobjects/property_object_factory.h>
 #include <coreobjects/property_factory.h>
 #include <coreobjects/property_object_internal_ptr.h>
 #include <coretypes/json_serializer_factory.h>
 #include <coretypes/json_deserializer_factory.h>
 #include <coretypes/type_manager_factory.h>
+#include <testutils/transport_options.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -24,11 +28,15 @@ protected:
         (AddStreamingOptionsImpl::DefaultStreamingTopology == StreamingTopology::MinHops) ? StreamingTopology::MinConnections
                                                                                           : StreamingTopology::MinHops;
 
-    static DeviceTypePtr createDeviceType(DeviceKind kind, Int port = 7420)
+    static DeviceTypePtr createDeviceType(DeviceKind kind,
+                                          Int port = 7420,
+                                          const DictPtr<IString, ITransportOption>& transportOptions = nullptr)
     {
         auto defaultConfig = PropertyObject();
         defaultConfig.addProperty(IntProperty("Port", port));
         auto builder = DeviceTypeBuilder().setId("dev").setName("dev").setConnectionStringPrefix("dev").setDefaultConfig(defaultConfig);
+        if (transportOptions.assigned())
+            builder.setAvailableTransportOptions(transportOptions);
         if (kind != DeviceKind::Unspecified)
             builder.setDeviceKind(kind);
         return builder.build();
@@ -50,6 +58,32 @@ protected:
                                           .setDefaultConfig(defaultConfig)
                                           .build();
         return builder.setLinkedDeviceType(linkedDeviceType).build();
+    }
+
+    static DeviceTypePtr createDeviceTypeWithTransportOptions(const DictPtr<IString, ITransportOption>& transportOptions)
+    {
+        return createDeviceType(DeviceKind::Adapter, 7420, transportOptions);
+    }
+
+    static DictPtr<IString, ITransportOption> typeTransportOptions()
+    {
+        return TransportOptionsById({TestTransportOption("plain", 7420), TestTransportOption("ws-tls", 7421, SecurityMode::Encrypted)});
+    }
+
+    static ServerCapabilityPtr createCapability(const StringPtr& prefix,
+                                                const DictPtr<IString, ITransportOption>& transportOptions,
+                                                ProtocolType protocolType = ProtocolType::Configuration)
+    {
+        return ServerCapability(prefix, prefix, protocolType).setPrefix(prefix).setAvailableTransportOptions(transportOptions);
+    }
+
+    static DeviceInfoPtr createDeviceInfo(const StringPtr& connectionString,
+                                          const ListPtr<IServerCapability>& capabilities = List<IServerCapability>())
+    {
+        auto info = DeviceInfo(connectionString);
+        for (const auto& capability : capabilities)
+            info.asPtr<IDeviceInfoInternal>().addServerCapability(capability);
+        return info;
     }
 
     static AddDeviceConfigPtr createLinkedConfig()
@@ -124,6 +158,53 @@ TEST_F(AddDeviceConfigTest, Defaults)
 
     ASSERT_FALSE(config.asPtr<IPropertyObject>().hasProperty("Streaming"));
     ASSERT_FALSE(config.getStreamingOptions().assigned());
+    ASSERT_FALSE(config.asPtr<IPropertyObject>().hasProperty("TransportConfig"));
+    ASSERT_FALSE(config.getTransportConfig().assigned());
+}
+
+TEST_F(AddDeviceConfigTest, TransportConfigListsTypeOptionsTheCapabilityLists)
+{
+    const auto deviceType = createDeviceTypeWithTransportOptions(typeTransportOptions());
+    const auto fromType = AddDeviceConfig(deviceType, nullptr, true).getTransportConfig();
+    ASSERT_EQ(fromType.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "ws-tls"));
+
+    const auto capabilities = List<IServerCapability>(createCapability("other", TransportOptionsById({TestTransportOption("plain", 1)})),
+                                                      createCapability("dev", TransportOptionsById({TestTransportOption("ws-tls", 8421)})));
+    const auto transportConfig = AddDeviceConfig(deviceType, nullptr, true, createDeviceInfo("", capabilities)).getTransportConfig();
+    ASSERT_EQ(transportConfig.getAvailableTransportOptions().getKeyList(), List<IString>("ws-tls"));
+    ASSERT_EQ(transportConfig.getPort(), 8421);
+}
+
+TEST_F(AddDeviceConfigTest, TransportConfigListsAllTypeOptionsWithoutMatchingCapabilityOptions)
+{
+    const auto deviceType = createDeviceTypeWithTransportOptions(typeTransportOptions());
+    const auto capabilityWithoutOptions =
+        List<IServerCapability>(ServerCapability("dev", "dev", ProtocolType::Configuration).setPrefix("dev"));
+    const auto otherPrefixOnly =
+        List<IServerCapability>(createCapability("other", TransportOptionsById({TestTransportOption("plain", 1)})));
+    const auto capabilityWithOtherOptions =
+        List<IServerCapability>(createCapability("dev", TransportOptionsById({TestTransportOption("wss", 8414)})));
+
+    for (const auto& capabilities : {capabilityWithoutOptions, otherPrefixOnly, capabilityWithOtherOptions})
+    {
+        const auto transportConfig = AddDeviceConfig(deviceType, nullptr, true, createDeviceInfo("", capabilities)).getTransportConfig();
+        ASSERT_EQ(transportConfig.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "ws-tls"));
+    }
+}
+
+TEST_F(AddDeviceConfigTest, TransportConfigListsFirstTypeOptionAtPortOfCapabilityWithoutOptions)
+{
+    const auto deviceTypes = Dict<IString, IDeviceType>({{"dev", createDeviceTypeWithTransportOptions(typeTransportOptions())}});
+    const auto capabilities =
+        List<IServerCapability>(ServerCapability("dev", "dev", ProtocolType::Configuration).setPrefix("dev").setPort(7500));
+
+    const auto transportConfig =
+        AddDeviceConfig(deviceTypes.get("dev"), nullptr, true, createDeviceInfo("", capabilities)).getTransportConfig();
+    const auto listed = transportConfig.getAvailableTransportOptions();
+    ASSERT_EQ(listed.getKeyList(), List<IString>("plain", "ws-tls"));
+    ASSERT_EQ(listed.get("plain").getPort(), 7500);
+    ASSERT_EQ(listed.get("ws-tls").getPort(), 7421);
+    ASSERT_EQ(transportConfig.getPort(), 7500);
 }
 
 // The remote mark of an add made by a remote client is kept only by the config it was set on
@@ -502,6 +583,33 @@ TEST_F(AddDeviceConfigTest, BindDefaultStreamingOptions)
     const auto boundOptions = bindSaved(serializeForUpdate(config), deviceTypes, streamingTypes).getStreamingOptions();
     ASSERT_EQ(boundOptions.getStreamingType(), "Auto");
     ASSERT_EQ(boundOptions.getStreamingTopology(), AddStreamingOptionsImpl::DefaultStreamingTopology);
+}
+
+TEST_F(AddDeviceConfigTest, BindSaveFormLoadsTransportSelection)
+{
+    const auto deviceTypes = Dict<IString, IDeviceType>({{"dev", createDeviceTypeWithTransportOptions(typeTransportOptions())}});
+    const auto config = AddDeviceConfig(deviceTypes.get("dev"), nullptr, true);
+    config.getTransportConfig().setTransportOption("ws-tls");
+    config.getTransportConfig().setPort(9000);
+
+    const auto transportConfig = bindSaved(serializeForUpdate(config), deviceTypes, nullptr).getTransportConfig();
+    ASSERT_EQ(transportConfig.getTransportOption().getId(), "ws-tls");
+    ASSERT_EQ(transportConfig.getPort(), 9000);
+}
+
+TEST_F(AddDeviceConfigTest, UpdateWithoutTransportConfigResetsTransportSelection)
+{
+    const auto config = AddDeviceConfig(createDeviceTypeWithTransportOptions(typeTransportOptions()), nullptr, true);
+    config.getTransportConfig().setTransportOption("ws-tls");
+    config.getTransportConfig().setPort(9000);
+
+    JsonDeserializer().update(config.asPtr<IUpdatable>(), R"({"__type":"AddDeviceConfig","deviceTypeId":"dev","propValues":{}})");
+
+    const auto transportConfig = config.getTransportConfig();
+    ASSERT_EQ(transportConfig.getTransportOption().getId(), "plain");
+    ASSERT_EQ(transportConfig.getPort(), 7420);
+    ASSERT_FALSE(transportConfig.asPtr<IAddTransportConfigPrivate>().isTransportOptionSet());
+    ASSERT_FALSE(transportConfig.asPtr<IAddTransportConfigPrivate>().isPortSet());
 }
 
 TEST_F(AddDeviceConfigTest, BindSaveFormTakesUnsetScanOnAddFromCaller)

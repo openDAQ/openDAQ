@@ -41,7 +41,8 @@ BEGIN_NAMESPACE_OPENDAQ
  * @param deviceInfo The device info
  * @retval OPENDAQ_ERR_INVALIDPARAMETER when the Device type is Mirrored or Unspecified and a listed Streaming type ID is reserved.
  *
- * When the device info has server capabilities, the Streaming types are filtered by them.
+ * When the device info has server capabilities, the Streaming types and transport options are filtered by them.
+ * A capability without transport options lists all of the type's options, the first at the capability's port when it has one.
  * The streaming types are ignored unless the Device type is Mirrored or Unspecified.
  * Such a config has streaming options also when no streaming types are given.
  * Its streaming options select `Auto`.

@@ -49,6 +49,7 @@ public:
 
     // IAddDeviceConfig
     ErrCode INTERFACE_FUNC getDeviceType(IDeviceType** type) override;
+    ErrCode INTERFACE_FUNC getConnectionString(IString** connectionString) override;
     ErrCode INTERFACE_FUNC getTypeConfig(IPropertyObject** config) override;
     ErrCode INTERFACE_FUNC getPrimaryAddressType(AddressType* type) override;
     ErrCode INTERFACE_FUNC setPrimaryAddressType(AddressType type) override;
@@ -81,6 +82,10 @@ public:
 
 protected:
     ErrCode serializeCustomValues(ISerializer* serializer, bool forUpdate) override;
+    ErrCode serializePropertyValue(const StringPtr& name,
+                                   const ObjectPtr<IBaseObject>& value,
+                                   ISerializer* serializer,
+                                   bool forUpdate) override;
 
 private:
     static bool takesStreamings(const DeviceTypePtr& deviceType);

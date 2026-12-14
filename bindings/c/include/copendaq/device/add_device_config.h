@@ -36,6 +36,7 @@ extern "C"
 
     typedef struct daqAddDeviceConfig daqAddDeviceConfig;
     typedef struct daqDeviceType daqDeviceType;
+    typedef struct daqString daqString;
     typedef struct daqPropertyObject daqPropertyObject;
     typedef struct daqAddStreamingOptions daqAddStreamingOptions;
     typedef struct daqAuthenticationConfig daqAuthenticationConfig;
@@ -45,6 +46,7 @@ extern "C"
     void EXPORTED daqAddDeviceConfig_getInterfaceId(daqIntfID* intfId);
 
     daqErrCode EXPORTED daqAddDeviceConfig_getDeviceType(daqAddDeviceConfig* self, daqDeviceType** type);
+    daqErrCode EXPORTED daqAddDeviceConfig_getConnectionString(daqAddDeviceConfig* self, daqString** connectionString);
     daqErrCode EXPORTED daqAddDeviceConfig_getTypeConfig(daqAddDeviceConfig* self, daqPropertyObject** config);
     daqErrCode EXPORTED daqAddDeviceConfig_getPrimaryAddressType(daqAddDeviceConfig* self, daqAddressType* type);
     daqErrCode EXPORTED daqAddDeviceConfig_setPrimaryAddressType(daqAddDeviceConfig* self, daqAddressType type);

@@ -206,6 +206,10 @@ TEST_F(COpendaqDeviceTest, AddDeviceConfig)
     daqAddDeviceConfig_getDeviceType(config, &type);
     ASSERT_EQ(daq::DeviceTypePtr::Adopt((daq::IDeviceType*) type), configPtr.getDeviceType());
 
+    daqString* connectionString = nullptr;
+    daqAddDeviceConfig_getConnectionString(config, &connectionString);
+    ASSERT_EQ(daq::StringPtr::Adopt((daq::IString*) connectionString), configPtr.getConnectionString());
+
     daqPropertyObject* typeConfig = nullptr;
     daqAddDeviceConfig_getTypeConfig(config, &typeConfig);
     ASSERT_EQ(daq::PropertyObjectPtr::Adopt((daq::IPropertyObject*) typeConfig), configPtr.getTypeConfig());

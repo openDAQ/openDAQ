@@ -162,6 +162,7 @@ TEST_F(AddDeviceConfigTest, Defaults)
     ASSERT_EQ(config.getDeviceType(), deviceType);
     ASSERT_EQ(config.asPtr<IPropertyObject>().getPropertyValue("DeviceType"), "dev");
     ASSERT_TRUE(config.asPtr<IPropertyObject>().getProperty("DeviceType").getReadOnly());
+    ASSERT_FALSE(config.getConnectionString().assigned());
     ASSERT_EQ(config.getTypeConfig().getPropertyValue("Port"), 7420);
     ASSERT_EQ(config.getPrimaryAddressType(), AddressType::IPv4);
     ASSERT_FALSE(config.getScanOnAdd());
@@ -501,6 +502,7 @@ TEST_F(AddDeviceConfigTest, StandaloneStreamingConfig)
     ASSERT_EQ(standalone.getStreamingType(), streamingType);
     ASSERT_EQ(standalone.getTypeConfig().getPropertyValue("Id"), "a");
     ASSERT_FALSE(standalone.getTransportConfig().assigned());
+    ASSERT_FALSE(standalone.getConnectionString().assigned());
 }
 
 TEST_F(AddDeviceConfigTest, StreamingTransportConfigListsTypeOptionsTheCapabilityLists)

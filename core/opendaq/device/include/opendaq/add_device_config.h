@@ -41,6 +41,8 @@ BEGIN_NAMESPACE_OPENDAQ
  * @brief The configuration used when adding a device of a Device type.
  *
  * The Device type is fixed when the config is created, and its ID is the read-only `DeviceType` property.
+ * The read-only `ConnectionString` property holds the device's address.
+ * It is left out when the config is serialized for an update.
  * The nested config objects are created with the config and never replaced.
  * The `Streaming` child object holds the streaming options.
  * It exists only for Mirrored and Unspecified Device types.
@@ -57,6 +59,12 @@ DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfig, IBaseObject)
      * @param[out] type The Device type
      */
     virtual ErrCode INTERFACE_FUNC getDeviceType(IDeviceType** type) = 0;
+
+    /*!
+     * @brief Gets the connection string of the device the config is created for.
+     * @param[out] connectionString The connection string, or nullptr when the config has none
+     */
+    virtual ErrCode INTERFACE_FUNC getConnectionString(IString** connectionString) = 0;
 
     /*!
      * @brief Gets the configuration of the Device type.

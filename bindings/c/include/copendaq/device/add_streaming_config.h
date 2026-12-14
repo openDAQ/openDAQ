@@ -36,6 +36,7 @@ extern "C"
 
     typedef struct daqAddStreamingConfig daqAddStreamingConfig;
     typedef struct daqStreamingType daqStreamingType;
+    typedef struct daqString daqString;
     typedef struct daqPropertyObject daqPropertyObject;
     typedef struct daqAuthenticationConfig daqAuthenticationConfig;
     typedef struct daqAddTransportConfig daqAddTransportConfig;
@@ -44,6 +45,7 @@ extern "C"
     void EXPORTED daqAddStreamingConfig_getInterfaceId(daqIntfID* intfId);
 
     daqErrCode EXPORTED daqAddStreamingConfig_getStreamingType(daqAddStreamingConfig* self, daqStreamingType** type);
+    daqErrCode EXPORTED daqAddStreamingConfig_getConnectionString(daqAddStreamingConfig* self, daqString** connectionString);
     daqErrCode EXPORTED daqAddStreamingConfig_getTypeConfig(daqAddStreamingConfig* self, daqPropertyObject** config);
     daqErrCode EXPORTED daqAddStreamingConfig_getAuthenticationConfig(daqAddStreamingConfig* self, daqAuthenticationConfig** config);
     daqErrCode EXPORTED daqAddStreamingConfig_getTransportConfig(daqAddStreamingConfig* self, daqAddTransportConfig** config);

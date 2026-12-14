@@ -27,6 +27,11 @@ daqErrCode daqAddDeviceConfig_getDeviceType(daqAddDeviceConfig* self, daqDeviceT
     return reinterpret_cast<daq::IAddDeviceConfig*>(self)->getDeviceType(reinterpret_cast<daq::IDeviceType**>(type));
 }
 
+daqErrCode daqAddDeviceConfig_getConnectionString(daqAddDeviceConfig* self, daqString** connectionString)
+{
+    return reinterpret_cast<daq::IAddDeviceConfig*>(self)->getConnectionString(reinterpret_cast<daq::IString**>(connectionString));
+}
+
 daqErrCode daqAddDeviceConfig_getTypeConfig(daqAddDeviceConfig* self, daqPropertyObject** config)
 {
     return reinterpret_cast<daq::IAddDeviceConfig*>(self)->getTypeConfig(reinterpret_cast<daq::IPropertyObject**>(config));

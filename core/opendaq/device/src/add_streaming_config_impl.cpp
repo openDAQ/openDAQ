@@ -11,6 +11,7 @@ BEGIN_NAMESPACE_OPENDAQ
 
 namespace add_streaming_config
 {
+static const char* ConnectionString = "ConnectionString";
 static const char* TypeConfig = "TypeConfig";
 static const char* AuthenticationConfig = "AuthenticationConfig";
 
@@ -20,6 +21,7 @@ static const char* StreamingTypeKey = "streamingType";
 AddStreamingConfigImpl::AddStreamingConfigImpl(const StreamingTypePtr& streamingType, const ListPtr<IServerCapability>& capabilities)
     : AddStreamingConfigImpl(streamingType, Partial())
 {
+    Super::addProperty(StringPropertyBuilder(add_streaming_config::ConnectionString, "").setReadOnly(true).build());
     Super::addProperty(ObjectProperty(add_streaming_config::TypeConfig, streamingType.createDefaultConfig()));
     if (const auto authenticationConfig = streamingType.createAuthenticationConfig(); authenticationConfig.assigned())
         Super::addProperty(ObjectProperty(add_streaming_config::AuthenticationConfig, authenticationConfig));
@@ -39,6 +41,17 @@ ErrCode AddStreamingConfigImpl::getStreamingType(IStreamingType** type)
 
     *type = streamingType.addRefAndReturn();
     return OPENDAQ_SUCCESS;
+}
+
+ErrCode AddStreamingConfigImpl::getConnectionString(IString** connectionString)
+{
+    OPENDAQ_PARAM_NOT_NULL(connectionString);
+
+    return daqTry([&]
+    {
+        StringPtr value = objPtr.getPropertyValue(add_streaming_config::ConnectionString);
+        *connectionString = (value.getLength() > 0) ? value.detach() : nullptr;
+    });
 }
 
 ErrCode AddStreamingConfigImpl::getTypeConfig(IPropertyObject** config)
@@ -174,6 +187,17 @@ ErrCode AddStreamingConfigImpl::serializeCustomValues(ISerializer* serializer, b
         serializerPtr.key(add_streaming_config::StreamingTypeKey);
         streamingType.asPtr<ISerializable>().serialize(serializerPtr);
     });
+}
+
+ErrCode AddStreamingConfigImpl::serializePropertyValue(const StringPtr& name,
+                                                       const ObjectPtr<IBaseObject>& value,
+                                                       ISerializer* serializer,
+                                                       bool forUpdate)
+{
+    if (forUpdate && name == add_streaming_config::ConnectionString)
+        return OPENDAQ_SUCCESS;
+
+    return Super::serializePropertyValue(name, value, serializer, forUpdate);
 }
 
 #if !defined(BUILDING_STATIC_LIBRARY)

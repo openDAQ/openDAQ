@@ -38,6 +38,8 @@ BEGIN_NAMESPACE_OPENDAQ
  * @brief The configuration of a streaming connection of a Streaming type.
  *
  * The Streaming type is fixed when the config is created.
+ * The read-only `ConnectionString` property holds the streaming's address.
+ * It is left out when the config is serialized for an update.
  * The type's settings are the `TypeConfig` child object, created from the type's default config.
  * The `TransportConfig` child object lists the type's transport options that its server capability also lists, in the type's order.
  * The listed options have the capability's ports.
@@ -52,6 +54,12 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingConfig, IBaseObject)
      * @param[out] type The Streaming type
      */
     virtual ErrCode INTERFACE_FUNC getStreamingType(IStreamingType** type) = 0;
+
+    /*!
+     * @brief Gets the connection string of the streaming the config is created for.
+     * @param[out] connectionString The connection string, or nullptr when the config has none
+     */
+    virtual ErrCode INTERFACE_FUNC getConnectionString(IString** connectionString) = 0;
 
     /*!
      * @brief Gets the configuration of the Streaming type.

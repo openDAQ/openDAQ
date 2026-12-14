@@ -65,6 +65,7 @@ class TestAddDeviceConfig(opendaq_test.TestCase):
         self.assertEqual(options.streaming_type, 'OpenDAQNativeStreaming')
         self.assertEqual(options.streaming_config.streaming_type.id, 'OpenDAQNativeStreaming')
         self.assertIsNotNone(options.streaming_config.type_config)
+        self.assertEqual(options.streaming_config.connection_string, '')
         self.assertIsNotNone(options.streaming_config.transport_config)
         options.streaming_topology = opendaq.StreamingTopology.MinHops
         self.assertEqual(options.streaming_topology, opendaq.StreamingTopology.MinHops)

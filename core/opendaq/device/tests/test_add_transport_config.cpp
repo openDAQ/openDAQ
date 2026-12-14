@@ -64,6 +64,24 @@ protected:
         config.asPtr<ISerializable>().serialize(serializer);
         return serializer.getOutput();
     }
+
+    static std::string save(const AddTransportConfigPtr& config)
+    {
+        const auto serializer = JsonSerializer();
+        config.asPtr<IUpdatable>().serializeForUpdate(serializer);
+        return serializer.getOutput();
+    }
+
+    static AddTransportConfigPtr bind(const std::string& saved,
+                                      const DictPtr<IString, ITransportOption>& typeOptions,
+                                      const DictPtr<IString, ITransportOption>& capabilityOptions = nullptr)
+    {
+        const auto capability = createCapability(capabilityOptions);
+        AddTransportConfigPtr config;
+        const auto bindSaved = [&](const SerializedObjectPtr& obj) { config = AddTransportConfigImpl::Bind(obj, typeOptions, capability); };
+        JsonDeserializer().callCustomProc(bindSaved, saved);
+        return config;
+    }
 };
 
 TEST_F(AddTransportConfigTest, Defaults)
@@ -246,6 +264,220 @@ TEST_F(AddTransportConfigTest, SerializeRoundTrip)
     const auto portOnly = roundTrip(config);
     expectSelection(portOnly, "plain", 9000);
     expectTransportOptionSet(portOnly, false);
+}
+
+TEST_F(AddTransportConfigTest, SavedFormHoldsOnlyExplicitSelectionOnceAndLeavesOutOptionsAndUnsetPort)
+{
+    const auto expectSaved = [&](const std::string& id)
+    {
+        const std::string key = R"("TransportOption")";
+        size_t count = 0;
+        const auto saved = save(config);
+        for (auto pos = saved.find(key); pos != std::string::npos; pos = saved.find(key, pos + key.size()))
+            ++count;
+
+        ASSERT_EQ(count, id.empty() ? 0u : 1u);
+        if (!id.empty())
+            ASSERT_NE(saved.find(fmt::format(R"("TransportOption":"{}")", id)), std::string::npos);
+        ASSERT_EQ(saved.find("SecurityMode"), std::string::npos);
+        ASSERT_EQ(saved.find("AvailableTransportOptions"), std::string::npos);
+        ASSERT_EQ(saved.find(R"("Port")"), std::string::npos);
+    };
+
+    expectSaved("");
+
+    config.setTransportOption("plain");
+    expectSaved("plain");
+
+    config.setTransportOption("ws-tls");
+    expectSaved("ws-tls");
+}
+
+TEST_F(AddTransportConfigTest, ClearRestoresDefaultSelection)
+{
+    config.setTransportOption("ws-tls");
+    config.asPtr<IPropertyObject>().clearPropertyValue("TransportOption");
+
+    expectSelection(config, "plain", 7420);
+    ASSERT_EQ(save(config).find("TransportOption"), std::string::npos);
+}
+
+TEST_F(AddTransportConfigTest, ClearedOptionReadsAsFirstOptionListedAfterLoad)
+{
+    const auto typeOptions = config.getAvailableTransportOptions();
+    config.setTransportOption("plain");
+
+    const auto loaded = bind(save(config), typeOptions, createOptions({{"ws-tls", 8421}}));
+    ASSERT_EQ(loaded.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "ws-tls"));
+
+    loaded.setTransportOption(nullptr);
+    expectSelection(loaded, "plain", 7420);
+    expectTransportOptionSet(loaded, false);
+}
+
+TEST_F(AddTransportConfigTest, SavedFormDoesNotDeserialize)
+{
+    ASSERT_THROW(JsonDeserializer().deserialize(save(config)), NotFoundException);
+
+    config.setTransportOption("plain");
+    config.setPort(9000);
+    ASSERT_THROW(JsonDeserializer().deserialize(save(config)), NotFoundException);
+}
+
+TEST_F(AddTransportConfigTest, BindKeepsSelectionAndPort)
+{
+    config.setTransportOption("ws-tls");
+    config.setPort(7501);
+
+    const auto loaded = bind(save(config), createOptions({{"plain", 7500}, {"ws-tls", 7501}}));
+
+    expectSelection(loaded, "ws-tls", 7501);
+    expectPortSet(loaded, true);
+    ASSERT_EQ(loaded.getAvailableTransportOptions().get("ws-tls").getPort(), 7501);
+
+    loaded.setTransportOption("plain");
+    expectSelection(loaded, "plain", 7501);
+}
+
+TEST_F(AddTransportConfigTest, BindKeepsSelectionWithUnsetPortWithoutCapabilityOptions)
+{
+    config.setTransportOption("plain");
+    for (const auto& capabilityOptions :
+         {DictPtr<IString, ITransportOption>(), Dict<IString, ITransportOption>(), createOptions({{"other", 9000}})})
+    {
+        const auto loaded = bind(save(config), createOptions({{"ws-tls", 7501}, {"plain", 7500}}), capabilityOptions);
+        expectSelection(loaded, "plain", 7500);
+        expectPortSet(loaded, false);
+    }
+
+    const auto typeOptions = config.getAvailableTransportOptions();
+    config.setTransportOption("ws-tls");
+
+    const auto loaded = bind(save(config), typeOptions, Dict<IString, ITransportOption>());
+    ASSERT_EQ(loaded.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "ws-tls"));
+    expectSelection(loaded, "ws-tls", 7421);
+    expectPortSet(loaded, false);
+}
+
+TEST_F(AddTransportConfigTest, LoadIntoExistingConfigResetsSelectionAndLoadsSavedOne)
+{
+    const auto typeOptions = config.getAvailableTransportOptions();
+    const auto loaded = createConfig(typeOptions);
+    loaded.setTransportOption("plain");
+    loaded.setPort(9000);
+    config.setTransportOption("ws-tls");
+
+    const auto update = [&](const SerializedObjectPtr& saved)
+    {
+        checkErrorInfo(loaded.asPtr<IUpdatable>()->updateInternal(saved, nullptr));
+        expectSelection(loaded, "plain", 7420);
+        AddTransportConfigImpl::LoadSelection(saved, loaded, typeOptions);
+    };
+    JsonDeserializer().callCustomProc(update, save(config));
+
+    expectSelection(loaded, "ws-tls", 7421);
+    expectPortSet(loaded, false);
+    expectTransportOptionSet(loaded, true);
+
+    JsonDeserializer().callCustomProc(update, save(createConfig(typeOptions)));
+    expectSelection(loaded, "plain", 7420);
+    expectTransportOptionSet(loaded, false);
+}
+
+TEST_F(AddTransportConfigTest, LoadWithoutSavedSelectionKeepsSelectionAndPort)
+{
+    config.setTransportOption("ws-tls");
+    config.setPort(9000);
+
+    const auto typeOptions = config.getAvailableTransportOptions();
+    AddTransportConfigImpl::LoadSelection(nullptr, config, typeOptions);
+    const auto loadSelection = [&](const SerializedObjectPtr& saved)
+    {
+        AddTransportConfigImpl::LoadSelection(saved, config, typeOptions);
+    };
+    JsonDeserializer().callCustomProc(loadSelection, R"({"__type":"AddTransportConfig"})");
+
+    expectSelection(config, "ws-tls", 9000);
+    expectPortSet(config, true);
+}
+
+TEST_F(AddTransportConfigTest, BindRejectsSelectionTheTypeDoesNotKnow)
+{
+    config.setTransportOption("ws-tls");
+    ASSERT_THROW(bind(save(config), createOptions({{"plain", 7420}, {"wss", 7414}})), NotFoundException);
+}
+
+TEST_F(AddTransportConfigTest, BindLoadsPortWithoutSelection)
+{
+    const auto bound = bind(R"({"__type":"AddTransportConfig","propValues":{"Port":9000}})", config.getAvailableTransportOptions());
+    expectSelection(bound, "plain", 9000);
+    expectPortSet(bound, true);
+    expectTransportOptionSet(bound, false);
+}
+
+TEST_F(AddTransportConfigTest, BindKeepsSelectionWithUnsetPortTheCapabilityDoesNotList)
+{
+    const auto typeOptions = config.getAvailableTransportOptions();
+    config.setTransportOption("ws-tls");
+
+    const auto kept = bind(save(config), typeOptions, createOptions({{"plain", 8420}}));
+    ASSERT_EQ(kept.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "ws-tls"));
+    expectSelection(kept, "ws-tls", 7421);
+    expectPortSet(kept, false);
+    expectTransportOptionSet(kept, true);
+}
+
+TEST_F(AddTransportConfigTest, BindSelectsFirstListedOptionWithoutSavedSelection)
+{
+    const auto typeOptions = createOptions({{"plain", 7420}, {"ws-tls", 7421}, {"wss", 7414}});
+
+    const auto unlisted = bind(save(config), typeOptions, createOptions({{"wss", 8414}, {"ws-tls", 8421}}));
+    expectSelection(unlisted, "ws-tls", 8421);
+    expectPortSet(unlisted, false);
+    expectTransportOptionSet(unlisted, false);
+}
+
+TEST_F(AddTransportConfigTest, BindWithoutTypeOptionsIsNullOnlyWithoutSavedSelection)
+{
+    ASSERT_FALSE(bind(save(config), nullptr).assigned());
+
+    config.setTransportOption("ws-tls");
+    ASSERT_THROW(bind(save(config), nullptr), NotFoundException);
+}
+
+TEST_F(AddTransportConfigTest, BindKeepsSelectionWithSetPortTheCapabilityDoesNotList)
+{
+    const auto typeOptions = config.getAvailableTransportOptions();
+    config.setTransportOption("ws-tls");
+    config.setPort(9000);
+    const auto saved = save(config);
+
+    const auto loaded = bind(saved, typeOptions, createOptions({{"plain", 8420}}));
+    ASSERT_EQ(loaded.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "ws-tls"));
+    ASSERT_EQ(loaded.getAvailableTransportOptions().get("ws-tls").getPort(), 7421);
+    expectSelection(loaded, "ws-tls", 9000);
+    expectPortSet(loaded, true);
+    expectOptionsFrozen(loaded);
+
+    config.setTransportOption("plain");
+    const auto inTypeOrder = bind(save(config), typeOptions, createOptions({{"ws-tls", 8421}}));
+    const auto inTypeOrderOptions = inTypeOrder.getAvailableTransportOptions();
+    ASSERT_EQ(inTypeOrderOptions.getKeyList(), List<IString>("plain", "ws-tls"));
+    ASSERT_EQ(inTypeOrderOptions.get("plain").getPort(), 7420);
+    ASSERT_EQ(inTypeOrderOptions.get("ws-tls").getPort(), 8421);
+    expectSelection(inTypeOrder, "plain", 9000);
+    expectPortSet(inTypeOrder, true);
+
+    const auto unfiltered = bind(saved, typeOptions, Dict<IString, ITransportOption>());
+    ASSERT_EQ(unfiltered.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "ws-tls"));
+    expectSelection(unfiltered, "ws-tls", 9000);
+    expectPortSet(unfiltered, true);
+}
+
+TEST_F(AddTransportConfigTest, BindRejectsAnythingButSavedForm)
+{
+    ASSERT_THROW(bind(R"({"__type":"PropertyObject"})", config.getAvailableTransportOptions()), InvalidParameterException);
+    ASSERT_THROW(bind(serialize(config), config.getAvailableTransportOptions()), InvalidParameterException);
 }
 
 END_NAMESPACE_OPENDAQ

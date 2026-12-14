@@ -1792,7 +1792,14 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
             return WithConnectionString<IAddStreamingConfigPrivate>(inputAddStreamingConfig, inputConnectionString);
 
         if (!config.assigned())
-            return AddStreamingConfig(configType, capabilities, inputConnectionString);
+        {
+            if (owner.assigned())
+                return owner.createAddStreamingConfig(inputConnectionString);
+
+            AddStreamingConfigPtr created;
+            checkErrorInfo(createAddStreamingConfig(&created, inputConnectionString, nullptr));
+            return created;
+        }
 
         const auto legacyConfig = fromLegacyAddStreamingConfig(config, configType);
         legacyConfig.asPtr<IAddStreamingConfigPrivate>().setConnectionString(inputConnectionString);
@@ -1801,6 +1808,10 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
 
     const AddStreamingConfigPtr unboundAddStreamingConfig = toAddStreamingConfig();
     const StringPtr streamingConnectionString = unboundAddStreamingConfig.getConnectionString();
+    if (!streamingConnectionString.assigned())
+    {
+        DAQ_THROW_EXCEPTION(InvalidParameterException, R"(A streaming connection string needs an address: "{}")", inputConnectionString);
+    }
 
     // Binding drops the supplied credentials, so they are taken before.
     const DictPtr<IString, IString> userCredentials = GetSuppliedCredential(unboundAddStreamingConfig);

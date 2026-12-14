@@ -58,21 +58,25 @@ public:
      * @brief Creates a config that lists the type's options the capability advertises.
      * @param typeOptions The transport options of the type, keyed by ID
      * @param capability The server capability that matches the type, or null
+     * @param addressPort The port of the connection string that addresses the device, or -1
      *
      * A capability with transport options advertises the type's options it lists, at its ports.
      * A capability without transport options advertises the type's first option at its port, when it has one.
+     * Otherwise the type's first option is advertised at the address port, when there is one.
      * The config lists the advertised options in the type's order.
      * Unless the capability has transport options, the config lists the type's other options too.
      * The config lists all of the type's options when nothing is advertised.
      * The result is null only when the type has no options.
      */
     static AddTransportConfigPtr Create(const DictPtr<IString, ITransportOption>& typeOptions,
-                                        const ServerCapabilityPtr& capability = nullptr);
+                                        const ServerCapabilityPtr& capability = nullptr,
+                                        Int addressPort = -1);
     /*!
      * @brief Creates a config as `Create` does and loads the selection of a saved form into it.
      * @param saved The saved form
      * @param typeOptions The transport options of the type, keyed by ID
      * @param capability The server capability that matches the type, or null
+     * @param addressPort The port of the connection string that addresses the device, or -1
      * @throws InvalidParameterException when `saved` is not the saved form of an add transport config.
      * @throws NotFoundException when the type doesn't know the saved option.
      *
@@ -83,7 +87,8 @@ public:
      */
     static AddTransportConfigPtr Bind(const SerializedObjectPtr& saved,
                                       const DictPtr<IString, ITransportOption>& typeOptions,
-                                      const ServerCapabilityPtr& capability = nullptr);
+                                      const ServerCapabilityPtr& capability = nullptr,
+                                      Int addressPort = -1);
     /*!
      * @brief Loads the selection of a saved form into a config.
      * @param saved The saved form, or null to keep the selection
@@ -100,10 +105,12 @@ public:
                               const AddTransportConfigPtr& config,
                               const DictPtr<IString, ITransportOption>& typeOptions);
     /*!
-     * @brief Resolves an explicit port that the capability advertises for a listed option.
+     * @brief Resolves an explicit port, or else the address port, that the capability advertises for a listed option.
      * @param config The config, or null when the type has no options
      * @param capability The server capability that matches the type, or null
+     * @param addressPort The port of the connection string that addresses the device, or -1
      *
+     * The address port is used only when the port is implicit.
      * With an implicit option, the option the port is advertised for is selected.
      * The option stays implicit when that is the first listed option.
      * An explicit port that is advertised becomes implicit.
@@ -111,7 +118,7 @@ public:
      * The options a capability advertises are those `Create` describes.
      * The port is never compared with the type's port.
      */
-    static void FollowCapabilityPort(const AddTransportConfigPtr& config, const ServerCapabilityPtr& capability);
+    static void FollowCapabilityPort(const AddTransportConfigPtr& config, const ServerCapabilityPtr& capability, Int addressPort = -1);
 
 protected:
     ErrCode serializePropertyValue(const StringPtr& name,
@@ -121,9 +128,11 @@ protected:
 
 private:
     static DictPtr<IString, ITransportOption> advertisedOptions(const DictPtr<IString, ITransportOption>& options,
-                                                                const ServerCapabilityPtr& capability);
+                                                                const ServerCapabilityPtr& capability,
+                                                                Int addressPort);
     static DictPtr<IString, ITransportOption> listedOptions(const DictPtr<IString, ITransportOption>& typeOptions,
-                                                            const ServerCapabilityPtr& capability);
+                                                            const ServerCapabilityPtr& capability,
+                                                            Int addressPort);
 
     bool portSet();
     bool transportOptionSet();

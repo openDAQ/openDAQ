@@ -214,22 +214,24 @@ ErrCode AddTransportConfigImpl::Deserialize(ISerializedObject* serialized,
 }
 
 AddTransportConfigPtr AddTransportConfigImpl::Create(const DictPtr<IString, ITransportOption>& typeOptions,
-                                                     const ServerCapabilityPtr& capability)
+                                                     const ServerCapabilityPtr& capability,
+                                                     Int addressPort)
 {
-    const auto options = listedOptions(typeOptions, capability);
+    const auto options = listedOptions(typeOptions, capability, addressPort);
     return (options.getCount() > 0) ? createWithImplementation<IAddTransportConfig, AddTransportConfigImpl>(options) : nullptr;
 }
 
 AddTransportConfigPtr AddTransportConfigImpl::Bind(const SerializedObjectPtr& saved,
                                                    const DictPtr<IString, ITransportOption>& typeOptions,
-                                                   const ServerCapabilityPtr& capability)
+                                                   const ServerCapabilityPtr& capability,
+                                                   Int addressPort)
 {
     if (!saved.hasKey("__type") || saved.readString("__type") != SerializeId())
         DAQ_THROW_EXCEPTION(InvalidParameterException, "The saved form is not an add transport config");
     if (saved.hasKey(add_transport_config::PropertiesKey))
         DAQ_THROW_EXCEPTION(InvalidParameterException, "Only a saved form can be bound, not a full serialized one");
 
-    auto config = Create(typeOptions, capability);
+    auto config = Create(typeOptions, capability, addressPort);
     LoadSelection(saved, config, typeOptions);
     return config;
 }
@@ -274,18 +276,21 @@ void AddTransportConfigImpl::LoadSelection(const SerializedObjectPtr& saved,
         config.setPort(values.readInt(add_transport_config::Port));
 }
 
-void AddTransportConfigImpl::FollowCapabilityPort(const AddTransportConfigPtr& config, const ServerCapabilityPtr& capability)
+void AddTransportConfigImpl::FollowCapabilityPort(const AddTransportConfigPtr& config,
+                                                  const ServerCapabilityPtr& capability,
+                                                  Int addressPort)
 {
     if (!config.assigned())
         return;
 
     const auto configPrivate = config.asPtr<IAddTransportConfigPrivate>();
-    if (!configPrivate.isPortSet())
+    const bool portSet = configPrivate.isPortSet();
+    if (!portSet && addressPort == add_transport_config::UnsetPort)
         return;
 
-    const Int port = config.getPort();
+    const Int port = portSet ? config.getPort() : addressPort;
     StringPtr advertisedAtPort;
-    for (const auto& [id, option] : advertisedOptions(config.getAvailableTransportOptions(), capability))
+    for (const auto& [id, option] : advertisedOptions(config.getAvailableTransportOptions(), capability, addressPort))
         if (option.getPort() == port)
         {
             advertisedAtPort = id;
@@ -297,11 +302,13 @@ void AddTransportConfigImpl::FollowCapabilityPort(const AddTransportConfigPtr& c
 
     if (!configPrivate.isTransportOptionSet() && advertisedAtPort != config.getTransportOption().getId())
         config.setTransportOption(advertisedAtPort);
-    config.setPort(add_transport_config::UnsetPort);
+    if (portSet)
+        config.setPort(add_transport_config::UnsetPort);
 }
 
 DictPtr<IString, ITransportOption> AddTransportConfigImpl::advertisedOptions(const DictPtr<IString, ITransportOption>& options,
-                                                                             const ServerCapabilityPtr& capability)
+                                                                             const ServerCapabilityPtr& capability,
+                                                                             Int addressPort)
 {
     if (!options.assigned() || options.getCount() == 0)
         return Dict<IString, ITransportOption>();
@@ -310,7 +317,8 @@ DictPtr<IString, ITransportOption> AddTransportConfigImpl::advertisedOptions(con
         return add_transport_config::listedIn(options, capability.getAvailableTransportOptions());
 
     auto advertised = Dict<IString, ITransportOption>();
-    if (const Int port = capability.assigned() ? static_cast<Int>(capability.getPort()) : -1; port >= 0)
+    const Int capabilityPort = capability.assigned() ? static_cast<Int>(capability.getPort()) : -1;
+    if (const Int port = (capabilityPort >= 0) ? capabilityPort : addressPort; port >= 0)
     {
         const StringPtr first = options.getKeyList().getItemAt(0);
         advertised.set(first, TransportOptionBuilderCopy(options.get(first)).setPort(port).build());
@@ -319,12 +327,13 @@ DictPtr<IString, ITransportOption> AddTransportConfigImpl::advertisedOptions(con
 }
 
 DictPtr<IString, ITransportOption> AddTransportConfigImpl::listedOptions(const DictPtr<IString, ITransportOption>& typeOptions,
-                                                                         const ServerCapabilityPtr& capability)
+                                                                         const ServerCapabilityPtr& capability,
+                                                                         Int addressPort)
 {
     if (!typeOptions.assigned())
         return Dict<IString, ITransportOption>();
 
-    const auto advertised = advertisedOptions(typeOptions, capability);
+    const auto advertised = advertisedOptions(typeOptions, capability, addressPort);
     if (advertised.getCount() == 0)
         return typeOptions;
     if (add_transport_config::hasOptions(capability))

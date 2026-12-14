@@ -348,12 +348,12 @@ TEST_F(AddTransportConfigTest, FollowCapabilityPortResolvesAdvertisedPort)
 {
     const auto capability = createCapability(createOptions({{"plain", 8420}, {"ws-tls", 8421}}));
     const auto portCapability = createCapability(8500);
-    const auto followed = [&](const ServerCapabilityPtr& followedCapability, const StringPtr& option, Int port)
+    const auto followed = [&](const ServerCapabilityPtr& followedCapability, const StringPtr& option, Int port, Int addressPort = -1)
     {
-        const auto tracking = AddTransportConfigImpl::Create(config.getAvailableTransportOptions(), followedCapability);
+        const auto tracking = AddTransportConfigImpl::Create(config.getAvailableTransportOptions(), followedCapability, addressPort);
         tracking.setTransportOption(option);
         tracking.setPort(port);
-        AddTransportConfigImpl::FollowCapabilityPort(tracking, followedCapability);
+        AddTransportConfigImpl::FollowCapabilityPort(tracking, followedCapability, addressPort);
         return tracking;
     };
 
@@ -391,6 +391,20 @@ TEST_F(AddTransportConfigTest, FollowCapabilityPortResolvesAdvertisedPort)
     expectSelection(unadvertisedPortOnly, "plain", 9000);
     expectPortSet(unadvertisedPortOnly, true);
     expectTransportOptionSet(unadvertisedPortOnly, false);
+
+    const auto addressPortOnly = followed(capability, nullptr, -1, 8421);
+    expectSelection(addressPortOnly, "ws-tls", 8421);
+    expectPortSet(addressPortOnly, false);
+    expectTransportOptionSet(addressPortOnly, true);
+
+    const auto optionWithAddressPort = followed(capability, "plain", -1, 8421);
+    expectSelection(optionWithAddressPort, "plain", 8420);
+    expectPortSet(optionWithAddressPort, false);
+
+    const auto portWithAddressPort = followed(capability, nullptr, 9000, 8421);
+    expectSelection(portWithAddressPort, "plain", 9000);
+    expectPortSet(portWithAddressPort, true);
+    expectTransportOptionSet(portWithAddressPort, false);
 
     const auto capabilityPortOnly = followed(portCapability, nullptr, 8500);
     expectSelection(capabilityPortOnly, "plain", 8500);

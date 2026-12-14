@@ -59,6 +59,8 @@
 #include <opendaq/add_streaming_options_ptr.h>
 #include <opendaq/streaming_type_utils.h>
 #include <opendaq/utils/connection_string_fields.h>
+#include <opendaq/add_transport_config_ptr.h>
+#include <opendaq/transport_option_factory.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -148,6 +150,27 @@ AddConfigPtr WithConnectionString(const AddConfigPtr& addConfig, const StringPtr
     const AddConfigPtr clone = addConfig.template asPtr<IPropertyObjectInternal>(true).clone();
     clone.template asPtr<PrivateInterface>().setConnectionString(connectionString);
     return clone;
+}
+
+// With a transport config the transport option is passed with the port to connect at.
+// The connection string names that port, unless it names none and the port is the one of the type's first option.
+inline ConnectionParamsBuilderPtr CreateConnectionParams(const StringPtr& connectionString,
+                                                         const ComponentTypePtr& type,
+                                                         const PropertyObjectPtr& typeConfig,
+                                                         const AddTransportConfigPtr& transportConfig)
+{
+    const auto paramsBuilder = ConnectionParamsBuilder().setComponentType(type).setConfig(typeConfig);
+    if (!transportConfig.assigned())
+        return paramsBuilder.setConnectionString(connectionString);
+
+    auto fields = utils::ConnectionStringFields::parse(connectionString.toStdString());
+    const Int port = transportConfig.getPort();
+    const DictPtr<IString, ITransportOption> typeTransportOptions = type.getAvailableTransportOptions();
+    const Int defaultPort = typeTransportOptions.get(typeTransportOptions.getKeyList().getItemAt(0)).getPort();
+    if (fields.port.has_value() || port != defaultPort)
+        fields.port = static_cast<uint16_t>(port);
+    const auto transportOption = TransportOptionBuilderCopy(transportConfig.getTransportOption()).setPort(port).build();
+    return paramsBuilder.setConnectionString(String(fields.toString())).setTransportOption(transportOption);
 }
 
 ModuleManagerImpl::ModuleManagerImpl(const BaseObjectPtr& path, const CredentialProviderPtr& credentialProvider)
@@ -1030,7 +1053,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
 
     const AuthenticationConfigPtr authenticationConfig = addDeviceConfig.getAuthenticationConfig();
     const auto paramsBuilder =
-        ConnectionParamsBuilder().setComponentType(deviceType).setConnectionString(connectionStringPtr).setConfig(deviceTypeConfig);
+        CreateConnectionParams(connectionStringPtr, deviceType, deviceTypeConfig, addDeviceConfig.getTransportConfig());
 
     const DevicePtr device = connectDevice(paramsBuilder, parent, deviceType, authenticationConfig, deviceCredentials, remote);
     if (device.assigned())
@@ -1837,8 +1860,8 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
 
         try
         {
-            const auto paramsBuilder =
-                ConnectionParamsBuilder().setComponentType(streamingType).setConnectionString(streamingConnectionString).setConfig(streamingTypeConfig);
+            const auto paramsBuilder = CreateConnectionParams(
+                streamingConnectionString, streamingType, streamingTypeConfig, addStreamingConfig.getTransportConfig());
             if (authenticationConfig.assigned())
             {
                 StringPtr manufacturer, serialNumber, model, displayName;

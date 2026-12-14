@@ -418,7 +418,7 @@ TEST_F(NativeTlsTest, ConnectThroughInstance)
 
     const std::string deviceConnectionString = "daq.nd://127.0.0.1/";
     auto config = client.createAddDeviceConfig(DeviceInfo(deviceConnectionString));
-    config.getTypeConfig().setPropertyValue("TransportOption", WssOption);
+    config.getTransportConfig().setTransportOption(WssOption);
 
     auto device = client.addDevice("", config);
     expectConnectedOver(device, WssOption, TlsPort);

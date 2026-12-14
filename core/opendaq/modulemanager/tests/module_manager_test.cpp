@@ -297,9 +297,9 @@ TEST_F(ModuleManagerTest, TestRescanTimer1)
     auto impl = reinterpret_cast<MockModuleInternal*>(module.getObject());
     auto utils = manager.asPtr<IModuleManagerUtils>();
 
-    utils.createDevice("daqmock", nullptr);
+    utils.createDevice("daqmock://device", nullptr);
     ASSERT_EQ(impl->scanCount, 1);
-    utils.createDevice("daqmock", nullptr);
+    utils.createDevice("daqmock://device", nullptr);
     ASSERT_EQ(impl->scanCount, 1);
 }
 
@@ -314,12 +314,12 @@ TEST_F(ModuleManagerTest, TestRescanTimer2)
     auto impl = reinterpret_cast<MockModuleInternal*>(module.getObject());
     auto utils = manager.asPtr<IModuleManagerUtils>();
 
-    utils.createDevice("daqmock", nullptr);
+    utils.createDevice("daqmock://device", nullptr);
     ASSERT_EQ(impl->scanCount, 1);
 
     using namespace std::chrono_literals;
     std::this_thread::sleep_for(1s);
-    utils.createDevice("daqmock", nullptr);
+    utils.createDevice("daqmock://device", nullptr);
     ASSERT_EQ(impl->scanCount, 2);
 }
 
@@ -334,7 +334,7 @@ TEST_F(ModuleManagerTest, ScanOnAddDisabled)
     auto impl = reinterpret_cast<MockModuleInternal*>(module.getObject());
     auto utils = manager.asPtr<IModuleManagerUtils>();
 
-    utils.createDevice("daqmock", nullptr);
+    utils.createDevice("daqmock://device", nullptr);
     ASSERT_EQ(impl->scanCount, 0);
 
     // a discovery lookup does not scan either
@@ -362,11 +362,11 @@ TEST_F(ModuleManagerTest, ScanOnAddConfigProperty)
     PropertyObjectPtr general = config.getPropertyValue("General");
     ASSERT_EQ(static_cast<bool>(general.getPropertyValue("ScanOnAdd")), false);
 
-    utils.createDevice("daqmock", nullptr, config);
+    utils.createDevice("daqmock://device", nullptr, config);
     ASSERT_EQ(impl->scanCount, 0);
 
     general.setPropertyValue("ScanOnAdd", True);
-    utils.createDevice("daqmock", nullptr, config);
+    utils.createDevice("daqmock://device", nullptr, config);
     ASSERT_EQ(impl->scanCount, 1);
 }
 
@@ -385,10 +385,10 @@ TEST_F(ModuleManagerTest, ScanOnAddDefaultEnabled)
     ASSERT_EQ(static_cast<bool>(general.getPropertyValue("ScanOnAdd")), true);
 
     general.setPropertyValue("ScanOnAdd", False);
-    utils.createDevice("daqmock", nullptr, config);
+    utils.createDevice("daqmock://device", nullptr, config);
     ASSERT_EQ(impl->scanCount, 0);
 
-    utils.createDevice("daqmock", nullptr);
+    utils.createDevice("daqmock://device", nullptr);
     ASSERT_EQ(impl->scanCount, 1);
 }
 

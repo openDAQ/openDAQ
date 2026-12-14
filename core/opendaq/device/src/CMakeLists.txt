@@ -310,3 +310,8 @@ set(SRC_Cpp_Component
     device.natvis
     PARENT_SCOPE
 )
+
+set(SRC_PublicLinkLibraries_Component
+    $<BUILD_INTERFACE:daq::opendaq_utils>
+    PARENT_SCOPE
+)

@@ -86,6 +86,8 @@ DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfigPrivate, IBaseObject)
      *
      * Each connection string option that the type config has sets that property.
      * Other options are ignored.
+     * A `Username` option then supplies the type config's credential as `applyLegacyCredentials` does.
+     * Without one, the supplied credential is kept.
      *
      * `PrimaryAddressType` and the transport config are kept.
      */

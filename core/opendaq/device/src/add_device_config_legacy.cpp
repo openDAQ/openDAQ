@@ -110,21 +110,6 @@ static void translateTypeConfig(const PropertyObjectPtr& target, const PropertyO
             target.setPropertyValue(name, general.getPropertyValue(name));
 }
 
-static void applyLegacyCredentials(const AuthenticationConfigPtr& authenticationConfig, const PropertyObjectPtr& typeConfig)
-{
-    if (!authenticationConfig.assigned() || !typeConfig.assigned() || !typeConfig.hasProperty(LegacyAddDeviceConfig::Username))
-        return;
-
-    const StringPtr username = typeConfig.getPropertyValue(LegacyAddDeviceConfig::Username);
-    if (username.getLength() == 0 || !authenticationConfig.getAvailableAuthenticationMethods().hasKey(StandardUserNamePasswordId))
-        return;
-
-    const StringPtr password =
-        typeConfig.hasProperty(LegacyAddDeviceConfig::Password) ? StringPtr(typeConfig.getPropertyValue(LegacyAddDeviceConfig::Password)) : String("");
-    authenticationConfig.setAuthenticationMethod(StandardUserNamePasswordId);
-    authenticationConfig.setSuppliedCredential(Dict<IString, IString>({{"UserName", username}, {"Password", password}}));
-}
-
 static PropertyObjectPtr toLegacyTypeConfig(const PropertyObjectPtr& typeConfig, const AuthenticationConfigPtr& authenticationConfig)
 {
     const PropertyObjectPtr legacyTypeConfig = typeConfig.asPtr<IPropertyObjectInternal>().clone();
@@ -209,6 +194,21 @@ PropertyObjectPtr createLegacyAddDeviceConfig(const DictPtr<IString, IDeviceType
     return config.detach();
 }
 
+void applyLegacyCredentials(const AuthenticationConfigPtr& authenticationConfig, const PropertyObjectPtr& typeConfig)
+{
+    if (!authenticationConfig.assigned() || !typeConfig.assigned() || !typeConfig.hasProperty(LegacyAddDeviceConfig::Username))
+        return;
+
+    const StringPtr username = typeConfig.getPropertyValue(LegacyAddDeviceConfig::Username);
+    if (username.getLength() == 0 || !authenticationConfig.getAvailableAuthenticationMethods().hasKey(StandardUserNamePasswordId))
+        return;
+
+    const StringPtr password =
+        typeConfig.hasProperty(LegacyAddDeviceConfig::Password) ? StringPtr(typeConfig.getPropertyValue(LegacyAddDeviceConfig::Password)) : String("");
+    authenticationConfig.setAuthenticationMethod(StandardUserNamePasswordId);
+    authenticationConfig.setSuppliedCredential(Dict<IString, IString>({{"UserName", username}, {"Password", password}}));
+}
+
 AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectPtr& input,
                                              const DeviceTypePtr& deviceType,
                                              const DictPtr<IString, IStreamingType>& streamingTypes,
@@ -234,11 +234,11 @@ AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectPtr& input,
 
     const auto deviceSection = detail::sectionOf(legacyConfig, LegacyAddDeviceConfig::DeviceSection);
     detail::translateTypeConfig(config.getTypeConfig(), detail::sectionOf(deviceSection, deviceType.getId(), legacyConfig), general);
-    detail::applyLegacyCredentials(config.getAuthenticationConfig(), config.getTypeConfig());
+    applyLegacyCredentials(config.getAuthenticationConfig(), config.getTypeConfig());
     for (const auto& [typeId, streamingConfig] : streamingConfigs)
     {
         detail::translateTypeConfig(streamingConfig.getTypeConfig(), detail::sectionOf(streamingSection, typeId), general);
-        detail::applyLegacyCredentials(streamingConfig.getAuthenticationConfig(), streamingConfig.getTypeConfig());
+        applyLegacyCredentials(streamingConfig.getAuthenticationConfig(), streamingConfig.getTypeConfig());
     }
 
     const StringPtr addressType = general.getPropertyValue(LegacyAddDeviceConfig::PrimaryAddressType);
@@ -323,7 +323,7 @@ AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyObjectPtr& conf
         addStreamingConfig.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue("TypeConfig", config.asPtr<IPropertyObjectInternal>().clone());
     }
 
-    detail::applyLegacyCredentials(addStreamingConfig.getAuthenticationConfig(), addStreamingConfig.getTypeConfig());
+    applyLegacyCredentials(addStreamingConfig.getAuthenticationConfig(), addStreamingConfig.getTypeConfig());
     return addStreamingConfig;
 }
 

@@ -1,5 +1,7 @@
 #include <opendaq/connection_string_config.h>
+#include <opendaq/add_device_config_legacy.h>
 #include <opendaq/add_transport_config_impl.h>
+#include <opendaq/authentication_config_ptr.h>
 #include <opendaq/streaming_type_utils.h>
 #include <coreobjects/property_object_protected_ptr.h>
 
@@ -9,6 +11,7 @@ namespace connection_string_config
 {
 static const char* ConnectionString = "ConnectionString";
 static const char* TypeConfig = "TypeConfig";
+static const char* AuthenticationConfig = "AuthenticationConfig";
 
 static utils::ConnectionStringFields apply(const PropertyObjectPtr& config, const StringPtr& prefix, const StringPtr& connectionString)
 {
@@ -26,6 +29,8 @@ static utils::ConnectionStringFields apply(const PropertyObjectPtr& config, cons
     for (const auto& [key, value] : fields.options)
         if (typeConfig.hasProperty(key))
             typeConfig.setPropertyValue(key, String(value));
+    if (fields.findOption("Username") && config.hasProperty(connection_string_config::AuthenticationConfig))
+        applyLegacyCredentials(config.getPropertyValue(connection_string_config::AuthenticationConfig), typeConfig);
 
     if (fields.isSmart())
         fields.port.reset();

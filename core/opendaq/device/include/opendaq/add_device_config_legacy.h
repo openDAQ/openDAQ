@@ -21,6 +21,7 @@
 #include <opendaq/server_capability_ptr.h>
 #include <opendaq/logger_component_ptr.h>
 #include <opendaq/add_streaming_config_ptr.h>
+#include <opendaq/authentication_config_ptr.h>
 #include <coreobjects/property_object_ptr.h>
 #include <coretypes/dict_ptr.h>
 
@@ -156,5 +157,15 @@ PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyO
  * A Mirrored or Unspecified Device type without streaming options turns `AutomaticallyConnectStreaming` off.
  */
 PUBLIC_EXPORT PropertyObjectPtr toLegacyAddDeviceConfig(const AddDeviceConfigPtr& config);
+
+/*!
+ * @brief Supplies the `Username` and `Password` of a type config as the credential of the `UserNamePassword` method.
+ * @param authenticationConfig The authentication config
+ * @param typeConfig The type config
+ *
+ * The `UserNamePassword` method is then selected.
+ * Nothing changes when the `Username` is empty or the authentication config has no `UserNamePassword` method.
+ */
+PUBLIC_EXPORT void applyLegacyCredentials(const AuthenticationConfigPtr& authenticationConfig, const PropertyObjectPtr& typeConfig);
 
 END_NAMESPACE_OPENDAQ

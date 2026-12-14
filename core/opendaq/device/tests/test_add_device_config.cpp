@@ -308,6 +308,33 @@ TEST_F(AddDeviceConfigTest, ConnectionStringSetsDefaults)
     ASSERT_EQ(withoutTransport.getTypeConfig().getPropertyValue("Port"), 7500);
     ASSERT_EQ(withoutTransport.getConnectionString(), "dev://[::1]:9999");
 
+    auto credentialTypeConfig = PropertyObject();
+    credentialTypeConfig.addProperty(StringProperty("Username", ""));
+    credentialTypeConfig.addProperty(StringProperty("Password", ""));
+    const auto credentialType = DeviceTypeBuilder()
+                                    .setId("dev")
+                                    .setName("dev")
+                                    .setConnectionStringPrefix("dev")
+                                    .setDeviceKind(DeviceKind::Adapter)
+                                    .setDefaultConfig(credentialTypeConfig)
+                                    .addAuthenticationMethod(StandardUserNamePasswordAuthenticationMethod())
+                                    .build();
+    const auto credential = AddDeviceConfig(credentialType, nullptr, true, createDeviceInfo("dev://host?Username=user&Password=pass"))
+                                .getAuthenticationConfig()
+                                .getSuppliedCredential();
+    ASSERT_EQ(credential.get("UserName"), "user");
+    ASSERT_EQ(credential.get("Password"), "pass");
+
+    const auto explicitCredential = AddDeviceConfig(credentialType, nullptr, true);
+    explicitCredential.getTypeConfig().setPropertyValue("Username", "typeuser");
+    const auto authenticationConfig = explicitCredential.getAuthenticationConfig();
+    authenticationConfig.setSuppliedCredential(Dict<IString, IString>({{"UserName", "explicit"}, {"Password", "pw"}}));
+    const auto explicitCredentialPrivate = explicitCredential.asPtr<IAddDeviceConfigPrivate>();
+    explicitCredentialPrivate.setConnectionString("dev://host");
+    ASSERT_EQ(authenticationConfig.getSuppliedCredential().get("UserName"), "explicit");
+    explicitCredentialPrivate.setConnectionString("dev://host?Username=user&Password=pw");
+    ASSERT_EQ(authenticationConfig.getSuppliedCredential().get("UserName"), "user");
+
     const auto deviceType = createDeviceTypeWithTransportOptions(typeTransportOptions());
     const auto transportConfigFor =
         [&deviceType](const StringPtr& connectionString, const ListPtr<IServerCapability>& capabilities = List<IServerCapability>())

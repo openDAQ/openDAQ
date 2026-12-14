@@ -63,6 +63,7 @@ DECLARE_OPENDAQ_INTERFACE(IConnectionParams, IBaseObject)
      * @param[out] connectionString The connection string
      *
      * With a transport option, the port the string names is the port of that option.
+     * A string that names no port connects at the port of the type's first transport option.
      */
     virtual ErrCode INTERFACE_FUNC getConnectionString(IString** connectionString) = 0;
 
@@ -78,7 +79,7 @@ DECLARE_OPENDAQ_INTERFACE(IConnectionParams, IBaseObject)
      * @brief Gets the selected transport option, with the port to connect at as its port.
      * @param[out] transportOption The transport option
      *
-     * Null when the add config selects no transport option.
+     * Null when the type lists no transport options.
      */
     virtual ErrCode INTERFACE_FUNC getTransportOption(ITransportOption** transportOption) = 0;
 

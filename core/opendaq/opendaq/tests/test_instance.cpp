@@ -1434,7 +1434,7 @@ TEST_F(InstanceTest, SaveLoadDeviceConfig)
         auto deviceConfig = instance.createAddDeviceConfig(DeviceInfo("daqmock://phys_device"));
         deviceConfig.setPrimaryAddressType(AddressType::IPv6);
 
-        instance.addDevice("daqmock://phys_device", deviceConfig);
+        instance.addDevice("", deviceConfig);
         config = instance.saveConfiguration();
     }
 

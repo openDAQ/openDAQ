@@ -62,6 +62,7 @@ PUBLIC_EXPORT PropertyObjectPtr createLegacyAddDeviceConfig(const DictPtr<IStrin
  * The legacy config has `Device`, `Streaming` and `General` sections, holds the type config and `General` keys itself, or is null.
  * A null legacy config is read as an empty one.
  * Values are copied only for properties that both the legacy section and the type config have.
+ * The options of the device info's connection string override the copied values.
  * A missing `General` or `Device.<id>` section is read from the legacy config itself.
  * A missing `Streaming` section lists every loaded Streaming type the Device type can take.
  * A present `Streaming` section lists only those that have an entry in it.

@@ -1463,7 +1463,7 @@ TEST_F(ConfigProtocolIntegrationTest, AddDeviceConfigOfNewerServerSurvivesRoundT
     ASSERT_FALSE(options.getStreamingConfig().assigned());
     options.setStreamingType("mock_streaming_b");
     config.getTypeConfig().setPropertyValue("Host", "remote");
-    clientNewer.addDevice("daqmirrored://device", config);
+    clientNewer.addDevice("", config);
 
     const AddDeviceConfigPtr uploaded = serverNewer->uploadedConfig;
     expectNewerServerConfig(uploaded);

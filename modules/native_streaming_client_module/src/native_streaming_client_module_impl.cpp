@@ -430,7 +430,8 @@ DevicePtr NativeStreamingClientModule::onCreateDevice2(const ComponentPtr& paren
     if (!context.assigned())
         DAQ_THROW_EXCEPTION(InvalidParameterException, "Context is not available.");
 
-    const TransportOptionPtr transportOption = SelectedTransportOption(deviceConfig);
+    const TransportOptionPtr passedOption = params.getTransportOption();
+    const TransportOptionPtr transportOption = passedOption.assigned() ? passedOption : SelectedTransportOption(deviceConfig);
     const Int port = ConnectionPort(connectionString, deviceConfig, transportOption);
 
     const auto host = ConnectionStringUtils::GetHost(connectionString);
@@ -735,7 +736,8 @@ StreamingPtr NativeStreamingClientModule::onCreateStreaming2(const ConnectionPar
 
     PropertyObjectPtr parsedConfig = config.assigned() ? populateDefaultConfig(config, NativeType::streaming) : createConnectionDefaultConfig(NativeType::streaming);
 
-    const TransportOptionPtr transportOption = SelectedTransportOption(parsedConfig);
+    const TransportOptionPtr passedOption = params.getTransportOption();
+    const TransportOptionPtr transportOption = passedOption.assigned() ? passedOption : SelectedTransportOption(parsedConfig);
     const Int port = ConnectionPort(connectionString, parsedConfig, transportOption);
 
     StringPtr host = ConnectionStringUtils::GetHost(connectionString);

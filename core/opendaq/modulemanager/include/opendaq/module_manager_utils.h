@@ -17,6 +17,7 @@
 #pragma once
 #include <opendaq/module.h>
 #include <opendaq/add_device_config.h>
+#include <opendaq/add_streaming_config.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -65,10 +66,12 @@ DECLARE_OPENDAQ_INTERFACE(IModuleManagerUtils, IBaseObject)
      * @param parent The parent component/device to which the device attaches.
      * @param config A configuration object that contains parameters used to configure a device in the form of key-value pairs.
      * @retval OPENDAQ_ERR_INVALIDPARAMETER when the device type's kind can't be used with the given parent.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when a connection string is given with an `IAddDeviceConfig` that has one.
      *
      * Iterates through all loaded modules and creates a device with the first module that accepts the provided connection string.
      * A device of Root kind can only be created without a parent.
      * A device of Adapter or Mirrored kind can only be created with a parent.
+     * The connection string of an `IAddDeviceConfig` takes the place of the connection string, which is then null or empty.
      */
     virtual ErrCode INTERFACE_FUNC createDevice(IDevice** device, IString* connectionString, IComponent* parent, IPropertyObject* config = nullptr) = 0;
 
@@ -108,7 +111,10 @@ DECLARE_OPENDAQ_INTERFACE(IModuleManagerUtils, IBaseObject)
      * @param owner The device the streaming connection is being attached to, its own `IDeviceInfo`
      * (manufacturer, serial number, model) identifies the connection endpoint.
      * @retval OPENDAQ_ERR_INVALIDPARAMETER when an add streaming config's Streaming type has another prefix than the connection string.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when a connection string is given with an `IAddStreamingConfig` that has one.
      *
+     * The connection string of an `IAddStreamingConfig` takes the place of the connection string, which is then empty.
+     * An `IAddStreamingConfig` without one is applied to a copy of the config.
      * With an add streaming config, the module that has its Streaming type creates the streaming connection.
      * Otherwise the first module that has a Streaming type with the connection string's prefix creates it.
      * Streaming connection strings are always protocol-specific, never `daq://`.
@@ -255,6 +261,25 @@ DECLARE_OPENDAQ_INTERFACE(IModuleManagerUtils, IBaseObject)
     virtual ErrCode INTERFACE_FUNC createBoundAddDeviceConfig(IAddDeviceConfig** config,
                                                               /* ISerializedObject */ IBaseObject* saved,
                                                               IDevice* parent = nullptr) = 0;
+
+    /*!
+     * @brief Creates a config for adding a streaming to a device.
+     * @param[out] config The add streaming config
+     * @param connectionString The connection string, or only its prefix
+     * @param owner The device the streaming is added to
+     * @retval OPENDAQ_ERR_NOTFOUND when no loaded Streaming type has the prefix, or none is available or linked.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the connection string can't be parsed or is a Smart connection string.
+     *
+     * With a connection string, the Streaming type is the loaded type with its prefix.
+     * A connection string with an address is set as the config's connection string.
+     * Without a connection string, the Streaming type is chosen by `selectStreamingType` from the owner's available Streaming types.
+     * Without an owner, it is chosen from all loaded types.
+     * When none is chosen, the loaded type linked to the owner's mirrored device type is used.
+     * The transport config lists only the options of the owner's server capability with the type's prefix.
+     */
+    virtual ErrCode INTERFACE_FUNC createAddStreamingConfig(IAddStreamingConfig** config,
+                                                            IString* connectionString = nullptr,
+                                                            IDevice* owner = nullptr) = 0;
 };
 /*!@}*/
 

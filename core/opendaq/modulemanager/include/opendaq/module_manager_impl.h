@@ -28,7 +28,6 @@
 #include <functional>
 #include <map>
 #include <opendaq/module_ptr.h>
-#include <tsl/ordered_map.h>
 #include <daq_discovery/daq_discovery_client.h>
 #include <opendaq/module_authenticator_ptr.h>
 #include <opendaq/authentication_config_ptr.h>
@@ -79,6 +78,9 @@ public:
     ErrCode INTERFACE_FUNC createBoundAddDeviceConfig(IAddDeviceConfig** config,
                                                       /* ISerializedObject */ IBaseObject* saved,
                                                       IDevice* parent = nullptr) override;
+    ErrCode INTERFACE_FUNC createAddStreamingConfig(IAddStreamingConfig** config,
+                                                    IString* connectionString = nullptr,
+                                                    IDevice* owner = nullptr) override;
 
 private:
     DevicePtr onCreateDevice(const StringPtr& connectionString, const ComponentPtr& parent, const PropertyObjectPtr& inputConfig);
@@ -88,12 +90,6 @@ private:
                             const AuthenticationConfigPtr& authenticationConfig,
                             const DictPtr<IString, IString>& userCredentials,
                             Bool remote);
-
-    static void PopulateDeviceTypeConfigFromConnStrOptions(PropertyObjectPtr& deviceTypeConfig,
-                                                           const tsl::ordered_map<std::string, ObjectPtr<IBaseObject>>& options);
-
-    std::string getPrefixFromConnectionString(std::string connectionString) const;
-    static std::pair<std::string, tsl::ordered_map<std::string, BaseObjectPtr>> SplitConnectionStringAndOptions(const std::string& connectionString);
 
     DeviceInfoPtr getSmartConnectionDeviceInfo(const StringPtr& inputConnectionString) const;
     DeviceInfoPtr getDiscoveredDeviceInfo(const DeviceInfoPtr& deviceInfo) const;

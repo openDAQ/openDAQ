@@ -818,7 +818,7 @@ TEST_F(DeviceUpdateOptionsTest, AuthConfigWithUpdateOptions)
 {
     auto addConfig = instance.createAddDeviceConfig(DeviceInfo("daqtestauth://Man9_Ser9"));
     addConfig.getAuthenticationConfig().setSuppliedCredential(Dict<IString, IString>({{"UserName", "user"}, {"Password", "pass"}}));
-    auto authDevice = instance.addDevice("daqtestauth://Man9_Ser9", addConfig);
+    auto authDevice = instance.addDevice("", addConfig);
     ASSERT_TRUE(authDevice.assigned());
 
     auto str = instance.saveConfiguration();

@@ -5,7 +5,7 @@
 # "process_authentication" - the hook standing in for what an application does when the user
 # clicks "Add authenticated device" in a GUI: create the add-device config for the device, select a
 # method on its authentication config, supply a credential for it, and call
-# "instance.add_device(connection_string, config)" with that add-device config.
+# 'instance.add_device("", config)' with that add-device config.
 #
 # The instance is built with a credential provider registered, since an authenticated connection
 # needs one able to supply a credential when none is directly supplied on the config.
@@ -105,7 +105,7 @@ def process_authentication(instance, device_info, add_device_config):
     device = None
     try:
         # The binding doesn't expose IAddDeviceConfig as an IPropertyObject - "add_device" needs it cast
-        device = instance.add_device(device_info.connection_string, daq.IPropertyObject.cast_from(add_device_config))
+        device = instance.add_device("", daq.IPropertyObject.cast_from(add_device_config))
     except RuntimeError:
         pass
 

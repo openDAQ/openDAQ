@@ -169,7 +169,8 @@ TEST_F(AddConfigTransportTest, CreatedWithServerOptions)
 {
     const auto config = CreateConfig(ServerCapabilities(ServerOptions()));
 
-    ExpectOptions(config.getAvailableTransportOptions(), List<IString>("tls", "plain"), {7500, 7510});
+    // In the order of the type, at the ports of the server
+    ExpectOptions(config.getAvailableTransportOptions(), List<IString>("plain", "tls"), {7510, 7500});
     ExpectSelection(config, "plain", 7510);
     ExpectSelection(StreamingConfig(config), "plain", 7510);
     ASSERT_EQ(config.getAvailableTransportOptions().get("tls").getSecurityMode(), SecurityMode::Encrypted);
@@ -270,7 +271,7 @@ TEST_F(AddConfigTransportTest, CloneAndSerialize)
 
     for (const auto& copy : {cloned, deserialized})
     {
-        ExpectOptions(copy.getAvailableTransportOptions(), List<IString>("tls", "plain"), {7500, 7510});
+        ExpectOptions(copy.getAvailableTransportOptions(), List<IString>("plain", "tls"), {7510, 7500});
         ExpectSelection(copy, "tls", 9000);
         ExpectSelection(StreamingConfig(copy), "plain", 7510);
         ASSERT_TRUE(OptionsObject(copy).isFrozen());
@@ -290,7 +291,7 @@ TEST_F(AddConfigTransportTest, OptionsAreReadOnly)
     ASSERT_THROW(tls.setPropertyValue("Port", 9000), AccessDeniedException);
     ASSERT_THROW(properties.setPropertyValue("AvailableTransportOptions", PropertyObject()), AccessDeniedException);
     ASSERT_THROW(config.getAvailableTransportOptions().set("wss", TestTransportOption("wss", 7443)), FrozenException);
-    ExpectOptions(config.getAvailableTransportOptions(), List<IString>("tls", "plain"), {7500, 7510});
+    ExpectOptions(config.getAvailableTransportOptions(), List<IString>("plain", "tls"), {7510, 7500});
 }
 
 TEST_F(AddConfigTransportTest, SavedFormLeavesOutOptions)
@@ -337,7 +338,7 @@ TEST_F(AddConfigTransportTest, BindKeepsServerOptions)
 
     const auto bound = Bind(Bind(config));
 
-    ExpectOptions(bound.getAvailableTransportOptions(), List<IString>("tls", "plain"), {7500, 7510});
+    ExpectOptions(bound.getAvailableTransportOptions(), List<IString>("plain", "tls"), {7510, 7500});
     ExpectSelection(bound, "tls", 7500);
     ExpectSelection(StreamingConfig(bound), "plain", 9001);
     ASSERT_TRUE(OptionsObject(bound).isFrozen());

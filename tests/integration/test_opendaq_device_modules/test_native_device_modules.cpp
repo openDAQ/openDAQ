@@ -12,6 +12,7 @@
 #include <opendaq/client_type.h>
 #include <opendaq/component_exceptions.h>
 #include <opendaq/component_impl.h>
+#include <opendaq/connection_string_utils.h>
 #include <opendaq/device_info_internal_ptr.h>
 #include <opendaq/discovery_server_factory.h>
 #include <opendaq/exceptions.h>
@@ -896,6 +897,64 @@ TEST_F(NativeDeviceModulesTest, DiscoveringServer)
         }
     }
     ASSERT_TRUE(false) << "Device not found";
+}
+
+TEST_F(NativeDeviceModulesTest, DiscoveredLegacyServiceIsWs)
+{
+    constexpr Int legacyPort = 7520;
+    const auto info = DeviceInfo("", "legacy only");
+    info.setManufacturer("LegacyOnlyMan");
+    info.setSerialNumber("LegacyOnlySer");
+
+    auto server = test_helpers::instanceBuilder()
+        .setModulePath("[[none]]")
+        .addDiscoveryServer("mdns")
+        .setDefaultRootDeviceLocalId("local")
+        .setDefaultRootDeviceInfo(info)
+        .build();
+    {
+        addRefDeviceModule(server);
+        server.addDevice("daqref://device1");
+
+        addNativeServerModule(server);
+        auto serverConfig = server.getAvailableServerTypes().get("OpenDAQNativeStreaming").createDefaultConfig();
+        serverConfig.setPropertyValue("NativeStreamingPort", legacyPort);
+        server.addServer("OpenDAQNativeStreaming", serverConfig);
+
+        // An older server announces only the legacy service
+        auto legacyService = PropertyObject();
+        legacyService.addProperty(StringProperty("ServiceName", "_opendaq-streaming-native._tcp.local."));
+        legacyService.addProperty(StringProperty("ServiceCap", "OPENDAQ_NS"));
+        legacyService.addProperty(StringProperty("Path", "/"));
+        legacyService.addProperty(IntProperty("Port", legacyPort));
+        server.getContext().getDiscoveryServers().get("mdns").asPtr<IDiscoveryServer>().registerService("legacy", legacyService, server.getInfo());
+    }
+
+    auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+
+    DeviceInfoPtr discovered;
+    for (const auto& deviceInfo : client.getAvailableDevices())
+        if (deviceInfo.getConnectionString() == "daq://LegacyOnlyMan_LegacyOnlySer")
+            discovered = deviceInfo;
+    ASSERT_TRUE(discovered.assigned());
+
+    for (const auto& protocolId : {"OpenDAQNativeConfiguration", "OpenDAQNativeStreaming"})
+    {
+        const auto capability = discovered.getServerCapability(protocolId);
+        const auto options = capability.getAvailableTransportOptions();
+        ASSERT_EQ(options.getKeyList(), List<IString>("ws")) << protocolId;
+        ASSERT_EQ(options.get("ws").getPort(), legacyPort) << protocolId;
+        ASSERT_EQ(options.get("ws").getSecurityMode(), SecurityMode::None) << protocolId;
+
+        ASSERT_EQ(capability.getPort(), legacyPort) << protocolId;
+        for (const auto& connectionString : capability.getConnectionStrings())
+            ASSERT_EQ(GetConnectionStringPort(connectionString).value_or(legacyPort), legacyPort) << connectionString;
+        for (const auto& addressInfo : capability.getAddressInfo())
+            ASSERT_EQ(GetConnectionStringPort(addressInfo.getConnectionString()).value_or(legacyPort), legacyPort) << addressInfo.getConnectionString();
+    }
+
+    ASSERT_TRUE(client.addDevice(discovered.getConnectionString()).assigned());
 }
 
 TEST_F(NativeDeviceModulesTest, DiscoveringServerInfoMerge)

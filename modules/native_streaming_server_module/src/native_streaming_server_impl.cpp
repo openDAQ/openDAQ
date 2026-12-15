@@ -668,17 +668,32 @@ PropertyObjectPtr NativeStreamingServerImpl::populateDefaultConfig(const Propert
     return defConfig;
 }
 
-// One service for all channels. Its port is the port of the first option, like the port of the capabilities:
-// clients which know no options connect there.
-PropertyObjectPtr NativeStreamingServerImpl::getDiscoveryConfig()
+// The legacy service is the ws channel for clients which know no ns-* service
+ListPtr<IPropertyObject> NativeStreamingServerImpl::getDiscoveryConfigs()
 {
-    const char* portProperty = plainChannelEnabled ? PROPERTY_PORT_SERVER : PROPERTY_TLS_PORT_SERVER;
+    auto configs = List<IPropertyObject>();
+    if (plainChannelEnabled)
+    {
+        const Int port = config.getPropertyValue(PROPERTY_PORT_SERVER);
+        configs.pushBack(createDiscoveryConfig(CONST_NATIVE_SERVICE_NAME, port));
+        configs.pushBack(createDiscoveryConfig(CONST_NATIVE_WS_SERVICE_NAME, port));
+    }
 
+#if NATIVE_STREAMING_ENABLE_TLS
+    if (tlsChannelEnabled)
+        configs.pushBack(createDiscoveryConfig(CONST_NATIVE_WSS_SERVICE_NAME, config.getPropertyValue(PROPERTY_TLS_PORT_SERVER)));
+#endif
+
+    return configs;
+}
+
+PropertyObjectPtr NativeStreamingServerImpl::createDiscoveryConfig(const StringPtr& serviceName, Int port)
+{
     auto discoveryConfig = PropertyObject();
-    discoveryConfig.addProperty(StringProperty("ServiceName", CONST_NATIVE_SERVICE_NAME));
+    discoveryConfig.addProperty(StringProperty("ServiceName", serviceName));
     discoveryConfig.addProperty(StringProperty("ServiceCap", CONST_NATIVE_SERVICE_CAPABILITY));
     discoveryConfig.addProperty(StringProperty("Path", config.getPropertyValue(PROPERTY_PATH_SERVER)));
-    discoveryConfig.addProperty(IntProperty("Port", config.getPropertyValue(portProperty)));
+    discoveryConfig.addProperty(IntProperty("Port", port));
     discoveryConfig.addProperty(StringProperty("ProtocolVersion", std::to_string(GetLatestConfigProtocolVersion())));
 
     if (const DevicePtr rootDevice = rootDeviceRef.assigned() ? rootDeviceRef.getRef() : nullptr; rootDevice.assigned())

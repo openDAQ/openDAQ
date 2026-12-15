@@ -302,7 +302,7 @@ TEST_F(TransportSelectionTest, ModuleGetsSelectionOfDefaultOption)
     ASSERT_EQ(module->streamingTypeConfigs.getCount(), 2u);
 }
 
-// The config lists the options the server announces and the type knows, in the order and with the ports of the server
+// The config lists the options the server announces and the type knows, in the order of the type and with the ports of the server
 TEST_F(TransportSelectionTest, ConfigListsServedOptionsTheTypeKnows)
 {
     const AddDeviceConfigPtr config = utils().createAddDeviceConfig(DiscoveredDeviceInfo());
@@ -313,7 +313,7 @@ TEST_F(TransportSelectionTest, ConfigListsServedOptionsTheTypeKnows)
     const AddDeviceConfigPtr filtered = utils().createAddDeviceConfig(DeviceInfoAnnouncing(TransportOptionsById(
         {TestTransportOption("quic", 17425), TestTransportOption("tls", 17422), TestTransportOption("plain", 17420, SecurityMode::Signed, True)})));
     const auto options = filtered.getAvailableTransportOptions();
-    ASSERT_EQ(options.getKeyList(), List<IString>("tls", "plain"));
+    ASSERT_EQ(options.getKeyList(), List<IString>("plain", "tls"));
     ASSERT_EQ(options.get("tls").getPort(), 17422);
     ASSERT_EQ(options.get("plain").getSecurityMode(), SecurityMode::None);
     ASSERT_FALSE(options.get("plain").getCertificateRequired());
@@ -497,6 +497,20 @@ TEST_F(TransportSelectionTest, StreamingWithLegacyConfigWithoutSelection)
 
     addStreaming("str://host:7700", legacy);
     expectStreamingConnection("str://host:7600", "plain", 7600);
+}
+
+// The capabilities are frozen, with the options in the order of the module
+TEST_F(TransportSelectionTest, DiscoveredCapabilitiesAreFrozen)
+{
+    module->availableDevices.clear();
+    module->availableDevices.pushBack(
+        DeviceInfoAnnouncing(TransportOptionsById({TestTransportOption("tls", 17422, SecurityMode::Encrypted), TestTransportOption("plain", 17420)})));
+
+    const ServerCapabilityConfigPtr capability = utils().getAvailableDevices()[0].getServerCapabilities()[0];
+    ASSERT_TRUE(capability.isFrozen());
+    ASSERT_EQ(capability.getAvailableTransportOptions().getKeyList(), List<IString>("tls", "plain"));
+    ASSERT_THROW(capability.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("quic", 17425)})), FrozenException);
+    ASSERT_THROW(capability.setPrefix("other"), FrozenException);
 }
 
 // A daq:// connection string connects at the port of the selected option on the server, also after a save and load

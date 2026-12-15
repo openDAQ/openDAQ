@@ -14,6 +14,7 @@
 #include <opendaq/exceptions.h>
 #include <opendaq/mirrored_device_config_ptr.h>
 #include <opendaq/address_info_factory.h>
+#include <opendaq/transport_selection_utils.h>
 #include <native_streaming_protocol/native_streaming_client_handler.h>
 
 BEGIN_NAMESPACE_OPENDAQ_NATIVE_STREAMING_CLIENT_MODULE
@@ -581,12 +582,15 @@ void NativeDeviceImpl::updateDeviceInfo(const StringPtr& connectionString)
         deviceInfo.addProperty(propBuilder.build());
     }
 
-    // Set the connection info for the device
+    // Set the connection info for the device, at the port the connection uses, which the device config may have changed
+    const TransportOptionPtr transportOption = deviceHelper ? deviceHelper->getTransportOption() : nullptr;
+    const StringPtr connectedString =
+        transportOption.assigned() ? transport_selection::WithConnectionPort(connectionString, transportOption.getPort()) : connectionString;
     const auto host = ConnectionStringUtils::GetHost(connectionString);
     const auto addressInfo = AddressInfoBuilder().setAddress(host)
                                     .setReachabilityStatus(AddressReachabilityStatus::Reachable)
                                     .setType(ConnectionStringUtils::GetHostType(connectionString))
-                                    .setConnectionString(connectionString)
+                                    .setConnectionString(connectedString)
                                     .build();
 
     ServerCapabilityConfigPtr connectionInfo = ServerCapability(CONST_NATIVE_CONFIG_ID,
@@ -595,12 +599,12 @@ void NativeDeviceImpl::updateDeviceInfo(const StringPtr& connectionString)
     connectionInfo.setConnectionType("TCP/IP")
                   .addAddress(host)
                   .setPrefix(CONST_NATIVE_CONFIG_PREFIX)
-                  .setConnectionString(connectionString)
+                  .setConnectionString(connectedString)
                   .setProtocolVersion(std::to_string(configProtocolVersion))
                   .addAddressInfo(addressInfo);
 
     // The connection info lists only the option the connection uses, at the port it is connected to
-    if (const TransportOptionPtr transportOption = deviceHelper ? deviceHelper->getTransportOption() : nullptr; transportOption.assigned())
+    if (transportOption.assigned())
     {
         auto options = Dict<IString, ITransportOption>();
         options.set(transportOption.getId(), transportOption);

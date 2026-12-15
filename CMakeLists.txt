@@ -405,6 +405,12 @@ include("${PROJ_DIR}/external/boost/Boost.cmake")
 add_compile_definitions(BOOST_ALL_NO_LIB=1)
 add_subdirectory(external/boost)
 
+# The LT streaming modules complete OpenSSL themselves
+if ((OPENDAQ_ENABLE_NATIVE_STREAMING AND OPENDAQ_ENABLE_NATIVE_STREAMING_WITH_TLS)
+        OR (DAQMODULES_CREDENTIAL_DEMO_MODULE AND DAQMODULES_CREDENTIAL_DEMO_MODULE_ENABLE_PRIVATE_KEY_AUTH))
+    add_subdirectory(external/openssl)
+endif()
+
 add_subdirectory(external)
 # external dependencies required for core are completed at this point
 

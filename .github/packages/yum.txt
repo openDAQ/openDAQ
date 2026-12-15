@@ -1,5 +1,6 @@
 mono-core
-openssl-devel
+perl-IPC-Cmd
+perl-Time-Piece
 freetype-devel
 libudev-devel
 libX11-devel

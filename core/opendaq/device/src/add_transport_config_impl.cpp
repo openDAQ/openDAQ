@@ -308,7 +308,7 @@ void AddTransportConfigImpl::FollowCapabilityPort(const AddTransportConfigPtr& c
 
     const Int port = portSet ? config.getPort() : addressPort;
     StringPtr advertisedAtPort;
-    for (const auto& [id, option] : advertisedOptions(config.getAvailableTransportOptions(), capability, addressPort))
+    for (const auto& [id, option] : advertisedOptions(config.getAvailableTransportOptions(), capability, add_transport_config::UnsetPort))
         if (option.getPort() == port)
         {
             advertisedAtPort = id;

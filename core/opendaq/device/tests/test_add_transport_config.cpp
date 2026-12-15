@@ -421,6 +421,11 @@ TEST_F(AddTransportConfigTest, FollowCapabilityPortResolvesAdvertisedPort)
     expectPortSet(otherOptionTypePortOnly, true);
     expectTransportOptionSet(otherOptionTypePortOnly, false);
 
+    const auto addressPortWithoutCapability = followed(nullptr, "ws-tls", 9000, 9000);
+    expectSelection(addressPortWithoutCapability, "ws-tls", 9000);
+    expectPortSet(addressPortWithoutCapability, true);
+    expectTransportOptionSet(addressPortWithoutCapability, true);
+
     config.setTransportOption("ws-tls");
     config.setPort(7421);
     AddTransportConfigImpl::FollowCapabilityPort(config, capability);

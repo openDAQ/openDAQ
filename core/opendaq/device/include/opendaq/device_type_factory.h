@@ -51,7 +51,7 @@ inline DeviceTypePtr DeviceType(const StringPtr& id,
                                 const DictPtr<IString, IAuthenticationMethod>& supportedAuthenticationMethods = Dict<IString, IAuthenticationMethod>())
 {
     DeviceTypePtr obj(
-        DeviceType_Create(id, name, description, defaultConfig, prefix, supportedAuthenticationMethods));
+        DeviceTypeWithAuthenticationMethods_Create(id, name, description, defaultConfig, prefix, supportedAuthenticationMethods));
     return obj;
 }
 

@@ -76,14 +76,35 @@ DECLARE_OPENDAQ_INTERFACE(IStreamingType, IComponentType)
  * @param prefix The prefix of the connection string used to add this streaming connection to a device.
  * @param defaultConfig The property object, to be cloned and returned, each time user creates default
  * configuration object. This way each instance of the Streaming has its own configuration object.
+ *
+ * The created streaming type supports no authentication methods and is not linked to any device type.
+ */
+OPENDAQ_DECLARE_CLASS_FACTORY(
+    LIBRARY_FACTORY, StreamingType,
+    IString*, id,
+    IString*, name,
+    IString*, description,
+    IString*, prefix,
+    IPropertyObject*, defaultConfig
+)
+
+/*!
+ * @brief Creates a Streaming type object, with the id, name, description, prefix, defaultConfig,
+ * the supported authentication methods and the linked device type.
+ * @param id The unique type ID of the Streaming.
+ * @param name The name of the Streaming. Eg. OpenDAQNativeStreaming.
+ * @param description A short description of the Streaming and its behaviour.
+ * @param prefix The prefix of the connection string used to add this streaming connection to a device.
+ * @param defaultConfig The property object, to be cloned and returned, each time user creates default
+ * configuration object. This way each instance of the Streaming has its own configuration object.
  * @param supportedAuthenticationMethods The authentication methods this streaming type supports authenticating with, keyed
  * by their own id. The first entry, in dict iteration order, is the one a built `IAuthenticationConfig` starts out selected on.
  * @param linkedDeviceType The device type this streaming type shares its connection parameters with (including
  * supported authentication methods). Left unset, this streaming type doesn't share its parameters with any
  * specific device type.
  */
-OPENDAQ_DECLARE_CLASS_FACTORY(
-    LIBRARY_FACTORY, StreamingType,
+OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(
+    LIBRARY_FACTORY, StreamingTypeWithAuthenticationMethods, IStreamingType,
     IString*, id,
     IString*, name,
     IString*, description,

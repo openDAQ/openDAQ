@@ -56,7 +56,7 @@ inline StreamingTypePtr StreamingType(const StringPtr& id,
                                               const DeviceTypePtr& linkedDeviceType = nullptr)
 {
     StreamingTypePtr obj(
-        StreamingType_Create(id, name, description, prefix, defaultConfig, supportedAuthenticationMethods, linkedDeviceType));
+        StreamingTypeWithAuthenticationMethods_Create(id, name, description, prefix, defaultConfig, supportedAuthenticationMethods, linkedDeviceType));
     return obj;
 }
 

@@ -37,7 +37,7 @@ BEGIN_NAMESPACE_OPENDAQ
  */
 inline ModuleManagerPtr ModuleManager(const StringPtr& searchPath, const CredentialProviderPtr& credentialProvider = nullptr)
 {
-    ModuleManagerPtr obj(ModuleManager_Create(searchPath, credentialProvider));
+    ModuleManagerPtr obj(ModuleManagerWithCredentialProvider_Create(searchPath, credentialProvider));
     return obj;
 }
 
@@ -51,7 +51,7 @@ inline ModuleManagerPtr ModuleManager(const StringPtr& searchPath, const Credent
  */
 inline ModuleManagerPtr ModuleManagerMultiplePaths(const ListPtr<IString>& paths, const CredentialProviderPtr& credentialProvider = nullptr)
 {
-    ModuleManagerPtr obj(ModuleManagerMultiplePaths_Create(paths, credentialProvider));
+    ModuleManagerPtr obj(ModuleManagerMultiplePathsWithCredentialProvider_Create(paths, credentialProvider));
     return obj;
 }
 

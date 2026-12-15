@@ -202,6 +202,23 @@ OPENDAQ_DEFINE_CLASS_FACTORY(
     IPropertyObject*,
     defaultConfig,
     IString*,
+    prefix
+    )
+
+OPENDAQ_DEFINE_CLASS_FACTORY_WITH_INTERFACE_AND_CREATEFUNC(
+    LIBRARY_FACTORY,
+    DeviceType,
+    IDeviceType,
+    createDeviceTypeWithAuthenticationMethods,
+    IString*,
+    id,
+    IString*,
+    name,
+    IString*,
+    description,
+    IPropertyObject*,
+    defaultConfig,
+    IString*,
     prefix,
     IDict*,
     supportedAuthenticationMethods

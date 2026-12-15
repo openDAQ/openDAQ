@@ -6,6 +6,7 @@ ADDRESS_TYPES = ['IPv4', 'IPv6']
 STREAMING_MODES = ['MinHops', 'MinConnections']
 NATIVE_TYPE = 'OpenDAQNativeConfiguration'
 HIDDEN_SETTINGS = ['TransportOption', 'Port', 'Username', 'Password']
+AUTO_STREAMING = 'Auto'
 
 
 def info_value(info, name, default=''):
@@ -135,6 +136,14 @@ def selected_option(config):
     return config.transport_option if transport_options(config) else None
 
 
+def encrypted(option):
+    return option.security_mode.name == 'Encrypted'
+
+
+def encrypted_option(config):
+    return next((o for o in transport_options(config) if encrypted(o)), None)
+
+
 def port_of(config):
     return int(config.port) if transport_options(config) else None
 
@@ -158,6 +167,11 @@ def selected_streaming(cfg):
         return None
     config = options.streaming_config
     return daq.IAddStreamingConfig.cast_from(config) if config is not None else None
+
+
+def streaming_auth(cfg):
+    streaming = selected_streaming(cfg)
+    return streaming.authentication_config if streaming is not None else None
 
 
 def linked(cfg, streaming_config):
@@ -196,6 +210,9 @@ class PendingAdd:
     cfg: object = None
     auth: object = None
     credentials: dict = field(default_factory=dict)
+    streaming_credentials: dict = field(default_factory=dict)
+    streaming_same: bool = True
+    baseline: list = None
 
     @property
     def name(self):
@@ -220,17 +237,57 @@ def select_row(p, row):
     methods = offered_methods(p.auth, row.capability)
     if p.auth is not None and methods and all(m.id != p.auth.authentication_method.id for m in methods):
         p.auth.authentication_method = methods[0].id
+    p.streaming_credentials = {}
+    p.streaming_same = True
+    p.baseline = snapshot(p)
+
+
+def config_values(obj):
+    values = []
+    for prop in obj.all_properties:
+        value = obj.get_property_value(prop.name)
+        if isinstance(value, daq.IBaseObject):
+            if daq.IPropertyObject.can_cast_from(value):
+                values.append((prop.name, config_values(daq.IPropertyObject.cast_from(value))))
+            continue
+        values.append((prop.name, value))
+    return values
+
+
+def snapshot(p):
+    return config_values(daq.IPropertyObject.cast_from(p.cfg)) if p.cfg is not None else []
+
+
+def edited(p):
+    return (snapshot(p) != p.baseline or any(p.credentials.values()) or any(p.streaming_credentials.values())
+            or not p.streaming_same)
 
 
 def login_method(p):
     return p.auth.authentication_method if p.auth is not None else None
 
 
-def missing_credentials(p):
-    method = login_method(p)
+def can_share_login(p):
+    stream, method = streaming_auth(p.cfg), login_method(p)
+    return stream is not None and method is not None and method.id in list(stream.available_authentication_methods.keys())
+
+
+def login_shared(p):
+    return p.streaming_same and can_share_login(p)
+
+
+def missing_fields(method, credentials):
     if method is None:
         return []
-    return [f.name for f in method.fields.values() if f.required and not p.credentials.get(f.id)]
+    return [f.name for f in method.fields.values() if f.required and not credentials.get(f.id)]
+
+
+def missing_credentials(p):
+    missing = missing_fields(login_method(p), p.credentials)
+    stream = streaming_auth(p.cfg)
+    if stream is not None and not login_shared(p):
+        missing += [f'streaming {name}' for name in missing_fields(stream.authentication_method, p.streaming_credentials)]
+    return missing
 
 
 def connection_string(p):
@@ -268,14 +325,26 @@ def with_port(connection_string, port):
     return f'{head}://{host}:{port}{slash}{path}'
 
 
-def supply_credential(p):
-    filled = {k: v for k, v in p.credentials.items() if v}
-    if p.auth is None or not filled:
+def supply(auth, credentials):
+    filled = {k: v for k, v in credentials.items() if v}
+    if auth is None or not filled:
         return
     credential = daq.Dict()
     for key, value in filled.items():
         credential[key] = value
-    p.auth.supplied_credential = credential
+    auth.supplied_credential = credential
+
+
+def supply_credential(p):
+    supply(p.auth, p.credentials)
+    stream = streaming_auth(p.cfg)
+    if stream is None:
+        return
+    if login_shared(p):
+        stream.authentication_method = login_method(p).id
+        supply(stream, p.credentials)
+    else:
+        supply(stream, p.streaming_credentials)
 
 
 def copy_choices(source, target):
@@ -292,11 +361,17 @@ def copy_choices(source, target):
 
     if mine.streaming_options is not None and theirs.streaming_options is not None:
         mine.streaming_options.streaming_topology = theirs.streaming_options.streaming_topology
-        chosen = selected_streaming(source.cfg)
-        if chosen is not None and chosen.streaming_type.id in streaming_configs(mine):
-            mine.streaming_options.streaming_type = chosen.streaming_type.id
-            copy_values(chosen.type_config, selected_streaming(mine).type_config)
-            copy_transport(chosen, selected_streaming(mine))
+        chosen_type = theirs.streaming_options.streaming_type
+        if chosen_type in (None, AUTO_STREAMING) or chosen_type in streaming_configs(mine):
+            mine.streaming_options.streaming_type = chosen_type
+        chosen, own = selected_streaming(theirs), selected_streaming(mine)
+        if chosen is not None and own is not None and chosen.streaming_type.id == own.streaming_type.id:
+            copy_values(chosen.type_config, own.type_config)
+            copy_transport(chosen, own)
+            if chosen.authentication_config is not None and own.authentication_config is not None:
+                own.authentication_config.authentication_method = chosen.authentication_config.authentication_method.id
+                target.streaming_credentials = dict(source.streaming_credentials)
+    target.streaming_same = source.streaming_same
     if source.auth is not None and target.auth is not None:
         try:
             target.auth.authentication_method = source.auth.authentication_method.id

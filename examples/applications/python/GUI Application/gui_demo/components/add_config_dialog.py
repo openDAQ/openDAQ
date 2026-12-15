@@ -4,7 +4,7 @@ from tkinter import ttk, filedialog
 import opendaq as daq
 
 from .. import add_config_helpers as helpers
-from ..add_config_helpers import ADDRESS_TYPES, STREAMING_MODES, HIDDEN_SETTINGS
+from ..add_config_helpers import ADDRESS_TYPES, STREAMING_MODES, HIDDEN_SETTINGS, AUTO_STREAMING
 from ..app_context import AppContext
 from .dialog import Dialog
 from .generic_properties_treeview import PropertiesTreeview
@@ -14,8 +14,16 @@ CARD_BORDER = '#ced4da'
 MUTED = '#868e96'
 GREEN = '#2f9e44'
 RED = '#c92a2a'
+AMBER = '#e67700'
 
 NONE_SELECTED = 'None'
+CONNECT_ROWS_SHOWN = 3
+
+SECURITY_TEXT = {
+    'None': ('Not encrypted', AMBER),
+    'Signed': ('Signed, not encrypted', AMBER),
+    'Encrypted': ('Encrypted', GREEN),
+}
 
 
 def transports_text(transports, ports=False):
@@ -48,7 +56,7 @@ class ConnectList(ttk.Frame):
         self.on_select = on_select
         self.current = current
         self.tree = ttk.Treeview(self, columns=columns, show='headings', selectmode=tk.BROWSE,
-                                 height=max(1, len(rows)))
+                                 height=max(1, min(len(rows), CONNECT_ROWS_SHOWN)))
         for column in columns:
             heading, width, stretch = CONNECT_COLUMNS[column]
             self.tree.heading(column, text=heading, anchor=tk.W)
@@ -61,7 +69,11 @@ class ConnectList(ttk.Frame):
             self.tree.insert('', tk.END, iid=value, values=[cells[c] for c in columns],
                              tags=('unreachable',) if reachable is False else ())
         self.columns = list(columns)
-        self.tree.pack(fill=tk.X)
+        if len(rows) > CONNECT_ROWS_SHOWN:
+            scrollbar = ttk.Scrollbar(self, orient=tk.VERTICAL, command=self.tree.yview)
+            self.tree.configure(yscrollcommand=scrollbar.set)
+            scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        self.tree.pack(side=tk.LEFT, fill=tk.X, expand=True)
         self.select(current)
         self.tree.bind('<<TreeviewSelect>>', self.handle_selected)
 
@@ -71,6 +83,7 @@ class ConnectList(ttk.Frame):
         if value is not None and self.tree.exists(value):
             self.tree.selection_set(value)
             self.tree.focus(value)
+            self.tree.see(value)
         else:
             self.tree.selection_set(())
 
@@ -168,11 +181,20 @@ class Card(tk.Frame):
         self.row += 1
         return entry
 
-    def note(self, text, color=MUTED, mono=False):
+    def value(self, text, value, color, extra=''):
+        self.label(text)
+        row = ttk.Frame(self.body, style='AddConfigCard.TFrame')
+        row.grid(row=self.row, column=1, sticky=tk.W, pady=2)
+        ttk.Label(row, text=value, style='AddConfigCard.TLabel', foreground=color).pack(side=tk.LEFT)
+        if extra:
+            ttk.Label(row, text=extra, style='AddConfigMuted.TLabel').pack(side=tk.LEFT, padx=(8, 0))
+        self.row += 1
+
+    def note(self, text, color=MUTED, mono=False, span=False):
         label = ttk.Label(self.body, text=text, style='AddConfigCard.TLabel', foreground=color,
                           font=('Consolas', 8) if mono else ('TkDefaultFont', 8),
                           wraplength=int(260 * self.dialog.context.dpi_factor))
-        label.grid(row=self.row, column=1, sticky=tk.W, pady=(0, 4))
+        label.grid(row=self.row, column=0 if span else 1, columnspan=2 if span else 1, sticky=tk.W, pady=(0, 4))
         self.row += 1
         return label
 
@@ -243,6 +265,7 @@ class AddConfigDialog(Dialog):
         self.opened = {}
         self.show_secrets = tk.BooleanVar(value=False)
         self.port_errors = {}
+        self.device_warning = self.streaming_warning = None
 
         scale = self.context.ui_scaling_factor * self.context.dpi_factor
         self.geometry('{}x{}'.format(int(1300 * scale), int(760 * scale)))
@@ -271,12 +294,18 @@ class AddConfigDialog(Dialog):
 
         self.body = ttk.Frame(self)
         self.body.pack(fill=tk.BOTH, expand=True)
-        for column in range(3):
-            self.body.columnconfigure(column, weight=1, uniform='third')
         self.body.rowconfigure(0, weight=1)
+        self.columns = []
+        for column, padx in enumerate(((0, 5), 5, (5, 0))):
+            self.body.columnconfigure(column, weight=1, uniform='third')
+            frame = ttk.Frame(self.body)
+            frame.grid(row=0, column=column, sticky=tk.NSEW, padx=padx)
+            frame.columnconfigure(0, weight=1)
+            self.columns.append(frame)
         self.left = self.middle = self.right = None
         self.header_key = None
-        self.settings_key = None
+        self.device_settings = self.streaming_settings = None
+        self.device_settings_key = self.streaming_settings_key = None
 
         self.refresh()
 
@@ -289,21 +318,23 @@ class AddConfigDialog(Dialog):
         if (rows, self.p.row.type_id) != self.header_key:
             self.header_key = (rows, self.p.row.type_id)
             self.header_draw(rows)
-        redraw_settings = self.settings_key is not self.cfg
-        old = [self.left, self.middle] + ([self.right] if redraw_settings else [])
-        self.left, self.middle = ttk.Frame(self.body), ttk.Frame(self.body)
-        if redraw_settings:
-            self.settings_key = self.cfg
-            self.right = ttk.Frame(self.body)
-            self.settings_draw()
-        self.connection_card_draw()
-        self.streaming_card_draw()
-        self.login_card_draw()
-        for column, (frame, padx) in enumerate(zip((self.left, self.middle, self.right), ((0, 5), 5, (5, 0)))):
-            frame.grid(row=0, column=column, sticky=tk.NSEW, padx=padx)
+        old = [self.left, self.middle, self.right]
+        self.left, self.middle, self.right = (ttk.Frame(column) for column in self.columns)
+        self.device_warning = self.streaming_warning = None
+        streaming = helpers.selected_streaming(self.cfg)
+        self.device_card_draw()
+        self.streaming_card_draw(streaming)
+        self.login_cards_draw(streaming)
+        self.settings_update(streaming)
+        for column, frame in zip(self.columns, (self.left, self.middle, self.right)):
+            fills = frame is self.middle or (frame is self.right and self.streaming_settings is None)
+            column.rowconfigure(0, weight=1 if fills else 0)
+            column.rowconfigure(1, weight=0 if fills else 1)
+            frame.grid(row=0, column=0, sticky=tk.NSEW if fills else tk.EW)
         for frame in old:
             if frame is not None:
                 frame.destroy()
+        self.warnings_update()
         self.status_update()
 
     def header_draw(self, rows):
@@ -317,12 +348,12 @@ class AddConfigDialog(Dialog):
         for child in old:
             child.destroy()
 
-    def connection_card_draw(self):
+    def device_card_draw(self):
         cfg = self.cfg
         option = helpers.selected_option(cfg)
         summary = ', '.join(v for v in (cfg.primary_address_type.name, option.id if option else '') if v)
-        card = Card(self.left, self, 'Connection', summary)
-        card.pack(fill=tk.X, pady=(0, 10))
+        card = Card(self.left, self, 'Device connection', summary)
+        card.pack(fill=tk.X)
         if card.body is None:
             return
 
@@ -342,6 +373,10 @@ class AddConfigDialog(Dialog):
         else:
             card.combo('Transport', [o.id for o in helpers.transport_options(config)], option.id,
                        lambda v: self.transport_changed(key, config, v))
+            text, color = SECURITY_TEXT[option.security_mode.name]
+            card.value('Security', text, color, option.description)
+            if option.certificate_required:
+                card.note('Needs a client certificate, entered under login')
             port = helpers.port_of(config)
             set_port = lambda value: setattr(config, 'port', value)
 
@@ -351,14 +386,14 @@ class AddConfigDialog(Dialog):
             if key in self.port_errors:
                 card.note('Not a port: a number from 1 to 65535', RED)
 
-    def login_fields_draw(self, card, method):
+    def login_fields_draw(self, card, method, credentials, on_change):
         has_secret = False
         for field in method.fields.values():
             card.label(field.name if field.required else f'{field.name} (optional)')
             row = ttk.Frame(card.body, style='AddConfigCard.TFrame')
             row.grid(row=card.row, column=1, sticky=tk.W, pady=2)
-            var = tk.StringVar(value=self.p.credentials.get(field.id, ''))
-            var.trace_add('write', lambda *_, f=field.id, v=var: self.credential_changed(f, v.get()))
+            var = tk.StringVar(value=credentials.get(field.id, ''))
+            var.trace_add('write', lambda *_, f=field.id, v=var: on_change(f, v.get()))
             kind = field.kind.name
             entry = ttk.Entry(row, textvariable=var, width=32,
                               show='*' if kind == 'Secret' and not self.show_secrets.get() else '')
@@ -370,14 +405,32 @@ class AddConfigDialog(Dialog):
             card.row += 1
         return has_secret
 
-    def login_card_draw(self):
+    def show_draw(self, card):
+        ttk.Checkbutton(card.body, text='Show', variable=self.show_secrets, style='AddConfigCard.TCheckbutton',
+                        command=self.refresh).grid(row=card.row, column=1, sticky=tk.W)
+        card.row += 1
+
+    def plain_login(self):
+        type_config = self.cfg.type_config
+        return self.p.auth is None and type_config is not None and type_config.has_property('Username')
+
+    def login_cards_draw(self, streaming):
+        streaming_login = streaming is not None and streaming.authentication_config is not None
+        self.device_login_draw(fill=not streaming_login)
+        if streaming_login:
+            self.streaming_login_draw(streaming)
+
+    def device_login_draw(self, fill):
         p = self.p
         method = helpers.login_method(p)
         type_config = self.cfg.type_config
-        plain_login = p.auth is None and type_config is not None and type_config.has_property('Username')
+        plain_login = self.plain_login()
         summary = method.description if method is not None else 'Username and password' if plain_login else 'none'
-        card = Card(self.left, self, 'Login', summary)
-        card.pack_in_column()
+        card = Card(self.middle, self, 'Device login', summary)
+        if fill:
+            card.pack_in_column()
+        else:
+            card.pack(fill=tk.X, pady=(0, 10))
         if card.body is None:
             return
 
@@ -387,73 +440,145 @@ class AddConfigDialog(Dialog):
             labels = {m.description or m.id: m.id for m in methods}
             card.combo('Method', list(labels), method.description or method.id,
                        lambda v: self.login_changed(labels[v]))
-            has_secret = self.login_fields_draw(card, method)
+            has_secret = self.login_fields_draw(card, method, p.credentials, self.credential_changed)
         elif plain_login:
-            card.entry('User name', type_config.get_property_value('Username'),
-                       lambda v: type_config.set_property_value('Username', v))
-            card.entry('Password', type_config.get_property_value('Password'),
-                       lambda v: type_config.set_property_value('Password', v),
+            card.entry('User name (optional)', type_config.get_property_value('Username'),
+                       lambda v: self.plain_login_changed('Username', v))
+            card.entry('Password (optional)', type_config.get_property_value('Password'),
+                       lambda v: self.plain_login_changed('Password', v),
                        show='' if self.show_secrets.get() else '*')
             has_secret = True
         else:
             card.note('No login methods')
 
         if has_secret:
-            ttk.Checkbutton(card.body, text='Show', variable=self.show_secrets, style='AddConfigCard.TCheckbutton',
-                            command=self.refresh).grid(row=card.row, column=1, sticky=tk.W)
-            card.row += 1
+            self.show_draw(card)
+        if plain_login:
+            card.note('Left empty, connects anonymously')
+        self.device_warning = card.note('')
 
-    def streaming_card_draw(self):
-        cfg = self.cfg
-        options = cfg.streaming_options
-        if options is None:
-            return
-        streaming = helpers.selected_streaming(cfg)
-        streaming_id = streaming.streaming_type.id if streaming is not None else NONE_SELECTED
-        card = Card(self.middle, self, 'Streaming', f'{streaming_id}, {options.streaming_topology.name}')
+    def streaming_login_draw(self, streaming):
+        p = self.p
+        auth = streaming.authentication_config
+        shared = helpers.login_shared(p)
+        method = auth.authentication_method
+        summary = 'same as the device login' if shared else method.description or method.id
+        card = Card(self.middle, self, 'Streaming login', summary)
         card.pack_in_column()
         if card.body is None:
             return
 
-        card.combo('Streaming topology', STREAMING_MODES, options.streaming_topology.name, self.streaming_topology_changed)
-        labels = list(helpers.streaming_configs(cfg)) + [NONE_SELECTED]
-        card.combo('Streaming', labels, streaming_id, self.streaming_changed)
-        if streaming is None:
-            return
-        self.transport_draw(card, 'streaming', streaming)
+        if helpers.can_share_login(p):
+            card.check('Same as the device login', p.streaming_same, self.streaming_same_changed)
+        if shared:
+            card.note(f'{streaming.streaming_type.id} logs in with the device login', span=True)
+        else:
+            methods = list(auth.available_authentication_methods.values())
+            labels = {m.description or m.id: m.id for m in methods}
+            card.combo('Method', list(labels), method.description or method.id,
+                       lambda v: self.streaming_login_changed(labels[v]))
+            if self.login_fields_draw(card, method, p.streaming_credentials, self.streaming_credential_changed):
+                self.show_draw(card)
+        self.streaming_warning = card.note('')
 
-        config = streaming.type_config
-        frame = ttk.Frame(card.body, style='AddConfigCard.TFrame')
-        frame.grid(row=card.row, column=0, columnspan=2, sticky=tk.NSEW, pady=(10, 0))
-        card.body.rowconfigure(card.row, weight=1)
-        card.row += 1
-        ttk.Label(frame, text=f'{streaming.streaming_type.id} settings', style='AddConfigCard.TLabel',
-                  font=('TkDefaultFont', 9, 'bold')).pack(anchor=tk.W, pady=(0, 4))
+    def device_secret_typed(self):
+        if self.plain_login():
+            return bool(self.cfg.type_config.get_property_value('Password'))
+        return self.secret_typed(helpers.login_method(self.p), self.p.credentials)
+
+    def secret_typed(self, method, credentials):
+        if method is None:
+            return False
+        return any(f.kind.name == 'Secret' and credentials.get(f.id) for f in method.fields.values())
+
+    def secret_warning(self, label, config, typed):
+        if label is None:
+            return
+        option = helpers.selected_option(config)
+        if option is None or not typed:
+            label.configure(text='', foreground=MUTED)
+        elif helpers.encrypted(option):
+            label.configure(text=f'Encrypted with {option.id}', foreground=MUTED)
+        else:
+            better = helpers.encrypted_option(config)
+            text = f'Sent unencrypted over {option.id}'
+            label.configure(text=text + (f'; {better.id} encrypts it' if better else ''), foreground=AMBER)
+
+    def warnings_update(self):
+        device_typed = self.device_secret_typed()
+        self.secret_warning(self.device_warning, self.cfg, device_typed)
+        streaming = helpers.selected_streaming(self.cfg)
+        if streaming is None or streaming.authentication_config is None:
+            return
+        if helpers.login_shared(self.p):
+            typed = device_typed
+        else:
+            typed = self.secret_typed(streaming.authentication_config.authentication_method, self.p.streaming_credentials)
+        self.secret_warning(self.streaming_warning, streaming, typed)
+
+    def streaming_card_draw(self, streaming):
+        cfg = self.cfg
+        options = cfg.streaming_options
+        if options is None:
+            card = Card(self.right, self, 'Streaming connection', 'none')
+            card.pack_in_column()
+            if card.body is not None:
+                card.note(f'No streaming for {self.p.row.type_id}', span=True)
+            return
+        type_id = options.streaming_type
+        label = type_id if type_id is not None else NONE_SELECTED
+        summary = label if type_id is None else f'{label}, {options.streaming_topology.name}'
+        card = Card(self.right, self, 'Streaming connection', summary)
+        if streaming is None:
+            card.pack_in_column()
+        else:
+            card.pack(fill=tk.X)
+        if card.body is None:
+            return
+
+        if type_id is not None:
+            card.combo('Streaming topology', STREAMING_MODES, options.streaming_topology.name,
+                       self.streaming_topology_changed)
+        labels = [AUTO_STREAMING] + list(helpers.streaming_configs(cfg)) + [NONE_SELECTED]
+        card.combo('Streaming', labels, label, self.streaming_changed)
+        if type_id == AUTO_STREAMING:
+            card.note('Transport, login and settings follow the type picked when connecting')
+        elif type_id is None:
+            card.note('Added without streaming')
+        elif streaming is not None:
+            self.transport_draw(card, 'streaming', streaming)
+
+    def settings_update(self, streaming):
+        if self.device_settings_key is not self.cfg:
+            if self.device_settings is not None:
+                self.device_settings.destroy()
+            self.device_settings_key = self.cfg
+            self.device_settings = self.settings_draw(self.columns[0], f'{self.p.row.type_id} settings',
+                                                      self.cfg.type_config)
+        key = (self.cfg, streaming.streaming_type.id) if streaming is not None else None
+        if key != self.streaming_settings_key:
+            if self.streaming_settings is not None:
+                self.streaming_settings.destroy()
+            self.streaming_settings_key = key
+            self.streaming_settings = None
+            if streaming is not None:
+                self.streaming_settings = self.settings_draw(self.columns[2], f'{streaming.streaming_type.id} settings',
+                                                             streaming.type_config)
+
+    def settings_draw(self, column, title, config):
+        card = tk.Frame(column, background=WHITE, highlightthickness=1, highlightbackground=CARD_BORDER)
+        card.grid(row=1, column=0, sticky=tk.NSEW, pady=(10, 0))
+        tk.Label(card, text=title, background=WHITE, font=('TkDefaultFont', 10, 'bold'), anchor=tk.W).pack(
+            fill=tk.X, padx=12, pady=6)
+        tk.Frame(card, height=1, background=CARD_BORDER).pack(fill=tk.X)
+        frame = ttk.Frame(card, style='AddConfigCard.TFrame', padding=(8, 0, 0, 0))
+        frame.pack(fill=tk.BOTH, expand=True)
         if config is None or len(config.visible_properties) == 0:
-            ttk.Label(frame, text='No settings', style='AddConfigMuted.TLabel').pack(anchor=tk.W)
+            ttk.Label(frame, text='No settings', style='AddConfigMuted.TLabel').pack(anchor=tk.W, pady=6)
         else:
             PropertiesTreeview(frame, config, self.context, hidden=HIDDEN_SETTINGS,
                                style='AddConfigSettings.Treeview').pack(fill=tk.BOTH, expand=True)
-
-    def settings_draw(self):
-        cfg = self.cfg
-        card = tk.Frame(self.right, background=WHITE, highlightthickness=1, highlightbackground=CARD_BORDER)
-        card.pack(fill=tk.BOTH, expand=True)
-        sections = [(f'Configure {self.p.row.type_id} connection', cfg.type_config)]
-        for index, (title, config) in enumerate(sections):
-            if index > 0:
-                tk.Frame(card, height=1, background=CARD_BORDER).pack(fill=tk.X)
-            tk.Label(card, text=title, background=WHITE, font=('TkDefaultFont', 10, 'bold'), anchor=tk.W).pack(
-                fill=tk.X, padx=12, pady=6)
-            tk.Frame(card, height=1, background=CARD_BORDER).pack(fill=tk.X)
-            frame = ttk.Frame(card, style='AddConfigCard.TFrame', padding=(8, 0, 0, 0))
-            frame.pack(fill=tk.BOTH, expand=True)
-            if config is None or len(config.visible_properties) == 0:
-                ttk.Label(frame, text='No settings', style='AddConfigMuted.TLabel').pack(anchor=tk.W, pady=6)
-                continue
-            tree = PropertiesTreeview(frame, config, self.context, hidden=HIDDEN_SETTINGS,
-                                      style='AddConfigSettings.Treeview')
-            tree.pack(fill=tk.BOTH, expand=True)
+        return card
 
     def status_errors(self):
         errors = []
@@ -484,7 +609,7 @@ class AddConfigDialog(Dialog):
     def connect_selected(self, type_id, revert):
         if type_id == self.p.row.type_id:
             return
-        if not ask_connect_change(self, self.context, type_id):
+        if helpers.edited(self.p) and not ask_connect_change(self, self.context, type_id):
             revert()
             return
         self.connect_changed(type_id)
@@ -514,6 +639,7 @@ class AddConfigDialog(Dialog):
 
     def streaming_changed(self, label):
         self.cfg.streaming_options.streaming_type = None if label == NONE_SELECTED else label
+        self.port_errors.pop('streaming', None)
         self.refresh()
 
     def streaming_topology_changed(self, value):
@@ -530,6 +656,26 @@ class AddConfigDialog(Dialog):
 
     def credential_changed(self, field_id, value):
         self.p.credentials[field_id] = value
+        self.warnings_update()
+        self.status_update()
+
+    def plain_login_changed(self, name, value):
+        self.cfg.type_config.set_property_value(name, value)
+        self.warnings_update()
+
+    def streaming_same_changed(self, value):
+        self.p.streaming_same = value
+        self.p.streaming_credentials = {}
+        self.refresh()
+
+    def streaming_login_changed(self, method_id):
+        helpers.streaming_auth(self.cfg).authentication_method = method_id
+        self.p.streaming_credentials = {}
+        self.refresh()
+
+    def streaming_credential_changed(self, field_id, value):
+        self.p.streaming_credentials[field_id] = value
+        self.warnings_update()
         self.status_update()
 
     def browse_file(self, var, field):

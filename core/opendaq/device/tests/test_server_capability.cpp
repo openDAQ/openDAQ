@@ -154,8 +154,8 @@ TEST_F(ServerCapabilityTest, TransportOptionsReadOnly)
     capability.setAvailableTransportOptions(options);
 
     options.set("plain", TestTransportOption("plain", 7420));
-    capability.getAvailableTransportOptions().set("wss", TestTransportOption("wss", 7443));
-    ASSERT_ANY_THROW(capability.setPropertyValue("AvailableTransportOptions.tls.Port", 9000));
+    ASSERT_THROW(capability.getAvailableTransportOptions().set("wss", TestTransportOption("wss", 7443)), FrozenException);
+    ASSERT_THROW(capability.setPropertyValue("AvailableTransportOptions.tls.Port", 9000), FrozenException);
     ASSERT_EQ(capability.getAvailableTransportOptions().getKeyList(), List<IString>("tls"));
     ASSERT_EQ(capability.getAvailableTransportOptions().get("tls").getPort(), 7421);
 

@@ -155,7 +155,7 @@ PropertyObjectPtr create(const DictPtr<IString, ITransportOption>& options)
     auto container = PropertyObject();
     container.asPtr<IPropertyObjectInternal>().setLockingStrategy(LockingStrategy::OwnLock);
     for (const auto& [_, option] : options)
-        container.addProperty(ObjectProperty(option.getId(), option.asPtr<IPropertyObject>()));
+        container.addProperty(ObjectProperty(option.getId(), option.asPtr<IPropertyObjectInternal>().clone()));
 
     return container;
 }

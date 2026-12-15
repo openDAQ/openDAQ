@@ -131,12 +131,7 @@ private:
     static DictPtr<IString, ITransportOption> advertisedOptions(const DictPtr<IString, ITransportOption>& options,
                                                                 const ServerCapabilityPtr& capability,
                                                                 Int addressPort);
-    static DictPtr<IString, ITransportOption> listedOptions(const DictPtr<IString, ITransportOption>& typeOptions,
-                                                            const ServerCapabilityPtr& capability,
-                                                            Int addressPort);
 
-    bool portSet();
-    bool transportOptionSet();
     void freezeTransportOptions();
     void readUnsetOptionAsFirstListedOption();
     void readUnsetPortAsSelectedOptionPort();

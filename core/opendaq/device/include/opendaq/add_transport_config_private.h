@@ -25,21 +25,21 @@ BEGIN_NAMESPACE_OPENDAQ
  */
 
 /*!
- * @brief Tells which parts of the add transport config the user wrote.
+ * @brief Tells which parts of the add transport config are explicit.
+ *
+ * A part is explicit when it was written and not cleared since.
  */
 DECLARE_OPENDAQ_INTERFACE(IAddTransportConfigPrivate, IBaseObject)
 {
     /*!
-     * @brief Tells whether the user wrote the port.
+     * @brief Tells whether the port is explicit.
      * @param[out] isSet True when the port is explicit
      */
     virtual ErrCode INTERFACE_FUNC isPortSet(Bool* isSet) = 0;
 
     /*!
-     * @brief Tells whether the user selected the transport option.
+     * @brief Tells whether the transport option is explicit.
      * @param[out] isSet True when the option is explicit
-     *
-     * The option is explicit when the user wrote it.
      */
     virtual ErrCode INTERFACE_FUNC isTransportOptionSet(Bool* isSet) = 0;
 };

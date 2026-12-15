@@ -230,6 +230,8 @@ DECLARE_OPENDAQ_INTERFACE(IModuleManagerUtils, IBaseObject)
      * @param streamingTypes The Streaming types to list instead of the loaded ones
      * @retval OPENDAQ_ERR_NOTFOUND when no Device type has the prefix, or a discovered info has no capability with the prefix.
      * @retval OPENDAQ_ERR_INVALIDPARAMETER when the Device type is Root, or the prefix differs from that of an info without capabilities.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the info's connection string has another prefix than the Device type and no server
+     * capability with the type's prefix has a connection string.
      *
      * The Device type is chosen either from the loaded Device types or, when set, from the parent device's available Device types.
      * Without a prefix, a server capability with a Device type that is not Root is chosen.

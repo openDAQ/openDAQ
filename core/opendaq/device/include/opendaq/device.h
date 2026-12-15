@@ -436,6 +436,8 @@ DECLARE_OPENDAQ_INTERFACE(IDevice, IFolder)
      * @param prefix The connection string prefix of the Device type to use
      * @retval OPENDAQ_ERR_NOTFOUND when no loaded Device type has the prefix, or a discovered info has no capability with the prefix.
      * @retval OPENDAQ_ERR_INVALIDPARAMETER when the Device type is Root, or the prefix differs from that of an info without capabilities.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the info's connection string has another prefix than the Device type and no server
+     * capability with the type's prefix has a connection string.
      * @retval OPENDAQ_ERR_NOT_SUPPORTED when the device can't add devices.
      *
      * Without a prefix, a server capability with a loaded Device type that is not Root is chosen.

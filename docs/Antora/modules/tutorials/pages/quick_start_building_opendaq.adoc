@@ -78,12 +78,13 @@ Linux::
 * Ninja-build: https://ninja-build.org/
 * {gpp}
 * X11
-* OpenSSL (>= 1.1.1)
+* Perl
 * LLD (optional)
 
 Ninja is used as the default build system in the `"gcc/full"` preset. X11 is needed for data visualization.
-OpenSSL is needed for the TLS streaming support and, unlike most other dependencies, it is not
-fetched automatically: it has to be installed on the host system.
+Perl builds OpenSSL, which the TLS streaming support needs and which is fetched and built from source like the
+other dependencies. To use an installed OpenSSL (>= 1.1.1) instead, set `OPENDAQ_ALWAYS_FETCH_OPENSSL=OFF`.
+On RHEL-based distributions the OpenSSL build also needs the `perl-IPC-Cmd` and `perl-Time-Piece` packages.
 LLD speeds up the linker step when building openDAQ(TM).
 
 On Ubuntu and Debian distributions we can run the following terminal commands to install all requirements:
@@ -92,7 +93,7 @@ On Ubuntu and Debian distributions we can run the following terminal commands to
 ----
 sudo apt-get update
 sudo apt-get install -y git build-essential lld cmake ninja-build mono-complete python3
-sudo apt-get install -y libssl-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev libgl-dev libudev-dev libfreetype6-dev
+sudo apt-get install -y libx11-dev libxi-dev libxcursor-dev libxrandr-dev libgl-dev libudev-dev libfreetype6-dev
 ----
 
 **2. Clone the openDAQ(TM) repository**

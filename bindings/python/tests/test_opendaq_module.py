@@ -44,7 +44,7 @@ class TestModule(opendaq_test.TestCase):
                       if m.module_info.id == 'ReferenceDevice')
 
         builder = opendaq.ConnectionParamsBuilder()
-        builder.component_type = module.available_device_types['daqref']
+        builder.component_type = opendaq.IDeviceType.cast_from(module.available_device_types['daqref'])
         builder.connection_string = 'daqref://device0'
         params = builder.build()
 

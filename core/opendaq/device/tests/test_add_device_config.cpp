@@ -254,7 +254,8 @@ TEST_F(AddDeviceConfigTest, ConnectionStringIsNormalised)
     const std::vector<std::pair<std::string, std::string>> cases = {
         {"dev://127.0.0.1:7420/path?a=1", "dev://127.0.0.1:7420/path"},
         {"other://[fe80::1%eth0]:7421", "dev://[fe80::1%eth0]:7421"},
-        {"daq://openDAQ_sim01:7420", "daq://openDAQ_sim01"},
+        {"other://host:port", "dev://host:port"},
+        {"daq://openDAQ_sim01:7420", "daq://openDAQ_sim01:7420"},
         {"daq://openDAQ_sim01", "daq://openDAQ_sim01"},
     };
 
@@ -273,7 +274,7 @@ TEST_F(AddDeviceConfigTest, SetConnectionString)
     const auto configPrivate = config.asPtr<IAddDeviceConfigPrivate>();
     const auto transportConfig = config.getTransportConfig();
 
-    for (const auto& connectionString : {"dev://host:port", "dev://", ""})
+    for (const auto& connectionString : {"dev://", ""})
     {
         SCOPED_TRACE(connectionString);
         ASSERT_THROW(configPrivate.setConnectionString(connectionString), InvalidParameterException);
@@ -391,6 +392,8 @@ TEST_F(AddDeviceConfigTest, ConnectionStringOfInfoWithOtherPrefixIsThatOfTypeCap
 
     ASSERT_EQ(configFor("").getConnectionString(), "dev://h:7420");
     ASSERT_EQ(configFor("dev://h:7500").getConnectionString(), "dev://h:7500");
+    ASSERT_EQ(AddDeviceConfig(deviceType, nullptr, true, createDeviceInfo("daq://Vendor_00:11:22:33:44:55")).getConnectionString(),
+              "daq://Vendor_00:11:22:33:44:55");
 }
 
 // The remote mark of an add made by a remote client is kept only by the config it was set on

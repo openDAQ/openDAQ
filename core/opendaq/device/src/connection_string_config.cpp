@@ -69,7 +69,7 @@ Int getAddressPort(const StringPtr& connectionString)
         return -1;
 
     const auto fields = utils::ConnectionStringFields::tryParse(connectionString.toStdString());
-    return (fields.has_value() && !fields->isSmart() && fields->port.has_value()) ? fields->port.value() : -1;
+    return (fields.has_value() && fields->port.has_value()) ? fields->port.value() : -1;
 }
 
 END_NAMESPACE_OPENDAQ

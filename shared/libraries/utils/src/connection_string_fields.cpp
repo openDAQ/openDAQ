@@ -18,6 +18,11 @@ bool needsBrackets(const std::string& address)
 {
     return address.find(':') != std::string::npos;
 }
+
+bool isHeldAsWritten(AddressKind kind)
+{
+    return kind == AddressKind::Smart || kind == AddressKind::Unknown;
+}
 }
 
 ConnectionStringFields ConnectionStringFields::parse(const std::string& connectionString)
@@ -27,48 +32,71 @@ ConnectionStringFields ConnectionStringFields::parse(const std::string& connecti
         const auto message = "Malformed connection string \"" + connectionString + "\": " + reason;
         return std::invalid_argument(message);
     };
-    const auto parsePort = [&malformed](const std::string& text)
+    const auto parsePort = [](const std::string& text) -> std::optional<uint16_t>
     {
         if (text.empty())
-            throw malformed("empty port");
-        if (!isDigits(text))
-            throw malformed("port is not a number");
-        if (text.size() > 1 && text[0] == '0')
-            throw malformed("port with a leading zero");
-        const auto port = (text.size() > 5) ? 65536ul : std::stoul(text);
-        if (port > 65535)
-            throw malformed("port is out of range");
+            return std::nullopt;
+
+        uint32_t port = 0;
+        for (const char c : text)
+        {
+            if (c < '0' || c > '9')
+                return std::nullopt;
+            port = port * 10 + static_cast<uint32_t>(c - '0');
+            if (port > 65535)
+                return std::nullopt;
+        }
         return static_cast<uint16_t>(port);
     };
-    const auto decode = [&malformed](const std::string& text)
+    // Sets the address, port and path, and returns false when the text isn't an address with an optional port and path
+    const auto parseAddress = [&parsePort](const std::string& text, ConnectionStringFields& fields)
     {
-        const auto hexDigit = [](char c)
-        {
-            if (c >= '0' && c <= '9')
-                return c - '0';
-            if (c >= 'A' && c <= 'F')
-                return c - 'A' + 10;
-            if (c >= 'a' && c <= 'f')
-                return c - 'a' + 10;
-            return -1;
-        };
+        if (text.find('#') != std::string::npos)
+            return false;
 
-        std::string result;
-        for (size_t i = 0; i < text.size(); ++i)
+        std::string portPart;
+        if (text[0] == '[')
         {
-            if (text[i] != '%')
-            {
-                result += text[i];
-                continue;
-            }
-            const int high = (i + 1 < text.size()) ? hexDigit(text[i + 1]) : -1;
-            const int low = (i + 2 < text.size()) ? hexDigit(text[i + 2]) : -1;
-            if (high < 0 || low < 0)
-                throw malformed("invalid percent-encoding");
-            result += static_cast<char>(high * 16 + low);
-            i += 2;
+            const auto closing = text.find(']');
+            if (closing == std::string::npos)
+                return false;
+            fields.address = text.substr(1, closing - 1);
+            if (!needsBrackets(fields.address) || fields.address.find('[') != std::string::npos)
+                return false;
+
+            const std::string afterBracket = text.substr(closing + 1);
+            const auto pathStart = afterBracket.find('/');
+            portPart = afterBracket.substr(0, pathStart);
+            if (pathStart != std::string::npos)
+                fields.path = afterBracket.substr(pathStart);
+            if (!portPart.empty() && portPart[0] != ':')
+                return false;
         }
-        return result;
+        else
+        {
+            const auto pathStart = text.find('/');
+            const std::string authority = text.substr(0, pathStart);
+            if (pathStart != std::string::npos)
+                fields.path = text.substr(pathStart);
+
+            const auto colon = authority.find(':');
+            if (colon != std::string::npos && authority.find(':', colon + 1) != std::string::npos)
+                return false;
+            fields.address = authority.substr(0, colon);
+            if (fields.address.empty())
+                return false;
+            if (colon != std::string::npos)
+                portPart = authority.substr(colon);
+        }
+
+        if (!portPart.empty())
+        {
+            fields.port = parsePort(portPart.substr(1));
+            if (!fields.port)
+                return false;
+        }
+        fields.addressKind = classifyAddress(fields.address);
+        return true;
     };
 
     ConnectionStringFields fields;
@@ -102,12 +130,9 @@ ConnectionStringFields ConnectionStringFields::parse(const std::string& connecti
             if (option.find('=', equals + 1) != std::string::npos)
                 throw malformed("option with more than one '='");
 
-            std::string key = decode(option.substr(0, equals));
-            if (key.empty())
-                throw malformed("option with an empty key");
-            if (fields.findOption(key))
-                throw malformed("repeated option \"" + key + "\"");
-            fields.options.emplace_back(std::move(key), decode(option.substr(equals + 1)));
+            std::string key = option.substr(0, equals);
+            if (!fields.findOption(key))
+                fields.options.emplace_back(std::move(key), option.substr(equals + 1));
 
             if (optionEnd == std::string::npos)
                 break;
@@ -115,47 +140,22 @@ ConnectionStringFields ConnectionStringFields::parse(const std::string& connecti
         }
     }
 
-    if (!rest.empty() && rest[0] == '[')
-    {
-        const auto closing = rest.find(']');
-        if (closing == std::string::npos)
-            throw malformed("'[' without ']'");
-        fields.address = rest.substr(1, closing - 1);
-        if (!needsBrackets(fields.address))
-            throw malformed("brackets without an IPv6 address");
+    if (rest.empty())
+        throw malformed("empty address");
 
-        const std::string afterBracket = rest.substr(closing + 1);
-        const auto pathStart = afterBracket.find('/');
-        const std::string portPart = afterBracket.substr(0, pathStart);
-        if (pathStart != std::string::npos)
-            fields.path = afterBracket.substr(pathStart);
-        if (!portPart.empty())
-        {
-            if (portPart[0] != ':')
-                throw malformed("unexpected characters after ']'");
-            fields.port = parsePort(portPart.substr(1));
-        }
+    if (fields.prefix == smartPrefix)
+    {
+        fields.addressKind = AddressKind::Smart;
+        fields.address = rest;
     }
-    else
+    else if (!parseAddress(rest, fields))
     {
-        const auto pathStart = rest.find('/');
-        const std::string authority = rest.substr(0, pathStart);
-        if (pathStart != std::string::npos)
-            fields.path = rest.substr(pathStart);
-
-        const auto colon = authority.find(':');
-        if (colon != std::string::npos)
-        {
-            if (authority.find(':', colon + 1) != std::string::npos)
-                throw malformed("invalid address");
-            fields.port = parsePort(authority.substr(colon + 1));
-        }
-        fields.address = authority.substr(0, colon);
-        if (fields.address.empty())
-            throw malformed("empty address");
+        fields.addressKind = AddressKind::Unknown;
+        fields.address = rest;
+        fields.port.reset();
+        fields.path.clear();
     }
 
-    fields.addressKind = (fields.prefix == smartPrefix) ? AddressKind::Smart : classifyAddress(fields.address);
     return fields;
 }
 
@@ -178,24 +178,6 @@ std::string ConnectionStringFields::toString() const
         const auto message = "Invalid connection string fields: " + reason;
         return std::invalid_argument(message);
     };
-    const auto encode = [](const std::string& text)
-    {
-        const std::string hex = "0123456789ABCDEF";
-        std::string result;
-        for (const char c : text)
-        {
-            const auto byte = static_cast<unsigned char>(c);
-            if (byte > ' ' && byte < 0x7F && std::string("%&=?#").find(c) == std::string::npos)
-            {
-                result += c;
-                continue;
-            }
-            result += '%';
-            result += hex[byte >> 4];
-            result += hex[byte & 0xF];
-        }
-        return result;
-    };
 
     if (prefix.empty())
         throw invalidFields("empty prefix");
@@ -206,15 +188,6 @@ std::string ConnectionStringFields::toString() const
         throw invalidFields("empty address");
     if (address.find('?') != std::string::npos)
         throw invalidFields("address contains '?'");
-    if (needsBrackets(address))
-    {
-        if (address.find_first_of("[]") != std::string::npos)
-            throw invalidFields("IPv6 address with brackets");
-    }
-    else if (address.find('/') != std::string::npos || address[0] == '[')
-    {
-        throw invalidFields("address contains '/' or starts with '['");
-    }
 
     if (prefix == smartPrefix)
     {
@@ -225,15 +198,33 @@ std::string ConnectionStringFields::toString() const
     {
         throw invalidFields("Smart address without prefix \"daq\"");
     }
-    else if (addressKind != classifyAddress(address))
-    {
-        throw invalidFields("address kind doesn't match the address");
-    }
 
-    if (!path.empty() && path[0] != '/')
-        throw invalidFields("path doesn't start with '/'");
-    if (path.find('?') != std::string::npos)
-        throw invalidFields("path contains '?'");
+    if (isHeldAsWritten(addressKind))
+    {
+        if (port || !path.empty())
+            throw invalidFields("Smart or Unknown address with a port or path");
+    }
+    else
+    {
+        if (address.find('#') != std::string::npos)
+            throw invalidFields("address contains '#'");
+        if (needsBrackets(address))
+        {
+            if (address.find_first_of("[]") != std::string::npos)
+                throw invalidFields("IPv6 address with brackets");
+        }
+        else if (address.find('/') != std::string::npos || address[0] == '[')
+        {
+            throw invalidFields("address contains '/' or starts with '['");
+        }
+        if (addressKind != classifyAddress(address))
+            throw invalidFields("address kind doesn't match the address");
+
+        if (!path.empty() && path[0] != '/')
+            throw invalidFields("path doesn't start with '/'");
+        if (path.find_first_of("?#") != std::string::npos)
+            throw invalidFields("path contains '?' or '#'");
+    }
 
     std::string result = prefix + "://" + formatAddress();
     if (port)
@@ -244,13 +235,13 @@ std::string ConnectionStringFields::toString() const
     {
         const auto& key = options[i].first;
         const auto& value = options[i].second;
-        if (key.empty())
-            throw invalidFields("option with an empty key");
+        if (key.find_first_of("&=?") != std::string::npos || value.find_first_of("&=?") != std::string::npos)
+            throw invalidFields("option \"" + key + "\" contains '&', '=' or '?'");
         if (std::any_of(options.begin(), options.begin() + i, [&key](const auto& option) { return option.first == key; }))
             throw invalidFields("repeated option \"" + key + "\"");
 
         result += (i == 0) ? "?" : "&";
-        result += encode(key) + "=" + encode(value);
+        result += key + "=" + value;
     }
 
     return result;
@@ -263,7 +254,7 @@ bool ConnectionStringFields::isSmart() const
 
 std::string ConnectionStringFields::formatAddress() const
 {
-    return needsBrackets(address) ? "[" + address + "]" : address;
+    return (!isHeldAsWritten(addressKind) && needsBrackets(address)) ? "[" + address + "]" : address;
 }
 
 std::string* ConnectionStringFields::findOption(const std::string& key)
@@ -308,6 +299,8 @@ std::ostream& operator<<(std::ostream& stream, const ConnectionStringFields& fie
                 return "IPv6";
             case AddressKind::Smart:
                 return "Smart";
+            case AddressKind::Unknown:
+                return "Unknown";
         }
         return "Unknown";
     };

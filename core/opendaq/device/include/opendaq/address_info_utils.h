@@ -49,7 +49,7 @@ inline StringPtr getAddressTypeName(AddressType type)
 /*!
  * @brief The address type of a connection string's address kind.
  * @param kind The address kind
- * @returns The address type, or none for a Hostname or a Smart address.
+ * @returns The address type, or none for a Hostname, Smart or Unknown address.
  */
 inline std::optional<AddressType> toAddressType(utils::AddressKind kind)
 {
@@ -61,6 +61,7 @@ inline std::optional<AddressType> toAddressType(utils::AddressKind kind)
             return AddressType::IPv6;
         case utils::AddressKind::Hostname:
         case utils::AddressKind::Smart:
+        case utils::AddressKind::Unknown:
             return std::nullopt;
     }
 

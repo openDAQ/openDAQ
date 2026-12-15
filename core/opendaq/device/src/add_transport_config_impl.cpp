@@ -282,9 +282,10 @@ void AddTransportConfigImpl::LoadSelection(const SerializedObjectPtr& saved,
                     withSaved.set(typeId, typeOption);
             }
 
+            const auto container = nested_transport_options::create(withSaved);
+            container.freeze();
             config.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue(nested_transport_options::AvailableTransportOptions,
-                                                                               nested_transport_options::create(withSaved));
-            dynamic_cast<AddTransportConfigImpl*>(config.getObject())->freezeTransportOptions();
+                                                                               container);
         }
 
         config.setTransportOption(id);

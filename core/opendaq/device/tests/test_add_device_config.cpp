@@ -849,6 +849,25 @@ TEST_F(AddDeviceConfigTest, BindSaveFormLoadsTransportSelection)
     ASSERT_EQ(transportConfig.getPort(), 9000);
 }
 
+TEST_F(AddDeviceConfigTest, UpdateLoadsTransportOptionTheCapabilityDoesNotList)
+{
+    const auto deviceType = createDeviceTypeWithTransportOptions(typeTransportOptions());
+    const auto saved = AddDeviceConfig(deviceType, nullptr, true);
+    saved.getTransportConfig().setTransportOption("ws-tls");
+    saved.getTransportConfig().setPort(9000);
+
+    const auto plainOnly = List<IServerCapability>(createCapability("dev", TransportOptionsById({TestTransportOption("plain", 8420)})));
+    const auto config = AddDeviceConfig(deviceType, nullptr, true, createDeviceInfo("", plainOnly));
+    JsonDeserializer().update(config.asPtr<IUpdatable>(), serializeForUpdate(saved));
+
+    const auto transportConfig = config.getTransportConfig();
+    ASSERT_EQ(transportConfig.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "ws-tls"));
+    ASSERT_EQ(transportConfig.getTransportOption().getId(), "ws-tls");
+    ASSERT_EQ(transportConfig.getPort(), 9000);
+    const PropertyObjectPtr listed = transportConfig.asPtr<IPropertyObject>().getPropertyValue("AvailableTransportOptions");
+    ASSERT_TRUE(listed.isFrozen());
+}
+
 TEST_F(AddDeviceConfigTest, UpdateWithoutTransportConfigResetsTransportSelection)
 {
     const auto config = AddDeviceConfig(createDeviceTypeWithTransportOptions(typeTransportOptions()), nullptr, true);

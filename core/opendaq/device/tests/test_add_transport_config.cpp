@@ -297,6 +297,10 @@ TEST_F(AddTransportConfigTest, SavedFormHoldsOnlyExplicitSelectionOnceAndLeavesO
 
     config.setTransportOption("ws-tls");
     expectSaved("ws-tls");
+
+    config.setPort(9000);
+    config.asPtr<IPropertyObject>().setPropertyValue("Port", -1);
+    expectSaved("ws-tls");
 }
 
 TEST_F(AddTransportConfigTest, ClearRestoresDefaultSelection)

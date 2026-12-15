@@ -152,6 +152,8 @@ ErrCode AddTransportConfigImpl::serializePropertyValue(const StringPtr& name,
 {
     if (forUpdate && name == nested_transport_options::AvailableTransportOptions)
         return OPENDAQ_SUCCESS;
+    if (forUpdate && name == add_transport_config::Port && value == add_transport_config::UnsetPort)
+        return OPENDAQ_SUCCESS;
 
     return Super::serializePropertyValue(name, value, serializer, forUpdate);
 }

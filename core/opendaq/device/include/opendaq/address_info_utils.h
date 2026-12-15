@@ -23,7 +23,6 @@
 #include <coretypes/exceptions.h>
 #include <algorithm>
 #include <optional>
-#include <string>
 #include <utility>
 #include <vector>
 
@@ -66,24 +65,6 @@ inline std::optional<AddressType> toAddressType(utils::AddressKind kind)
     }
 
     return std::nullopt;
-}
-
-/*!
- * @brief The address kind of an address type.
- * @param type The address type
- * @throws InvalidParameterException when the type is not a known address type.
- */
-inline utils::AddressKind toAddressKind(AddressType type)
-{
-    switch (type)
-    {
-        case AddressType::IPv4:
-            return utils::AddressKind::IPv4;
-        case AddressType::IPv6:
-            return utils::AddressKind::IPv6;
-    }
-
-    DAQ_THROW_EXCEPTION(InvalidParameterException, "Unknown address type {}", static_cast<Int>(type));
 }
 
 /*!
@@ -158,82 +139,6 @@ inline AddressInfoPtr resolveSmartConnectionString(const StringPtr& connectionSt
         return AddressInfoBuilder().setAddress("").setType("").setConnectionString(capability.getConnectionString()).build();
 
     return addressInfos.front();
-}
-
-// Sets the port of a "prefix://host[:port][/path]" connection string; an IPv6 host has to be in brackets
-inline StringPtr replaceConnectionStringPort(const StringPtr& connectionString, Int port)
-{
-    if (!connectionString.assigned())
-        return connectionString;
-
-    const std::string url = connectionString.toStdString();
-    const auto separator = url.find("://");
-    if (separator == std::string::npos)
-        return connectionString;
-
-    const auto hostStart = separator + 3;
-    const auto hostEnd = std::min(url.find_first_of("/?#", hostStart), url.size());
-    const auto authority = url.substr(hostStart, hostEnd - hostStart);
-
-    std::string host;
-    if (!authority.empty() && authority.front() == '[')
-    {
-        const auto bracketEnd = authority.find(']');
-        if (bracketEnd == std::string::npos)
-            return connectionString;
-        host = authority.substr(0, bracketEnd + 1);
-    }
-    else
-    {
-        // an IPv6 address without brackets cannot carry a port
-        if (std::count(authority.begin(), authority.end(), ':') > 1)
-            return connectionString;
-        host = authority.substr(0, authority.find(':'));
-    }
-
-    return String(url.substr(0, hostStart) + host + ":" + std::to_string(port) + url.substr(hostEnd));
-}
-
-// Gets the port of a "prefix://host[:port][/path]" connection string; none if it names no port
-inline std::optional<Int> getConnectionStringPort(const StringPtr& connectionString)
-{
-    if (!connectionString.assigned())
-        return std::nullopt;
-
-    const std::string url = connectionString.toStdString();
-    const auto separator = url.find("://");
-    if (separator == std::string::npos)
-        return std::nullopt;
-
-    const auto hostStart = separator + 3;
-    const auto hostEnd = std::min(url.find_first_of("/?#", hostStart), url.size());
-    const auto authority = url.substr(hostStart, hostEnd - hostStart);
-
-    std::size_t portStart;
-    if (!authority.empty() && authority.front() == '[')
-    {
-        const auto bracketEnd = authority.find(']');
-        if (bracketEnd == std::string::npos || bracketEnd + 1 >= authority.size() || authority[bracketEnd + 1] != ':')
-            return std::nullopt;
-        portStart = bracketEnd + 2;
-    }
-    else
-    {
-        // an IPv6 address without brackets carries no port
-        if (std::count(authority.begin(), authority.end(), ':') != 1)
-            return std::nullopt;
-        portStart = authority.find(':') + 1;
-    }
-
-    const auto port = authority.substr(portStart);
-    if (port.empty() || port.size() > 5 || !std::all_of(port.begin(), port.end(), [](char c) { return c >= '0' && c <= '9'; }))
-        return std::nullopt;
-
-    const auto value = std::stoll(port);
-    if (value > 65535)
-        return std::nullopt;
-
-    return value;
 }
 
 END_NAMESPACE_OPENDAQ

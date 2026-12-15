@@ -407,17 +407,17 @@ TEST_F(ModuleManagerTest, CreateDeviceTakesConnectionStringOfAddDeviceConfig)
     auto utils = manager.asPtr<IModuleManagerUtils>();
 
     const PropertyObjectPtr config = utils.createAddDeviceConfig(DeviceInfo("daqmock://device/path?Option=1"));
-    utils.createDevice(nullptr, nullptr, config);
+    utils.createDevice("", nullptr, config);
     ASSERT_EQ(impl->lastConnectionString, "daqmock://device/path");
 
     impl->lastConnectionString = nullptr;
-    utils.createDevice("", nullptr, config);
+    utils.createDevice("daqmock://device/path", nullptr, config);
     ASSERT_EQ(impl->lastConnectionString, "daqmock://device/path");
 
     ASSERT_THROW(utils.createDevice("daqmock://device", nullptr, config), InvalidParameterException);
 
     const PropertyObjectPtr withoutConnectionString = utils.createAddDeviceConfig(DeviceInfo("daqmock://"));
-    ASSERT_THROW(utils.createDevice(nullptr, nullptr, withoutConnectionString), ArgumentNullException);
+    ASSERT_THROW(utils.createDevice("", nullptr, withoutConnectionString), ArgumentNullException);
     ASSERT_THROW(utils.createDevice(nullptr, nullptr), ArgumentNullException);
 }
 

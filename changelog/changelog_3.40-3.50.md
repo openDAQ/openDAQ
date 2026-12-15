@@ -18,6 +18,7 @@
 - [#1398](https://github.com/openDAQ/openDAQ/pull/1398) `createAddDeviceConfig` picks the default device type from the device's capabilities: native configuration first, else the first Mirrored type. The default streaming type is `Auto`: each device that streams on its own, nested devices under `MinHops` included, tries the types it advertises until one connects: the type linked to its device type, then native streaming, then the rest. The device also streams through a type that it advertises only after connecting. The device's add config keeps `Auto`. `addDevice` without a config uses the same defaults.
 - [#1391](https://github.com/openDAQ/openDAQ/pull/1391) Device, streaming and server types, and server capabilities, list the transport options they support. A transport option is one way to connect: an id, a port, a security mode, whether a certificate is required, and a description. A capability gives its port either with `setPort` or through its options.
 - [#1407](https://github.com/openDAQ/openDAQ/pull/1407) `createAddDeviceConfig` works on a remote device. A server at protocol 27 or later builds the config. For a server at protocol 19 to 26, the client builds it from the server's device types and the streaming types of its default add device config. Older servers fail with `OPENDAQ_ERR_SERVER_VERSION_TOO_LOW`.
+- [#1439](https://github.com/openDAQ/openDAQ/pull/1439) The add device and add streaming configs hold the connection string of the device they were created for. The connection string given to `addDevice` and `addStreaming` can then be empty. A config without one is a template that can be used for several devices.
 
 ## Python
 
@@ -203,6 +204,8 @@ Otherwise `IDevice::createAddStreamingConfig` fails with `OPENDAQ_ERR_NOT_SUPPOR
 #### `IDevice`
 ```diff
 + IDevice::getSynchronization(ISynchronization** sync);
++ IDevice::createAddDeviceConfig(IAddDeviceConfig** config, IDeviceInfo* info, IString* prefix = nullptr);
++ IDevice::createAddStreamingConfig(IAddStreamingConfig** config, IString* connectionString = nullptr);
 ```
 
 #### `IReferenceDomainInfo`

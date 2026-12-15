@@ -38,6 +38,7 @@
 #include <opendaq/add_device_config_legacy.h>
 #include <opendaq/add_device_config_private_ptr.h>
 #include <opendaq/address_info_utils.h>
+#include <opendaq/connection_string_config.h>
 #include <opendaq/network_interface_factory.h>
 #include <opendaq/component_private_ptr.h>
 #include <opendaq/component_type_private_ptr.h>
@@ -126,18 +127,10 @@ TypePtr FindTypeByPrefix(const Types& types, const StringPtr& prefix)
     return nullptr;
 }
 
-// The connection string of an add config that has one takes the place of the given one, which then has to be empty
 template <typename AddConfigPtr>
 StringPtr SelectConnectionString(const StringPtr& connectionString, const AddConfigPtr& addConfig)
 {
-    const StringPtr configConnectionString = addConfig.assigned() ? addConfig.getConnectionString() : nullptr;
-    if (!configConnectionString.assigned())
-        return connectionString;
-    if (connectionString.assigned() && connectionString.getLength() > 0)
-    {
-        DAQ_THROW_EXCEPTION(InvalidParameterException, "A connection string can't be given with an add config that has one");
-    }
-    return configConnectionString;
+    return selectAddConnectionString(connectionString, addConfig.assigned() ? addConfig.getConnectionString() : nullptr);
 }
 
 // An add config without a connection string is a template, applied to a clone with the connection string
@@ -868,12 +861,13 @@ DictPtr<IString, IString> ModuleManagerImpl::resolveCredentials(const Authentica
 
 ErrCode ModuleManagerImpl::createDevice(IDevice** device, IString* connectionString, IComponent* parent, IPropertyObject* config)
 {
+    OPENDAQ_PARAM_NOT_NULL(connectionString);
     OPENDAQ_PARAM_NOT_NULL(device);
     *device = nullptr;
 
     DevicePtr devicePtr;
     const ErrCode errCode = wrapHandlerReturn(this, &ModuleManagerImpl::onCreateDevice, devicePtr, connectionString, parent, config);
-    const StringPtr connectionStringPtr = connectionString ? StringPtr::Borrow(connectionString) : StringPtr("");
+    const StringPtr connectionStringPtr = StringPtr::Borrow(connectionString);
     OPENDAQ_RETURN_IF_FAILED(errCode, fmt::format("Failed to create device from connection string '{}' and config", connectionStringPtr));
 
     *device = devicePtr.detach();
@@ -886,9 +880,9 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
 {
     const auto inputAddDeviceConfig = inputConfig.asPtrOrNull<IAddDeviceConfig>(true);
     const StringPtr inputConnectionString = SelectConnectionString(connectionString, inputAddDeviceConfig);
-    if (!inputConnectionString.assigned() || inputConnectionString.getLength() == 0)
+    if (inputConnectionString.getLength() == 0)
     {
-        DAQ_THROW_EXCEPTION(ArgumentNullException, "Connection string is not set or empty");
+        DAQ_THROW_EXCEPTION(ArgumentNullException, "Connection string is empty");
     }
 
     // Parse the connection string

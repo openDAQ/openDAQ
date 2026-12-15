@@ -268,8 +268,11 @@ def login_method(p):
 
 
 def can_share_login(p):
-    stream, method = streaming_auth(p.cfg), login_method(p)
-    return stream is not None and method is not None and method.id in list(stream.available_authentication_methods.keys())
+    streaming, method = selected_streaming(p.cfg), login_method(p)
+    if streaming is None or method is None or not linked(p.cfg, streaming):
+        return False
+    stream = streaming.authentication_config
+    return stream is not None and method.id in list(stream.available_authentication_methods.keys())
 
 
 def login_shared(p):

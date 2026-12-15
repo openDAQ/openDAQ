@@ -39,18 +39,23 @@ TransportOptionImpl::TransportOptionImpl(ITransportOptionBuilder* builder)
 {
     const auto builderPtr = TransportOptionBuilderPtr::Borrow(builder);
     const StringPtr id = builderPtr.getId();
+    const Int port = builderPtr.getPort();
     const SecurityMode securityMode = builderPtr.getSecurityMode();
 
     if (!id.assigned() || id.getLength() == 0)
         DAQ_THROW_EXCEPTION(InvalidParameterException, "The transport option id must not be empty");
     if (id.toStdString().find_first_not_of(transport_option::IdCharacters) != std::string::npos)
         DAQ_THROW_EXCEPTION(InvalidParameterException, R"(Transport option id "{}" may only hold letters, digits, "_" and "-")", id);
+    if (port < -1 || port > 65535)
+    {
+        DAQ_THROW_EXCEPTION(InvalidParameterException, R"(Port {} of transport option "{}" is not between -1 and 65535)", port, id);
+    }
     if (securityMode != SecurityMode::None && securityMode != SecurityMode::Signed && securityMode != SecurityMode::Encrypted)
         DAQ_THROW_EXCEPTION(InvalidParameterException, "The security mode of transport option \"{}\" is not valid", id);
 
     const auto protectedObj = objPtr.asPtr<IPropertyObjectProtected>();
     protectedObj.setProtectedPropertyValue(transport_option::Id, id);
-    protectedObj.setProtectedPropertyValue(transport_option::Port, Integer(builderPtr.getPort()));
+    protectedObj.setProtectedPropertyValue(transport_option::Port, Integer(port));
     protectedObj.setProtectedPropertyValue(transport_option::SecurityMode, Integer(static_cast<Int>(securityMode)));
     protectedObj.setProtectedPropertyValue(transport_option::CertificateRequired, Boolean(builderPtr.getCertificateRequired()));
     protectedObj.setProtectedPropertyValue(transport_option::Description, builderPtr.getDescription());

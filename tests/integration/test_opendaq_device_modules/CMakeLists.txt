@@ -95,10 +95,9 @@ if (DAQMODULES_CREDENTIAL_DEMO_MODULE)
     target_link_libraries(${TEST_APP} PRIVATE daq::credential_demo_module)
 endif()
 
-# The LT streaming tests over the secure channel need TLS fixtures (CA, server and client
-# certificates/keys). Reuse the pre-generated ones from the LT streaming modules repository instead of
+# The LT streaming tests over the wss transport option need the server certificate and key. Reuse the pre-generated ones from the LT streaming modules repository instead of
 # keeping a second copy here. The legacy LT modules have neither TLS support nor those fixtures, and
-# neither has a modern build with the secure channel switched off.
+# neither has a modern build with the TLS transport switched off.
 if (NOT DAQMODULES_LT_LEGACY_MODULES AND OPENDAQ_ENABLE_WEBSOCKET_STREAMING_WITH_TLS AND DEFINED LT_MODULES_SOURCE_DIR)
     set(LT_TLS_SECRETS_DIR "${LT_MODULES_SOURCE_DIR}/tests/integration/secrets")
     if (EXISTS "${LT_TLS_SECRETS_DIR}")
@@ -111,7 +110,7 @@ if (NOT DAQMODULES_LT_LEGACY_MODULES AND OPENDAQ_ENABLE_WEBSOCKET_STREAMING_WITH
         add_dependencies(${STREAMING_TEST_APP} lt_tls_secrets)
     else()
         message(WARNING "TLS fixtures not found in ${LT_TLS_SECRETS_DIR}. "
-                        "The LT streaming tests over the secure channel will fail to load their secrets.")
+                        "The LT streaming tests over wss will fail to load their secrets.")
     endif()
 endif()
 

@@ -119,22 +119,18 @@ public:
 
     std::string connectionString(const std::string& host = "127.0.0.1", const std::string& path = "/") const
     {
-        return (secure() ? "daq.lts://" : "daq.lt://") + host + path;
-    }
-
-    std::string expectedProtocolId() const
-    {
-        return secure() ? "OpenDAQLTStreamingSecure" : "OpenDAQLTStreaming";
-    }
-
-    std::string expectedPrefix() const
-    {
-        return secure() ? "daq.lts" : "daq.lt";
+        return "daq.lt://" + host + path;
     }
 
     Int expectedPort() const
     {
         return secure() ? 7415 : 7414;
+    }
+
+    // The client always writes the port it connected at
+    std::string expectedConnectionString(const std::string& host = "127.0.0.1", const std::string& path = "/") const
+    {
+        return "daq.lt://" + host + ":" + std::to_string(expectedPort()) + path;
     }
 
     PropertyObjectPtr serverConfig([[maybe_unused]] const InstancePtr& server) const
@@ -237,15 +233,7 @@ TEST_P(WebsocketModulesChannelTest, ConnectAndDisconnectBackwardCompatibility)
     auto client = test_helpers::createInstance("[[none]]");
     addLtClientModule(client);
 
-    // daq.ws:// is the legacy alias of the plaintext daq.lt:// channel. The secure channel was introduced
-    // together with daq.lts:// and has no legacy alias: the client module accepts daq.ws, daq.lt and
-    // daq.lts only, so daq.wss:// must be rejected
-    if (secure())
-    {
-        ASSERT_THROW(client.addDevice("daq.wss://127.0.0.1/", deviceConfig(client)), NotFoundException);
-        return;
-    }
-
+    // daq.ws:// is the legacy alias of daq.lt://; the channel is the transport option of the config
     client.addDevice("daq.ws://127.0.0.1/", deviceConfig(client));
 }
 
@@ -322,7 +310,9 @@ TEST_P(WebsocketModulesChannelTest, DiscoveringServer)
             {
                 continue;
             }
-            if (capability.getProtocolName() == expectedProtocolId())
+            // Without manufacturer and serial number each announced service is a device of its own
+            if (capability.getProtocolName() == "OpenDAQLTStreaming" &&
+                (!secure() || capability.getAvailableTransportOptions().hasKey("wss")))
             {
                 device = client.addDevice(capability.getConnectionString(), deviceConfig(client));
                 return;
@@ -379,7 +369,7 @@ TEST_P(WebsocketModulesChannelTest, CheckDeviceInfoPopulatedWithProvider)
     {
         for (const auto & capability : deviceInfo.getServerCapabilities())
         {
-            if (capability.getProtocolName() == expectedProtocolId())
+            if (capability.getProtocolName() == "OpenDAQLTStreaming")
             {
                 if (!test_helpers::isSufix(capability.getConnectionString(), path))
                 {
@@ -429,7 +419,7 @@ TEST_P(WebsocketModulesChannelTest, TestDiscoveryReachability)
             if (!test_helpers::isSufix(capability.getConnectionString(), path))
                 continue;
 
-            if (capability.getProtocolName() != expectedProtocolId())
+            if (capability.getProtocolName() != "OpenDAQLTStreaming")
                 continue;
 
             bool hasIPv4 = false;
@@ -462,9 +452,8 @@ TEST_P(WebsocketModulesChannelTest, TestDiscoveryReachability)
 }
 
 #ifdef OPENDAQ_ENABLE_WEBSOCKET_STREAMING_WITH_TLS
-// A server with the TLS channel enabled keeps serving the plaintext one and advertises both services
-// (_streaming-lt._tcp and _streaming-lts._tcp). Both capabilities are merged into a single discovered device
-// info, because the root device info provides a manufacturer and a serial number to group them by
+// A server with both channels announces _opendaq-lt-ws, _opendaq-lt-wss and the legacy _streaming-lt. The client
+// joins them by the manufacturer and serial number into one capability with a transport option per channel.
 TEST_F(WebsocketModulesTest, DiscoveringBothChannels)
 {
     const std::string path = "/test/streaming_lt/discovery/both_channels/";
@@ -494,35 +483,27 @@ TEST_F(WebsocketModulesTest, DiscoveringBothChannels)
     DeviceInfoPtr discovered;
     for (const auto& deviceInfo : client.getAvailableDevices())
     {
-        for (const auto& capability : deviceInfo.getServerCapabilities())
-        {
-            if (test_helpers::isSufix(capability.getConnectionString(), path))
-            {
-                discovered = deviceInfo;
-                break;
-            }
-        }
-        if (discovered.assigned())
-            break;
+        if (deviceInfo.getConnectionString() == "daq://TestManufacturer_TestSerialNumberBothChannels")
+            discovered = deviceInfo;
     }
     ASSERT_TRUE(discovered.assigned()) << "Device not found";
 
-    ASSERT_TRUE(discovered.hasServerCapability(test_helpers::lt_tls::PlainProtocolId));
-    ASSERT_TRUE(discovered.hasServerCapability(test_helpers::lt_tls::SecureProtocolId));
+    ASSERT_EQ(discovered.getServerCapabilities().getCount(), 1u);
+    const auto capability = discovered.getServerCapability("OpenDAQLTStreaming");
+    ASSERT_EQ(capability.getProtocolType(), ProtocolType::Streaming);
+    ASSERT_EQ(capability.getPrefix(), "daq.lt");
+    ASSERT_EQ(capability.getPort(), 7414);
+    ASSERT_TRUE(test_helpers::isSufix(capability.getConnectionString(), path));
 
-    const auto plainCap = discovered.getServerCapability(test_helpers::lt_tls::PlainProtocolId);
-    const auto secureCap = discovered.getServerCapability(test_helpers::lt_tls::SecureProtocolId);
+    const auto options = capability.getAvailableTransportOptions();
+    ASSERT_EQ(options.getKeyList(), List<IString>("ws", "wss"));
+    ASSERT_EQ(options.get("ws").getPort(), 7414);
+    ASSERT_EQ(options.get("wss").getPort(), 7415);
+    ASSERT_EQ(options.get("wss").getSecurityMode(), SecurityMode::Encrypted);
 
-    ASSERT_EQ(plainCap.getProtocolType(), ProtocolType::Streaming);
-    ASSERT_EQ(secureCap.getProtocolType(), ProtocolType::Streaming);
-    ASSERT_EQ(plainCap.getPrefix(), "daq.lt");
-    ASSERT_EQ(secureCap.getPrefix(), "daq.lts");
-    ASSERT_EQ(plainCap.getPort(), 7414);
-    ASSERT_EQ(secureCap.getPort(), 7415);
-
-    auto device = client.addDevice(secureCap.getConnectionString(), test_helpers::lt_tls::secureDeviceConfig(client));
+    auto device = client.addDevice(capability.getConnectionString(), test_helpers::lt_tls::secureDeviceConfig(client));
     const auto connectionInfo = device.getInfo().getConfigurationConnectionInfo();
-    ASSERT_EQ(connectionInfo.getProtocolId(), test_helpers::lt_tls::SecureProtocolId);
+    ASSERT_EQ(connectionInfo.getProtocolId(), "OpenDAQLTStreaming");
     ASSERT_EQ(connectionInfo.getPort(), 7415);
 }
 #endif
@@ -536,7 +517,7 @@ TEST_P(WebsocketModulesChannelTest, GetConnectedClientsInfo)
     auto serverSideClientsInfo = server.getRootDevice().getInfo().getConnectedClientsInfo();
     ASSERT_EQ(serverSideClientsInfo.getCount(), 1u);
     // the server reports the protocol the client arrived on, so the two channels are told apart
-    ASSERT_EQ(serverSideClientsInfo[0].getProtocolName(), expectedProtocolId());
+    ASSERT_EQ(serverSideClientsInfo[0].getProtocolName(), "OpenDAQLTStreaming");
     ASSERT_EQ(serverSideClientsInfo[0].getHostName(), "");
     ASSERT_TRUE(serverSideClientsInfo[0].getAddress().toStdString().find("127.0.0.1") != std::string::npos);
     ASSERT_EQ(serverSideClientsInfo[0].getClientTypeName(), "");
@@ -655,14 +636,14 @@ TEST_P(WebsocketModulesChannelTest, GetConfigurationConnectionInfoIPv4)
     ASSERT_EQ(devices.getCount(), 1u);
 
     auto connectionInfo = devices[0].getInfo().getConfigurationConnectionInfo();
-    ASSERT_EQ(connectionInfo.getProtocolId(), expectedProtocolId());
-    ASSERT_EQ(connectionInfo.getProtocolName(), expectedProtocolId());
+    ASSERT_EQ(connectionInfo.getProtocolId(), "OpenDAQLTStreaming");
+    ASSERT_EQ(connectionInfo.getProtocolName(), "OpenDAQLTStreaming");
     ASSERT_EQ(connectionInfo.getProtocolType(), ProtocolType::Streaming);
     ASSERT_EQ(connectionInfo.getConnectionType(), "TCP/IP");
     ASSERT_EQ(connectionInfo.getAddresses()[0], "127.0.0.1");
     ASSERT_EQ(connectionInfo.getPort(), expectedPort());
-    ASSERT_EQ(connectionInfo.getPrefix(), expectedPrefix());
-    ASSERT_EQ(connectionInfo.getConnectionString(), connectionString());
+    ASSERT_EQ(connectionInfo.getPrefix(), "daq.lt");
+    ASSERT_EQ(connectionInfo.getConnectionString(), expectedConnectionString());
 }
 
 TEST_P(WebsocketModulesChannelTest, GetConfigurationConnectionInfoIPv6)
@@ -678,14 +659,14 @@ TEST_P(WebsocketModulesChannelTest, GetConfigurationConnectionInfoIPv6)
     ASSERT_EQ(devices.getCount(), 1u);
 
     auto connectionInfo = devices[0].getInfo().getConfigurationConnectionInfo();
-    ASSERT_EQ(connectionInfo.getProtocolId(), expectedProtocolId());
-    ASSERT_EQ(connectionInfo.getProtocolName(), expectedProtocolId());
+    ASSERT_EQ(connectionInfo.getProtocolId(), "OpenDAQLTStreaming");
+    ASSERT_EQ(connectionInfo.getProtocolName(), "OpenDAQLTStreaming");
     ASSERT_EQ(connectionInfo.getProtocolType(), ProtocolType::Streaming);
     ASSERT_EQ(connectionInfo.getConnectionType(), "TCP/IP");
     ASSERT_EQ(connectionInfo.getAddresses()[0], "[::1]");
     ASSERT_EQ(connectionInfo.getPort(), expectedPort());
-    ASSERT_EQ(connectionInfo.getPrefix(), expectedPrefix());
-    ASSERT_EQ(connectionInfo.getConnectionString(), connectionString("[::1]", ""));
+    ASSERT_EQ(connectionInfo.getPrefix(), "daq.lt");
+    ASSERT_EQ(connectionInfo.getConnectionString(), expectedConnectionString("[::1]", ""));
 }
 
 TEST_P(WebsocketModulesChannelTest, AddSignals)

@@ -332,8 +332,10 @@ The openDAQ(TM) xref:explanations:glossary.adoc#opendaq_opcua_client_module[OPC 
 xref:explanations:glossary.adoc#opendaq_streaming_lt_client_module[Streaming LT Client Module] use a {mdns-wiki}[mDNS] query to discover all supported devices on the network.
 Those <<device>>s are assumed to be running a {mdns-wiki}[mDNS] discovery service, 
 advertising the `_opcua-tcp._tcp.local.` service, with a `TXT` record entry of `caps=TMS` if device is openDAQ(TM) OPC UA-supported,
-a {mdns-wiki}[mDNS] discovery service, advertising the `_opendaq-streaming-native._tcp.local.` service, with a `TXT` record entry of `caps=OPENDAQ_NS` if device is Native-streaming-supported.
-and a {mdns-wiki}[mDNS] discovery service, advertising the `_streaming-lt._tcp.local.` service, with a `TXT` record entry of `caps=LT` if device is Websocket-streaming-supported.
+a {mdns-wiki}[mDNS] discovery service, advertising the `_opendaq-ns-ws._tcp.local.` and `_opendaq-ns-wss._tcp.local.` services (one per transport option), with a `TXT` record entry of `caps=OPENDAQ_NS` if device is Native-streaming-supported,
+and a {mdns-wiki}[mDNS] discovery service, advertising the `_opendaq-lt-ws._tcp.local.` and `_opendaq-lt-wss._tcp.local.` services (one per transport option), with a `TXT` record entry of `caps=LT` if device is Websocket-streaming-supported.
+For older clients, the native server also advertises `_opendaq-streaming-native._tcp.local.` and the LT server `_streaming-lt._tcp.local.`, both at the port of the `ws` transport option.
+The clients still discover these legacy services, and the LT client also `_streaming-ws._tcp.local.`.
 A discovered service lists every address announced for its host.
 Devices that announce a service under the same instance name, such as devices without a manufacturer and serial number on hosts with the same name, appear as one device with the addresses of all of them and the port and `TXT` record of only one of them.
 

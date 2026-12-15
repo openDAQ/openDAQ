@@ -1,5 +1,6 @@
 import tkinter as tk
 from tkinter import ttk, filedialog
+import tkinter.font as tkfont
 
 import opendaq as daq
 
@@ -35,6 +36,18 @@ def parse_port(text):
     if not 0 < port < 65536:
         raise ValueError(text)
     return port
+
+
+def wrap_to_width(label):
+    label.bind('<Configure>', lambda e: label.configure(wraplength=max(1, e.width - 4)), add='+')
+
+
+def elided(text, font, width):
+    if font.measure(text) <= width:
+        return text
+    while text and font.measure(text + '…') > width:
+        text = text[:-1]
+    return text + '…'
 
 
 MARKED, UNMARKED = '◉', '○'
@@ -136,7 +149,10 @@ class Card(tk.Frame):
         name = tk.Label(top, text=title, background=WHITE, font=('TkDefaultFont', 10, 'bold'), cursor='hand2')
         name.pack(side=tk.LEFT)
         if not opened and summary:
-            tk.Label(top, text=summary, background=WHITE, foreground=MUTED).pack(side=tk.LEFT, padx=(10, 0))
+            label = tk.Label(top, text=summary, background=WHITE, foreground=MUTED, anchor=tk.W)
+            label.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(10, 0))
+            font = tkfont.Font(font=label.cget('font'))
+            label.bind('<Configure>', lambda e: label.configure(text=elided(summary, font, e.width)))
         for widget in (top, toggle, name):
             widget.bind('<Button-1>', lambda e: dialog.card_toggle(title))
 
@@ -149,10 +165,7 @@ class Card(tk.Frame):
             self.row = 0
 
     def pack_in_column(self):
-        if self.body is None:
-            self.pack(fill=tk.X, anchor=tk.N)
-        else:
-            self.pack(fill=tk.BOTH, expand=True)
+        self.pack(fill=tk.BOTH, expand=True)
 
     def label(self, text):
         ttk.Label(self.body, text=text, style='AddConfigMuted.TLabel').grid(
@@ -184,17 +197,20 @@ class Card(tk.Frame):
     def value(self, text, value, color, extra=''):
         self.label(text)
         row = ttk.Frame(self.body, style='AddConfigCard.TFrame')
-        row.grid(row=self.row, column=1, sticky=tk.W, pady=2)
-        ttk.Label(row, text=value, style='AddConfigCard.TLabel', foreground=color).pack(side=tk.LEFT)
+        row.grid(row=self.row, column=1, sticky=tk.EW, pady=2)
+        ttk.Label(row, text=value, style='AddConfigCard.TLabel', foreground=color).pack(side=tk.LEFT, anchor=tk.N)
         if extra:
-            ttk.Label(row, text=extra, style='AddConfigMuted.TLabel').pack(side=tk.LEFT, padx=(8, 0))
+            label = ttk.Label(row, text=extra, style='AddConfigMuted.TLabel', anchor=tk.W, justify=tk.LEFT)
+            label.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(8, 0))
+            wrap_to_width(label)
         self.row += 1
 
     def note(self, text, color=MUTED, mono=False, span=False):
         label = ttk.Label(self.body, text=text, style='AddConfigCard.TLabel', foreground=color,
-                          font=('Consolas', 8) if mono else ('TkDefaultFont', 8),
+                          font=('Consolas', 8) if mono else ('TkDefaultFont', 8), anchor=tk.W, justify=tk.LEFT,
                           wraplength=int(260 * self.dialog.context.dpi_factor))
-        label.grid(row=self.row, column=0 if span else 1, columnspan=2 if span else 1, sticky=tk.W, pady=(0, 4))
+        label.grid(row=self.row, column=0 if span else 1, columnspan=2 if span else 1, sticky=tk.EW, pady=(0, 4))
+        wrap_to_width(label)
         self.row += 1
         return label
 
@@ -265,6 +281,7 @@ class AddConfigDialog(Dialog):
         self.opened = {}
         self.show_secrets = tk.BooleanVar(value=False)
         self.port_errors = {}
+        self.port_notes = {}
         self.device_warning = self.streaming_warning = None
 
         scale = self.context.ui_scaling_factor * self.context.dpi_factor
@@ -321,6 +338,7 @@ class AddConfigDialog(Dialog):
         old = [self.left, self.middle, self.right]
         self.left, self.middle, self.right = (ttk.Frame(column) for column in self.columns)
         self.device_warning = self.streaming_warning = None
+        self.port_notes = {}
         streaming = helpers.selected_streaming(self.cfg)
         self.device_card_draw()
         self.streaming_card_draw(streaming)
@@ -366,7 +384,6 @@ class AddConfigDialog(Dialog):
     def transport_draw(self, card, key, config):
         option = helpers.selected_option(config)
         if option is None:
-            card.combo('Transport', [], '', lambda v: None, 'disabled')
             type_config = config.type_config
             port = helpers.port_override(type_config)
             set_port = lambda value: type_config.set_property_value('Port', value)
@@ -377,14 +394,28 @@ class AddConfigDialog(Dialog):
             card.value('Security', text, color, option.description)
             if option.certificate_required:
                 card.note('Needs a client certificate, entered under login')
-            port = helpers.port_of(config)
+            port = helpers.connection_port(self.p) if key == 'device' else helpers.port_of(config)
             set_port = lambda value: setattr(config, 'port', value)
 
         if port is not None:
             text = self.port_errors.get(key, str(port))
             card.entry('Port', text, lambda v: self.port_changed(key, set_port, v), width=8)
-            if key in self.port_errors:
-                card.note('Not a port: a number from 1 to 65535', RED)
+            self.port_notes[key] = card.note('')
+            self.port_note_update(key, text)
+
+    def port_note_update(self, key, text):
+        label = self.port_notes.get(key)
+        if label is None:
+            return
+        actual = helpers.connection_port(self.p) if key == 'device' else None
+        if key in self.port_errors:
+            label.configure(text='Not a port: a number from 1 to 65535', foreground=RED)
+        elif actual is not None and str(actual) != text.strip():
+            label.configure(text=f'Connects on {actual}, the port in the address', foreground=AMBER)
+        else:
+            label.grid_remove()
+            return
+        label.grid()
 
     def login_fields_draw(self, card, method, credentials, on_change):
         has_secret = False
@@ -573,7 +604,8 @@ class AddConfigDialog(Dialog):
         tk.Frame(card, height=1, background=CARD_BORDER).pack(fill=tk.X)
         frame = ttk.Frame(card, style='AddConfigCard.TFrame', padding=(8, 0, 0, 0))
         frame.pack(fill=tk.BOTH, expand=True)
-        if config is None or len(config.visible_properties) == 0:
+        shown = [] if config is None else [p for p in config.visible_properties if p.name not in HIDDEN_SETTINGS]
+        if not shown:
             ttk.Label(frame, text='No settings', style='AddConfigMuted.TLabel').pack(anchor=tk.W, pady=6)
         else:
             PropertiesTreeview(frame, config, self.context, hidden=HIDDEN_SETTINGS,
@@ -635,6 +667,7 @@ class AddConfigDialog(Dialog):
             self.port_errors.pop(key, None)
         except (ValueError, RuntimeError):
             self.port_errors[key] = text
+        self.port_note_update(key, text)
         self.status_update()
 
     def streaming_changed(self, label):

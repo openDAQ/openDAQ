@@ -297,23 +297,50 @@ def connection_string(p):
     return p.info.connection_string if p.info is not None else p.typed
 
 
+def target_address(p):
+    if p.row is None or p.row.capability is None:
+        return connection_string(p)
+    return address_of(p.row.capability, p.cfg.primary_address_type.name)
+
+
+def connection_port(p):
+    option = selected_option(p.cfg)
+    if option is None:
+        return None
+    port = int(p.cfg.port)
+    if port != int(option.port):
+        return port
+    default = transport_options(p.cfg)[0]
+    named = string_port(target_address(p))
+    if option.id == default.id and named is not None and named != int(default.port):
+        return named
+    return int(option.port)
+
+
 def connects_to(p):
     if p.cfg is None:
         return ''
+    address = target_address(p)
+    port = connection_port(p)
+    if port is not None:
+        return with_port(address, port) if string_port(address) is not None else address
     if p.row is None or p.row.capability is None:
-        return connection_string(p)
-    address = address_of(p.row.capability, p.cfg.primary_address_type.name)
-    port = port_of(p.cfg)
-    if port is None:
-        typed_port, default_port = port_override(p.cfg.type_config), port_override(p.row.default_config)
-        if typed_port is not None and typed_port != default_port:
-            port = typed_port
-    return with_port(address, port) if port else address
+        return address
+    typed_port, default_port = port_override(p.cfg.type_config), port_override(p.row.default_config)
+    return with_port(address, typed_port) if typed_port is not None and typed_port != default_port else address
 
 
 def has_user_part(connection_string):
     head, sep, rest = (connection_string or '').partition('://')
     return bool(sep) and '@' in rest.split('/')[0]
+
+
+def string_port(connection_string):
+    host = (connection_string or '').partition('://')[2].partition('/')[0]
+    if host.startswith('['):
+        host = host[host.index(']') + 1:]
+    tail = host.rpartition(':')[2] if ':' in host else ''
+    return int(tail) if tail.isdigit() else None
 
 
 def with_port(connection_string, port):

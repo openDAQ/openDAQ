@@ -29,7 +29,8 @@ static TransportOptionPtr findAtPort(const DictPtr<IString, ITransportOption>& o
     return nullptr;
 }
 
-// The type's options that the capability lists, at its ports. Empty when the connection string names another server by its port.
+// The type's options that the capability lists, in its order and at its ports.
+// Empty when the connection string names another server by its port.
 static DictPtr<IString, ITransportOption> advertisedOptions(const DictPtr<IString, ITransportOption>& typeOptions,
                                                             const ServerCapabilityPtr& capability,
                                                             Int addressPort)
@@ -42,9 +43,9 @@ static DictPtr<IString, ITransportOption> advertisedOptions(const DictPtr<IStrin
     if (addressPort != UnsetPort && !findAtPort(capabilityOptions, addressPort).assigned())
         return advertised;
 
-    for (const auto& [id, option] : typeOptions)
-        if (capabilityOptions.hasKey(id))
-            advertised.set(id, TransportOptionBuilderCopy(option).setPort(capabilityOptions.get(id).getPort()).build());
+    for (const auto& [id, option] : capabilityOptions)
+        if (typeOptions.hasKey(id))
+            advertised.set(id, TransportOptionBuilderCopy(typeOptions.get(id)).setPort(option.getPort()).build());
     return advertised;
 }
 

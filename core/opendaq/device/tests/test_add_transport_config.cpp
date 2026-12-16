@@ -324,10 +324,10 @@ TEST_F(AddTransportConfigTest, CreateListsTypeOptionsFilteredByCapability)
     const auto created = AddTransportConfigImpl::Create(typeOptions, capability);
 
     const auto options = created.getAvailableTransportOptions();
-    ASSERT_EQ(options.getKeyList(), List<IString>("plain", "wss"));
+    ASSERT_EQ(options.getKeyList(), List<IString>("wss", "plain"));
     ASSERT_EQ(options.get("wss").getPort(), 8414);
     ASSERT_NE(options.get("wss").getObject(), capability.getAvailableTransportOptions().get("wss").getObject());
-    expectSelection(created, "plain", 8420);
+    expectSelection(created, "wss", 8414);
 }
 
 TEST_F(AddTransportConfigTest, OnlyPortOfOptionIsTakenFromCapability)
@@ -522,7 +522,7 @@ TEST_F(AddTransportConfigTest, Resolve)
         {"address port does not go to another option", none, 7500, "ws-tls", -1, "ws-tls", 7421},
         {"type port of another option selects nothing", none, 7421, "", -1, "plain", 7421},
         {"explicit port without capability", none, 9000, "ws-tls", 9000, "ws-tls", 9000},
-        {"first advertised option in the type's order", both, -1, "", -1, "plain", 8420},
+        {"first advertised option in the capability's order", both, -1, "", -1, "ws-tls", 8421},
         {"option advertised at the address port", both, 8421, "", -1, "ws-tls", 8421},
         {"explicit option at its advertised port", both, 8420, "ws-tls", -1, "ws-tls", 8421},
         {"explicit first option at its advertised port", both, 8421, "plain", -1, "plain", 8420},

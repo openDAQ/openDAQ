@@ -49,6 +49,7 @@ BEGIN_NAMESPACE_OPENDAQ
  * `AvailableTransportOptions` holds one object per listed option, named by its ID.
  * The listed options are read-only.
  * A config created for a discovered device lists only the type's options that the device's server capability lists, at its ports.
+ * They are listed in the capability's order, so its first option is the default.
  * Without such options, it lists all of the type's options at the type's ports.
  * The first of them is then at the port it would connect at.
  *
@@ -60,7 +61,7 @@ BEGIN_NAMESPACE_OPENDAQ
  * The option is the first one that applies:
  * - The explicit option.
  * - The option advertised at the port of the connection string.
- * - The first of the type's options that is advertised.
+ * - The first advertised option that the type has.
  * - The type's first option.
  *
  * The port is the first one that applies:

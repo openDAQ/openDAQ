@@ -350,6 +350,7 @@ TEST_F(AddDeviceConfigTest, ConnectionStringSetsDefaults)
     ASSERT_EQ(otherOptionPort.getTransportOption().getId(), "plain");
     ASSERT_EQ(otherOptionPort.getPort(), 7421);
     ASSERT_FALSE(IsExplicit(otherOptionPort, "Port"));
+    ASSERT_FALSE(IsExplicit(otherOptionPort, "TransportOption"));
 
     ASSERT_FALSE(IsExplicit(transportConfigFor("daq://openDAQ_sim01:9999"), "Port"));
 
@@ -747,29 +748,33 @@ TEST_F(AddDeviceConfigTest, StreamingTransportConfigListsTypeOptionsTheCapabilit
     ASSERT_EQ(transportConfig.getPort(), 8421);
 }
 
-TEST_F(AddDeviceConfigTest, OnlyConfigWithConnectionStringSetsAdvertisedTransportOption)
+TEST_F(AddDeviceConfigTest, OnlyPortOfOtherAdvertisedTransportOptionSetsIt)
 {
     const auto deviceType = createDeviceType(DeviceKind::Mirrored, 7420, typeTransportOptions());
     const auto streamingType = createStreamingTypeWithTransportOptions("a");
     const auto streamingTypes = Dict<IString, IStreamingType>({{"a", streamingType}});
     const auto capabilities = List<IServerCapability>(
-        createCapability("dev", TransportOptionsById({TestTransportOption("ws-tls", 8421)})),
-        createCapability("a", TransportOptionsById({TestTransportOption("ws-tls", 8422)}), ProtocolType::Streaming));
+        createCapability("dev", TransportOptionsById({TestTransportOption("ws-tls", 8421), TestTransportOption("plain", 8420)})),
+        createCapability(
+            "a", TransportOptionsById({TestTransportOption("ws-tls", 8423), TestTransportOption("plain", 8422)}), ProtocolType::Streaming));
 
-    const auto expectOptionSet = [](const AddTransportConfigPtr& transportConfig, bool optionSet)
+    const auto expectOption = [](const AddTransportConfigPtr& transportConfig, const std::string& option, bool optionSet)
     {
-        ASSERT_EQ(transportConfig.getTransportOption().getId(), "ws-tls");
+        ASSERT_EQ(transportConfig.getTransportOption().getId(), option);
         ASSERT_EQ(IsExplicit(transportConfig, "TransportOption"), optionSet);
         ASSERT_FALSE(IsExplicit(transportConfig, "Port"));
     };
 
-    const auto config = AddDeviceConfig(deviceType, streamingTypes, true, createDeviceInfo("dev://h", capabilities));
-    expectOptionSet(config.getTransportConfig(), true);
-    expectOptionSet(config.getStreamingOptions().getAvailableStreamingConfigs().get("a").getTransportConfig(), false);
-    expectOptionSet(AddDeviceConfig(deviceType, nullptr, true, createDeviceInfo("", capabilities)).getTransportConfig(), false);
+    const auto config = AddDeviceConfig(deviceType, streamingTypes, true, createDeviceInfo("dev://h:8421", capabilities));
+    expectOption(config.getTransportConfig(), "ws-tls", false);
+    expectOption(config.getStreamingOptions().getAvailableStreamingConfigs().get("a").getTransportConfig(), "ws-tls", false);
+    expectOption(AddDeviceConfig(deviceType, nullptr, true, createDeviceInfo("", capabilities)).getTransportConfig(), "ws-tls", false);
+    expectOption(
+        AddDeviceConfig(deviceType, nullptr, true, createDeviceInfo("dev://h:8420", capabilities)).getTransportConfig(), "plain", true);
 
-    expectOptionSet(AddStreamingConfig(streamingType, capabilities, "a://h").getTransportConfig(), true);
-    expectOptionSet(AddStreamingConfig(streamingType, capabilities).getTransportConfig(), false);
+    expectOption(AddStreamingConfig(streamingType, capabilities, "a://h:8423").getTransportConfig(), "ws-tls", false);
+    expectOption(AddStreamingConfig(streamingType, capabilities).getTransportConfig(), "ws-tls", false);
+    expectOption(AddStreamingConfig(streamingType, capabilities, "a://h:8422").getTransportConfig(), "plain", true);
 }
 
 TEST_F(AddDeviceConfigTest, StreamingObjectsWireFormRoundTrip)
@@ -1201,8 +1206,8 @@ TEST_F(AddDeviceConfigTest, StreamingConfigBindUnknownType)
 TEST_F(AddDeviceConfigTest, StreamingConfigBindKeepsResolvedTransportOptionAtTypePort)
 {
     const auto streamingType = createStreamingTypeWithTransportOptions("a");
-    const auto capabilities = List<IServerCapability>(
-        createCapability("a", TransportOptionsById({TestTransportOption("ws-tls", 8422)}), ProtocolType::Streaming));
+    const auto capabilities = List<IServerCapability>(createCapability(
+        "a", TransportOptionsById({TestTransportOption("plain", 8420), TestTransportOption("ws-tls", 8422)}), ProtocolType::Streaming));
 
     const auto unboundConfig = AddStreamingConfig(streamingType, capabilities, "a://h:8422");
     const AddStreamingConfigPtr boundConfig =

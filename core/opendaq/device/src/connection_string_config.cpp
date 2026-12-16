@@ -3,7 +3,6 @@
 #include <opendaq/add_transport_config_impl.h>
 #include <opendaq/add_transport_config_private_ptr.h>
 #include <opendaq/authentication_config_ptr.h>
-#include <opendaq/container_utils.h>
 #include <opendaq/streaming_type_utils.h>
 #include <coreobjects/property_object_protected_ptr.h>
 
@@ -52,7 +51,6 @@ static utils::ConnectionStringFields apply(const PropertyObjectPtr& config, cons
 }
 
 utils::ConnectionStringFields initConnectionString(const PropertyObjectPtr& config,
-                                                   const ComponentTypePtr& type,
                                                    const StringPtr& prefix,
                                                    const StringPtr& connectionString,
                                                    const ListPtr<IServerCapability>& capabilities)
@@ -65,12 +63,8 @@ utils::ConnectionStringFields initConnectionString(const PropertyObjectPtr& conf
     AddTransportConfigPtr transportConfig;
     checkErrorInfo(nested_transport_config::get(config, &transportConfig));
     if (transportConfig.assigned())
-    {
-        const TransportOptionPtr resolved = transportConfig.asPtr<IAddTransportConfigPrivate>().resolve(
-            findCapabilityWithPrefix(capabilities, prefix), getAddressPort(connectionString));
-        if (resolved.getId() != firstValue(type.getAvailableTransportOptions()).getId())
-            transportConfig.setTransportOption(resolved.getId());
-    }
+        transportConfig.asPtr<IAddTransportConfigPrivate>().resolve(findCapabilityWithPrefix(capabilities, prefix),
+                                                                    getAddressPort(connectionString));
     return fields;
 }
 

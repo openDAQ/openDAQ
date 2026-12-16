@@ -49,6 +49,7 @@ BEGIN_NAMESPACE_OPENDAQ
  * `AvailableTransportOptions` holds one object per listed option, named by its ID.
  * The listed options are read-only.
  * A config created for a discovered device lists only the type's options that the device's server capability lists, at its ports.
+ * They are listed in the capability's order, so its first option is the default.
  * Without such options, it lists all of the type's options at the type's ports.
  * The first of them is then at the port it would connect at.
  *
@@ -60,7 +61,7 @@ BEGIN_NAMESPACE_OPENDAQ
  * The option is the first one that applies:
  * - The explicit option.
  * - The option advertised at the port of the connection string.
- * - The first of the type's options that is advertised.
+ * - The first advertised option that the type has.
  * - The type's first option.
  *
  * The port is the first one that applies:
@@ -71,10 +72,10 @@ BEGIN_NAMESPACE_OPENDAQ
  *
  * Without a discovered device, an option other than the type's first thus connects at the type's port, unless the port is explicit.
  *
- * The option is also resolved when a config is created with a connection string, with the server capabilities known then.
- * A resolved option other than the type's first becomes explicit in the created config, so later adds with it keep that option.
+ * A connection string's port can belong to an advertised option other than the server capability's first.
+ * An implicit option then becomes that option, in a config created with the string and in the config that an added device keeps.
  * A resolved port never becomes explicit.
- * An add never changes the config.
+ * An add never changes the given config.
  *
  * The saved form of a config holds only the explicit option and the explicit port.
  * Loading a saved option that the config doesn't list fails with `OPENDAQ_ERR_NOTFOUND` and leaves the config unchanged.

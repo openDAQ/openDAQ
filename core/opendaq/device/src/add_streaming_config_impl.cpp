@@ -56,7 +56,7 @@ AddStreamingConfigImpl::AddStreamingConfigImpl(const StreamingTypePtr& streaming
         Super::addProperty(ObjectProperty(add_streaming_config::AuthenticationConfig, authenticationConfig));
     nested_transport_config::add(objPtr, streamingType, findCapabilityWithPrefix(capabilities, prefix), getAddressPort(connectionString));
 
-    initConnectionString(objPtr, streamingType, prefix, connectionString, capabilities);
+    initConnectionString(objPtr, prefix, connectionString, capabilities);
 }
 
 AddStreamingConfigImpl::AddStreamingConfigImpl(const StreamingTypePtr& streamingType, Partial)

@@ -52,7 +52,7 @@ BEGIN_NAMESPACE_OPENDAQ
  * An IPv4 or IPv6 address sets `PrimaryAddressType`.
  * Each option sets the type config property of the same name, if there is one.
  * `ConnectionString` is set as `IAddDeviceConfigPrivate::setConnectionString` sets it.
- * With a connection string, the transport option that `IAddTransportConfig` resolves to is selected, unless it is the type's first one.
+ * The transport option can become explicit, as `IAddTransportConfig` describes.
  * The resolved port is not set.
  * The streaming types are ignored unless the Device type is Mirrored or Unspecified.
  * Such a config has streaming options also when no streaming types are given.

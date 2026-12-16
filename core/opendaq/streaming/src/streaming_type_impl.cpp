@@ -236,9 +236,7 @@ OPENDAQ_DEFINE_CLASS_FACTORY_WITH_INTERFACE_AND_CREATEFUNC(
     IPropertyObject*,
     defaultConfig,
     IDict*,
-    supportedAuthenticationMethods,
-    IDeviceType*,
-    linkedDeviceType
+    supportedAuthenticationMethods
     )
 
 END_NAMESPACE_OPENDAQ

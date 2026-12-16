@@ -112,13 +112,13 @@ TEST_F(COpendaqDeviceTest, DeviceType)
         {{"none", daq::AuthenticationMethod("none", daq::Dict<daq::IString, daq::ICredentialField>(), "")}});
 
     daqDeviceType* deviceType = nullptr;
-    daqDeviceType_createDeviceType(&deviceType,
-                                   (daqString*) id.getObject(),
-                                   (daqString*) name.getObject(),
-                                   (daqString*) description.getObject(),
-                                   (daqPropertyObject*) defaultConfig.getObject(),
-                                   (daqString*) prefix.getObject(),
-                                   (daqDict*) methods.getObject());
+    daqDeviceType_createDeviceTypeWithAuthenticationMethods(&deviceType,
+                                                            (daqString*) id.getObject(),
+                                                            (daqString*) name.getObject(),
+                                                            (daqString*) description.getObject(),
+                                                            (daqPropertyObject*) defaultConfig.getObject(),
+                                                            (daqString*) prefix.getObject(),
+                                                            (daqDict*) methods.getObject());
     ASSERT_NE(deviceType, nullptr);
     daqComponentType* componentType = nullptr;
     daqBaseObject_borrowInterface(deviceType, DAQ_COMPONENT_TYPE_INTF_ID, (daqBaseObject**) &componentType);

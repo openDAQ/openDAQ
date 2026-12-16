@@ -32,10 +32,22 @@ BEGIN_NAMESPACE_OPENDAQ
  * it searches the executable folder and its subfolders. Otherwise, it searches the for the relative directory
  * based on the current working directory.
  * @param searchPath The location of the module libraries.
+ */
+inline ModuleManagerPtr ModuleManager(const StringPtr& searchPath)
+{
+    ModuleManagerPtr obj(ModuleManager_Create(searchPath));
+    return obj;
+}
+
+/*!
+ * @brief Creates a ModuleManager that loads modules at a given search path and consults the given credential
+ * provider. If the search path is empty, it searches the executable folder and its subfolders. Otherwise, it
+ * searches the for the relative directory based on the current working directory.
+ * @param searchPath The location of the module libraries.
  * @param credentialProvider The credential provider this manager consults when a module needs to authenticate
  * a connection attempt.
  */
-inline ModuleManagerPtr ModuleManager(const StringPtr& searchPath, const CredentialProviderPtr& credentialProvider = nullptr)
+inline ModuleManagerPtr ModuleManagerWithCredentialProvider(const StringPtr& searchPath, const CredentialProviderPtr& credentialProvider)
 {
     ModuleManagerPtr obj(ModuleManagerWithCredentialProvider_Create(searchPath, credentialProvider));
     return obj;
@@ -46,10 +58,23 @@ inline ModuleManagerPtr ModuleManager(const StringPtr& searchPath, const Credent
  * it searches the executable folder and its subfolders. Otherwise, it searches the for the relative directory
  * based on the current working directory.
  * @param paths The locations of the module libraries.
+ */
+inline ModuleManagerPtr ModuleManagerMultiplePaths(const ListPtr<IString>& paths)
+{
+    ModuleManagerPtr obj(ModuleManagerMultiplePaths_Create(paths));
+    return obj;
+}
+
+/*!
+ * @brief Creates a ModuleManager that loads modules at given search paths and consults the given credential
+ * provider. If the search path is empty, it searches the executable folder and its subfolders. Otherwise, it
+ * searches the for the relative directory based on the current working directory.
+ * @param paths The locations of the module libraries.
  * @param credentialProvider The credential provider this manager consults when a module needs to authenticate
  * a connection attempt.
  */
-inline ModuleManagerPtr ModuleManagerMultiplePaths(const ListPtr<IString>& paths, const CredentialProviderPtr& credentialProvider = nullptr)
+inline ModuleManagerPtr ModuleManagerMultiplePathsWithCredentialProvider(const ListPtr<IString>& paths,
+                                                                         const CredentialProviderPtr& credentialProvider)
 {
     ModuleManagerPtr obj(ModuleManagerMultiplePathsWithCredentialProvider_Create(paths, credentialProvider));
     return obj;

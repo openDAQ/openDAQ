@@ -30,6 +30,8 @@ TEST_F(ConnectionStringFieldsTest, RoundTrip)
         {"daq.nd://device.local?=1", {"daq.nd", AddressKind::Hostname, "device.local", std::nullopt, "", {{"", "1"}}}},
         {"daq.nd://device.local?%26=%3D%G0%4#,/",
          {"daq.nd", AddressKind::Hostname, "device.local", std::nullopt, "", {{"%26", "%3D%G0%4#,/"}}}},
+        {"daq.nd://device.local?a='1&b='&c=''1''",
+         {"daq.nd", AddressKind::Hostname, "device.local", std::nullopt, "", {{"a", "'1"}, {"b", "'"}, {"c", "'1'"}}}},
         {"daqref://device0", {"daqref", AddressKind::Hostname, "device0", std::nullopt, "", {}}},
         {"daq.lt://192.168.1.10:65535/path?a=1", {"daq.lt", AddressKind::IPv4, "192.168.1.10", 65535, "/path", {{"a", "1"}}}},
         {"daq.opcua://[fe80::1%eth0]", {"daq.opcua", AddressKind::IPv6, "fe80::1%eth0", std::nullopt, "", {}}},
@@ -94,6 +96,9 @@ TEST_F(ConnectionStringFieldsTest, ParseNormalises)
         {"daq.nd://device.local?a=1&a=2",
          {"daq.nd", AddressKind::Hostname, "device.local", std::nullopt, "", {{"a", "1"}}},
          "daq.nd://device.local?a=1"},
+        {"daq.nd://device.local?a='1'&b=\"it's\"",
+         {"daq.nd", AddressKind::Hostname, "device.local", std::nullopt, "", {{"a", "1"}, {"b", "it's"}}},
+         "daq.nd://device.local?a=1&b=it's"},
     };
 
     for (const auto& [connectionString, expected, normalised] : cases)

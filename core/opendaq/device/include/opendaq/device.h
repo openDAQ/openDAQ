@@ -454,7 +454,7 @@ DECLARE_OPENDAQ_INTERFACE(IDevice, IFolder)
     /*!
      * @brief Creates a config for adding a streaming to the device.
      * @param[out] config The add streaming config
-     * @param connectionString The connection string, or only its prefix
+     * @param connectionString The connection string, or only its prefix with the `://`
      * @retval OPENDAQ_ERR_NOTFOUND when no loaded Streaming type has the prefix, or the device has no available or linked streaming type.
      * @retval OPENDAQ_ERR_NOT_SUPPORTED when the device can't add streamings.
      *

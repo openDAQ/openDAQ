@@ -41,7 +41,8 @@ enum class AddressKind
 
 // prefix://address[:port][/path][?key=value&...]
 // The address of a Smart or Unknown connection string is everything between "://" and '?'.
-// Option keys and values are held as written.
+// Option keys are held as written.
+// Option values are held without the matching pair of single or double quotes around them, if any. Only one pair is removed.
 // A repeated option keeps its first value.
 struct ConnectionStringFields
 {

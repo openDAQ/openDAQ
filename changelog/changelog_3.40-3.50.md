@@ -127,6 +127,15 @@ The module manager no longer ignores the error code returned by `IModuleAuthenti
 On a client connected with protocol 27 or later, `IComponentPrivate::getComponentConfig` of a remote device that its server added through the module manager returns an `IAddDeviceConfig`, not the old three-section config.
 Read its values through the `IAddDeviceConfig` getters instead of property names.
 
+### [#1439](https://github.com/openDAQ/openDAQ/pull/1439) Connection strings are parsed more strictly
+
+The value of a connection string option is plain text, converted to the type of the property that it sets.
+It is no longer evaluated as an expression, so lists, references, units and arithmetic don't work.
+Text needs no quotes, but a pair of single or double quotes around a value is still removed.
+
+`addDevice` fails with `OPENDAQ_ERR_INVALIDPARAMETER` when the connection string has no `://` or no address after it.
+Before, such a string was passed to the module with that prefix.
+
 ## Required module changes
 
 ### [#1352](https://github.com/openDAQ/openDAQ/pull/1352) A public value signal cannot have a private domain signal
@@ -172,6 +181,12 @@ Read its values through the `IAddDeviceConfig` getters instead of property names
 - Code that calls `createDevice2` or `createStreaming2` directly sets the component type with `IConnectionParamsBuilder::setComponentType`.
   `Module` rejects parameters whose type, prefix, transport option or authentication method the module's type doesn't have.
 - `Module::createDevice` fails with `OPENDAQ_ERR_INVALIDPARAMETER` when no device type of the module matches the prefix of the connection string, as `createStreaming` already did.
+
+### [#1439](https://github.com/openDAQ/openDAQ/pull/1439) Streaming modules get the connection string without its options
+
+The options of a connection string given to `addStreaming` set the properties of the same name in the Streaming type's config, as they do for `addDevice`.
+Other options are ignored, and the module gets the connection string without any options.
+A module that read options from the connection string adds them to the default config of its Streaming type and reads them from the config.
 
 ### Devices that support streaming implement `createAddStreamingConfig`
 

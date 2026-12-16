@@ -267,7 +267,7 @@ DECLARE_OPENDAQ_INTERFACE(IModuleManagerUtils, IBaseObject)
     /*!
      * @brief Creates a config for adding a streaming to a device.
      * @param[out] config The add streaming config
-     * @param connectionString The connection string, or only its prefix
+     * @param connectionString The connection string, or only its prefix with the `://`
      * @param owner The device the streaming is added to
      * @retval OPENDAQ_ERR_NOTFOUND when no loaded Streaming type has the prefix, or none is available or linked.
      * @retval OPENDAQ_ERR_INVALIDPARAMETER when the connection string can't be parsed or is a Smart connection string.

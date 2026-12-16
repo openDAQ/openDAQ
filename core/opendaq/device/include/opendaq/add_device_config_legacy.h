@@ -143,6 +143,7 @@ PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyO
  * The `Device` section holds a copy of the type config, keyed by the Device type ID.
  * The `Streaming` section holds a copy of each listed streaming config.
  * The copies hold the values of their type configs.
+ * The transport options are left out, as the legacy config has no place for them.
  * The deprecated `Username` and `Password` of a copy instead hold the credential supplied for the selected `UserNamePassword`
  * method of its authentication config, when there is one.
  * The `General` section holds every legacy key.
@@ -158,6 +159,28 @@ PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyO
  * A Mirrored or Unspecified Device type without streaming options turns `AutomaticallyConnectStreaming` off.
  */
 PUBLIC_EXPORT PropertyObjectPtr toLegacyAddDeviceConfig(const AddDeviceConfigPtr& config);
+
+/*!
+ * @brief Checks that an Add device config loses no transport option or streaming port when it is translated into a legacy config.
+ * @param config The Add device config
+ * @throws NotSupportedException when the transport option of the device or of the selected Streaming type isn't the first one of its type.
+ * @throws NotSupportedException when the transport config of the selected Streaming type has another port than its transport option.
+ *
+ * The port of the device isn't checked, as `toLegacyConnectionString` sets it.
+ */
+PUBLIC_EXPORT void checkLegacyTransportOptions(const AddDeviceConfigPtr& config);
+
+/*!
+ * @brief Sets the port of a connection string that is used with a legacy config, as the legacy config has no place for it.
+ * @param config The Add device config that is translated into the legacy config
+ * @param connectionString The connection string
+ * @returns The connection string with the port that the transport config of the device connects at
+ *
+ * A connection string without a port gets none when the port is the one of the type's first transport option.
+ * The options are kept as written.
+ * A connection string is returned unchanged when the device has no transport config, it has a `daq://` address, or it can't be parsed.
+ */
+PUBLIC_EXPORT StringPtr toLegacyConnectionString(const AddDeviceConfigPtr& config, const StringPtr& connectionString);
 
 /*!
  * @brief Supplies the `Username` and `Password` of a type config as the credential of the `UserNamePassword` method.

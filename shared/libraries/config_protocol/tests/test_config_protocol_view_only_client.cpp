@@ -383,3 +383,45 @@ TEST_F(ConfigProtocolViewOnlyClientTest, NestedCallProperty)
     auto result = clientDevice.getPropertyValue("Advanced.CountProp").call();
     ASSERT_EQ(result, 1);
 }
+
+TEST_F(ConfigProtocolViewOnlyClientTest, SetOperationMode)
+{
+    auto device = createDevice();
+    const DevicePtr serverPhysDevice = device.getDevices(search::LocalId("mock_phys_dev"))[0];
+    const auto initialMode = serverPhysDevice.getOperationMode();
+    ASSERT_NE(initialMode, OperationModeType::Idle);
+
+    setupServerAndClient(device, ClientType::ViewOnly);
+
+    {
+        const DevicePtr clientPhysDevice = clientDevice.getDevices(search::LocalId("mock_phys_dev"))[0];
+        ASSERT_THROW(clientPhysDevice.setOperationMode(OperationModeType::Idle), AccessDeniedException);
+        ASSERT_EQ(serverPhysDevice.getOperationMode(), initialMode);
+    }
+
+    setupServerAndClient(device, ClientType::Control);
+
+    {
+        const DevicePtr clientPhysDevice = clientDevice.getDevices(search::LocalId("mock_phys_dev"))[0];
+        clientPhysDevice.setOperationMode(OperationModeType::Idle);
+        ASSERT_EQ(serverPhysDevice.getOperationMode(), OperationModeType::Idle);
+    }
+}
+
+TEST_F(ConfigProtocolViewOnlyClientTest, SetOperationModeRecursive)
+{
+    auto device = createDevice();
+    const DevicePtr serverPhysDevice = device.getDevices(search::LocalId("mock_phys_dev"))[0];
+    const auto initialMode = serverPhysDevice.getOperationMode();
+    ASSERT_NE(initialMode, OperationModeType::Idle);
+
+    setupServerAndClient(device, ClientType::ViewOnly);
+
+    ASSERT_THROW(clientDevice.setOperationModeRecursive(OperationModeType::Idle), AccessDeniedException);
+    ASSERT_EQ(serverPhysDevice.getOperationMode(), initialMode);
+
+    setupServerAndClient(device, ClientType::Control);
+
+    clientDevice.setOperationModeRecursive(OperationModeType::Idle);
+    ASSERT_EQ(serverPhysDevice.getOperationMode(), OperationModeType::Idle);
+}

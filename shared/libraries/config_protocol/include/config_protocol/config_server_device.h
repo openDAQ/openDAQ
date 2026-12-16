@@ -291,6 +291,7 @@ inline BaseObjectPtr ConfigServerDevice::setOperationMode(const RpcContext& cont
                                                           const ParamsDictPtr& params)
 {
     ConfigServerAccessControl::protectObject(device, context.user, Permission::Write);
+    ConfigServerAccessControl::protectViewOnlyConnection(context.connectionType);
     const auto modeType = static_cast<std::string>(params["ModeType"]);
     device.setOperationMode(OperationModeTypeFromString(modeType));
     return nullptr;
@@ -301,6 +302,7 @@ inline BaseObjectPtr ConfigServerDevice::setOperationModeRecursive(const RpcCont
                                                                    const ParamsDictPtr& params)
 {
     ConfigServerAccessControl::protectObject(device, context.user, Permission::Write);
+    ConfigServerAccessControl::protectViewOnlyConnection(context.connectionType);
     const auto modeType = OperationModeTypeFromString(static_cast<std::string>(params["ModeType"]));
     device.setOperationMode(modeType);
 

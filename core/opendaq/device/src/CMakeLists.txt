@@ -252,6 +252,7 @@ set(SRC_PublicHeaders_Component
     server_capability.h
     server_capability_config.h
     server_capability_impl.h
+    connection_string_config.h
     device_domain_factory.h
     address_info_factory.h
     address_info_utils.h
@@ -286,7 +287,6 @@ set(SRC_PrivateHeaders_Component
     add_streaming_config_impl.h
     add_transport_config_impl.h
     add_device_config_legacy.h
-    connection_string_config.h
     PARENT_SCOPE
 )
 

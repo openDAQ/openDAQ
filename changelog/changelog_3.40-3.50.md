@@ -171,6 +171,12 @@ Read its values through the `IAddDeviceConfig` getters instead of property names
   `Module` rejects parameters whose type, prefix, transport option or authentication method the module's type doesn't have.
 - `Module::createDevice` fails with `OPENDAQ_ERR_INVALIDPARAMETER` when no device type of the module matches the prefix of the connection string, as `createStreaming` already did.
 
+### Devices that support streaming implement `createAddStreamingConfig`
+
+A device that implements `addStreaming` but isn't derived from `MirroredDeviceBase` also overrides `onCreateAddStreamingConfig`.
+Forward it to `IModuleManagerUtils::createAddStreamingConfig` with the device as the owner, as `MirroredDeviceBase` does.
+Otherwise `IDevice::createAddStreamingConfig` fails with `OPENDAQ_ERR_NOT_SUPPORTED`, and so does `IModuleManagerUtils::createStreaming` with the device as the owner and no config.
+
 ## Interface API changes
 
 ### New interfaces

@@ -4,6 +4,7 @@
 #include <coreobjects/property_object_protected.h>
 #include <coretypes/json_deserializer_factory.h>
 #include <coretypes/json_serializer_factory.h>
+#include <opendaq/address_info_factory.h>
 #include <opendaq/context_factory.h>
 #include <opendaq/device_info_factory.h>
 #include <opendaq/device_type_factory.h>
@@ -145,21 +146,6 @@ TEST_F(ServerCapabilityTest, SetTransportOptionsInvalid)
     ASSERT_EQ(capability.getAvailableTransportOptions().getKeyList(), List<IString>("plain"));
 }
 
-TEST_F(ServerCapabilityTest, AddTransportOption)
-{
-    ServerCapabilityConfigPtr capability = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming)
-                                               .addAvailableTransportOption(TestTransportOption("plain", 7420))
-                                               .addAvailableTransportOption(TestTransportOption("tls", 7422));
-
-    ASSERT_EQ(capability.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "tls"));
-    ASSERT_EQ(capability.getPort(), 7420);
-
-    ASSERT_THROW(capability.addAvailableTransportOption(TestTransportOption("tls", 9000)), AlreadyExistsException);
-    ASSERT_THROW(capability.addAvailableTransportOption(TestTransportOption("t.ls", 9000)), InvalidValueException);
-    ASSERT_THROW(capability.addAvailableTransportOption(nullptr), ArgumentNullException);
-    ASSERT_EQ(capability.getAvailableTransportOptions().get("tls").getPort(), 7422);
-}
-
 // The options change only through the setters of the capability
 TEST_F(ServerCapabilityTest, TransportOptionsReadOnly)
 {
@@ -176,7 +162,12 @@ TEST_F(ServerCapabilityTest, TransportOptionsReadOnly)
     ServerCapabilityConfigPtr frozen = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming);
     frozen.freeze();
     ASSERT_THROW(frozen.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("plain", 7420)})), FrozenException);
-    ASSERT_THROW(frozen.addAvailableTransportOption(TestTransportOption("plain", 7420)), FrozenException);
+
+    ServerCapabilityConfigPtr frozenWithOption = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming)
+                                                     .setAvailableTransportOptions(TransportOptionsById({TestTransportOption("plain", 7420)}));
+    frozenWithOption.freeze();
+    ASSERT_THROW(frozenWithOption.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("tls", 7421)})), FrozenException);
+    ASSERT_EQ(frozenWithOption.getAvailableTransportOptions().getKeyList(), List<IString>("plain"));
 }
 
 TEST_F(ServerCapabilityTest, SerializeAndCloneTransportOptions)
@@ -243,7 +234,6 @@ TEST_F(ServerCapabilityTest, PortOrTransportOptions)
 {
     ServerCapabilityConfigPtr withPort = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming).setPort(1234);
     ASSERT_THROW(withPort.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("tls", 7421)})), InvalidStateException);
-    ASSERT_THROW(withPort.addAvailableTransportOption(TestTransportOption("tls", 7421)), InvalidStateException);
     withPort.setAvailableTransportOptions(TransportOptionsById({}));
     ASSERT_EQ(withPort.getAvailableTransportOptions().getCount(), 0u);
     ASSERT_EQ(withPort.getPort(), 1234);
@@ -252,6 +242,84 @@ TEST_F(ServerCapabilityTest, PortOrTransportOptions)
                                                 .setAvailableTransportOptions(TransportOptionsById({TestTransportOption("tls", 7421)}));
     ASSERT_THROW(withOptions.setPort(8000), InvalidStateException);
     ASSERT_EQ(withOptions.getPort(), 7421);
+}
+
+TEST_F(ServerCapabilityTest, ConnectionStringsAtPortOfFirstOption)
+{
+    ServerCapabilityConfigPtr capability = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming);
+    capability.addConnectionString("daq.nd://127.0.0.1:7420/");
+    capability.addConnectionString("daq://manufacturer_serial");
+    capability.addAddressInfo(AddressInfoBuilder().setAddress("127.0.0.1").setType("IPv4").setConnectionString("daq.nd://127.0.0.1:7420/").build());
+
+    capability.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("plain", 7420), TestTransportOption("tls", 7421)}));
+    ASSERT_EQ(capability.getConnectionStrings(), List<IString>("daq.nd://127.0.0.1:7420/", "daq://manufacturer_serial"));
+
+    capability.addConnectionString("daq.nd://[::1]:7420/");
+    capability.setConnectionString("daq.nd://10.0.0.1:7420/");
+    capability.addAddressInfo(AddressInfoBuilder().setAddress("10.0.0.1").setType("IPv4").setConnectionString("daq.nd://10.0.0.1:7420/").build());
+    ASSERT_EQ(capability.getConnectionString(), "daq.nd://10.0.0.1:7420/");
+    ASSERT_EQ(capability.getAddressInfo().getCount(), 2u);
+}
+
+TEST_F(ServerCapabilityTest, ConnectionStringAtOtherPortIsRejected)
+{
+    ServerCapabilityConfigPtr capability =
+        ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming)
+            .setAvailableTransportOptions(TransportOptionsById({TestTransportOption("plain", 7420), TestTransportOption("tls", 7421)}));
+    capability.setConnectionString("daq.nd://127.0.0.1:7420/");
+
+    ASSERT_THROW(capability.setConnectionString("daq.nd://10.0.0.1:7421/"), InvalidStateException);
+    ASSERT_THROW(capability.addConnectionString("daq.nd://10.0.0.1:7421/"), InvalidStateException);
+    ASSERT_THROW(capability.addAddressInfo(AddressInfoBuilder().setAddress("10.0.0.1").setType("IPv4").setConnectionString("daq.nd://10.0.0.1:7421/").build()),
+                 InvalidStateException);
+
+    ASSERT_EQ(capability.getConnectionString(), "daq.nd://127.0.0.1:7420/");
+    ASSERT_EQ(capability.getConnectionStrings(), List<IString>("daq.nd://127.0.0.1:7420/"));
+    ASSERT_EQ(capability.getAddressInfo().getCount(), 0u);
+}
+
+// The options cannot move the default to a port other than the one the connection strings name
+TEST_F(ServerCapabilityTest, OptionsWithOtherDefaultPortAreRejected)
+{
+    const auto atPort = [](const StringPtr& connectionString, const StringPtr& addressInfoConnectionString)
+    {
+        ServerCapabilityConfigPtr capability = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming)
+            .setAvailableTransportOptions(TransportOptionsById({TestTransportOption("plain", 7420), TestTransportOption("tls", 7421)}));
+        if (connectionString.assigned())
+            capability.addConnectionString(connectionString);
+        if (addressInfoConnectionString.assigned())
+            capability.addAddressInfo(AddressInfoBuilder().setAddress("127.0.0.1").setType("IPv4").setConnectionString(addressInfoConnectionString).build());
+        return capability;
+    };
+
+    for (const auto& capability : {atPort("daq.nd://127.0.0.1:7420/", nullptr), atPort(nullptr, "daq.nd://127.0.0.1:7420/")})
+    {
+        ASSERT_THROW(capability.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("tls", 7421), TestTransportOption("plain", 7420)})),
+                     InvalidStateException);
+        ASSERT_EQ(capability.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "tls"));
+        ASSERT_EQ(capability.getPort(), 7420);
+
+        capability.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("plain", 7420)}));
+        ASSERT_EQ(capability.getAvailableTransportOptions().getKeyList(), List<IString>("plain"));
+    }
+}
+
+// A connection string that names no port is at the port of any option
+TEST_F(ServerCapabilityTest, ConnectionStringWithoutPortIsAccepted)
+{
+    ServerCapabilityConfigPtr capability = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming).addConnectionString("daq://manufacturer_serial");
+    capability.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("plain", 7420)}));
+    capability.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("tls", 7421)}));
+    capability.addConnectionString("daq.nd://hostname/");
+    ASSERT_EQ(capability.getPort(), 7421);
+    ASSERT_EQ(capability.getConnectionStrings(), List<IString>("daq://manufacturer_serial", "daq.nd://hostname/"));
+}
+
+TEST_F(ServerCapabilityTest, ConnectionStringsKeepPortWithoutOptions)
+{
+    ServerCapabilityConfigPtr capability = ServerCapability("protocol_id", "Protocol name", ProtocolType::Streaming).setPort(1234);
+    capability.addConnectionString("daq.nd://127.0.0.1:7000/");
+    ASSERT_EQ(capability.getConnectionString(), "daq.nd://127.0.0.1:7000/");
 }
 
 END_NAMESPACE_OPENDAQ

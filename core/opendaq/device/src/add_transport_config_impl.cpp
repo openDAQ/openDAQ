@@ -99,8 +99,7 @@ AddTransportConfigImpl::AddTransportConfigImpl(const DictPtr<IString, ITransport
                            .build());
     Super::addProperty(ObjectPropertyBuilder(nested_transport_options::AvailableTransportOptions, container).setReadOnly(true).build());
     freezeTransportOptions();
-    readUnsetOptionAsFirstListedOption();
-    readUnsetPortAsSelectedOptionPort();
+    addEventHandlers();
 }
 
 AddTransportConfigImpl::AddTransportConfigImpl(Partial)
@@ -275,8 +274,7 @@ ErrCode AddTransportConfigImpl::Deserialize(ISerializedObject* serialized,
         auto config = Super::DeserializePropertyObject(serialized, context, factoryCallback, createConfig);
         const auto impl = dynamic_cast<AddTransportConfigImpl*>(config.getObject());
         impl->freezeTransportOptions();
-        impl->readUnsetOptionAsFirstListedOption();
-        impl->readUnsetPortAsSelectedOptionPort();
+        impl->addEventHandlers();
         *obj = config.detach();
     });
 }
@@ -364,7 +362,7 @@ void AddTransportConfigImpl::freezeTransportOptions()
     objPtr.getPropertyValue(nested_transport_options::AvailableTransportOptions).freeze();
 }
 
-void AddTransportConfigImpl::readUnsetOptionAsFirstListedOption()
+void AddTransportConfigImpl::addEventHandlers()
 {
     objPtr.getOnPropertyValueRead(add_transport_config::TransportOption) +=
         [](const PropertyObjectPtr& sender, const PropertyValueEventArgsPtr& args)
@@ -372,14 +370,25 @@ void AddTransportConfigImpl::readUnsetOptionAsFirstListedOption()
         if (args.getValue() == add_transport_config::UnsetTransportOption)
             args.setValue(nested_transport_options::get(sender).getKeyList().getItemAt(0));
     };
-}
 
-void AddTransportConfigImpl::readUnsetPortAsSelectedOptionPort()
-{
     objPtr.getOnPropertyValueRead(add_transport_config::Port) += [](const PropertyObjectPtr& sender, const PropertyValueEventArgsPtr& args)
     {
         if (args.getValue() == add_transport_config::UnsetPort)
             args.setValue(sender.asPtr<IAddTransportConfig>().getTransportOption().getPort());
+    };
+
+    // An explicit port needs an explicit option
+    objPtr.getOnPropertyValueWrite(add_transport_config::Port) += [](const PropertyObjectPtr& sender, const PropertyValueEventArgsPtr& args)
+    {
+        if (args.getValue() != add_transport_config::UnsetPort)
+            sender.setPropertyValue(add_transport_config::TransportOption, sender.getPropertyValue(add_transport_config::TransportOption));
+    };
+
+    objPtr.getOnPropertyValueWrite(add_transport_config::TransportOption) +=
+        [](const PropertyObjectPtr& sender, const PropertyValueEventArgsPtr& args)
+    {
+        if (args.getPropertyEventType() == PropertyEventType::Clear)
+            sender.clearPropertyValue(add_transport_config::Port);
     };
 }
 

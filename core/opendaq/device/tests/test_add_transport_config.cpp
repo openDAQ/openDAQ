@@ -117,18 +117,68 @@ TEST_F(AddTransportConfigTest, TransportOptionWrittenWithItsCurrentValueIsSet)
     expectTransportOptionSet(config, false);
 }
 
-TEST_F(AddTransportConfigTest, PortCanBeSetWithoutTransportOption)
+TEST_F(AddTransportConfigTest, SetPortMakesShownTransportOptionExplicit)
 {
     config.setPort(9000);
     expectSelection(config, "plain", 9000);
     expectPortSet(config, true);
-    expectTransportOptionSet(config, false);
+    expectTransportOptionSet(config, true);
 
     config.setTransportOption("ws-tls");
+    expectSelection(config, "ws-tls", 9000);
+
+    config.setPort(-1);
+    expectSelection(config, "ws-tls", 7421);
+    expectTransportOptionSet(config, true);
+
     config.setTransportOption(nullptr);
-    expectSelection(config, "plain", 9000);
-    expectPortSet(config, true);
+    config.setPort(-1);
     expectTransportOptionSet(config, false);
+
+    const auto obj = config.asPtr<IPropertyObject>();
+    obj.setPropertyValue("Port", 7420);
+    expectPortSet(config, true);
+    expectTransportOptionSet(config, true);
+}
+
+TEST_F(AddTransportConfigTest, ClearTransportOptionClearsPort)
+{
+    config.setTransportOption("ws-tls");
+    config.setPort(9000);
+    config.setTransportOption(nullptr);
+    expectSelection(config, "plain", 7420);
+    expectPortSet(config, false);
+    expectTransportOptionSet(config, false);
+}
+
+TEST_F(AddTransportConfigTest, PortAndTransportOptionWrittenInOneUpdate)
+{
+    const auto obj = config.asPtr<IPropertyObject>();
+    obj.beginUpdate();
+    config.setPort(9000);
+    config.setTransportOption("ws-tls");
+    obj.endUpdate();
+    expectSelection(config, "ws-tls", 9000);
+
+    obj.beginUpdate();
+    config.setTransportOption(nullptr);
+    config.setPort(9001);
+    obj.endUpdate();
+    expectSelection(config, "plain", 9001);
+    expectTransportOptionSet(config, true);
+
+    obj.beginUpdate();
+    config.setPort(9002);
+    config.setTransportOption(nullptr);
+    obj.endUpdate();
+    expectPortSet(config, false);
+    expectTransportOptionSet(config, false);
+
+    obj.beginUpdate();
+    config.setTransportOption("ws-tls");
+    config.setPort(9000);
+    obj.endUpdate();
+    expectSelection(config, "ws-tls", 9000);
 }
 
 TEST_F(AddTransportConfigTest, PortFollowsSelectedOption)
@@ -258,6 +308,11 @@ TEST_F(AddTransportConfigTest, Clone)
     cloned.setTransportOption("plain");
     expectSelection(cloned, "plain", 7420);
     expectSelection(config, "ws-tls", 9000);
+
+    cloned.setTransportOption(nullptr);
+    cloned.setPort(9001);
+    expectTransportOptionSet(cloned, true);
+    expectSelection(config, "ws-tls", 9000);
 }
 
 TEST_F(AddTransportConfigTest, SerializeRoundTrip)
@@ -288,7 +343,11 @@ TEST_F(AddTransportConfigTest, SerializeRoundTrip)
     config.setPort(9000);
     const auto portOnly = roundTrip(config);
     expectSelection(portOnly, "plain", 9000);
-    expectTransportOptionSet(portOnly, false);
+    expectTransportOptionSet(portOnly, true);
+    portOnly.setTransportOption(nullptr);
+    expectPortSet(portOnly, false);
+    portOnly.setPort(9001);
+    expectTransportOptionSet(portOnly, true);
 }
 
 TEST_F(AddTransportConfigTest, SavedFormHoldsOnlyExplicitSelectionOnceAndLeavesOutOptionsAndUnsetPort)
@@ -504,7 +563,7 @@ TEST_F(AddTransportConfigTest, BindLoadsPortWithoutSelection)
     const auto bound = bind(R"({"__type":"AddTransportConfig","propValues":{"Port":9000}})", config.getAvailableTransportOptions());
     expectSelection(bound, "plain", 9000);
     expectPortSet(bound, true);
-    expectTransportOptionSet(bound, false);
+    expectTransportOptionSet(bound, true);
 }
 
 TEST_F(AddTransportConfigTest, BindKeepsSelectionWithUnsetPortTheCapabilityDoesNotList)

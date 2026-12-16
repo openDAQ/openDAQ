@@ -34,6 +34,7 @@ BEGIN_NAMESPACE_OPENDAQ
  * @brief Tells which parts of the add transport config are explicit, and resolves the option to connect over.
  *
  * A part is explicit when it was written and not cleared since.
+ * An explicit port always comes with an explicit option.
  */
 DECLARE_OPENDAQ_INTERFACE(IAddTransportConfigPrivate, IBaseObject)
 {

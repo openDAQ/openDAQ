@@ -111,8 +111,7 @@ protected:
 
 private:
     void freezeTransportOptions();
-    void readUnsetOptionAsFirstListedOption();
-    void readUnsetPortAsSelectedOptionPort();
+    void addEventHandlers();
 };
 
 namespace nested_transport_config

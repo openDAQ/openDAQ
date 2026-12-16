@@ -56,6 +56,7 @@
 #include <opendaq/module_info_factory.h>
 #include <opendaq/component_type_private.h>
 #include <opendaq/mirrored_device_ptr.h>
+#include <opendaq/add_device_config_private_ptr.h>
 #include <opendaq/add_component_config_factory.h>
 #include <coreobjects/property_factory.h>
 #include <coretypes/function_ptr.h>
@@ -2421,6 +2422,10 @@ void GenericDevice<TInterface, Interfaces...>::updateDevice(const std::string& d
             }
             return;
         }
+
+        const Bool remoteUpdate = contextPtr.getUpdateParameters().getPropertyValue("RemoteUpdate");
+        if (const auto configPrivate = deviceConfig.template asPtrOrNull<IAddDeviceConfigPrivate>(true); configPrivate.assigned())
+            configPrivate.setRemote(remoteUpdate);
 
         DevicePtr device;
         if (mode == DeviceUpdateMode::Remap)

@@ -5715,6 +5715,49 @@ TEST_F(NativeDeviceModulesTest, RemoteAddDeviceWithoutCredentialsIsDeclinedByCmd
     ASSERT_EQ(server.getDevices().getCount(), 0u);
 }
 
+TEST_F(NativeDeviceModulesTest, RemoteLoadAsksOnlyProviderSupportingRemoteAdd)
+{
+    std::atomic<bool> remoteAddSupported{false};
+    std::atomic<int> requestCount{0};
+    const auto provider = FunctionCredentialProvider(Function([&](const StringPtr& method, const BaseObjectPtr& /*params*/) -> BaseObjectPtr
+    {
+        if (method == "getRemoteAddSupported")
+            return Dict<IString, IBaseObject>({{"Supported", Boolean(remoteAddSupported.load())}});
+
+        ++requestCount;
+        return Dict<IString, IBaseObject>({{"Credentials", CredentialDemoUserCredentials()}});
+    }));
+
+    const auto server = test_helpers::instanceBuilder().setModulePath("[[none]]").setCredentialProvider(provider).build();
+    AddCredentialDemoModule(server);
+    addNativeServerModule(server);
+    server.addServer("OpenDAQNativeStreaming", nullptr);
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    const auto serverDevice = AddServerDevice(client, "daq.nd://127.0.0.1");
+    const auto config = CreateSuppliedCredentialConfig(serverDevice, CredentialDemoConnectionString, "UserNamePassword", CredentialDemoUserCredentials());
+    const auto nestedDevice = serverDevice.addDevice(CredentialDemoConnectionString, config);
+    const auto clientSetup = client.saveConfiguration();
+    const auto serverSetup = server.saveConfiguration();
+    serverDevice.removeDevice(nestedDevice);
+    ASSERT_EQ(requestCount, 0);
+
+    client.loadConfiguration(clientSetup);
+    ASSERT_EQ(requestCount, 0);
+    ASSERT_EQ(server.getDevices().getCount(), 0u);
+
+    remoteAddSupported = true;
+    client.loadConfiguration(clientSetup);
+    ASSERT_EQ(requestCount, 1);
+    ASSERT_EQ(server.getDevices().getCount(), 1u);
+
+    remoteAddSupported = false;
+    server.removeDevice(server.getDevices()[0]);
+    server.loadConfiguration(serverSetup);
+    ASSERT_EQ(requestCount, 2);
+    ASSERT_EQ(server.getDevices().getCount(), 1u);
+}
+
 // The legacy form of a server below protocol 27 has no place for a supplied PIN, so the add fails instead of connecting anonymously
 TEST_F(NativeDeviceModulesTest, RemoteAddDeviceWithSuppliedPinAtProtocol26Throws)
 {

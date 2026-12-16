@@ -42,9 +42,9 @@ static DictPtr<IString, ITransportOption> advertisedOptions(const DictPtr<IStrin
     if (addressPort != UnsetPort && !findAtPort(capabilityOptions, addressPort).assigned())
         return advertised;
 
-    for (const auto& id : typeOptions.getKeyList())
+    for (const auto& [id, option] : typeOptions)
         if (capabilityOptions.hasKey(id))
-            advertised.set(id, capabilityOptions.get(id));
+            advertised.set(id, TransportOptionBuilderCopy(option).setPort(capabilityOptions.get(id).getPort()).build());
     return advertised;
 }
 

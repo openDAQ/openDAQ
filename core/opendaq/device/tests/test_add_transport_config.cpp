@@ -330,6 +330,21 @@ TEST_F(AddTransportConfigTest, CreateListsTypeOptionsFilteredByCapability)
     expectSelection(created, "plain", 8420);
 }
 
+TEST_F(AddTransportConfigTest, OnlyPortOfOptionIsTakenFromCapability)
+{
+    const auto typeOptions = TransportOptionsById({TestTransportOption("tls", 7421, SecurityMode::Encrypted, True)});
+    const auto capability = createCapability(TransportOptionsById({TestTransportOption("tls", 8421)}));
+
+    const auto listed = AddTransportConfigImpl::Create(typeOptions, capability).getTransportOption();
+    const auto resolved = createConfig(typeOptions).asPtr<IAddTransportConfigPrivate>().resolve(capability, -1);
+    for (const auto& option : {listed, resolved})
+    {
+        ASSERT_EQ(option.getPort(), 8421);
+        ASSERT_EQ(option.getSecurityMode(), SecurityMode::Encrypted);
+        ASSERT_TRUE(option.getCertificateRequired());
+    }
+}
+
 TEST_F(AddTransportConfigTest, CreateListsFirstTypeOptionAtResolvedPort)
 {
     const auto typeOptions = config.getAvailableTransportOptions();

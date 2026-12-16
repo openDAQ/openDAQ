@@ -440,7 +440,7 @@ TEST_F(NativeTlsTest, SavedWssSelectionConnectsAfterBindAndUpdate)
     const ModuleManagerUtilsPtr managerUtils = client.getModuleManager().asPtr<IModuleManagerUtils>();
     const auto bind = [&](const SerializedObjectPtr& savedConfig) { bound = managerUtils.createBoundAddDeviceConfig(savedConfig); };
     JsonDeserializer().callCustomProc(bind, json);
-    ASSERT_FALSE(bound.getConnectionString().assigned());
+    ASSERT_EQ(bound.getConnectionString(), "");
     ASSERT_EQ(bound.getTransportConfig().getTransportOption().getId(), WssOption);
 
     auto device = client.addDevice(deviceConnectionString, bound);

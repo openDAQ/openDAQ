@@ -1389,7 +1389,7 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceAppliesConnectionStringToAddDevic
     ASSERT_EQ(explicitOption.getPort(), 7421);
     ASSERT_EQ(lastConnectionString(), "tlsdev://x:7421");
     ASSERT_EQ(module->lastTransportOption.getPort(), 7421);
-    ASSERT_FALSE(addConfig.getConnectionString().assigned());
+    ASSERT_EQ(addConfig.getConnectionString(), "");
 
     const auto explicitPort = create(deviceInfo("tlsdev://"));
     explicitPort.getTransportConfig().setPort(7500);
@@ -1573,7 +1573,7 @@ TEST_F(ModuleManagerAddConfigTest, CreateAddStreamingConfig)
 
     const auto prefixOnly = utils.createAddStreamingConfig("free://");
     ASSERT_EQ(prefixOnly.getStreamingType().getId(), "free");
-    ASSERT_FALSE(prefixOnly.getConnectionString().assigned());
+    ASSERT_EQ(prefixOnly.getConnectionString(), "");
 
     module->addStreamingType("tlsstr", nullptr, streamingConfig(), typeTransportOptions());
     const DevicePtr owner = createWithImplementation<IDevice, ScanTestDevice>(NullContext(), nullptr, String("owner"));

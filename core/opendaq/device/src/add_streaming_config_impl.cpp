@@ -77,11 +77,7 @@ ErrCode AddStreamingConfigImpl::getConnectionString(IString** connectionString)
 {
     OPENDAQ_PARAM_NOT_NULL(connectionString);
 
-    return daqTry([&]
-    {
-        StringPtr value = objPtr.getPropertyValue(add_streaming_config::ConnectionString);
-        *connectionString = (value.getLength() > 0) ? value.detach() : nullptr;
-    });
+    return daqTry([&] { *connectionString = objPtr.getPropertyValue(add_streaming_config::ConnectionString).asPtr<IString>().detach(); });
 }
 
 ErrCode AddStreamingConfigImpl::getTypeConfig(IPropertyObject** config)

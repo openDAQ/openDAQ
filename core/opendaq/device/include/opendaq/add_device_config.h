@@ -59,7 +59,7 @@ DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfig, IBaseObject)
 
     /*!
      * @brief Gets the connection string of the device the config is created for.
-     * @param[out] connectionString The connection string, or nullptr when the config has none
+     * @param[out] connectionString The connection string, or an empty string when the config has none
      */
     virtual ErrCode INTERFACE_FUNC getConnectionString(IString** connectionString) = 0;
 

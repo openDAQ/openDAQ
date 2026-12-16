@@ -92,7 +92,7 @@ Int getAddressPort(const StringPtr& connectionString)
 
 StringPtr selectAddConnectionString(const StringPtr& connectionString, const StringPtr& configConnectionString)
 {
-    if (!configConnectionString.assigned())
+    if (configConnectionString.getLength() == 0)
         return connectionString;
     if (connectionString.getLength() == 0)
         return configConnectionString;

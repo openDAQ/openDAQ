@@ -88,11 +88,7 @@ ErrCode AddDeviceConfigImpl::getConnectionString(IString** connectionString)
 {
     OPENDAQ_PARAM_NOT_NULL(connectionString);
 
-    return daqTry([&]
-    {
-        StringPtr value = objPtr.getPropertyValue(add_device_config::ConnectionString);
-        *connectionString = (value.getLength() > 0) ? value.detach() : nullptr;
-    });
+    return daqTry([&] { *connectionString = objPtr.getPropertyValue(add_device_config::ConnectionString).asPtr<IString>().detach(); });
 }
 
 ErrCode AddDeviceConfigImpl::getTypeConfig(IPropertyObject** config)

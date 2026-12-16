@@ -130,14 +130,14 @@ TypePtr FindTypeByPrefix(const Types& types, const StringPtr& prefix)
 template <typename AddConfigPtr>
 StringPtr SelectConnectionString(const StringPtr& connectionString, const AddConfigPtr& addConfig)
 {
-    return selectAddConnectionString(connectionString, addConfig.assigned() ? addConfig.getConnectionString() : nullptr);
+    return selectAddConnectionString(connectionString, addConfig.assigned() ? addConfig.getConnectionString() : StringPtr(""));
 }
 
 // An add config without a connection string is a template, applied to a clone with the connection string
 template <typename PrivateInterface, typename AddConfigPtr>
 AddConfigPtr WithConnectionString(const AddConfigPtr& addConfig, const StringPtr& connectionString)
 {
-    if (addConfig.getConnectionString().assigned())
+    if (addConfig.getConnectionString().getLength() > 0)
         return addConfig;
 
     const AddConfigPtr clone = addConfig.template asPtr<IPropertyObjectInternal>(true).clone();
@@ -1871,7 +1871,7 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
 
     const AddStreamingConfigPtr unboundAddStreamingConfig = toAddStreamingConfig();
     const StringPtr streamingConnectionString = unboundAddStreamingConfig.getConnectionString();
-    if (!streamingConnectionString.assigned())
+    if (streamingConnectionString.getLength() == 0)
     {
         DAQ_THROW_EXCEPTION(InvalidParameterException, R"(A streaming connection string needs an address: "{}")", inputConnectionString);
     }

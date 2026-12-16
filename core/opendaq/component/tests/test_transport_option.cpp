@@ -31,7 +31,7 @@ TEST_F(TransportOptionTest, Defaults)
 {
     const auto option = TransportOptionBuilder("serial").build();
 
-    ASSERT_EQ(option.getPort(), 0);
+    ASSERT_EQ(option.getPort(), -1);
     ASSERT_EQ(option.getSecurityMode(), SecurityMode::None);
     ASSERT_FALSE(option.getCertificateRequired());
     ASSERT_EQ(option.getDescription(), "");

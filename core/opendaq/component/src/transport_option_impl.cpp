@@ -26,7 +26,7 @@ TransportOptionImpl::TransportOptionImpl()
                                                             {static_cast<Int>(SecurityMode::Encrypted), "Encrypted"}});
 
     Super::addProperty(StringPropertyBuilder(transport_option::Id, "").setReadOnly(true).build());
-    Super::addProperty(IntPropertyBuilder(transport_option::Port, 0).setReadOnly(true).build());
+    Super::addProperty(IntPropertyBuilder(transport_option::Port, -1).setReadOnly(true).build());
     Super::addProperty(SparseSelectionPropertyBuilder(transport_option::SecurityMode, securityModeNames, static_cast<Int>(SecurityMode::None))
                            .setReadOnly(true)
                            .build());

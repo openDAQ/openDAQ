@@ -154,6 +154,7 @@ AddConfigPtr WithConnectionString(const AddConfigPtr& addConfig, const StringPtr
 
 // With a transport config the transport option is passed with the port to connect at.
 // The connection string names that port, unless it names none and the port is the one of the type's first option.
+// It names no port when the option has none.
 inline ConnectionParamsBuilderPtr CreateConnectionParams(const StringPtr& connectionString,
                                                          const ComponentTypePtr& type,
                                                          const PropertyObjectPtr& typeConfig,
@@ -167,7 +168,9 @@ inline ConnectionParamsBuilderPtr CreateConnectionParams(const StringPtr& connec
     const Int port = transportConfig.getPort();
     const DictPtr<IString, ITransportOption> typeTransportOptions = type.getAvailableTransportOptions();
     const Int defaultPort = typeTransportOptions.get(typeTransportOptions.getKeyList().getItemAt(0)).getPort();
-    if (fields.port.has_value() || port != defaultPort)
+    if (port < 0)
+        fields.port.reset();
+    else if (fields.port.has_value() || port != defaultPort)
         fields.port = static_cast<uint16_t>(port);
     const auto transportOption = TransportOptionBuilderCopy(transportConfig.getTransportOption()).setPort(port).build();
     return paramsBuilder.setConnectionString(String(fields.toString())).setTransportOption(transportOption);
@@ -944,6 +947,8 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
 
             for (const auto& [_, option] : options)
             {
+                if (option.getPort() < 0)
+                    continue;
                 atPort->port = static_cast<uint16_t>(option.getPort());
                 if (atPort->toString() == connectionString.toStdString())
                     return true;

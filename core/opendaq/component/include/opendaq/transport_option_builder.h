@@ -27,7 +27,7 @@ BEGIN_NAMESPACE_OPENDAQ
 /*!
  * @brief Builds a transport option.
  *
- * The id is given when the builder is created and cannot be changed. The other fields default to port 0,
+ * The id is given when the builder is created and cannot be changed. The other fields default to port -1,
  * SecurityMode::None, no client certificate required and an empty description.
  */
 DECLARE_OPENDAQ_INTERFACE(ITransportOptionBuilder, IBaseObject)
@@ -49,8 +49,8 @@ DECLARE_OPENDAQ_INTERFACE(ITransportOptionBuilder, IBaseObject)
     // [returnSelf]
     /*!
      * @brief Sets the port of the option.
-     * @param port The default port on a component type, the served port on a server capability; 0 for a carrier
-     * without ports.
+     * @param port The default port on a component type, the served port on a server capability; -1 for an
+     * option without a port.
      */
     virtual ErrCode INTERFACE_FUNC setPort(Int port) = 0;
 

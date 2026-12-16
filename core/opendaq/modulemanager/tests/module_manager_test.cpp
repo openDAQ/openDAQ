@@ -1416,6 +1416,23 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceAppliesConnectionStringToAddDevic
     ASSERT_EQ(lastConnectionString(), "extdev://z:7500");
 }
 
+TEST_F(ModuleManagerAddConfigTest, CreateDeviceWithTransportOptionWithoutPort)
+{
+    module->addDeviceType("serialdev",
+                          nullptr,
+                          DeviceKind::Adapter,
+                          TransportOptionsById({TestTransportOption("plain", 7420), TransportOptionBuilder("serial").build()}));
+    const auto config = create(deviceInfo("serialdev://"));
+    config.getTransportConfig().setTransportOption("serial");
+
+    const ModuleManagerUtilsPtr utils = manager;
+    const auto parent = Component(NullContext(), nullptr, "parent");
+    utils.createDevice("serialdev://x", parent, config);
+    ASSERT_EQ(module->createdConnectionStrings, List<IString>("serialdev://x"));
+    ASSERT_EQ(module->lastTransportOption.getId(), "serial");
+    ASSERT_EQ(module->lastTransportOption.getPort(), -1);
+}
+
 TEST_F(ModuleManagerAddConfigTest, CreateDeviceConnectsAtConnectionStringPortOfUndiscoveredAddDeviceConfig)
 {
     module->addDeviceType("tlsdev", nullptr, DeviceKind::Adapter, typeTransportOptions());

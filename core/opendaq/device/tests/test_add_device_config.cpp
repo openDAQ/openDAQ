@@ -220,12 +220,6 @@ TEST_F(AddDeviceConfigTest, TransportConfigListsFirstTypeOptionAtPortOfCapabilit
 
     const auto fromType = AddDeviceConfig(deviceTypes.get("dev"), nullptr, true);
     ASSERT_EQ(fromType.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, nullptr, capabilities).getTransportConfig().getPort(), 7500);
-
-    const auto atAddressPort = AddDeviceConfig(deviceTypes.get("dev"), nullptr, true, createDeviceInfo("dev://h:7600"));
-    ASSERT_EQ(atAddressPort.getTransportConfig().getAvailableTransportOptions().get("plain").getPort(), 7600);
-    ASSERT_EQ(atAddressPort.getTransportConfig().getAvailableTransportOptions().get("ws-tls").getPort(), 7421);
-    const auto atCapabilityPort = AddDeviceConfig(deviceTypes.get("dev"), nullptr, true, createDeviceInfo("dev://h:7600", capabilities));
-    ASSERT_EQ(atCapabilityPort.getTransportConfig().getPort(), 7500);
 }
 
 TEST_F(AddDeviceConfigTest, ConnectionStringIsReadOnlyAndNotSaved)
@@ -378,7 +372,8 @@ TEST_F(AddDeviceConfigTest, ConnectionStringSetsDefaults)
 
     const auto typePortWithCapability = transportConfigFor("dev://127.0.0.1:7420", capabilities);
     ASSERT_EQ(typePortWithCapability.getTransportOption().getId(), "plain");
-    ASSERT_EQ(typePortWithCapability.getPort(), 7500);
+    ASSERT_EQ(typePortWithCapability.getPort(), 7420);
+    ASSERT_EQ(typePortWithCapability.getAvailableTransportOptions().get("ws-tls").getPort(), 7421);
     ASSERT_FALSE(typePortWithCapability.asPtr<IAddTransportConfigPrivate>().isPortSet());
 }
 

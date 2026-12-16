@@ -25,6 +25,61 @@ static bool hasOptions(const ServerCapabilityPtr& capability)
 {
     return capability.assigned() && capability.getAvailableTransportOptions().getCount() > 0;
 }
+
+static TransportOptionPtr findAtPort(const DictPtr<IString, ITransportOption>& options, Int port)
+{
+    for (const auto& [_, option] : options)
+        if (option.getPort() == port)
+            return option;
+
+    return nullptr;
+}
+
+// The type's options that the capability lists, at its ports. Empty when the connection string names another server by its port.
+static DictPtr<IString, ITransportOption> advertisedOptions(const DictPtr<IString, ITransportOption>& typeOptions,
+                                                            const ServerCapabilityPtr& capability,
+                                                            Int addressPort)
+{
+    auto advertised = Dict<IString, ITransportOption>();
+    if (!capability.assigned())
+        return advertised;
+
+    const auto capabilityOptions = capability.getAvailableTransportOptions();
+    if (addressPort != UnsetPort && !findAtPort(capabilityOptions, addressPort).assigned())
+        return advertised;
+
+    for (const auto& id : typeOptions.getKeyList())
+        if (capabilityOptions.hasKey(id))
+            advertised.set(id, capabilityOptions.get(id));
+    return advertised;
+}
+
+static TransportOptionPtr resolveOption(const DictPtr<IString, ITransportOption>& typeOptions,
+                                        const ServerCapabilityPtr& capability,
+                                        Int addressPort,
+                                        const StringPtr& explicitOption = nullptr,
+                                        Int explicitPort = UnsetPort)
+{
+    auto options = advertisedOptions(typeOptions, capability, addressPort);
+    if (options.getCount() == 0)
+    {
+        const auto first = firstValue(typeOptions);
+        Int port = addressPort;
+        if (port == UnsetPort && capability.assigned() && capability.getAvailableTransportOptions().getCount() == 0)
+            port = capability.getPort();
+        options.set(first.getId(), (port == UnsetPort) ? first : TransportOptionBuilderCopy(first).setPort(port).build());
+    }
+
+    TransportOptionPtr option;
+    if (explicitOption.assigned())
+        option = options.hasKey(explicitOption) ? options.get(explicitOption) : typeOptions.get(explicitOption);
+    else if (addressPort != UnsetPort)
+        option = findAtPort(options, addressPort);
+    if (!option.assigned())
+        option = firstValue(options);
+
+    return (explicitPort == UnsetPort) ? option : TransportOptionBuilderCopy(option).setPort(explicitPort).build();
+}
 }
 
 AddTransportConfigImpl::AddTransportConfigImpl(const DictPtr<IString, ITransportOption>& transportOptions)
@@ -130,6 +185,27 @@ ErrCode AddTransportConfigImpl::isTransportOptionSet(Bool* isSet)
     return OPENDAQ_SUCCESS;
 }
 
+ErrCode AddTransportConfigImpl::resolve(IServerCapability* capability, Int addressPort, ITransportOption** resolved)
+{
+    OPENDAQ_PARAM_NOT_NULL(resolved);
+
+    return daqTry([&]
+    {
+        auto lock = getRecursiveConfigLock2();
+        Bool optionSet;
+        checkErrorInfo(isTransportOptionSet(&optionSet));
+        Bool portSet;
+        checkErrorInfo(isPortSet(&portSet));
+
+        const StringPtr explicitOption = optionSet ? objPtr.getPropertyValue(add_transport_config::TransportOption) : nullptr;
+        const Int explicitPort =
+            portSet ? static_cast<Int>(objPtr.getPropertyValue(add_transport_config::Port)) : add_transport_config::UnsetPort;
+        *resolved = add_transport_config::resolveOption(
+                        nested_transport_options::get(objPtr), capability, addressPort, explicitOption, explicitPort)
+                        .detach();
+    });
+}
+
 ErrCode AddTransportConfigImpl::clone(IPropertyObject** cloned)
 {
     OPENDAQ_PARAM_NOT_NULL(cloned);
@@ -214,25 +290,18 @@ AddTransportConfigPtr AddTransportConfigImpl::Create(const DictPtr<IString, ITra
                                                      const ServerCapabilityPtr& capability,
                                                      Int addressPort)
 {
-    const auto listedOptions = [&]() -> DictPtr<IString, ITransportOption>
+    if (!typeOptions.assigned() || typeOptions.getCount() == 0)
+        return nullptr;
+
+    auto options = add_transport_config::advertisedOptions(typeOptions, capability, addressPort);
+    if (options.getCount() == 0)
     {
-        if (!typeOptions.assigned())
-            return Dict<IString, ITransportOption>();
-
-        const auto advertised = advertisedOptions(typeOptions, capability, addressPort);
-        if (advertised.getCount() == 0)
-            return typeOptions;
-        if (add_transport_config::hasOptions(capability))
-            return advertised;
-
-        auto options = Dict<IString, ITransportOption>();
         for (const auto& [id, option] : typeOptions)
-            options.set(id, advertised.hasKey(id) ? advertised.get(id) : option);
-        return options;
-    };
-
-    const auto options = listedOptions();
-    return (options.getCount() > 0) ? createWithImplementation<IAddTransportConfig, AddTransportConfigImpl>(options) : nullptr;
+            options.set(id, option);
+        const auto first = add_transport_config::resolveOption(typeOptions, capability, addressPort);
+        options.set(first.getId(), first);
+    }
+    return createWithImplementation<IAddTransportConfig, AddTransportConfigImpl>(options);
 }
 
 AddTransportConfigPtr AddTransportConfigImpl::Bind(const SerializedObjectPtr& saved,

@@ -46,6 +46,7 @@ public:
 
     ErrCode INTERFACE_FUNC isPortSet(Bool* isSet) override;
     ErrCode INTERFACE_FUNC isTransportOptionSet(Bool* isSet) override;
+    ErrCode INTERFACE_FUNC resolve(IServerCapability* capability, Int addressPort, ITransportOption** resolved) override;
 
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
 
@@ -61,12 +62,9 @@ public:
      * @param capability The server capability that matches the type, or null
      * @param addressPort The port of the connection string that addresses the device, or -1
      *
-     * A capability with transport options advertises the type's options it lists, at its ports.
-     * A capability without transport options advertises the type's first option at its port, when it has one.
-     * Otherwise the type's first option is advertised at the address port, when there is one.
-     * The config lists the advertised options in the type's order.
-     * Unless the capability has transport options, the config lists the type's other options too.
-     * The config lists all of the type's options when nothing is advertised.
+     * A capability with transport options lists the type's options it advertises, at its ports and in the type's order.
+     * Otherwise the config lists all of the type's options, the first at the port `IAddTransportConfigPrivate::resolve` gives it.
+     * The capability is ignored as `IAddTransportConfigPrivate::resolve` ignores it.
      * The result is null only when the type has no options.
      */
     static AddTransportConfigPtr Create(const DictPtr<IString, ITransportOption>& typeOptions,
@@ -116,7 +114,7 @@ public:
      * The option stays implicit when that is the first listed option.
      * An explicit port that is advertised becomes implicit.
      * An explicit port that isn't advertised is kept.
-     * The options a capability advertises are those `Create` describes, but never at the address port.
+     * The options a capability advertises are those `IAddTransportConfigPrivate::resolve` describes.
      * The port is never compared with the type's port.
      */
     static void FollowCapabilityPort(const AddTransportConfigPtr& config, const ServerCapabilityPtr& capability, Int addressPort = -1);

@@ -216,6 +216,25 @@ TEST_F(AddTransportConfigTest, CreateListsTypeOptionsFilteredByCapability)
     expectSelection(created, "plain", 8420);
 }
 
+TEST_F(AddTransportConfigTest, CreateListsFirstTypeOptionAtResolvedPort)
+{
+    const auto typeOptions = config.getAvailableTransportOptions();
+    const auto expectFirstOptionAt = [&](const ServerCapabilityPtr& capability, Int addressPort, Int port)
+    {
+        const auto created = AddTransportConfigImpl::Create(typeOptions, capability, addressPort);
+        const auto options = created.getAvailableTransportOptions();
+        ASSERT_EQ(options.getKeyList(), List<IString>("plain", "ws-tls"));
+        ASSERT_EQ(options.get("ws-tls").getPort(), 7421);
+        expectSelection(created, "plain", port);
+        expectPortSet(created, false);
+        expectTransportOptionSet(created, false);
+    };
+
+    expectFirstOptionAt(createCapability(8500), -1, 8500);
+    expectFirstOptionAt(nullptr, 7500, 7500);
+    expectFirstOptionAt(createCapability(createOptions({{"ws-tls", 8421}})), 7500, 7500);
+}
+
 TEST_F(AddTransportConfigTest, CreateWithoutTypeOptionsReturnsNull)
 {
     ASSERT_FALSE(AddTransportConfigImpl::Create(Dict<IString, ITransportOption>()).assigned());
@@ -347,6 +366,69 @@ TEST_F(AddTransportConfigTest, BindKeepsSelectionAndPort)
 
     loaded.setTransportOption("plain");
     expectSelection(loaded, "plain", 7501);
+}
+
+TEST_F(AddTransportConfigTest, Resolve)
+{
+    const auto none = ServerCapabilityPtr();
+    const auto both = createCapability(createOptions({{"ws-tls", 8421}, {"plain", 8420}}));
+    const auto plainOnly = createCapability(createOptions({{"plain", 8420}}));
+    const auto tlsOnly = createCapability(createOptions({{"ws-tls", 8421}}));
+    const auto portOnly = createCapability(8500);
+    const auto unknownFirst = createCapability(createOptions({{"other", 8400}, {"plain", 8420}}));
+    const auto unknownOnly = createCapability(createOptions({{"other", 8400}}));
+    const auto withoutPort = createCapability(createOptions({{"plain", -1}, {"ws-tls", 8421}}));
+
+    struct Case
+    {
+        std::string name;
+        ServerCapabilityPtr capability;
+        Int addressPort;
+        std::string option;
+        Int port;
+        std::string expectedOption;
+        Int expectedPort;
+    };
+    const std::vector<Case> cases = {
+        {"nothing known", none, -1, "", -1, "plain", 7420},
+        {"address port goes to the first option", none, 7500, "", -1, "plain", 7500},
+        {"address port goes to the explicit first option", none, 7500, "plain", -1, "plain", 7500},
+        {"address port does not go to another option", none, 7500, "ws-tls", -1, "ws-tls", 7421},
+        {"type port of another option selects nothing", none, 7421, "", -1, "plain", 7421},
+        {"explicit port without capability", none, 9000, "ws-tls", 9000, "ws-tls", 9000},
+        {"first advertised option in the type's order", both, -1, "", -1, "plain", 8420},
+        {"option advertised at the address port", both, 8421, "", -1, "ws-tls", 8421},
+        {"explicit option at its advertised port", both, 8420, "ws-tls", -1, "ws-tls", 8421},
+        {"explicit first option at its advertised port", both, 8421, "plain", -1, "plain", 8420},
+        {"explicit port of another option", both, 8420, "plain", 8421, "plain", 8421},
+        {"explicit port nobody advertises", both, 8421, "plain", 9000, "plain", 9000},
+        {"address port the capability does not have", both, 17420, "", -1, "plain", 17420},
+        {"first option not advertised", tlsOnly, -1, "", -1, "ws-tls", 8421},
+        {"explicit first option not advertised", tlsOnly, 8421, "plain", -1, "plain", 7420},
+        {"explicit option not advertised", plainOnly, 8420, "ws-tls", -1, "ws-tls", 7421},
+        {"explicit option not advertised, with explicit port", plainOnly, 8420, "ws-tls", 9000, "ws-tls", 9000},
+        {"capability with only a port", portOnly, -1, "", -1, "plain", 8500},
+        {"capability with only a port, other option", portOnly, -1, "ws-tls", -1, "ws-tls", 7421},
+        {"capability with only another port", portOnly, 7421, "", -1, "plain", 7421},
+        {"address port of an option the type does not have", unknownFirst, 8400, "", -1, "plain", 8420},
+        {"no common option", unknownOnly, 8400, "", -1, "plain", 8400},
+        {"advertised option without a port", withoutPort, -1, "", -1, "plain", -1},
+    };
+
+    for (const auto& c : cases)
+    {
+        SCOPED_TRACE(c.name);
+        const auto resolving = createConfig(config.getAvailableTransportOptions());
+        if (!c.option.empty())
+            resolving.setTransportOption(c.option);
+        resolving.setPort(c.port);
+        const auto before = serialize(resolving);
+
+        const auto resolved = resolving.asPtr<IAddTransportConfigPrivate>().resolve(c.capability, c.addressPort);
+        EXPECT_EQ(resolved.getId(), c.expectedOption);
+        EXPECT_EQ(resolved.getPort(), c.expectedPort);
+        EXPECT_EQ(serialize(resolving), before);
+    }
 }
 
 TEST_F(AddTransportConfigTest, FollowCapabilityPortResolvesAdvertisedPort)

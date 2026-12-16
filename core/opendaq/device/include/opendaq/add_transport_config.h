@@ -41,8 +41,9 @@ BEGIN_NAMESPACE_OPENDAQ
  * An implicit option reads as the first listed option.
  * An implicit port reads as the port of the selected option, so it follows the selection.
  * Writing a port other than -1 makes it explicit, also when it equals the option's port, and makes the shown option explicit too.
- * Selecting another option keeps an explicit port.
- * Selecting null or clearing `TransportOption` makes the option and the port implicit again.
+ * Selecting another option keeps an explicit port, unless the option has no port.
+ * While an option without a port is selected, `Port` is not visible and can't be made explicit.
+ * Selecting null or an empty string, or clearing `TransportOption`, makes the option and the port implicit again.
  * Writing -1 or clearing `Port` makes only the port implicit again.
  *
  * `AvailableTransportOptions` holds one object per listed option, named by its ID.
@@ -89,7 +90,7 @@ DECLARE_OPENDAQ_INTERFACE(IAddTransportConfig, IBaseObject)
 
     /*!
      * @brief Selects a listed transport option.
-     * @param id The ID of the option, or null to make the option and the port implicit again
+     * @param id The ID of the option, or null or an empty string to make the option and the port implicit again
      * @retval OPENDAQ_ERR_NOTFOUND when no listed option has the ID.
      */
     virtual ErrCode INTERFACE_FUNC setTransportOption(IString* id) = 0;
@@ -104,6 +105,7 @@ DECLARE_OPENDAQ_INTERFACE(IAddTransportConfig, IBaseObject)
      * @brief Sets the port to connect at, whichever option is selected.
      * @param port The port, or -1 to make the port follow the selected option again
      * @retval OPENDAQ_ERR_INVALIDPARAMETER when the port is neither -1 nor between 0 and 65535.
+     * @retval OPENDAQ_ERR_INVALIDSTATE when the port is not -1 and the selected option has no port.
      */
     virtual ErrCode INTERFACE_FUNC setPort(Int port) = 0;
 

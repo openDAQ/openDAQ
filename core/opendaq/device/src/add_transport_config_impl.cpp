@@ -16,6 +16,8 @@ static const char* PropValuesKey = "propValues";
 
 static constexpr const char* UnsetTransportOption = "";
 static constexpr Int UnsetPort = -1;
+// The port of a transport option that has none
+static constexpr Int NoPort = -1;
 static constexpr Int MaxPort = 65535;
 
 static TransportOptionPtr findAtPort(const DictPtr<IString, ITransportOption>& options, Int port)
@@ -59,6 +61,14 @@ static TransportOptionPtr resolveOption(const DictPtr<IString, ITransportOption>
         Int port = addressPort;
         if (port == UnsetPort && capability.assigned() && capability.getAvailableTransportOptions().getCount() == 0)
             port = capability.getPort();
+
+        if (port != UnsetPort && first.getPort() == NoPort)
+        {
+            DAQ_THROW_EXCEPTION(InvalidParameterException,
+                                R"(Transport option "{}" has no port, but port {} is given)",
+                                first.getId(),
+                                port);
+        }
         options.set(first.getId(), (port == UnsetPort) ? first : TransportOptionBuilderCopy(first).setPort(port).build());
     }
 
@@ -94,6 +104,7 @@ AddTransportConfigImpl::AddTransportConfigImpl(const DictPtr<IString, ITransport
     Super::addProperty(IntPropertyBuilder(add_transport_config::Port, add_transport_config::UnsetPort)
                            .setMinValue(add_transport_config::UnsetPort)
                            .setMaxValue(add_transport_config::MaxPort)
+                           .setVisible(EvalValue(fmt::format("${} >= 0", add_transport_config::Port)))
                            .build());
     Super::addProperty(ObjectPropertyBuilder(nested_transport_options::AvailableTransportOptions, container).setReadOnly(true).build());
     addEventHandlers();
@@ -118,7 +129,7 @@ ErrCode AddTransportConfigImpl::getAvailableTransportOptions(IDict** transportOp
 
 ErrCode AddTransportConfigImpl::setTransportOption(IString* id)
 {
-    if (id == nullptr)
+    if (id == nullptr || StringPtr::Borrow(id).getLength() == 0)
         return Super::clearPropertyValue(String(add_transport_config::TransportOption));
 
     return Super::setPropertyValue(String(add_transport_config::TransportOption), id);
@@ -163,12 +174,13 @@ ErrCode AddTransportConfigImpl::resolve(IServerCapability* capability, Int addre
     {
         auto lock = getRecursiveConfigLock2();
         // The stored values, as an implicit option or port reads as the one it follows
-        const auto& values = getCloneParameters().propValues;
-        const auto option = values.find(add_transport_config::TransportOption);
-        const auto port = values.find(add_transport_config::Port);
+        BaseObjectPtr option;
+        checkErrorInfoExcept(readLocalValue(add_transport_config::TransportOption, option), OPENDAQ_ERR_NOTFOUND);
+        BaseObjectPtr port;
+        checkErrorInfoExcept(readLocalValue(add_transport_config::Port, port), OPENDAQ_ERR_NOTFOUND);
 
-        const StringPtr explicitOption = (option != values.end()) ? option->second.asPtr<IString, StringPtr>() : nullptr;
-        const Int explicitPort = (port != values.end()) ? static_cast<Int>(port->second) : add_transport_config::UnsetPort;
+        const StringPtr explicitOption = option.assigned() ? option.asPtr<IString, StringPtr>() : nullptr;
+        const Int explicitPort = port.assigned() ? static_cast<Int>(port) : add_transport_config::UnsetPort;
 
         *resolved = add_transport_config::resolveOption(
                         nested_transport_options::get(objPtr), capability, addressPort, explicitOption, explicitPort)
@@ -270,17 +282,30 @@ void AddTransportConfigImpl::addEventHandlers()
             args.setValue(sender.asPtr<IAddTransportConfig>().getTransportOption().getPort());
     };
 
-    // An explicit port needs an explicit option
+    // An explicit port needs an explicit option that has a port
     objPtr.getOnPropertyValueWrite(add_transport_config::Port) += [](const PropertyObjectPtr& sender, const PropertyValueEventArgsPtr& args)
     {
-        if (args.getValue() != add_transport_config::UnsetPort)
-            sender.setPropertyValue(add_transport_config::TransportOption, sender.getPropertyValue(add_transport_config::TransportOption));
+        if (args.getValue() == add_transport_config::UnsetPort)
+            return;
+
+        const auto option = sender.asPtr<IAddTransportConfig>().getTransportOption();
+        if (option.getPort() == add_transport_config::NoPort)
+        {
+            DAQ_THROW_EXCEPTION(InvalidStateException, R"(Transport option "{}" has no port to set)", option.getId());
+        }
+        sender.setPropertyValue(add_transport_config::TransportOption, option.getId());
     };
 
     objPtr.getOnPropertyValueWrite(add_transport_config::TransportOption) +=
         [](const PropertyObjectPtr& sender, const PropertyValueEventArgsPtr& args)
     {
-        if (args.getPropertyEventType() == PropertyEventType::Clear)
+        const auto hasPort = [&]
+        {
+            const StringPtr id = args.getValue();
+            return nested_transport_options::get(sender).get(id).getPort() != add_transport_config::NoPort;
+        };
+
+        if (args.getPropertyEventType() == PropertyEventType::Clear || !hasPort())
             sender.clearPropertyValue(add_transport_config::Port);
     };
 }
@@ -309,7 +334,10 @@ ErrCode get(const PropertyObjectPtr& owner, IAddTransportConfig** config, const 
     });
 }
 
-ErrCode checkSavedOption(ISerializedObject* nestingSaved, const PropertyObjectPtr& owner, const StringPtr& propertyName)
+ErrCode checkSavedOption(ISerializedObject* nestingSaved,
+                         const PropertyObjectPtr& owner,
+                         const ComponentTypePtr& type,
+                         const StringPtr& propertyName)
 {
     OPENDAQ_PARAM_NOT_NULL(nestingSaved);
 
@@ -332,10 +360,19 @@ ErrCode checkSavedOption(ISerializedObject* nestingSaved, const PropertyObjectPt
         const StringPtr id = values.readString(add_transport_config::TransportOption);
         AddTransportConfigPtr config;
         checkErrorInfo(get(owner, &config, propertyName));
-        if (!config.assigned() || !config.getAvailableTransportOptions().hasKey(id))
-        {
-            DAQ_THROW_EXCEPTION(NotFoundException, R"(Transport option "{}" is not available)", id);
-        }
+        const auto options = config.assigned() ? config.getAvailableTransportOptions() : Dict<IString, ITransportOption>();
+        if (options.hasKey(id))
+            return;
+
+        std::string supported;
+        for (const auto& optionId : options.getKeyList())
+            supported += (supported.empty() ? "" : ", ") + optionId.toStdString();
+
+        DAQ_THROW_EXCEPTION(NotFoundException,
+                            R"(Saved transport option "{}" is not supported by type "{}" (supported: {}))",
+                            id,
+                            type.getId(),
+                            supported.empty() ? "none" : supported);
     });
 }
 }

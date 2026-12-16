@@ -130,14 +130,14 @@ TypePtr FindTypeByPrefix(const Types& types, const StringPtr& prefix)
 template <typename AddConfigPtr>
 StringPtr SelectConnectionString(const StringPtr& connectionString, const AddConfigPtr& addConfig)
 {
-    return selectAddConnectionString(connectionString, addConfig.assigned() ? addConfig.getConnectionString() : nullptr);
+    return selectAddConnectionString(connectionString, addConfig.assigned() ? addConfig.getConnectionString() : StringPtr(""));
 }
 
 // An add config without a connection string is a template, applied to a clone with the connection string
 template <typename PrivateInterface, typename AddConfigPtr>
 AddConfigPtr WithConnectionString(const AddConfigPtr& addConfig, const StringPtr& connectionString)
 {
-    if (addConfig.getConnectionString().assigned())
+    if (addConfig.getConnectionString().getLength() > 0)
         return addConfig;
 
     const AddConfigPtr clone = addConfig.template asPtr<IPropertyObjectInternal>(true).clone();
@@ -940,26 +940,32 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     // Find the discovered device and its capabilities. A capability with transport options is also found at the port of each option.
     const auto listsConnectionString = [](const ServerCapabilityPtr& capability, const StringPtr& connectionString)
     {
-        const DictPtr<IString, ITransportOption> options = capability.getAvailableTransportOptions();
-        const auto isConnectionString = [&connectionString, &options](const StringPtr& str)
+        // Discovered connection strings end with the path "/", typed ones usually have none
+        const auto normalizeAddress = [](const StringPtr& str, Int port = -1)
         {
-            if (str == connectionString)
+            auto fields = utils::ConnectionStringFields::tryParse(str.toStdString());
+            if (!fields.has_value())
+                return str.toStdString();
+
+            if (fields->path == "/")
+                fields->path.clear();
+            if (port >= 0 && !fields->isSmart() && fields->addressKind != utils::AddressKind::Unknown)
+                fields->port = static_cast<uint16_t>(port);
+            return fields->toString();
+        };
+
+        const DictPtr<IString, ITransportOption> options = capability.getAvailableTransportOptions();
+        const std::string address = normalizeAddress(connectionString);
+        const auto isConnectionString = [&normalizeAddress, &address, &options](const StringPtr& str)
+        {
+            if (normalizeAddress(str) == address)
                 return true;
             if (!options.assigned())
                 return false;
 
-            auto atPort = utils::ConnectionStringFields::tryParse(str.toStdString());
-            if (!atPort.has_value() || atPort->isSmart() || atPort->addressKind == utils::AddressKind::Unknown)
-                return false;
-
             for (const auto& [_, option] : options)
-            {
-                if (option.getPort() < 0)
-                    continue;
-                atPort->port = static_cast<uint16_t>(option.getPort());
-                if (atPort->toString() == connectionString.toStdString())
+                if (normalizeAddress(str, option.getPort()) == address)
                     return true;
-            }
             return false;
         };
         const ListPtr<IString> connectionStrings = capability.getConnectionStrings();
@@ -1865,7 +1871,7 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
 
     const AddStreamingConfigPtr unboundAddStreamingConfig = toAddStreamingConfig();
     const StringPtr streamingConnectionString = unboundAddStreamingConfig.getConnectionString();
-    if (!streamingConnectionString.assigned())
+    if (streamingConnectionString.getLength() == 0)
     {
         DAQ_THROW_EXCEPTION(InvalidParameterException, R"(A streaming connection string needs an address: "{}")", inputConnectionString);
     }

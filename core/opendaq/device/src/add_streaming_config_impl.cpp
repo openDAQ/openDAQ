@@ -77,11 +77,7 @@ ErrCode AddStreamingConfigImpl::getConnectionString(IString** connectionString)
 {
     OPENDAQ_PARAM_NOT_NULL(connectionString);
 
-    return daqTry([&]
-    {
-        StringPtr value = objPtr.getPropertyValue(add_streaming_config::ConnectionString);
-        *connectionString = (value.getLength() > 0) ? value.detach() : nullptr;
-    });
+    return daqTry([&] { *connectionString = objPtr.getPropertyValue(add_streaming_config::ConnectionString).asPtr<IString>().detach(); });
 }
 
 ErrCode AddStreamingConfigImpl::getTypeConfig(IPropertyObject** config)
@@ -175,7 +171,7 @@ ErrCode AddStreamingConfigImpl::clone(IPropertyObject** cloned)
 ErrCode AddStreamingConfigImpl::updateInternal(ISerializedObject* obj, IBaseObject* context)
 {
     // Checked first, so that an unlisted transport option changes nothing
-    OPENDAQ_RETURN_IF_FAILED(nested_transport_config::checkSavedOption(obj, objPtr));
+    OPENDAQ_RETURN_IF_FAILED(nested_transport_config::checkSavedOption(obj, objPtr, streamingType));
     return Super::updateInternal(obj, context);
 }
 

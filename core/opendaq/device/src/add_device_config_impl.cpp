@@ -88,11 +88,7 @@ ErrCode AddDeviceConfigImpl::getConnectionString(IString** connectionString)
 {
     OPENDAQ_PARAM_NOT_NULL(connectionString);
 
-    return daqTry([&]
-    {
-        StringPtr value = objPtr.getPropertyValue(add_device_config::ConnectionString);
-        *connectionString = (value.getLength() > 0) ? value.detach() : nullptr;
-    });
+    return daqTry([&] { *connectionString = objPtr.getPropertyValue(add_device_config::ConnectionString).asPtr<IString>().detach(); });
 }
 
 ErrCode AddDeviceConfigImpl::getTypeConfig(IPropertyObject** config)
@@ -233,7 +229,7 @@ ErrCode AddDeviceConfigImpl::setConnectionString(IString* connectionString)
 ErrCode AddDeviceConfigImpl::updateInternal(ISerializedObject* obj, IBaseObject* context)
 {
     // Checked first, so that an unlisted option in the device's own transport config changes nothing
-    OPENDAQ_RETURN_IF_FAILED(nested_transport_config::checkSavedOption(obj, objPtr));
+    OPENDAQ_RETURN_IF_FAILED(nested_transport_config::checkSavedOption(obj, objPtr, deviceType));
     return Super::updateInternal(obj, context);
 }
 

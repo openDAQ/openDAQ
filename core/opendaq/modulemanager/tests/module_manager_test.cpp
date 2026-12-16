@@ -1389,7 +1389,7 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceAppliesConnectionStringToAddDevic
     ASSERT_EQ(explicitOption.getPort(), 7421);
     ASSERT_EQ(lastConnectionString(), "tlsdev://x:7421");
     ASSERT_EQ(module->lastTransportOption.getPort(), 7421);
-    ASSERT_FALSE(addConfig.getConnectionString().assigned());
+    ASSERT_EQ(addConfig.getConnectionString(), "");
 
     const auto explicitPort = create(deviceInfo("tlsdev://"));
     explicitPort.getTransportConfig().setPort(7500);
@@ -1402,6 +1402,7 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceAppliesConnectionStringToAddDevic
     const auto capability = ServerCapability("tlsdev0", "tlsdev0", cfg)
                                 .setPrefix("tlsdev")
                                 .addConnectionString("tlsdev://fe80::1")
+                                .addConnectionString("tlsdev://w:7420/")
                                 .setConnectionString("tlsdev://y:7420")
                                 .setAvailableTransportOptions(advertised);
     const auto info = DeviceInfo("tlsdev://y:7420");
@@ -1422,6 +1423,10 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceAppliesConnectionStringToAddDevic
     const auto otherAdvertisedPort = storedTransportConfig("tlsdev://y:8421");
     ASSERT_EQ(otherAdvertisedPort.getTransportOption().getId(), "ws-tls");
     ASSERT_EQ(otherAdvertisedPort.getPort(), 7421);
+    ASSERT_EQ(module->lastTransportOption.getPort(), 8421);
+
+    const auto discoveredWithPath = storedTransportConfig("tlsdev://w:8421");
+    ASSERT_EQ(discoveredWithPath.getTransportOption().getId(), "ws-tls");
     ASSERT_EQ(module->lastTransportOption.getPort(), 8421);
 
     const auto implicitTemplate = create(deviceInfo("tlsdev://"));
@@ -1568,7 +1573,7 @@ TEST_F(ModuleManagerAddConfigTest, CreateAddStreamingConfig)
 
     const auto prefixOnly = utils.createAddStreamingConfig("free://");
     ASSERT_EQ(prefixOnly.getStreamingType().getId(), "free");
-    ASSERT_FALSE(prefixOnly.getConnectionString().assigned());
+    ASSERT_EQ(prefixOnly.getConnectionString(), "");
 
     module->addStreamingType("tlsstr", nullptr, streamingConfig(), typeTransportOptions());
     const DevicePtr owner = createWithImplementation<IDevice, ScanTestDevice>(NullContext(), nullptr, String("owner"));

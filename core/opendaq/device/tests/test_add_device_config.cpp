@@ -163,7 +163,7 @@ TEST_F(AddDeviceConfigTest, Defaults)
     ASSERT_EQ(config.getDeviceType(), deviceType);
     ASSERT_EQ(config.asPtr<IPropertyObject>().getPropertyValue("DeviceType"), "dev");
     ASSERT_TRUE(config.asPtr<IPropertyObject>().getProperty("DeviceType").getReadOnly());
-    ASSERT_FALSE(config.getConnectionString().assigned());
+    ASSERT_EQ(config.getConnectionString(), "");
     ASSERT_EQ(config.getTypeConfig().getPropertyValue("Port"), 7420);
     ASSERT_EQ(config.getPrimaryAddressType(), AddressType::IPv4);
     ASSERT_FALSE(config.getScanOnAdd());
@@ -236,7 +236,7 @@ TEST_F(AddDeviceConfigTest, ConnectionStringIsReadOnlyAndNotSaved)
     ASSERT_EQ(deserialized.getConnectionString(), "dev://host/path");
 
     ASSERT_EQ(serializeForUpdate(config).find("ConnectionString"), std::string::npos);
-    ASSERT_FALSE(config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, nullptr).getConnectionString().assigned());
+    ASSERT_EQ(config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, nullptr).getConnectionString(), "");
 }
 
 TEST_F(AddDeviceConfigTest, ConnectionStringIsNormalised)
@@ -672,7 +672,7 @@ TEST_F(AddDeviceConfigTest, StandaloneStreamingConfig)
     ASSERT_EQ(standalone.getStreamingType(), streamingType);
     ASSERT_EQ(standalone.getTypeConfig().getPropertyValue("Id"), "a");
     ASSERT_FALSE(standalone.getTransportConfig().assigned());
-    ASSERT_FALSE(standalone.getConnectionString().assigned());
+    ASSERT_EQ(standalone.getConnectionString(), "");
 }
 
 TEST_F(AddDeviceConfigTest, StreamingConfigConnectionStringIsReadOnlyAndNotSaved)
@@ -727,7 +727,7 @@ TEST_F(AddDeviceConfigTest, StreamingConfigConnectionStringWithOtherPrefixChange
     const auto config = AddStreamingConfig(createStreamingType("a"));
     ASSERT_THROW(config.asPtr<IAddStreamingConfigPrivate>().setConnectionString("other://host?Id=changed"), InvalidParameterException);
     ASSERT_EQ(config.getTypeConfig().getPropertyValue("Id"), "a");
-    ASSERT_FALSE(config.getConnectionString().assigned());
+    ASSERT_EQ(config.getConnectionString(), "");
 }
 
 TEST_F(AddDeviceConfigTest, StreamingTransportConfigListsTypeOptionsTheCapabilityLists)

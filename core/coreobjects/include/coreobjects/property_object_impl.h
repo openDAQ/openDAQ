@@ -323,6 +323,11 @@ protected:
 
     ErrCode addCoreProperty(IProperty* property);
 
+    // Gets the property value, if stored in local value dictionary (propValues)
+    // Parses brackets, if the property is a list
+    // Returns OPENDAQ_ERR_NOTFOUND and sets the error info, if no value is stored
+    ErrCode readLocalValue(const StringPtr& name, BaseObjectPtr& value) const;
+
 private:
     ObjectPtr<IPropertyObjectCore> propObjCore;
 
@@ -417,9 +422,6 @@ private:
     ErrCode getPropertyInternal(IString* propertyName, IProperty** property, bool lock);
     ErrCode hasPropertyInternal(IString* propertyName, Bool* hasProperty, bool lock);
 
-    // Gets the property value, if stored in local value dictionary (propValues)
-    // Parses brackets, if the property is a list
-    ErrCode readLocalValue(const StringPtr& name, BaseObjectPtr& value) const;
     static PropertyNameInfo getPropertyNameInfo(const StringPtr& name);
 
     // Checks if the value is a container type, or base `IPropertyObject`. Only such values can be set in `setProperty`

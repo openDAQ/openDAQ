@@ -23,6 +23,11 @@ bool isHeldAsWritten(AddressKind kind)
 {
     return kind == AddressKind::Smart || kind == AddressKind::Unknown;
 }
+
+bool isQuoted(const std::string& value)
+{
+    return value.size() >= 2 && (value.front() == '\'' || value.front() == '"') && value.front() == value.back();
+}
 }
 
 ConnectionStringFields ConnectionStringFields::parse(const std::string& connectionString)
@@ -131,8 +136,11 @@ ConnectionStringFields ConnectionStringFields::parse(const std::string& connecti
                 throw malformed("option with more than one '='");
 
             std::string key = option.substr(0, equals);
+            std::string value = option.substr(equals + 1);
+            if (isQuoted(value))
+                value = value.substr(1, value.size() - 2);
             if (!fields.findOption(key))
-                fields.options.emplace_back(std::move(key), option.substr(equals + 1));
+                fields.options.emplace_back(std::move(key), std::move(value));
 
             if (optionEnd == std::string::npos)
                 break;
@@ -241,7 +249,7 @@ std::string ConnectionStringFields::toString() const
             throw invalidFields("repeated option \"" + key + "\"");
 
         result += (i == 0) ? "?" : "&";
-        result += key + "=" + value;
+        result += key + "=" + (isQuoted(value) ? "'" + value + "'" : value);
     }
 
     return result;

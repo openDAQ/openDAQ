@@ -76,7 +76,6 @@ protected:
                                    bool forUpdate) override;
 
 private:
-    void freezeTransportOptions();
     void addEventHandlers();
 };
 

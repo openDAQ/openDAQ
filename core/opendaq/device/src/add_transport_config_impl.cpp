@@ -5,8 +5,6 @@
 #include <opendaq/transport_option_impl.h>
 #include <coreobjects/eval_value_factory.h>
 #include <coreobjects/property_factory.h>
-#include <coreobjects/property_object_factory.h>
-#include <algorithm>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -87,6 +85,7 @@ AddTransportConfigImpl::AddTransportConfigImpl(const DictPtr<IString, ITransport
     checkKeyedByIds<ITransportOption>(transportOptions);
 
     const auto container = nested_transport_options::create(transportOptions);
+    container.freeze();
     const auto ids = EvalValue(fmt::format("%{}:PropertyNames", nested_transport_options::AvailableTransportOptions));
 
     Super::addProperty(StringPropertyBuilder(add_transport_config::TransportOption, add_transport_config::UnsetTransportOption)
@@ -97,7 +96,6 @@ AddTransportConfigImpl::AddTransportConfigImpl(const DictPtr<IString, ITransport
                            .setMaxValue(add_transport_config::MaxPort)
                            .build());
     Super::addProperty(ObjectPropertyBuilder(nested_transport_options::AvailableTransportOptions, container).setReadOnly(true).build());
-    freezeTransportOptions();
     addEventHandlers();
 }
 
@@ -207,9 +205,8 @@ ErrCode AddTransportConfigImpl::clone(IPropertyObject** cloned)
     {
         auto lock = getRecursiveConfigLock2();
         auto obj = createWithImplementation<IPropertyObject, AddTransportConfigImpl>(Partial());
-        const auto impl = dynamic_cast<AddTransportConfigImpl*>(obj.getObject());
-        impl->configureClonedMembers(getCloneParameters());
-        impl->freezeTransportOptions();
+        dynamic_cast<AddTransportConfigImpl*>(obj.getObject())->configureClonedMembers(getCloneParameters());
+        obj.getPropertyValue(nested_transport_options::AvailableTransportOptions).freeze();
         *cloned = obj.detach();
     });
 }
@@ -256,9 +253,7 @@ ErrCode AddTransportConfigImpl::Deserialize(ISerializedObject* serialized,
         };
 
         auto config = Super::DeserializePropertyObject(serialized, context, factoryCallback, createConfig);
-        const auto impl = dynamic_cast<AddTransportConfigImpl*>(config.getObject());
-        impl->freezeTransportOptions();
-        impl->addEventHandlers();
+        dynamic_cast<AddTransportConfigImpl*>(config.getObject())->addEventHandlers();
         *obj = config.detach();
     });
 }
@@ -279,11 +274,6 @@ AddTransportConfigPtr AddTransportConfigImpl::Create(const DictPtr<IString, ITra
         options.set(first.getId(), first);
     }
     return createWithImplementation<IAddTransportConfig, AddTransportConfigImpl>(options);
-}
-
-void AddTransportConfigImpl::freezeTransportOptions()
-{
-    objPtr.getPropertyValue(nested_transport_options::AvailableTransportOptions).freeze();
 }
 
 void AddTransportConfigImpl::addEventHandlers()

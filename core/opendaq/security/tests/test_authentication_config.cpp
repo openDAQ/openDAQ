@@ -276,16 +276,14 @@ TEST_F(AuthenticationConfigTest, UpdateSelectsSavedMethod)
     ASSERT_EQ(target.getAvailableAuthenticationMethods().getCount(), 2u);
 }
 
-TEST_F(AuthenticationConfigTest, UpdateAcceptsFullForm)
+TEST_F(AuthenticationConfigTest, UpdateWithoutMethodIdThrows)
 {
-    const AuthenticationConfigPtr source = MakeAuthenticationConfig(AnonymousAndUserNamePasswordMethods());
-    source.setAuthenticationMethod(StandardUserNamePasswordId);
-    const auto serializer = JsonSerializer();
-    source.serialize(serializer);
+    const AuthenticationConfigPtr config = MakeAuthenticationConfig(AnonymousAndUserNamePasswordMethods());
+    config.setAuthenticationMethod(StandardUserNamePasswordId);
 
-    const AuthenticationConfigPtr target = MakeAuthenticationConfig(AnonymousAndUserNamePasswordMethods());
-    UpdateFromSaved(target, serializer.getOutput());
-    ASSERT_EQ(target.getAuthenticationMethod().getId(), StandardUserNamePasswordId);
+    ASSERT_THROW(UpdateFromSaved(config, R"({"__type":"AuthenticationConfig"})"), DeserializeException);
+    ASSERT_THROW(UpdateFromSaved(config, R"({"__type":"AuthenticationConfig","propValues":{}})"), DeserializeException);
+    ASSERT_EQ(config.getAuthenticationMethod().getId(), StandardUserNamePasswordId);
 }
 
 TEST_F(AuthenticationConfigTest, UpdateWithUnsupportedMethodThrows)

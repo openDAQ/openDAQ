@@ -296,6 +296,19 @@ TEST_F(CredentialDemoModuleIntegrationTest, LoadAsksProviderForCredentials)
     ASSERT_FALSE(isLoaded(nullptr));
 }
 
+TEST_F(CredentialDemoModuleIntegrationTest, LoadSkipsDeviceWithoutSavedMethodId)
+{
+    auto saved = saveDevice();
+    const std::string savedMethod = R"("AuthenticationMethod":"UserNamePassword")";
+    const auto position = saved.find(savedMethod);
+    ASSERT_NE(position, std::string::npos);
+    saved.erase(position, savedMethod.size());
+
+    const auto instance = createClientInstance();
+    instance.loadConfiguration(saved);
+    ASSERT_EQ(instance.getDevices().getCount(), 0u);
+}
+
 TEST_F(CredentialDemoModuleIntegrationTest, LoadKeepsDeviceAddedWithAnotherMethod)
 {
     const auto instance = createClientInstance(); // No credential provider registered - must not be needed.

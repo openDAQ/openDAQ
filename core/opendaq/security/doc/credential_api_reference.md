@@ -90,7 +90,7 @@ There is no "additional config" on `IAuthenticationConfig` itself - any other pe
 
 `"SuppliedCredential"` is never set by either factory - set it afterward via that property directly, the same way regardless of which one built the config.
 
-**Serialization:** the generic property object one, with the supported methods as object properties, and the selected method's id as the value of `"AuthenticationMethod"`. `"SuppliedCredential"` is never written. The form saved for an update (e.g. as a part of a saved add-device config) holds only the selected method's id. It can only update an existing config: deserialized on its own, it fails with `DeserializeException`. An update selects the saved method by its id on the updated config - the methods stay those of the updated config, and the update fails with `NotFoundException` if that config doesn't support the saved method.
+**Serialization:** the generic property object one, with the supported methods as object properties, and the selected method's id as the value of `"AuthenticationMethod"`. `"SuppliedCredential"` is never written. The form saved for an update (e.g. as a part of a saved add-device config) holds only the selected method's id. It can only update an existing config: deserialized on its own, it fails with `DeserializeException`. An update selects the saved method by its id on the updated config - the methods stay those of the updated config, and the update fails with `NotFoundException` if that config doesn't support the saved method, or with `DeserializeException` if the saved id is missing.
 
 ---
 

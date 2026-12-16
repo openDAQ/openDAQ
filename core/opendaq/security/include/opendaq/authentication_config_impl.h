@@ -59,7 +59,7 @@ public:
 
     // Writes only the id of the selected method, also when it is the default one
     ErrCode INTERFACE_FUNC serializeForUpdate(ISerializer* serializer) override;
-    // Selects the saved method by its id, and fails with `NotFoundException` if it is not supported
+    // Selects the saved method by its id, and fails if the id is missing or the method is not supported
     ErrCode INTERFACE_FUNC updateInternal(ISerializedObject* obj, IBaseObject* context) override;
     ErrCode INTERFACE_FUNC getSerializeId(ConstCharPtr* id) const override;
     static ConstCharPtr SerializeId();

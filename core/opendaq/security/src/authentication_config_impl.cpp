@@ -34,11 +34,14 @@ static bool isAuthenticationMethodIdReserved(const StringPtr& id)
 
 static StringPtr savedAuthenticationMethodId(const SerializedObjectPtr& saved)
 {
-    if (!saved.hasKey(PropValuesKey))
-        return nullptr;
+    if (saved.hasKey(PropValuesKey))
+    {
+        const auto values = saved.readSerializedObject(PropValuesKey);
+        if (values.hasKey(AuthenticationMethodPropertyName))
+            return values.readString(AuthenticationMethodPropertyName);
+    }
 
-    const auto values = saved.readSerializedObject(PropValuesKey);
-    return values.hasKey(AuthenticationMethodPropertyName) ? values.readString(AuthenticationMethodPropertyName) : nullptr;
+    DAQ_THROW_EXCEPTION(DeserializeException, "The saved authentication config has no authentication method ID");
 }
 }
 
@@ -262,10 +265,7 @@ ErrCode AuthenticationConfigImpl::updateInternal(ISerializedObject* obj, IBaseOb
 
     return daqTry([&]
     {
-        StringPtr id = authentication_config::savedAuthenticationMethodId(SerializedObjectPtr::Borrow(obj));
-        if (!id.assigned())
-            id = objPtr.getProperty(authentication_config::AuthenticationMethodPropertyName).getDefaultValue();
-        checkErrorInfo(setAuthenticationMethod(id));
+        checkErrorInfo(setAuthenticationMethod(authentication_config::savedAuthenticationMethodId(SerializedObjectPtr::Borrow(obj))));
     });
 }
 

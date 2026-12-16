@@ -264,7 +264,8 @@ config, so nothing about it needs to survive a save/reload round trip.
 
 ### 6.3 — Loading a corrupted saved config
 
-- **Given** a saved configuration whose `"AuthenticationMethod"` value names a method the device type does not support
+- **Given** a saved configuration whose `"AuthenticationMethod"` value is missing, or names a method the device type does
+  not support
   **When** the new instance calls `loadConfiguration(savedConfiguration)`
   **Then** the device is not added, the same as in §6.5 - a reload never silently authenticates via a method the
   user didn't actually choose.

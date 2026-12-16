@@ -8,7 +8,7 @@ include(FetchContent)
 FetchContent_Declare(
     opendaq-cmake-utils
     GIT_REPOSITORY  https://github.com/openDAQ/opendaq-cmake-utils.git
-    GIT_TAG         1cb56f31fd44979b8601c68b8527c6a1273647e6
+    GIT_TAG         d34cab518bec8a76699af6e3ef13fb264ecfa69b
     GIT_PROGRESS    ON
 )
 FetchContent_MakeAvailable(opendaq-cmake-utils)

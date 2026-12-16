@@ -206,12 +206,13 @@ TEST_F(AddTransportConfigTest, CreateListsTypeOptionsFilteredByCapability)
             AddTransportConfigImpl::Create(typeOptions, createCapability(capabilityOptions)).getAvailableTransportOptions().getKeyList(),
             List<IString>("plain", "ws-tls", "wss"));
 
-    const auto created =
-        AddTransportConfigImpl::Create(typeOptions, createCapability(createOptions({{"wss", 8414}, {"other", 9000}, {"plain", 8420}})));
+    const auto capability = createCapability(createOptions({{"wss", 8414}, {"other", 9000}, {"plain", 8420}}));
+    const auto created = AddTransportConfigImpl::Create(typeOptions, capability);
 
     const auto options = created.getAvailableTransportOptions();
     ASSERT_EQ(options.getKeyList(), List<IString>("plain", "wss"));
     ASSERT_EQ(options.get("wss").getPort(), 8414);
+    ASSERT_NE(options.get("wss").getObject(), capability.getAvailableTransportOptions().get("wss").getObject());
     expectSelection(created, "plain", 8420);
 }
 
@@ -295,6 +296,10 @@ TEST_F(AddTransportConfigTest, SavedFormHoldsOnlyExplicitSelectionOnceAndLeavesO
     expectSaved("plain");
 
     config.setTransportOption("ws-tls");
+    expectSaved("ws-tls");
+
+    config.setPort(9000);
+    config.asPtr<IPropertyObject>().setPropertyValue("Port", -1);
     expectSaved("ws-tls");
 }
 
@@ -415,6 +420,11 @@ TEST_F(AddTransportConfigTest, FollowCapabilityPortResolvesAdvertisedPort)
     expectSelection(otherOptionTypePortOnly, "plain", 7421);
     expectPortSet(otherOptionTypePortOnly, true);
     expectTransportOptionSet(otherOptionTypePortOnly, false);
+
+    const auto addressPortWithoutCapability = followed(nullptr, "ws-tls", 9000, 9000);
+    expectSelection(addressPortWithoutCapability, "ws-tls", 9000);
+    expectPortSet(addressPortWithoutCapability, true);
+    expectTransportOptionSet(addressPortWithoutCapability, true);
 
     config.setTransportOption("ws-tls");
     config.setPort(7421);

@@ -39,7 +39,8 @@ BEGIN_NAMESPACE_OPENDAQ
  * The `TransportOption` selection reads as the ID of the selected option.
  * `TransportOption` is implicit until it is written, and an implicit option reads as the first listed option.
  * Selecting null or clearing `TransportOption` makes it implicit again.
- * `Port` is implicit until it is written: it reads as the port of the selected option, so it follows the selection.
+ * `Port` is implicit until it is written.
+ * An implicit port reads as the port of the selected option, so it follows the selection.
  * A written port is explicit, whatever value it was written with, and stays when another option is selected.
  * Writing -1 or clearing `Port` makes it implicit again.
  * `AvailableTransportOptions` holds one object per listed option, named by its ID.

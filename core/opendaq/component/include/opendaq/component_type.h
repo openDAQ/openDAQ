@@ -104,6 +104,7 @@ DECLARE_OPENDAQ_INTERFACE(IComponentType, IBaseObject)
      * first in dict iteration order. Empty if the type lists none.
      *
      * The first option is the one used when no other is selected.
+     * The module gets the selected option in the connection params of `onCreateDevice2` or `onCreateStreaming2`.
      */
     virtual ErrCode INTERFACE_FUNC getAvailableTransportOptions(IDict** transportOptions) = 0;
 };

@@ -410,6 +410,51 @@ TEST_F(NativeTlsTest, StreamingOverTls)
     ASSERT_EQ(streaming.getConnectionString(), streamingConnectionString);
 }
 
+TEST_F(NativeTlsTest, ConnectThroughInstanceAtPortOfTransportConfig)
+{
+    constexpr uint16_t listeningPort = 7500;
+    auto server = createServerInstance(/*plainPortEnabled*/ false, listeningPort);
+    client.getModuleManager().addModule(module);
+
+    const auto config = client.createAddDeviceConfig(DeviceInfo("daq.nd://127.0.0.1"));
+    config.getTransportConfig().setTransportOption(WssOption);
+    config.getTransportConfig().setPort(listeningPort);
+
+    auto device = client.addDevice("", config);
+    expectConnectedOver(device, WssOption, listeningPort);
+}
+
+TEST_F(NativeTlsTest, SavedWssSelectionConnectsAfterBindAndUpdate)
+{
+    auto server = createServerInstance();
+    client.getModuleManager().addModule(module);
+
+    const std::string deviceConnectionString = "daq.nd://127.0.0.1";
+    const auto saved = client.createAddDeviceConfig(DeviceInfo(deviceConnectionString));
+    saved.getTransportConfig().setTransportOption(WssOption);
+    const auto serializer = JsonSerializer();
+    saved.asPtr<IUpdatable>().serializeForUpdate(serializer);
+    const auto json = serializer.getOutput();
+
+    AddDeviceConfigPtr bound;
+    const ModuleManagerUtilsPtr managerUtils = client.getModuleManager().asPtr<IModuleManagerUtils>();
+    const auto bind = [&](const SerializedObjectPtr& savedConfig) { bound = managerUtils.createBoundAddDeviceConfig(savedConfig); };
+    JsonDeserializer().callCustomProc(bind, json);
+    ASSERT_FALSE(bound.getConnectionString().assigned());
+    ASSERT_EQ(bound.getTransportConfig().getTransportOption().getId(), WssOption);
+
+    auto device = client.addDevice(deviceConnectionString, bound);
+    expectConnectedOver(device, WssOption, TlsPort);
+    client.removeDevice(device);
+
+    const auto updated = client.createAddDeviceConfig(DeviceInfo(deviceConnectionString));
+    JsonDeserializer().update(updated.asPtr<IUpdatable>(), json, nullptr);
+    ASSERT_EQ(updated.getTransportConfig().getTransportOption().getId(), WssOption);
+
+    device = client.addDevice(deviceConnectionString, updated);
+    expectConnectedOver(device, WssOption, TlsPort);
+}
+
 // Through the module manager: the add device config selects wss
 TEST_F(NativeTlsTest, ConnectThroughInstance)
 {

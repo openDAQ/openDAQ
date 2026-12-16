@@ -389,9 +389,13 @@ StringPtr AddDeviceConfigImpl::selectConnectionString(const DeviceTypePtr& devic
         return infoConnectionString;
 
     for (const auto& capability : deviceInfo.getServerCapabilities())
-        if (getServerCapabilityPrefix(capability) == prefix)
-            return (capability.getConnectionString().getLength() > 0) ? capability.getConnectionString() : infoConnectionString;
-    return infoConnectionString;
+        if (getServerCapabilityPrefix(capability) == prefix && capability.getConnectionString().getLength() > 0)
+            return capability.getConnectionString();
+    DAQ_THROW_EXCEPTION(InvalidParameterException,
+                        R"(Prefix "{}" of the device info's connection string differs from the prefix "{}" of the Device type, )"
+                        R"(and no server capability with the type's prefix has a connection string)",
+                        fields->prefix,
+                        prefix);
 }
 
 bool AddDeviceConfigImpl::takesStreamings(const DeviceTypePtr& deviceType)

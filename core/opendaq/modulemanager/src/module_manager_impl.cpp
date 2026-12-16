@@ -38,6 +38,7 @@
 #include <opendaq/add_device_config_legacy.h>
 #include <opendaq/add_device_config_private_ptr.h>
 #include <opendaq/address_info_utils.h>
+#include <opendaq/connection_string_config.h>
 #include <opendaq/network_interface_factory.h>
 #include <opendaq/component_private_ptr.h>
 #include <opendaq/component_type_private_ptr.h>
@@ -126,18 +127,10 @@ TypePtr FindTypeByPrefix(const Types& types, const StringPtr& prefix)
     return nullptr;
 }
 
-// The connection string of an add config that has one takes the place of the given one, which then has to be empty
 template <typename AddConfigPtr>
 StringPtr SelectConnectionString(const StringPtr& connectionString, const AddConfigPtr& addConfig)
 {
-    const StringPtr configConnectionString = addConfig.assigned() ? addConfig.getConnectionString() : nullptr;
-    if (!configConnectionString.assigned())
-        return connectionString;
-    if (connectionString.assigned() && connectionString.getLength() > 0)
-    {
-        DAQ_THROW_EXCEPTION(InvalidParameterException, "A connection string can't be given with an add config that has one");
-    }
-    return configConnectionString;
+    return selectAddConnectionString(connectionString, addConfig.assigned() ? addConfig.getConnectionString() : nullptr);
 }
 
 // An add config without a connection string is a template, applied to a clone with the connection string
@@ -154,6 +147,7 @@ AddConfigPtr WithConnectionString(const AddConfigPtr& addConfig, const StringPtr
 
 // With a transport config the transport option is passed with the port to connect at.
 // The connection string names that port, unless it names none and the port is the one of the type's first option.
+// It names no port when the option has none. An Unknown address is passed unchanged.
 inline ConnectionParamsBuilderPtr CreateConnectionParams(const StringPtr& connectionString,
                                                          const ComponentTypePtr& type,
                                                          const PropertyObjectPtr& typeConfig,
@@ -167,7 +161,10 @@ inline ConnectionParamsBuilderPtr CreateConnectionParams(const StringPtr& connec
     const Int port = transportConfig.getPort();
     const DictPtr<IString, ITransportOption> typeTransportOptions = type.getAvailableTransportOptions();
     const Int defaultPort = typeTransportOptions.get(typeTransportOptions.getKeyList().getItemAt(0)).getPort();
-    if (fields.port.has_value() || port != defaultPort)
+    const bool takesPort = fields.addressKind != utils::AddressKind::Unknown;
+    if (port < 0)
+        fields.port.reset();
+    else if (takesPort && (fields.port.has_value() || port != defaultPort))
         fields.port = static_cast<uint16_t>(port);
     const auto transportOption = TransportOptionBuilderCopy(transportConfig.getTransportOption()).setPort(port).build();
     return paramsBuilder.setConnectionString(String(fields.toString())).setTransportOption(transportOption);
@@ -864,12 +861,13 @@ DictPtr<IString, IString> ModuleManagerImpl::resolveCredentials(const Authentica
 
 ErrCode ModuleManagerImpl::createDevice(IDevice** device, IString* connectionString, IComponent* parent, IPropertyObject* config)
 {
+    OPENDAQ_PARAM_NOT_NULL(connectionString);
     OPENDAQ_PARAM_NOT_NULL(device);
     *device = nullptr;
 
     DevicePtr devicePtr;
     const ErrCode errCode = wrapHandlerReturn(this, &ModuleManagerImpl::onCreateDevice, devicePtr, connectionString, parent, config);
-    const StringPtr connectionStringPtr = connectionString ? StringPtr::Borrow(connectionString) : StringPtr("");
+    const StringPtr connectionStringPtr = StringPtr::Borrow(connectionString);
     OPENDAQ_RETURN_IF_FAILED(errCode, fmt::format("Failed to create device from connection string '{}' and config", connectionStringPtr));
 
     *device = devicePtr.detach();
@@ -882,9 +880,9 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
 {
     const auto inputAddDeviceConfig = inputConfig.asPtrOrNull<IAddDeviceConfig>(true);
     const StringPtr inputConnectionString = SelectConnectionString(connectionString, inputAddDeviceConfig);
-    if (!inputConnectionString.assigned() || inputConnectionString.getLength() == 0)
+    if (inputConnectionString.getLength() == 0)
     {
-        DAQ_THROW_EXCEPTION(ArgumentNullException, "Connection string is not set or empty");
+        DAQ_THROW_EXCEPTION(ArgumentNullException, "Connection string is empty");
     }
 
     // Parse the connection string
@@ -939,11 +937,13 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
                 return false;
 
             auto atPort = utils::ConnectionStringFields::tryParse(str.toStdString());
-            if (!atPort.has_value())
+            if (!atPort.has_value() || atPort->isSmart() || atPort->addressKind == utils::AddressKind::Unknown)
                 return false;
 
             for (const auto& [_, option] : options)
             {
+                if (option.getPort() < 0)
+                    continue;
                 atPort->port = static_cast<uint16_t>(option.getPort());
                 if (atPort->toString() == connectionString.toStdString())
                     return true;
@@ -1896,8 +1896,9 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
                     }
                 }
 
+                const StringPtr canonicalConnectionString = module.getCanonicalConnectionString(paramsBuilder.getConnectionString());
                 const auto credentialRequest = CredentialRequestBuilder()
-                                                   .setConnectionString(module.getCanonicalConnectionString(inputConnectionString))
+                                                   .setConnectionString(canonicalConnectionString)
                                                    .setManufacturer(manufacturer)
                                                    .setSerialNumber(serialNumber)
                                                    .setModel(model)

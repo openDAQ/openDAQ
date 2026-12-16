@@ -61,4 +61,13 @@ utils::ConnectionStringFields applyConnectionString(const PropertyObjectPtr& con
  */
 Int getAddressPort(const StringPtr& connectionString);
 
+/*!
+ * @brief Selects the connection string of an add from the one given and the one of its add config.
+ * @param connectionString The connection string given with the add config
+ * @param configConnectionString The connection string of the add config
+ * @returns The add config's connection string when it has one, else the given one.
+ * @throws InvalidParameterException when both are given and they differ.
+ */
+PUBLIC_EXPORT StringPtr selectAddConnectionString(const StringPtr& connectionString, const StringPtr& configConnectionString);
+
 END_NAMESPACE_OPENDAQ

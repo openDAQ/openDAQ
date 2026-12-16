@@ -253,8 +253,9 @@ TEST_F(AddDeviceConfigTest, ConnectionStringIsNormalised)
     const auto deviceType = createDeviceTypeWithTransportOptions(typeTransportOptions());
     const std::vector<std::pair<std::string, std::string>> cases = {
         {"dev://127.0.0.1:7420/path?a=1", "dev://127.0.0.1:7420/path"},
-        {"other://[fe80::1%eth0]:7421", "dev://[fe80::1%eth0]:7421"},
-        {"daq://openDAQ_sim01:7420", "daq://openDAQ_sim01"},
+        {"dev://[fe80::1%eth0]:7421", "dev://[fe80::1%eth0]:7421"},
+        {"dev://host:port", "dev://host:port"},
+        {"daq://openDAQ_sim01:7420", "daq://openDAQ_sim01:7420"},
         {"daq://openDAQ_sim01", "daq://openDAQ_sim01"},
     };
 
@@ -273,7 +274,7 @@ TEST_F(AddDeviceConfigTest, SetConnectionString)
     const auto configPrivate = config.asPtr<IAddDeviceConfigPrivate>();
     const auto transportConfig = config.getTransportConfig();
 
-    for (const auto& connectionString : {"dev://host:port", "dev://", ""})
+    for (const auto& connectionString : {"dev://", ""})
     {
         SCOPED_TRACE(connectionString);
         ASSERT_THROW(configPrivate.setConnectionString(connectionString), InvalidParameterException);
@@ -298,6 +299,10 @@ TEST_F(AddDeviceConfigTest, SetConnectionString)
     configPrivate.setConnectionString("dev://host:7426");
     ASSERT_EQ(config.getConnectionString(), "dev://host:7426");
     ASSERT_EQ(transportConfig.getPort(), 7600);
+
+    ASSERT_THROW(configPrivate.setConnectionString("other://host:7427?Port=7500"), InvalidParameterException);
+    ASSERT_EQ(config.getConnectionString(), "dev://host:7426");
+    ASSERT_EQ(config.getTypeConfig().getPropertyValue("Port"), 7420);
 }
 
 TEST_F(AddDeviceConfigTest, ConnectionStringSetsDefaults)
@@ -389,8 +394,10 @@ TEST_F(AddDeviceConfigTest, ConnectionStringOfInfoWithOtherPrefixIsThatOfTypeCap
         return AddDeviceConfig(deviceType, nullptr, true, info);
     };
 
-    ASSERT_EQ(configFor("").getConnectionString(), "dev://h:7420");
     ASSERT_EQ(configFor("dev://h:7500").getConnectionString(), "dev://h:7500");
+    ASSERT_THROW(configFor(""), InvalidParameterException);
+    ASSERT_EQ(AddDeviceConfig(deviceType, nullptr, true, createDeviceInfo("daq://Vendor_00:11:22:33:44:55")).getConnectionString(),
+              "daq://Vendor_00:11:22:33:44:55");
 }
 
 // The remote mark of an add made by a remote client is kept only by the config it was set on
@@ -693,7 +700,7 @@ TEST_F(AddDeviceConfigTest, StreamingConfigConnectionStringIsReadOnlyAndNotSaved
 
 TEST_F(AddDeviceConfigTest, StreamingConfigSetsValuesFromConnectionString)
 {
-    const auto withoutTransport = AddStreamingConfig(createStreamingType("a"), nullptr, "other://host:7500?Id=changed");
+    const auto withoutTransport = AddStreamingConfig(createStreamingType("a"), nullptr, "a://host:7500?Id=changed");
     ASSERT_EQ(withoutTransport.getConnectionString(), "a://host:7500");
     ASSERT_EQ(withoutTransport.getTypeConfig().getPropertyValue("Id"), "changed");
 
@@ -721,6 +728,14 @@ TEST_F(AddDeviceConfigTest, StreamingConfigRejectsPrefixOnlyAndSmartConnectionSt
     const auto config = AddStreamingConfig(createStreamingType("a"), nullptr, "a://host");
     ASSERT_THROW(config.asPtr<IAddStreamingConfigPrivate>().setConnectionString("daq://openDAQ_sim01"), InvalidParameterException);
     ASSERT_EQ(config.getConnectionString(), "a://host");
+}
+
+TEST_F(AddDeviceConfigTest, StreamingConfigConnectionStringWithOtherPrefixChangesNothing)
+{
+    const auto config = AddStreamingConfig(createStreamingType("a"));
+    ASSERT_THROW(config.asPtr<IAddStreamingConfigPrivate>().setConnectionString("other://host?Id=changed"), InvalidParameterException);
+    ASSERT_EQ(config.getTypeConfig().getPropertyValue("Id"), "a");
+    ASSERT_FALSE(config.getConnectionString().assigned());
 }
 
 TEST_F(AddDeviceConfigTest, StreamingTransportConfigListsTypeOptionsTheCapabilityLists)
@@ -847,6 +862,25 @@ TEST_F(AddDeviceConfigTest, BindSaveFormLoadsTransportSelection)
     const auto transportConfig = bindSaved(serializeForUpdate(config), deviceTypes, nullptr).getTransportConfig();
     ASSERT_EQ(transportConfig.getTransportOption().getId(), "ws-tls");
     ASSERT_EQ(transportConfig.getPort(), 9000);
+}
+
+TEST_F(AddDeviceConfigTest, UpdateLoadsTransportOptionTheCapabilityDoesNotList)
+{
+    const auto deviceType = createDeviceTypeWithTransportOptions(typeTransportOptions());
+    const auto saved = AddDeviceConfig(deviceType, nullptr, true);
+    saved.getTransportConfig().setTransportOption("ws-tls");
+    saved.getTransportConfig().setPort(9000);
+
+    const auto plainOnly = List<IServerCapability>(createCapability("dev", TransportOptionsById({TestTransportOption("plain", 8420)})));
+    const auto config = AddDeviceConfig(deviceType, nullptr, true, createDeviceInfo("", plainOnly));
+    JsonDeserializer().update(config.asPtr<IUpdatable>(), serializeForUpdate(saved));
+
+    const auto transportConfig = config.getTransportConfig();
+    ASSERT_EQ(transportConfig.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "ws-tls"));
+    ASSERT_EQ(transportConfig.getTransportOption().getId(), "ws-tls");
+    ASSERT_EQ(transportConfig.getPort(), 9000);
+    const PropertyObjectPtr listed = transportConfig.asPtr<IPropertyObject>().getPropertyValue("AvailableTransportOptions");
+    ASSERT_TRUE(listed.isFrozen());
 }
 
 TEST_F(AddDeviceConfigTest, UpdateWithoutTransportConfigResetsTransportSelection)

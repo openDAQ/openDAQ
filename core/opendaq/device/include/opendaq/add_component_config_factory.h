@@ -41,11 +41,14 @@ BEGIN_NAMESPACE_OPENDAQ
  * @param deviceInfo The device info
  * @retval OPENDAQ_ERR_INVALIDPARAMETER when the Device type is Mirrored or Unspecified and a listed Streaming type ID is reserved.
  * @retval OPENDAQ_ERR_INVALIDPARAMETER when the device info's connection string can't be parsed.
+ * @retval OPENDAQ_ERR_INVALIDPARAMETER when the device info's connection string has another prefix than the Device type and no server
+ * capability with the type's prefix has a connection string.
  *
  * When the device info has server capabilities, the Streaming types and transport options are filtered by them.
  * A capability without transport options lists all of the type's options, the first at the capability's port when it has one.
  * The device info's connection string sets the config's defaults.
- * When its prefix differs from the Device type's, the connection string of the server capability with the type's prefix is used.
+ * When its prefix differs from the Device type's, the first one set on a server capability with the type's prefix is used.
+ * A `daq://` address is used as it is.
  * An IPv4 or IPv6 address sets `PrimaryAddressType`.
  * Each option sets the type config property of the same name, if there is one.
  * `ConnectionString` is set as `IAddDeviceConfigPrivate::setConnectionString` sets it.
@@ -88,6 +91,7 @@ inline AddDeviceConfigPtr BoundAddDeviceConfig(const SerializedObjectPtr& saved,
  * @param streamingType The Streaming type
  * @param capabilities The server capabilities of the device
  * @param connectionString The connection string of the streaming
+ * @retval OPENDAQ_ERR_INVALIDPARAMETER when the connection string has another prefix than the Streaming type.
  *
  * The capabilities filter the transport options as the device info's capabilities do for `AddDeviceConfig`.
  * The connection string sets the config's defaults as the device info's connection string does for `AddDeviceConfig`.

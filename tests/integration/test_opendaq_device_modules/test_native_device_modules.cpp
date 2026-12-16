@@ -2025,6 +2025,22 @@ TEST_F(NativeDeviceModulesTest, AddStreamingPostConnection)
     }
 }
 
+TEST_F(NativeDeviceModulesTest, AddStreamingRejectsDuplicateConnectionString)
+{
+    SKIP_TEST_MAC_CI;
+
+    auto server = CreateServerInstance();
+    auto client = CreateClientInstance();
+
+    const MirroredDeviceConfigPtr device = client.getDevices()[0];
+    ASSERT_EQ(device.getStreamingSources().getCount(), 1u);
+
+    const StringPtr connectionString = device.getStreamingSources()[0].getConnectionString();
+    ASSERT_THROW(device.addStreaming(connectionString), DuplicateItemException);
+    ASSERT_THROW(device.addStreaming(connectionString + "?Foo=1"), DuplicateItemException);
+    ASSERT_EQ(device.getStreamingSources().getCount(), 1u);
+}
+
 class AddComponentsTest : public NativeDeviceModulesTest, public testing::WithParamInterface<std::vector<std::string>>
 {
 public:

@@ -358,16 +358,15 @@ template <typename... Interfaces>
 StreamingPtr MirroredDeviceBase<Interfaces...>::onAddStreaming(const StringPtr& connectionString, const PropertyObjectPtr& config)
 {
     auto lock = this->getRecursiveConfigLock2();
-    const auto addStreamingConfig = config.asPtrOrNull<IAddStreamingConfig>(true);
-    const StringPtr configConnectionString = addStreamingConfig.assigned() ? addStreamingConfig.getConnectionString() : nullptr;
-    checkDuplicateStreamingSource(configConnectionString.assigned() ? configConnectionString : connectionString);
 
     // Manufacturer/serial number/model all come from this device's own `IDeviceInfo` - handing the device
     // itself down lets the module resolve them.
     const auto thisPtr = this->template borrowPtr<DevicePtr>();
 
     const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
-    return registerStreamingSource(managerUtils.createStreaming(connectionString, config, thisPtr));
+    const StreamingPtr streaming = managerUtils.createStreaming(connectionString, config, thisPtr);
+    checkDuplicateStreamingSource(streaming.getConnectionString());
+    return registerStreamingSource(streaming);
 }
 
 template <typename... Interfaces>

@@ -57,7 +57,8 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingConfigPrivate, IBaseObject)
     /*!
      * @brief Sets the config's `ConnectionString` and the config's values from a connection string.
      * @param connectionString The connection string
-     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the connection string can't be parsed, is empty or is only a prefix.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the connection string can't be parsed, has another prefix than the Streaming type, is empty
+     * or is only a prefix.
      *
      * The rules are those of `IAddDeviceConfigPrivate::setConnectionString`, with the Streaming type's prefix and without
      * `PrimaryAddressType`.

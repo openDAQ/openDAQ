@@ -434,6 +434,7 @@ public:
      * Calls `onCreateDevice` unless overridden.
      * Throws NotSupportedException when the parameters carry login parameters.
      * Throws NotSupportedException when they carry a transport option.
+     * A module whose types list transport options must override it.
      */
     virtual DevicePtr onCreateDevice2(const ComponentPtr& parent, const ConnectionParamsPtr& params)
     {
@@ -517,6 +518,7 @@ public:
      * Calls `onCreateStreaming` unless overridden.
      * Throws NotSupportedException when the parameters carry login parameters.
      * Throws NotSupportedException when they carry a transport option.
+     * A module whose types list transport options must override it.
      */
     virtual StreamingPtr onCreateStreaming2(const ConnectionParamsPtr& params)
     {

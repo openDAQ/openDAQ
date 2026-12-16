@@ -116,7 +116,7 @@ public:
      * The option stays implicit when that is the first listed option.
      * An explicit port that is advertised becomes implicit.
      * An explicit port that isn't advertised is kept.
-     * The options a capability advertises are those `Create` describes.
+     * The options a capability advertises are those `Create` describes, but never at the address port.
      * The port is never compared with the type's port.
      */
     static void FollowCapabilityPort(const AddTransportConfigPtr& config, const ServerCapabilityPtr& capability, Int addressPort = -1);
@@ -131,12 +131,7 @@ private:
     static DictPtr<IString, ITransportOption> advertisedOptions(const DictPtr<IString, ITransportOption>& options,
                                                                 const ServerCapabilityPtr& capability,
                                                                 Int addressPort);
-    static DictPtr<IString, ITransportOption> listedOptions(const DictPtr<IString, ITransportOption>& typeOptions,
-                                                            const ServerCapabilityPtr& capability,
-                                                            Int addressPort);
 
-    bool portSet();
-    bool transportOptionSet();
     void freezeTransportOptions();
     void readUnsetOptionAsFirstListedOption();
     void readUnsetPortAsSelectedOptionPort();

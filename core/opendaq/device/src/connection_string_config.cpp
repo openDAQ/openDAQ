@@ -16,9 +16,21 @@ static const char* AuthenticationConfig = "AuthenticationConfig";
 static utils::ConnectionStringFields apply(const PropertyObjectPtr& config, const StringPtr& prefix, const StringPtr& connectionString)
 {
     utils::ConnectionStringFields fields;
+    utils::ConnectionStringFields address;
+    std::string normalised;
     try
     {
         fields = utils::ConnectionStringFields::parse(connectionString.toStdString());
+        if (!fields.isSmart() && fields.prefix != prefix.toStdString())
+        {
+            DAQ_THROW_EXCEPTION(InvalidParameterException,
+                                R"(Prefix "{}" of the connection string differs from the prefix "{}" of the type)",
+                                fields.prefix,
+                                prefix);
+        }
+        address = fields;
+        address.options.clear();
+        normalised = address.toString();
     }
     catch (const std::invalid_argument& e)
     {
@@ -32,14 +44,8 @@ static utils::ConnectionStringFields apply(const PropertyObjectPtr& config, cons
     if (fields.findOption("Username") && config.hasProperty(connection_string_config::AuthenticationConfig))
         applyLegacyCredentials(config.getPropertyValue(connection_string_config::AuthenticationConfig), typeConfig);
 
-    if (fields.isSmart())
-        fields.port.reset();
-    else
-        fields.prefix = prefix.toStdString();
-    fields.options.clear();
-    config.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue(connection_string_config::ConnectionString,
-                                                                       String(fields.toString()));
-    return fields;
+    config.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue(connection_string_config::ConnectionString, String(normalised));
+    return address;
 }
 }
 
@@ -69,7 +75,24 @@ Int getAddressPort(const StringPtr& connectionString)
         return -1;
 
     const auto fields = utils::ConnectionStringFields::tryParse(connectionString.toStdString());
-    return (fields.has_value() && !fields->isSmart() && fields->port.has_value()) ? fields->port.value() : -1;
+    return (fields.has_value() && fields->port.has_value()) ? fields->port.value() : -1;
+}
+
+StringPtr selectAddConnectionString(const StringPtr& connectionString, const StringPtr& configConnectionString)
+{
+    if (!configConnectionString.assigned())
+        return connectionString;
+    if (connectionString.getLength() == 0)
+        return configConnectionString;
+
+    if (connectionString != configConnectionString)
+    {
+        DAQ_THROW_EXCEPTION(InvalidParameterException,
+                            R"(Connection string "{}" differs from the connection string "{}" of the add config)",
+                            connectionString,
+                            configConnectionString);
+    }
+    return configConnectionString;
 }
 
 END_NAMESPACE_OPENDAQ

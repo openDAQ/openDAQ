@@ -297,6 +297,10 @@ TEST_F(AddTransportConfigTest, SavedFormHoldsOnlyExplicitSelectionOnceAndLeavesO
 
     config.setTransportOption("ws-tls");
     expectSaved("ws-tls");
+
+    config.setPort(9000);
+    config.asPtr<IPropertyObject>().setPropertyValue("Port", -1);
+    expectSaved("ws-tls");
 }
 
 TEST_F(AddTransportConfigTest, ClearRestoresDefaultSelection)
@@ -416,6 +420,11 @@ TEST_F(AddTransportConfigTest, FollowCapabilityPortResolvesAdvertisedPort)
     expectSelection(otherOptionTypePortOnly, "plain", 7421);
     expectPortSet(otherOptionTypePortOnly, true);
     expectTransportOptionSet(otherOptionTypePortOnly, false);
+
+    const auto addressPortWithoutCapability = followed(nullptr, "ws-tls", 9000, 9000);
+    expectSelection(addressPortWithoutCapability, "ws-tls", 9000);
+    expectPortSet(addressPortWithoutCapability, true);
+    expectTransportOptionSet(addressPortWithoutCapability, true);
 
     config.setTransportOption("ws-tls");
     config.setPort(7421);

@@ -103,7 +103,8 @@ DECLARE_OPENDAQ_INTERFACE(IComponentType, IBaseObject)
      * @param[out] transportOptions The transport options the module supports, keyed by their own ids, the default
      * first in dict iteration order. Empty if the type lists none.
      *
-     * The first option is the one used when no other is selected.
+     * The first option is the default one.
+     * `IAddTransportConfig` describes when another one is used.
      * The module gets the selected option in the connection params of `onCreateDevice2` or `onCreateStreaming2`.
      */
     virtual ErrCode INTERFACE_FUNC getAvailableTransportOptions(IDict** transportOptions) = 0;

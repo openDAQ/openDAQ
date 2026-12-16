@@ -77,5 +77,5 @@ void defineIAddTransportConfig(pybind11::module_ m, PyDaqIntf<daq::IAddTransport
             const auto objectPtr = daq::AddTransportConfigPtr::Borrow(object);
             objectPtr.setPort(port);
         },
-        "Gets the port to connect at. / Sets the port to connect at, whichever option is selected.");
+        "Gets the explicit port, or the listed port of the selected option. / Sets the port to connect at, whichever option is selected.");
 }

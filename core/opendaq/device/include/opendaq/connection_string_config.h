@@ -15,6 +15,7 @@
  */
 #pragma once
 #include <opendaq/utils/connection_string_fields.h>
+#include <opendaq/component_type_ptr.h>
 #include <opendaq/server_capability_ptr.h>
 #include <coreobjects/property_object_ptr.h>
 #include <coretypes/list_ptr.h>
@@ -25,6 +26,7 @@ BEGIN_NAMESPACE_OPENDAQ
 /*!
  * @brief Sets the `ConnectionString` and the values of a new add device or add streaming config from a connection string.
  * @param config The add config
+ * @param type The config's type
  * @param prefix The connection string prefix of the config's type
  * @param connectionString The connection string
  * @param capabilities The server capabilities of the device
@@ -32,10 +34,13 @@ BEGIN_NAMESPACE_OPENDAQ
  * @throws InvalidParameterException when the connection string can't be parsed.
  *
  * An unassigned, empty or prefix-only connection string leaves the config unchanged.
- * The transport config is resolved against the capability and the connection string's port as a bind resolves it.
+ * The transport option is resolved against the capability and the connection string's port, as `IAddTransportConfigPrivate::resolve` does.
+ * The resolved option is selected unless it is the type's first one.
+ * The resolved port is not set.
  * `PrimaryAddressType` is left to the caller.
  */
 utils::ConnectionStringFields initConnectionString(const PropertyObjectPtr& config,
+                                                   const ComponentTypePtr& type,
                                                    const StringPtr& prefix,
                                                    const StringPtr& connectionString,
                                                    const ListPtr<IServerCapability>& capabilities);

@@ -60,8 +60,8 @@
 #include <opendaq/add_streaming_options_ptr.h>
 #include <opendaq/streaming_type_utils.h>
 #include <opendaq/utils/connection_string_fields.h>
+#include <opendaq/add_transport_config_private_ptr.h>
 #include <opendaq/add_transport_config_ptr.h>
-#include <opendaq/transport_option_factory.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -145,20 +145,33 @@ AddConfigPtr WithConnectionString(const AddConfigPtr& addConfig, const StringPtr
     return clone;
 }
 
-// With a transport config the transport option is passed with the port to connect at.
+// Null when the type has no transport options
+inline TransportOptionPtr ResolveTransportOption(const AddTransportConfigPtr& transportConfig,
+                                                 const StringPtr& typePrefix,
+                                                 const ListPtr<IServerCapability>& capabilities,
+                                                 const StringPtr& connectionString)
+{
+    if (!transportConfig.assigned())
+        return nullptr;
+
+    return transportConfig.asPtr<IAddTransportConfigPrivate>().resolve(
+        findCapabilityWithPrefix(capabilities, typePrefix), getAddressPort(connectionString));
+}
+
+// The transport option has the port to connect at, and is null when the type has no options.
 // The connection string names that port, unless it names none and the port is the one of the type's first option.
 // It names no port when the option has none. An Unknown address is passed unchanged.
 inline ConnectionParamsBuilderPtr CreateConnectionParams(const StringPtr& connectionString,
                                                          const ComponentTypePtr& type,
                                                          const PropertyObjectPtr& typeConfig,
-                                                         const AddTransportConfigPtr& transportConfig)
+                                                         const TransportOptionPtr& transportOption)
 {
     const auto paramsBuilder = ConnectionParamsBuilder().setComponentType(type).setConfig(typeConfig);
-    if (!transportConfig.assigned())
+    if (!transportOption.assigned())
         return paramsBuilder.setConnectionString(connectionString);
 
     auto fields = utils::ConnectionStringFields::parse(connectionString.toStdString());
-    const Int port = transportConfig.getPort();
+    const Int port = transportOption.getPort();
     const DictPtr<IString, ITransportOption> typeTransportOptions = type.getAvailableTransportOptions();
     const Int defaultPort = typeTransportOptions.get(typeTransportOptions.getKeyList().getItemAt(0)).getPort();
     const bool takesPort = fields.addressKind != utils::AddressKind::Unknown;
@@ -166,7 +179,6 @@ inline ConnectionParamsBuilderPtr CreateConnectionParams(const StringPtr& connec
         fields.port.reset();
     else if (takesPort && (fields.port.has_value() || port != defaultPort))
         fields.port = static_cast<uint16_t>(port);
-    const auto transportOption = TransportOptionBuilderCopy(transportConfig.getTransportOption()).setPort(port).build();
     return paramsBuilder.setConnectionString(String(fields.toString())).setTransportOption(transportOption);
 }
 
@@ -1034,8 +1046,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     if (const auto options = unboundAddDeviceConfig.getStreamingOptions(); options.assigned() && options.getStreamingConfig().assigned())
         streamingCredentials = GetSuppliedCredential(options.getStreamingConfig());
 
-    const AddDeviceConfigPtr addDeviceConfig =
-        unboundAddDeviceConfig.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, streamingTypes, capabilities);
+    const AddDeviceConfigPtr addDeviceConfig = unboundAddDeviceConfig.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, streamingTypes);
 
     // Check the device type and resolve the address
     const auto resolveConnectionString = [&](const AddDeviceConfigPtr& config) -> StringPtr
@@ -1072,8 +1083,11 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     const PropertyObjectPtr deviceTypeConfig = addDeviceConfig.getTypeConfig();
 
     const AuthenticationConfigPtr authenticationConfig = addDeviceConfig.getAuthenticationConfig();
-    const auto paramsBuilder =
-        CreateConnectionParams(connectionStringPtr, deviceType, deviceTypeConfig, addDeviceConfig.getTransportConfig());
+    const auto transportOption = ResolveTransportOption(addDeviceConfig.getTransportConfig(),
+                                                        deviceType.getConnectionStringPrefix(),
+                                                        capabilities,
+                                                        deviceInfo.getConnectionString());
+    const auto paramsBuilder = CreateConnectionParams(connectionStringPtr, deviceType, deviceTypeConfig, transportOption);
 
     const DevicePtr device = connectDevice(paramsBuilder, parent, deviceType, authenticationConfig, deviceCredentials, remote);
     if (device.assigned())
@@ -1858,10 +1872,11 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
 
     // Binding drops the supplied credentials, so they are taken before.
     const DictPtr<IString, IString> userCredentials = GetSuppliedCredential(unboundAddStreamingConfig);
-    const AddStreamingConfigPtr addStreamingConfig =
-        unboundAddStreamingConfig.asPtr<IAddStreamingConfigPrivate>().bind(streamingTypes, capabilities);
+    const AddStreamingConfigPtr addStreamingConfig = unboundAddStreamingConfig.asPtr<IAddStreamingConfigPrivate>().bind(streamingTypes);
     const PropertyObjectPtr streamingTypeConfig = addStreamingConfig.getTypeConfig();
     const AuthenticationConfigPtr authenticationConfig = addStreamingConfig.getAuthenticationConfig();
+    const auto transportOption = ResolveTransportOption(
+        addStreamingConfig.getTransportConfig(), configType.getConnectionStringPrefix(), capabilities, streamingConnectionString);
 
     StreamingPtr streaming;
 
@@ -1880,8 +1895,8 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
 
         try
         {
-            const auto paramsBuilder = CreateConnectionParams(
-                streamingConnectionString, streamingType, streamingTypeConfig, addStreamingConfig.getTransportConfig());
+            const auto paramsBuilder =
+                CreateConnectionParams(streamingConnectionString, streamingType, streamingTypeConfig, transportOption);
             if (authenticationConfig.assigned())
             {
                 StringPtr manufacturer, serialNumber, model, displayName;

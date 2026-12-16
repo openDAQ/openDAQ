@@ -39,7 +39,6 @@ public:
     explicit AddStreamingConfigImpl(const StreamingTypePtr& streamingType,
                                     const ListPtr<IServerCapability>& capabilities = nullptr,
                                     const StringPtr& connectionString = nullptr);
-    AddStreamingConfigImpl(const StreamingTypePtr& streamingType, const ListPtr<IServerCapability>& capabilities, Int addressPort);
     AddStreamingConfigImpl(const StreamingTypePtr& streamingType, Partial);
 
     ErrCode INTERFACE_FUNC getStreamingType(IStreamingType** type) override;
@@ -48,7 +47,7 @@ public:
     ErrCode INTERFACE_FUNC getAuthenticationConfig(IAuthenticationConfig** config) override;
     ErrCode INTERFACE_FUNC getTransportConfig(IAddTransportConfig** config) override;
 
-    ErrCode INTERFACE_FUNC bind(IDict* streamingTypes, IList* capabilities, IAddStreamingConfig** bound) override;
+    ErrCode INTERFACE_FUNC bind(IDict* streamingTypes, IAddStreamingConfig** bound) override;
     ErrCode INTERFACE_FUNC setConnectionString(IString* connectionString) override;
 
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;

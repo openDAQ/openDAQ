@@ -36,30 +36,27 @@ DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfigPrivate, IBaseObject)
 {
     // [templateType(deviceTypes, IString, IDeviceType)]
     // [templateType(streamingTypes, IString, IStreamingType)]
-    // [templateType(capabilities, IServerCapability)]
     /*!
      * @brief Creates a config bound by type ID to the given types, with the values of this config.
      * @param deviceTypes The available Device types, keyed by ID
      * @param streamingTypes The available Streaming types, keyed by ID
-     * @param capabilities The server capabilities of the device
      * @param[out] bound The bound config
      * @retval OPENDAQ_ERR_NOTFOUND when the Device type is not among the given types.
      * @retval OPENDAQ_ERR_INVALIDVALUE when the values of this config don't fit the given types.
      *
-     * The bound config is created from the default configs of the given types and the capabilities, with the values of this config applied.
-     * The transport config lists its options with the capabilities and the port of this config's `ConnectionString`.
-     * The port of `ConnectionString` selects the option that the capability advertises at it, unless the option or the port is explicit.
+     * The bound config is created from the default configs of the given types, with the saved values of this config applied.
+     * `ConnectionString` is not saved, so the bound config has none.
+     * The transport config lists all of the type's options at the type's ports.
      * Unset values take the current defaults of the given types.
      * A Mirrored Device type lists only the selected Streaming type.
      * It selects `None` when the selected Streaming type is not among the given types.
-     * With capabilities, a selected Streaming type that no capability advertises counts as not given.
      * The supplied credentials of the authentication configs are not kept.
      * The deprecated `Username` and `Password` of a type config are reset to their defaults when its authentication config
      * has the `UserNamePassword` method, as the credential of such a type is supplied through the authentication config.
      * A type without that method keeps them: its module has no authentication config to get the credential from, so it
      * still reads them from the type config.
      */
-    virtual ErrCode INTERFACE_FUNC bind(IDict* deviceTypes, IDict* streamingTypes, IList* capabilities, IAddDeviceConfig** bound) = 0;
+    virtual ErrCode INTERFACE_FUNC bind(IDict* deviceTypes, IDict* streamingTypes, IAddDeviceConfig** bound) = 0;
 
     /*!
      * @brief Marks the config of an add that a remote client makes.

@@ -15,8 +15,14 @@
  */
 #pragma once
 #include <opendaq/add_transport_config.h>
+#include <opendaq/server_capability.h>
 
 BEGIN_NAMESPACE_OPENDAQ
+
+/*#
+ * [interfaceSmartPtr(IServerCapability, ServerCapabilityPtr, "<opendaq/server_capability_ptr.h>")]
+ * [interfaceSmartPtr(ITransportOption, TransportOptionPtr, "<opendaq/transport_option_ptr.h>")]
+ */
 
 /*!
  * @ingroup opendaq_add_device_config
@@ -25,23 +31,21 @@ BEGIN_NAMESPACE_OPENDAQ
  */
 
 /*!
- * @brief Tells which parts of the add transport config are explicit.
- *
- * A part is explicit when it was written and not cleared since.
+ * @brief Resolves the transport option to connect over.
  */
 DECLARE_OPENDAQ_INTERFACE(IAddTransportConfigPrivate, IBaseObject)
 {
     /*!
-     * @brief Tells whether the port is explicit.
-     * @param[out] isSet True when the port is explicit
+     * @brief Gets the transport option to connect over, with the port to connect at.
+     * @param capability The server capability that matches the type of the add config, or null
+     * @param addressPort The port of the connection string that addresses the device, or -1
+     * @param[out] resolved The option with the port to connect at
+     *
+     * The option and port are chosen as `IAddTransportConfig` describes.
+     * The config is not changed.
+     * It has to list all options of the type at the type's ports, or be created with the same capability and address port.
      */
-    virtual ErrCode INTERFACE_FUNC isPortSet(Bool* isSet) = 0;
-
-    /*!
-     * @brief Tells whether the transport option is explicit.
-     * @param[out] isSet True when the option is explicit
-     */
-    virtual ErrCode INTERFACE_FUNC isTransportOptionSet(Bool* isSet) = 0;
+    virtual ErrCode INTERFACE_FUNC resolve(IServerCapability* capability, Int addressPort, ITransportOption** resolved) = 0;
 };
 
 /*!@}*/

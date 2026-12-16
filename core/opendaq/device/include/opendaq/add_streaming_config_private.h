@@ -34,17 +34,15 @@ BEGIN_NAMESPACE_OPENDAQ
 DECLARE_OPENDAQ_INTERFACE(IAddStreamingConfigPrivate, IBaseObject)
 {
     // [templateType(streamingTypes, IString, IStreamingType)]
-    // [templateType(capabilities, IServerCapability)]
     /*!
      * @brief Creates a config bound by type ID to the given types, with the values of this config.
      * @param streamingTypes The available Streaming types, keyed by ID
-     * @param capabilities The server capabilities of the device
      * @param[out] bound The bound config
-     * @retval OPENDAQ_ERR_NOTFOUND when the Streaming type is not among the given types.
+     * @retval OPENDAQ_ERR_NOTFOUND when the Streaming type is not among the given types or lacks the selected transport option.
      *
-     * The bound config is created from the default configs of the given type and the capabilities, with the values of this config applied.
-     * The transport config lists its options with the capabilities and the port of this config's `ConnectionString`.
-     * The port of `ConnectionString` selects the option that the capability advertises at it, unless the option or the port is explicit.
+     * The bound config is created from the default configs of the given type, with the saved values of this config applied.
+     * `ConnectionString` is not saved, so the bound config has none.
+     * The transport config lists all of the type's options at the type's ports.
      * Unset values take the current defaults of the given type.
      * The supplied credential of the authentication config is not kept.
      * The deprecated `Username` and `Password` of the type config are reset to their defaults when the authentication config
@@ -52,7 +50,7 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingConfigPrivate, IBaseObject)
      * A type without that method keeps them: its module has no authentication config to get the credential from, so it
      * still reads them from the type config.
      */
-    virtual ErrCode INTERFACE_FUNC bind(IDict* streamingTypes, IList* capabilities, IAddStreamingConfig** bound) = 0;
+    virtual ErrCode INTERFACE_FUNC bind(IDict* streamingTypes, IAddStreamingConfig** bound) = 0;
 
     /*!
      * @brief Sets the config's `ConnectionString` and the config's values from a connection string.

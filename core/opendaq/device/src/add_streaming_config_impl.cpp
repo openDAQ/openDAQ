@@ -45,23 +45,18 @@ void validateConnectionString(const StringPtr& connectionString)
 AddStreamingConfigImpl::AddStreamingConfigImpl(const StreamingTypePtr& streamingType,
                                                const ListPtr<IServerCapability>& capabilities,
                                                const StringPtr& connectionString)
-    : AddStreamingConfigImpl(streamingType, capabilities, getAddressPort(connectionString))
-{
-    add_streaming_config::validateConnectionString(connectionString);
-    initConnectionString(objPtr, streamingType.getConnectionStringPrefix(), connectionString, capabilities);
-}
-
-AddStreamingConfigImpl::AddStreamingConfigImpl(const StreamingTypePtr& streamingType,
-                                               const ListPtr<IServerCapability>& capabilities,
-                                               Int addressPort)
     : AddStreamingConfigImpl(streamingType, Partial())
 {
+    add_streaming_config::validateConnectionString(connectionString);
+
+    const StringPtr prefix = streamingType.getConnectionStringPrefix();
     Super::addProperty(StringPropertyBuilder(add_streaming_config::ConnectionString, "").setReadOnly(true).build());
     Super::addProperty(ObjectProperty(add_streaming_config::TypeConfig, streamingType.createDefaultConfig()));
     if (const auto authenticationConfig = streamingType.createAuthenticationConfig(); authenticationConfig.assigned())
         Super::addProperty(ObjectProperty(add_streaming_config::AuthenticationConfig, authenticationConfig));
-    nested_transport_config::add(
-        objPtr, streamingType, findCapabilityWithPrefix(capabilities, streamingType.getConnectionStringPrefix()), addressPort);
+    nested_transport_config::add(objPtr, streamingType, findCapabilityWithPrefix(capabilities, prefix), getAddressPort(connectionString));
+
+    initConnectionString(objPtr, streamingType, prefix, connectionString, capabilities);
 }
 
 AddStreamingConfigImpl::AddStreamingConfigImpl(const StreamingTypePtr& streamingType, Partial)
@@ -113,7 +108,7 @@ ErrCode AddStreamingConfigImpl::getTransportConfig(IAddTransportConfig** config)
     return nested_transport_config::get(objPtr, config);
 }
 
-ErrCode AddStreamingConfigImpl::bind(IDict* streamingTypes, IList* capabilities, IAddStreamingConfig** bound)
+ErrCode AddStreamingConfigImpl::bind(IDict* streamingTypes, IAddStreamingConfig** bound)
 {
     OPENDAQ_PARAM_NOT_NULL(bound);
 
@@ -128,8 +123,7 @@ ErrCode AddStreamingConfigImpl::bind(IDict* streamingTypes, IList* capabilities,
         const auto serializer = JsonSerializer();
         checkErrorInfo(objPtr.asPtr<IUpdatable>()->serializeForUpdate(serializer));
 
-        const Int addressPort = getAddressPort(objPtr.getPropertyValue(add_streaming_config::ConnectionString));
-        auto config = createWithImplementation<IAddStreamingConfig, AddStreamingConfigImpl>(types.get(typeId), capabilities, addressPort);
+        auto config = createWithImplementation<IAddStreamingConfig, AddStreamingConfigImpl>(types.get(typeId));
         const auto update = [&config](const SerializedObjectPtr& saved)
         {
             checkErrorInfo(config.asPtr<IUpdatable>()->updateInternal(saved, nullptr));
@@ -137,8 +131,6 @@ ErrCode AddStreamingConfigImpl::bind(IDict* streamingTypes, IList* capabilities,
 
         JsonDeserializer().callCustomProc(update, serializer.getOutput());
 
-        nested_transport_config::followCapabilityPort(
-            config, findCapabilityWithPrefix(capabilities, streamingType.getConnectionStringPrefix()), addressPort);
         ClearLegacyCredentials(config.getTypeConfig(), config.getAuthenticationConfig());
         *bound = config.detach();
     });
@@ -182,11 +174,9 @@ ErrCode AddStreamingConfigImpl::clone(IPropertyObject** cloned)
 
 ErrCode AddStreamingConfigImpl::updateInternal(ISerializedObject* obj, IBaseObject* context)
 {
-    const ErrCode errCode = Super::updateInternal(obj, context);
-    if (OPENDAQ_FAILED(errCode) || errCode == OPENDAQ_IGNORED)
-        return errCode;
-
-    return nested_transport_config::loadSelection(obj, objPtr, streamingType);
+    // Checked first, so that an unlisted transport option changes nothing
+    OPENDAQ_RETURN_IF_FAILED(nested_transport_config::checkSavedOption(obj, objPtr));
+    return Super::updateInternal(obj, context);
 }
 
 ErrCode AddStreamingConfigImpl::getSerializeId(ConstCharPtr* id) const

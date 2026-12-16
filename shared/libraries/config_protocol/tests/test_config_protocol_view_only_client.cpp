@@ -87,6 +87,11 @@ public:
         return advancedObject;
     }
 
+    ConfigProtocolClientCommPtr getClientComm() const
+    {
+        return client->getClientComm();
+    }
+
 protected:
     DevicePtr serverDevice;
     DevicePtr clientDevice;
@@ -424,4 +429,25 @@ TEST_F(ConfigProtocolViewOnlyClientTest, SetOperationModeRecursive)
 
     clientDevice.setOperationModeRecursive(OperationModeType::Idle);
     ASSERT_EQ(serverPhysDevice.getOperationMode(), OperationModeType::Idle);
+}
+
+TEST_F(ConfigProtocolViewOnlyClientTest, ChangeInputPortStreamingSource)
+{
+    auto device = createDevice();
+    const StringPtr serverPortId = device.getDevices()[0].getFunctionBlocks()[0].getInputPorts()[0].getGlobalId();
+
+    setupServerAndClient(device, ClientType::ViewOnly);
+
+    {
+        const InputPortPtr inputPort = clientDevice.getDevices()[0].getFunctionBlocks()[0].getInputPorts()[0];
+        ASSERT_THROW(getClientComm()->changeInputPortStreamingSource(serverPortId, inputPort.asPtr<IMirroredInputPortPrivate>(true)),
+                     AccessDeniedException);
+    }
+
+    setupServerAndClient(device, ClientType::Control);
+
+    {
+        const InputPortPtr inputPort = clientDevice.getDevices()[0].getFunctionBlocks()[0].getInputPorts()[0];
+        ASSERT_NO_THROW(getClientComm()->changeInputPortStreamingSource(serverPortId, inputPort.asPtr<IMirroredInputPortPrivate>(true)));
+    }
 }

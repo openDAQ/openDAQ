@@ -183,6 +183,16 @@ protected:
         return nullptr;
     }
 
+    std::string saveWithAuthDevice()
+    {
+        const auto config = instance.createAddDeviceConfig(DeviceInfo("daqtestauth://Man9_Ser9"));
+        config.getAuthenticationConfig().setSuppliedCredential(Dict<IString, IString>({{"UserName", "user"}, {"Password", "pass"}}));
+        const auto device = instance.addDevice("daqtestauth://Man9_Ser9", config);
+        const std::string saved = instance.saveConfiguration();
+        instance.removeDevice(device);
+        return saved;
+    }
+
     InstancePtr instance;
     InstancePtr freshInstance;
 };
@@ -836,6 +846,7 @@ TEST_F(DeviceUpdateOptionsTest, AuthConfigWithUpdateOptions)
         auto savedAuthConfig = authDeviceOptions.getAuthenticationConfig();
         ASSERT_TRUE(savedAuthConfig.assigned());
         ASSERT_EQ(savedAuthConfig.getAuthenticationMethod().getId(), "UserNamePassword");
+        ASSERT_EQ(savedAuthConfig.getAvailableAuthenticationMethods().getCount(), 0u);
 
         // The credentials are never saved, regardless of what was supplied when the device was originally added.
         ASSERT_EQ(savedAuthConfig.getSuppliedCredential().getCount(), 0u);
@@ -887,4 +898,41 @@ TEST_F(DeviceUpdateOptionsTest, AuthConfigWithUpdateOptions)
                 found = true;
         ASSERT_TRUE(found);
     }
+}
+
+TEST_F(DeviceUpdateOptionsTest, InvalidAuthenticationInUpdateOptionsSkipsOnlyThatDevice)
+{
+    const auto str = saveWithAuthDevice();
+    const auto credential = Dict<IString, IString>({{"UserName", "user"}, {"Password", "pass"}});
+    const auto incompleteCredential = Dict<IString, IString>({{"UserName", "user"}});
+
+    const auto isLoaded = [&](const StringPtr& methodId, const DictPtr<IString, IString>& suppliedCredential)
+    {
+        const auto options = DeviceUpdateOptions(str);
+        const auto authConfig = findChildOptionsByLocalId(options, "Man9_Ser9").getAuthenticationConfig();
+        authConfig.setAuthenticationMethod(methodId);
+        authConfig.setSuppliedCredential(suppliedCredential);
+
+        const auto params = UpdateParameters();
+        params.setDeviceUpdateOptions(options);
+        instance.loadConfiguration(str, params);
+
+        const auto devices = instance.getDevices();
+        const auto hasDevice = [&devices](const StringPtr& localId)
+        {
+            return std::any_of(devices.begin(), devices.end(), [&](const DevicePtr& device) { return device.getLocalId() == localId; });
+        };
+        EXPECT_TRUE(hasDevice("Man1_Ser1"));
+        return hasDevice("Man9_Ser9");
+    };
+
+    ASSERT_FALSE(isLoaded("Unknown", credential));
+    ASSERT_FALSE(isLoaded("UserNamePassword", incompleteCredential));
+    ASSERT_TRUE(isLoaded("UserNamePassword", credential));
+}
+
+TEST_F(DeviceUpdateOptionsTest, NoAuthConfigForDeviceWithoutAuthentication)
+{
+    const auto options = DeviceUpdateOptions(instance.saveConfiguration());
+    ASSERT_FALSE(findChildOptionsByLocalId(options, "Man1_Ser1").getAuthenticationConfig().assigned());
 }

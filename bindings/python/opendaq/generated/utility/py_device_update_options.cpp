@@ -157,5 +157,5 @@ void defineIDeviceUpdateOptions(pybind11::module_ m, PyDaqIntf<daq::IDeviceUpdat
             return objectPtr.getAuthenticationConfig().detach();
         },
         py::return_value_policy::take_ownership,
-        "Gets the authentication config this device was saved (serialized) with - the methods + selected id of its add-device config's authentication config, never the credential (which is never saved at all). Unassigned if the device wasn't saved with authentication (legacy or device type does not support authentication).");
+        "Gets the authentication config this device was saved with. It holds only the ID of the selected method: it lists no available methods, and accepts any method ID and credential. Both are checked when the device is loaded. A device whose type does not support the saved or the set method is not added. Unassigned if the device was saved without authentication.");
 }

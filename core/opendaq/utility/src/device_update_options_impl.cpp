@@ -424,9 +424,7 @@ bool DeviceUpdateOptionsImpl::readDevice(const StringPtr& localId, const rapidjs
     if (jsonObject.HasMember("connectionString") && jsonObject["connectionString"].IsString())
         connectionString = jsonObject["connectionString"].GetString();
 
-    // The authentication config of the add-device config the device was saved with. Not hand-parsed like the plain
-    // string fields above - it's a real, nested, tagged object (with nested IAuthenticationMethod, ICredentialField
-    // inside it), so the sub-value has to be deserialized.
+    // The authentication config of the add-device config the device was saved with - a nested, tagged object
     const rapidjson::Value* savedAuthenticationConfig = nullptr;
     if (jsonObject.HasMember("ComponentConfig") && jsonObject["ComponentConfig"].IsObject())
     {

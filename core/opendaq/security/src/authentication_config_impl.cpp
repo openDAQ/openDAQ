@@ -1,4 +1,5 @@
 #include <opendaq/authentication_config_impl.h>
+#include <opendaq/authentication_method_factory.h>
 #include <coreobjects/property_factory.h>
 #include <coreobjects/eval_value_factory.h>
 #include <coreobjects/property_object_internal_ptr.h>
@@ -21,6 +22,8 @@ namespace authentication_config
 {
 static constexpr const char* AuthenticationMethodPropertyName = "AuthenticationMethod";
 static constexpr const char* SuppliedCredentialPropertyName = "SuppliedCredential";
+static constexpr const char* PropValuesKey = "propValues";
+static constexpr const char* PropertiesKey = "properties";
 
 // A method is a property named by its id, and is made visible by an expression that quotes the id
 static bool isAuthenticationMethodIdReserved(const StringPtr& id)
@@ -28,6 +31,15 @@ static bool isAuthenticationMethodIdReserved(const StringPtr& id)
     const std::string value = id;
     return value.empty() || value == AuthenticationMethodPropertyName || value == SuppliedCredentialPropertyName ||
            value.find_first_of(".'") != std::string::npos;
+}
+
+static StringPtr savedAuthenticationMethodId(const SerializedObjectPtr& saved)
+{
+    if (!saved.hasKey(PropValuesKey))
+        return nullptr;
+
+    const auto values = saved.readSerializedObject(PropValuesKey);
+    return values.hasKey(AuthenticationMethodPropertyName) ? values.readString(AuthenticationMethodPropertyName) : nullptr;
 }
 }
 
@@ -70,7 +82,13 @@ AuthenticationConfigImpl::AuthenticationConfigImpl(Partial)
 
 ListPtr<IString> AuthenticationConfigImpl::authenticationMethodIds()
 {
-    return objPtr.getProperty(authentication_config::AuthenticationMethodPropertyName).getSelectionValues();
+    const ListPtr<IString> ids = objPtr.getProperty(authentication_config::AuthenticationMethodPropertyName).getSelectionValues();
+    return ids.assigned() ? ids : List<IString>();
+}
+
+bool AuthenticationConfigImpl::listsAuthenticationMethods()
+{
+    return authenticationMethodIds().getCount() > 0;
 }
 
 DictPtr<IString, IAuthenticationMethod> AuthenticationConfigImpl::onGetAvailableAuthenticationMethods()
@@ -85,6 +103,9 @@ DictPtr<IString, IAuthenticationMethod> AuthenticationConfigImpl::onGetAvailable
 AuthenticationMethodPtr AuthenticationConfigImpl::onGetAuthenticationMethod()
 {
     const StringPtr selectedId = objPtr.getPropertyValue(authentication_config::AuthenticationMethodPropertyName);
+    if (!listsAuthenticationMethods())
+        return AuthenticationMethod(selectedId, Dict<IString, ICredentialField>(), "");
+
     return objPtr.getPropertyValue(selectedId);
 }
 
@@ -105,7 +126,7 @@ ErrCode AuthenticationConfigImpl::setAuthenticationMethod(IString* authenticatio
     OPENDAQ_RETURN_IF_FAILED(daqTry([&]
     {
         const auto ids = authenticationMethodIds();
-        available = std::find(ids.begin(), ids.end(), idPtr) != ids.end();
+        available = ids.getCount() == 0 || std::find(ids.begin(), ids.end(), idPtr) != ids.end();
     }));
     if (!available)
     {
@@ -188,7 +209,7 @@ ErrCode AuthenticationConfigImpl::setPropertyValue(IString* propertyName, IBaseO
         {
             const BaseObjectPtr valuePtr = BaseObjectPtr::Borrow(value);
             const DictPtr<IString, IString> credential = valuePtr.asPtr<IDict>();
-            if (credential.getCount() > 0)
+            if (credential.getCount() > 0 && listsAuthenticationMethods())
             {
                 const AuthenticationMethodPtr selected = onGetAuthenticationMethod();
                 if (!selected.asPtr<IAuthenticationMethodInternal>().acceptsCredentials(credential))
@@ -212,7 +233,21 @@ ErrCode AuthenticationConfigImpl::setPropertyValue(IString* propertyName, IBaseO
 
 ErrCode AuthenticationConfigImpl::serializeForUpdate(ISerializer* serializer)
 {
-    return serialize(serializer);
+    OPENDAQ_PARAM_NOT_NULL(serializer);
+
+    return daqTry([&]
+    {
+        const StringPtr selectedId = objPtr.getPropertyValue(authentication_config::AuthenticationMethodPropertyName);
+        const auto serializerPtr = SerializerPtr::Borrow(serializer);
+
+        serializerPtr.startTaggedObject(objPtr.asPtr<ISerializable>());
+        serializerPtr.key(authentication_config::PropValuesKey);
+        serializerPtr.startObject();
+        serializerPtr.key(authentication_config::AuthenticationMethodPropertyName);
+        serializerPtr.writeString(selectedId);
+        serializerPtr.endObject();
+        serializerPtr.endObject();
+    });
 }
 
 ErrCode AuthenticationConfigImpl::serializePropertyValue(const StringPtr& name,
@@ -226,7 +261,7 @@ ErrCode AuthenticationConfigImpl::serializePropertyValue(const StringPtr& name,
     return Super::serializePropertyValue(name, value, serializer, forUpdate);
 }
 
-ErrCode AuthenticationConfigImpl::updateInternal(ISerializedObject* obj, IBaseObject* context)
+ErrCode AuthenticationConfigImpl::updateInternal(ISerializedObject* obj, IBaseObject* /*context*/)
 {
     OPENDAQ_PARAM_NOT_NULL(obj);
 
@@ -237,10 +272,10 @@ ErrCode AuthenticationConfigImpl::updateInternal(ISerializedObject* obj, IBaseOb
 
     return daqTry([&]
     {
-        BaseObjectPtr saved;
-        checkErrorInfo(Deserialize(obj, context, nullptr, &saved));
-        const StringPtr savedId = saved.asPtr<IPropertyObject>().getPropertyValue(authentication_config::AuthenticationMethodPropertyName);
-        checkErrorInfo(setAuthenticationMethod(savedId));
+        StringPtr id = authentication_config::savedAuthenticationMethodId(SerializedObjectPtr::Borrow(obj));
+        if (!id.assigned())
+            id = objPtr.getProperty(authentication_config::AuthenticationMethodPropertyName).getDefaultValue();
+        checkErrorInfo(setAuthenticationMethod(id));
     });
 }
 
@@ -262,6 +297,13 @@ ErrCode AuthenticationConfigImpl::Deserialize(ISerializedObject* serialized, IBa
 
     return daqTry([&]
     {
+        const auto serializedPtr = SerializedObjectPtr::Borrow(serialized);
+        if (!serializedPtr.hasKey(authentication_config::PropertiesKey))
+        {
+            *obj = createFromSaved(serializedPtr).detach();
+            return;
+        }
+
         const auto createConfig = [](const SerializedObjectPtr&, const BaseObjectPtr&, const StringPtr&)
         {
             return createWithImplementation<IPropertyObject, AuthenticationConfigImpl>(Partial());
@@ -269,6 +311,18 @@ ErrCode AuthenticationConfigImpl::Deserialize(ISerializedObject* serialized, IBa
 
         *obj = Super::DeserializePropertyObject(serialized, context, factoryCallback, createConfig).detach();
     });
+}
+
+PropertyObjectPtr AuthenticationConfigImpl::createFromSaved(const SerializedObjectPtr& saved)
+{
+    const auto id = authentication_config::savedAuthenticationMethodId(saved);
+    if (!id.assigned())
+        DAQ_THROW_EXCEPTION(DeserializeException, "The saved authentication config has no authentication method id");
+
+    auto config = createWithImplementation<IPropertyObject, AuthenticationConfigImpl>(Partial());
+    config.addProperty(StringProperty(authentication_config::AuthenticationMethodPropertyName, id));
+    config.addProperty(DictProperty(authentication_config::SuppliedCredentialPropertyName, Dict<IString, IString>()));
+    return config;
 }
 
 OPENDAQ_DEFINE_CLASS_FACTORY_WITH_INTERFACE(

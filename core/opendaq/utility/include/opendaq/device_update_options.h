@@ -152,9 +152,11 @@ DECLARE_OPENDAQ_INTERFACE(IDeviceUpdateOptions, IBaseObject)
     virtual ErrCode INTERFACE_FUNC getChildDeviceOptions(IList** childDeviceOptions) = 0;
 
     /*!
-     * @brief Gets the authentication config this device was saved (serialized) with - the methods + selected id of its
-     * add-device config's authentication config, never the credential (which is never saved at all).
-     * Unassigned if the device wasn't saved with authentication (legacy or device type does not support authentication).
+     * @brief Gets the authentication config this device was saved with. It holds only the ID of the selected method: it lists
+     * no available methods, and accepts any method ID and credential.
+     * Both are checked when the device is loaded. A device whose type does not support the saved or the set method is not
+     * added.
+     * Unassigned if the device was saved without authentication.
      * @param authenticationConfig The device's saved authentication config, or unassigned if none.
      */
     virtual ErrCode INTERFACE_FUNC getAuthenticationConfig(IAuthenticationConfig** authenticationConfig) = 0;

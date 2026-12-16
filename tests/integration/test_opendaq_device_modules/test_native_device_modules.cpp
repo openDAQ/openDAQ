@@ -6106,5 +6106,108 @@ TEST_F_OPTIONAL(NativeDeviceModulesTest, AddManyDevicesParallel)
         ASSERT_EQ(gateway.getDevices().getCount(), subdeviceCount);
     }
 }
+
+// Short enough that a server which sends no heartbeat while the tests below hold its device lock loses the client.
+static constexpr Int LOCK_TEST_HEARTBEAT_PERIOD_MS = 200;
+static constexpr Int LOCK_TEST_INACTIVITY_TIMEOUT_MS = 600;
+static constexpr std::chrono::milliseconds LOCK_TEST_HOLD_TIME(2000);
+
+static InstancePtr CreateNativeClientWithoutDevice()
+{
+    auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+    return client;
+}
+
+static DevicePtr AddDeviceWithShortHeartbeat(const InstancePtr& client)
+{
+    const auto setHeartbeat = [](const PropertyObjectPtr& protocolConfig)
+    {
+        const PropertyObjectPtr transportLayerConfig = protocolConfig.getPropertyValue("TransportLayerConfig");
+        transportLayerConfig.setPropertyValue("MonitoringEnabled", True);
+        transportLayerConfig.setPropertyValue("HeartbeatPeriod", LOCK_TEST_HEARTBEAT_PERIOD_MS);
+        transportLayerConfig.setPropertyValue("InactivityTimeout", LOCK_TEST_INACTIVITY_TIMEOUT_MS);
+    };
+
+    const auto config = client.createDefaultAddDeviceConfig();
+    const PropertyObjectPtr deviceConfig = config.getPropertyValue("Device");
+    setHeartbeat(deviceConfig.getPropertyValue("OpenDAQNativeConfiguration"));
+    const PropertyObjectPtr streamingConfig = config.getPropertyValue("Streaming");
+    setHeartbeat(streamingConfig.getPropertyValue("OpenDAQNativeStreaming"));
+
+    return client.addDevice("daq.nd://127.0.0.1", config);
+}
+
+// Holds the server's root device lock, runs `whileLocked` and expects a client that connected before to stay connected
+template <typename Func>
+static void ExpectClientStaysConnectedWhileServerDeviceLocked(const InstancePtr& server, Func&& whileLocked)
+{
+    // declared before the client, which can still report a status change while it is destroyed
+    std::atomic<int> connectionStatusChanges{0};
+
+    const auto client = CreateNativeClientWithoutDevice();
+    const auto device = AddDeviceWithShortHeartbeat(client);
+    device.getOnComponentCoreEvent() += [&connectionStatusChanges](ComponentPtr& /*comp*/, CoreEventArgsPtr& args)
+    {
+        if (static_cast<CoreEventId>(args.getEventId()) == CoreEventId::ConnectionStatusChanged)
+            ++connectionStatusChanges;
+    };
+
+    {
+        const auto lock = server.getRootDevice().asPtr<IPropertyObjectInternal>(true).getRecursiveLockGuard();
+        whileLocked();
+        std::this_thread::sleep_for(LOCK_TEST_HOLD_TIME);
+    }
+
+    ASSERT_EQ(connectionStatusChanges, 0);
+    const auto statuses = device.getConnectionStatusContainer().getStatuses();
+    ASSERT_GT(statuses.getCount(), 0u);
+    for (const auto& [name, status] : statuses)
+        ASSERT_EQ(status, "Connected") << name.toStdString();
+}
+
+TEST_F(NativeDeviceModulesTest, ClientStaysConnectedWhileServerDeviceLocked)
+{
+    const auto server = CreateServerInstance();
+
+    ExpectClientStaysConnectedWhileServerDeviceLocked(server, [] {});
+}
+
+TEST_F(NativeDeviceModulesTest, ClientStaysConnectedWhenAnotherConnectsWhileServerDeviceLocked)
+{
+    const auto server = CreateServerInstance();
+    const auto connectingClient = CreateNativeClientWithoutDevice();
+
+    // The connect needs the device lock on the server to finish, so it runs on its own thread until the lock is released.
+    std::future<DevicePtr> connected;
+    ExpectClientStaysConnectedWhileServerDeviceLocked(
+        server,
+        [&]
+        {
+            // Scans for devices now: the scan in an instance's first addDevice() would outlast the lock
+            connectingClient.getAvailableDevices();
+            connected = std::async(std::launch::async, [&] { return connectingClient.addDevice("daq.nd://127.0.0.1"); });
+        });
+
+    ASSERT_TRUE(connected.get().assigned());
+}
+
+TEST_F(NativeDeviceModulesTest, ClientStaysConnectedWhenAnotherDisconnectsWhileServerDeviceLocked)
+{
+    const auto server = CreateServerInstance();
+    auto disconnectingClient = CreateNativeClientWithoutDevice();
+    disconnectingClient.addDevice("daq.nd://127.0.0.1");
+
+    // On its own thread, so that the test doesn't depend on a client being able to disconnect while the device is locked.
+    std::future<void> disconnected;
+    ExpectClientStaysConnectedWhileServerDeviceLocked(
+        server,
+        [&]
+        {
+            disconnected = std::async(std::launch::async, [&] { disconnectingClient.release(); });
+        });
+
+    disconnected.get();
+}
 }
 // namespace test_native_device_modules

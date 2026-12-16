@@ -58,7 +58,7 @@ public:
      * @param capability The server capability that matches the type, or null
      * @param addressPort The port of the connection string that addresses the device, or -1
      *
-     * A capability with transport options lists the type's options it advertises, at its ports and in the type's order.
+     * A capability with transport options lists the type's options it advertises, at its ports and in the capability's order.
      * Otherwise the config lists all of the type's options, the first at the port `IAddTransportConfigPrivate::resolve` gives it.
      * The capability is ignored as `IAddTransportConfigPrivate::resolve` ignores it.
      * The result is null only when the type has no options.

@@ -147,6 +147,8 @@ public:
     static StringPtr GetHost(const StringPtr& url);
     static StringPtr GetPort(const StringPtr& url);
     static StringPtr GetPath(const StringPtr& url);
+    // A url that names no port is returned unchanged
+    static StringPtr ReplacePort(const StringPtr& url, Int port);
 };
 
 END_NAMESPACE_OPENDAQ_NATIVE_STREAMING_CLIENT_MODULE

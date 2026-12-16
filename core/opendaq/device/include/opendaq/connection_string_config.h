@@ -64,7 +64,7 @@ utils::ConnectionStringFields applyConnectionString(const PropertyObjectPtr& con
  * @param connectionString The connection string
  * @returns The port, or -1 when the connection string has none, is a `daq://` address or can't be parsed
  */
-Int getAddressPort(const StringPtr& connectionString);
+PUBLIC_EXPORT Int getAddressPort(const StringPtr& connectionString);
 
 /*!
  * @brief Selects the connection string of an add from the one given and the one of its add config.

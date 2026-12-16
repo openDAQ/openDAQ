@@ -18,6 +18,7 @@
 - [#1398](https://github.com/openDAQ/openDAQ/pull/1398) `createAddDeviceConfig` picks the default device type from the device's capabilities: native configuration first, else the first Mirrored type. The default streaming type is `Auto`: each device that streams on its own, nested devices under `MinHops` included, tries the types it advertises until one connects: the type linked to its device type, then native streaming, then the rest. The device also streams through a type that it advertises only after connecting. The device's add config keeps `Auto`. `addDevice` without a config uses the same defaults.
 - [#1391](https://github.com/openDAQ/openDAQ/pull/1391) Device, streaming and server types, and server capabilities, list the transport options they support. A transport option is one way to connect: an id, a port, a security mode, whether a certificate is required, and a description. A capability gives its port either with `setPort` or through its options.
 - [#1407](https://github.com/openDAQ/openDAQ/pull/1407) `createAddDeviceConfig` works on a remote device. A server at protocol 27 or later builds the config. For a server at protocol 19 to 26, the client builds it from the server's device types and the streaming types of its default add device config. Older servers fail with `OPENDAQ_ERR_SERVER_VERSION_TOO_LOW`.
+- [#1422](https://github.com/openDAQ/openDAQ/pull/1422) Native devices are discovered with their transport options. The native server announces an mDNS service per transport option, `_opendaq-ns-ws._tcp` and `_opendaq-ns-wss._tcp`. The legacy `_opendaq-streaming-native._tcp` is deprecated: it is still announced for older clients, at the `ws` port and only while the plain channel is on. The native client joins the services of a device into one configuration and one streaming capability, with the options in the order of its types, so `ws` is the default when a device announces both. The connection info of a connected native device names the port of the connection. An mDNS service without a manufacturer or serial number is listed once with all its addresses instead of once per address.
 - [#1439](https://github.com/openDAQ/openDAQ/pull/1439) The add device and add streaming configs hold the connection string of the device they were created for. The connection string given to `addDevice` and `addStreaming` can then be empty. A config without one is a template that can be used for several devices.
 
 ## Python
@@ -248,7 +249,6 @@ Otherwise `IDevice::createAddStreamingConfig` fails with `OPENDAQ_ERR_NOT_SUPPOR
 #### `IServerCapabilityConfig`
 ```diff
 + IServerCapabilityConfig::setAvailableTransportOptions(IDict* transportOptions);
-+ IServerCapabilityConfig::addAvailableTransportOption(ITransportOption* transportOption);
 ```
 
 #### `IModule`

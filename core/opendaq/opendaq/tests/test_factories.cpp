@@ -320,6 +320,82 @@ TEST_F(OpenDaqFactoriesTest, DeviceTypeWithNoMethodsAddedDoesNotSupportAuthentic
     ASSERT_FALSE(deviceType.createAuthenticationConfig().assigned());
 }
 
+static DictPtr<IString, IAuthenticationMethod> AnonymousAndUserNamePasswordMethods()
+{
+    auto methods = Dict<IString, IAuthenticationMethod>();
+    methods.set(StandardAnonymousId, StandardAnonymousAuthenticationMethod());
+    methods.set(StandardUserNamePasswordId, StandardUserNamePasswordAuthenticationMethod());
+    return methods;
+}
+
+TEST_F(OpenDaqFactoriesTest, DeviceTypeFactoryDoesNotSupportAuthentication)
+{
+    const auto deviceType = DeviceType("Id", "Name", "Desc", "daq.prefix");
+
+    ASSERT_FALSE(deviceType.createAuthenticationConfig().assigned());
+}
+
+TEST_F(OpenDaqFactoriesTest, StreamingTypeFactoryDoesNotSupportAuthentication)
+{
+    const auto streamingType = StreamingType("Id", "Name", "Desc", "daq.prefix");
+
+    ASSERT_FALSE(streamingType.createAuthenticationConfig().assigned());
+    ASSERT_FALSE(streamingType.getLinkedDeviceType().assigned());
+}
+
+TEST_F(OpenDaqFactoriesTest, DeviceTypeWithAuthenticationMethodsFactory)
+{
+    auto defaultConfig = PropertyObject();
+    defaultConfig.addProperty(StringProperty("foo", "bar"));
+
+    const auto deviceType =
+        DeviceTypeWithAuthenticationMethods("Id", "Name", "Desc", "daq.prefix", AnonymousAndUserNamePasswordMethods(), defaultConfig);
+
+    ASSERT_EQ(deviceType.getId(), "Id");
+    ASSERT_EQ(deviceType.getConnectionStringPrefix(), "daq.prefix");
+
+    const auto authConfig = deviceType.createAuthenticationConfig();
+    ASSERT_EQ(authConfig.getAvailableAuthenticationMethods().getKeyList(), List<IString>(StandardAnonymousId, StandardUserNamePasswordId));
+    ASSERT_EQ(authConfig.getAuthenticationMethod().getId(), StandardAnonymousId);
+
+    ASSERT_EQ(deviceType.createDefaultConfig().getPropertyValue("foo"), "bar");
+}
+
+TEST_F(OpenDaqFactoriesTest, DeviceTypeWithAuthenticationMethodsFactoryDefaultConfigOmitted)
+{
+    const auto deviceType = DeviceTypeWithAuthenticationMethods("Id", "Name", "Desc", "daq.prefix", AnonymousAndUserNamePasswordMethods());
+
+    ASSERT_EQ(deviceType.createDefaultConfig().getAllProperties().getCount(), 0u);
+    ASSERT_EQ(deviceType.createAuthenticationConfig().getAuthenticationMethod().getId(), StandardAnonymousId);
+}
+
+TEST_F(OpenDaqFactoriesTest, StreamingTypeWithAuthenticationMethodsFactory)
+{
+    auto defaultConfig = PropertyObject();
+    defaultConfig.addProperty(StringProperty("foo", "bar"));
+
+    const auto streamingType =
+        StreamingTypeWithAuthenticationMethods("Id", "Name", "Desc", "daq.prefix", AnonymousAndUserNamePasswordMethods(), defaultConfig);
+
+    ASSERT_EQ(streamingType.getId(), "Id");
+    ASSERT_EQ(streamingType.getConnectionStringPrefix(), "daq.prefix");
+    ASSERT_FALSE(streamingType.getLinkedDeviceType().assigned());
+
+    const auto authConfig = streamingType.createAuthenticationConfig();
+    ASSERT_EQ(authConfig.getAvailableAuthenticationMethods().getKeyList(), List<IString>(StandardAnonymousId, StandardUserNamePasswordId));
+    ASSERT_EQ(authConfig.getAuthenticationMethod().getId(), StandardAnonymousId);
+
+    ASSERT_EQ(streamingType.createDefaultConfig().getPropertyValue("foo"), "bar");
+}
+
+TEST_F(OpenDaqFactoriesTest, StreamingTypeWithAuthenticationMethodsFactoryDefaultConfigOmitted)
+{
+    const auto streamingType = StreamingTypeWithAuthenticationMethods("Id", "Name", "Desc", "daq.prefix", AnonymousAndUserNamePasswordMethods());
+
+    ASSERT_EQ(streamingType.createDefaultConfig().getAllProperties().getCount(), 0u);
+    ASSERT_EQ(streamingType.createAuthenticationConfig().getAuthenticationMethod().getId(), StandardAnonymousId);
+}
+
 TEST_F(OpenDaqFactoriesTest, SerializeTypeTransportOptions)
 {
     const auto options =

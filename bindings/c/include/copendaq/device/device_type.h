@@ -44,7 +44,8 @@ extern "C"
 
     daqErrCode EXPORTED daqDeviceType_getConnectionStringPrefix(daqDeviceType* self, daqString** prefix);
     daqErrCode EXPORTED daqDeviceType_getDeviceKind(daqDeviceType* self, daqDeviceKind* kind);
-    daqErrCode EXPORTED daqDeviceType_createDeviceType(daqDeviceType** obj, daqString* id, daqString* name, daqString* description, daqPropertyObject* defaultConfig, daqString* prefix, daqDict* supportedAuthenticationMethods);
+    daqErrCode EXPORTED daqDeviceType_createDeviceType(daqDeviceType** obj, daqString* id, daqString* name, daqString* description, daqPropertyObject* defaultConfig, daqString* prefix);
+    daqErrCode EXPORTED daqDeviceType_createDeviceTypeWithAuthenticationMethods(daqDeviceType** obj, daqString* id, daqString* name, daqString* description, daqPropertyObject* defaultConfig, daqString* prefix, daqDict* supportedAuthenticationMethods);
 
 #ifdef __cplusplus
 }

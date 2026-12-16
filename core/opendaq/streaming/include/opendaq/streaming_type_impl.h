@@ -33,7 +33,7 @@ public:
                                const StringPtr& description,
                                const StringPtr& prefix,
                                const PropertyObjectPtr& defaultConfig,
-                               const DictPtr<IString, IAuthenticationMethod>& supportedAuthenticationMethods,
+                               const DictPtr<IString, IAuthenticationMethod>& supportedAuthenticationMethods = Dict<IString, IAuthenticationMethod>(),
                                const DeviceTypePtr& linkedDeviceType = nullptr,
                                const DictPtr<IString, ITransportOption>& transportOptions = Dict<IString, ITransportOption>());
 

@@ -12,7 +12,7 @@ class TestConnectionParams(opendaq_test.TestCase):
         login_builder = opendaq.LoginParametersBuilder()
         login_builder.authentication_method = opendaq.AuthenticationMethod('Anonymous', {}, '')
 
-        device_type = opendaq.DeviceType('OpenDAQNativeConfiguration', 'Native', '', None, 'daq.nd', {})
+        device_type = opendaq.DeviceType('OpenDAQNativeConfiguration', 'Native', '', None, 'daq.nd')
 
         builder = opendaq.ConnectionParamsBuilder()
         builder.component_type = device_type

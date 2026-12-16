@@ -2031,8 +2031,9 @@ TEST_F(ConfigCoreEventTest, ReconnectComponentUpdateEndDeviceInfo)
 TEST_F(ConfigCoreEventTest, ReconnectDeviceInfoWithTransportOptions)
 {
     auto capability = ServerCapability("protocol_id", "Protocol name", ProtocolType::Configuration);
-    capability.addAvailableTransportOption(TransportOptionBuilder("ws").setPort(7420).build());
-    capability.addAvailableTransportOption(TransportOptionBuilder("wss").setPort(7422).setSecurityMode(SecurityMode::Encrypted).build());
+    capability.setAvailableTransportOptions(Dict<IString, ITransportOption>(
+        {{"ws", TransportOptionBuilder("ws").setPort(7420).build()},
+         {"wss", TransportOptionBuilder("wss").setPort(7422).setSecurityMode(SecurityMode::Encrypted).build()}}));
 
     const auto info = DeviceInfo(serverDevice.getInfo().getConnectionString(), "");
     info.asPtr<IDeviceInfoInternal>().addServerCapability(capability);

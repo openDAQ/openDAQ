@@ -381,6 +381,22 @@ TEST_F(NativeStreamingClientModuleTest, CompleteCapabilityTakesPortOfFirstOption
     ASSERT_EQ(target.getConnectionString(), "daq.nd://127.0.0.1:7502");
 }
 
+#if NATIVE_STREAMING_ENABLE_TLS
+TEST_F(NativeStreamingClientModuleTest, CompleteCapabilityListsOptionsInTypeOrder)
+{
+    const auto module = CreateModule();
+
+    auto target = ServerCapability("OpenDAQNativeConfiguration", "OpenDAQNativeConfiguration", ProtocolType::ConfigurationAndStreaming)
+                      .setPrefix("daq.nd");
+    target.setAvailableTransportOptions(
+        TransportOptionsById({TestTransportOption("wss", 7502, SecurityMode::Encrypted), TestTransportOption("ws", 7501)}));
+
+    ASSERT_TRUE(module.completeServerCapability(OpcUaSourceCapability(), target));
+    ASSERT_EQ(target.getAvailableTransportOptions().getKeyList(), List<IString>("ws", "wss"));
+    ASSERT_EQ(target.getConnectionString(), "daq.nd://127.0.0.1:7501");
+}
+#endif
+
 TEST_F(NativeStreamingClientModuleTest, CollectAlternativeAddresses)
 {
     using Status = AddressReachabilityStatus;

@@ -1173,6 +1173,19 @@ TEST_F(ModuleManagerAddConfigTest, TransportConfigListsOptionsOfDiscoveredCapabi
     ASSERT_EQ(transportConfig.getPort(), 8421);
 }
 
+TEST_F(ModuleManagerAddConfigTest, DiscoveredCapabilitiesAreFrozen)
+{
+    const auto options = TransportOptionsById({TestTransportOption("ws-tls", 8421), TestTransportOption("plain", 8420)});
+    module->availableDevices.pushBack(deviceInfo("tlsdev://x", {{"tlsdev", cfg, "", options}}));
+
+    const ModuleManagerUtilsPtr utils = manager;
+    const ServerCapabilityConfigPtr capability = utils.getAvailableDevices()[0].getServerCapabilities()[0];
+    ASSERT_TRUE(capability.isFrozen());
+    ASSERT_EQ(capability.getAvailableTransportOptions().getKeyList(), List<IString>("ws-tls", "plain"));
+    ASSERT_THROW(capability.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("quic", 17425)})), FrozenException);
+    ASSERT_THROW(capability.setPrefix("other"), FrozenException);
+}
+
 class ParentTypesTestDevice : public Device
 {
 public:

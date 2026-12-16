@@ -16,6 +16,8 @@ static const char* PropValuesKey = "propValues";
 
 static constexpr const char* UnsetTransportOption = "";
 static constexpr Int UnsetPort = -1;
+// The port of a transport option that has none
+static constexpr Int NoPort = -1;
 static constexpr Int MaxPort = 65535;
 
 static TransportOptionPtr findAtPort(const DictPtr<IString, ITransportOption>& options, Int port)
@@ -59,6 +61,14 @@ static TransportOptionPtr resolveOption(const DictPtr<IString, ITransportOption>
         Int port = addressPort;
         if (port == UnsetPort && capability.assigned() && capability.getAvailableTransportOptions().getCount() == 0)
             port = capability.getPort();
+
+        if (port != UnsetPort && first.getPort() == NoPort)
+        {
+            DAQ_THROW_EXCEPTION(InvalidParameterException,
+                                R"(Transport option "{}" has no port, but port {} is given)",
+                                first.getId(),
+                                port);
+        }
         options.set(first.getId(), (port == UnsetPort) ? first : TransportOptionBuilderCopy(first).setPort(port).build());
     }
 
@@ -94,6 +104,7 @@ AddTransportConfigImpl::AddTransportConfigImpl(const DictPtr<IString, ITransport
     Super::addProperty(IntPropertyBuilder(add_transport_config::Port, add_transport_config::UnsetPort)
                            .setMinValue(add_transport_config::UnsetPort)
                            .setMaxValue(add_transport_config::MaxPort)
+                           .setVisible(EvalValue(fmt::format("${} >= 0", add_transport_config::Port)))
                            .build());
     Super::addProperty(ObjectPropertyBuilder(nested_transport_options::AvailableTransportOptions, container).setReadOnly(true).build());
     addEventHandlers();
@@ -271,17 +282,30 @@ void AddTransportConfigImpl::addEventHandlers()
             args.setValue(sender.asPtr<IAddTransportConfig>().getTransportOption().getPort());
     };
 
-    // An explicit port needs an explicit option
+    // An explicit port needs an explicit option that has a port
     objPtr.getOnPropertyValueWrite(add_transport_config::Port) += [](const PropertyObjectPtr& sender, const PropertyValueEventArgsPtr& args)
     {
-        if (args.getValue() != add_transport_config::UnsetPort)
-            sender.setPropertyValue(add_transport_config::TransportOption, sender.getPropertyValue(add_transport_config::TransportOption));
+        if (args.getValue() == add_transport_config::UnsetPort)
+            return;
+
+        const auto option = sender.asPtr<IAddTransportConfig>().getTransportOption();
+        if (option.getPort() == add_transport_config::NoPort)
+        {
+            DAQ_THROW_EXCEPTION(InvalidStateException, R"(Transport option "{}" has no port to set)", option.getId());
+        }
+        sender.setPropertyValue(add_transport_config::TransportOption, option.getId());
     };
 
     objPtr.getOnPropertyValueWrite(add_transport_config::TransportOption) +=
         [](const PropertyObjectPtr& sender, const PropertyValueEventArgsPtr& args)
     {
-        if (args.getPropertyEventType() == PropertyEventType::Clear)
+        const auto hasPort = [&]
+        {
+            const StringPtr id = args.getValue();
+            return nested_transport_options::get(sender).get(id).getPort() != add_transport_config::NoPort;
+        };
+
+        if (args.getPropertyEventType() == PropertyEventType::Clear || !hasPort())
             sender.clearPropertyValue(add_transport_config::Port);
     };
 }

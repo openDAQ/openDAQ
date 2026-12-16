@@ -40,6 +40,7 @@ DECLARE_OPENDAQ_INTERFACE(IAddTransportConfigPrivate, IBaseObject)
      * @param capability The server capability that matches the type of the add config, or null
      * @param addressPort The port of the connection string that addresses the device, or -1
      * @param[out] resolved The option with the port to connect at
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when a port is given for the type's first option, which has none.
      *
      * The option and port are chosen as `IAddTransportConfig` describes.
      * The config is not changed.

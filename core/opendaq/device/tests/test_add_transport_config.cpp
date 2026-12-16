@@ -57,6 +57,11 @@ protected:
         ASSERT_EQ(IsExplicit(config, "TransportOption"), optionSet);
     }
 
+    static void expectPortVisible(const AddTransportConfigPtr& config, bool visible)
+    {
+        ASSERT_EQ(config.asPtr<IPropertyObject>().getProperty("Port").getVisible(), visible);
+    }
+
     static void expectOptionsFrozen(const AddTransportConfigPtr& config)
     {
         const PropertyObjectPtr container = config.asPtr<IPropertyObject>().getPropertyValue("AvailableTransportOptions");
@@ -213,6 +218,61 @@ TEST_F(AddTransportConfigTest, PortWrittenWithItsCurrentValueIsSet)
     config.setTransportOption("ws-tls");
     expectSelection(config, "ws-tls", 7420);
     expectPortSet(config, true);
+}
+
+TEST_F(AddTransportConfigTest, PortIsVisibleOnlyForOptionWithPort)
+{
+    const auto serialConfig = createConfig(createOptions({{"plain", 7420}, {"serial", -1}}));
+    expectPortVisible(serialConfig, true);
+
+    serialConfig.setTransportOption("serial");
+    expectPortVisible(serialConfig, false);
+    for (const auto& prop : serialConfig.asPtr<IPropertyObject>().getVisibleProperties())
+        ASSERT_NE(prop.getName(), "Port");
+
+    const AddTransportConfigPtr cloned = serialConfig.asPtr<IPropertyObjectInternal>().clone().asPtr<IAddTransportConfig>();
+    const AddTransportConfigPtr deserialized = JsonDeserializer().deserialize(serialize(serialConfig)).asPtr<IAddTransportConfig>();
+    for (const auto& copy : {serialConfig, cloned, deserialized})
+    {
+        expectPortVisible(copy, false);
+        copy.setTransportOption("plain");
+        expectPortVisible(copy, true);
+    }
+}
+
+TEST_F(AddTransportConfigTest, OptionWithoutPortRejectsPort)
+{
+    const auto serialConfig = createConfig(createOptions({{"serial", -1}, {"plain", 7420}}));
+    ASSERT_THROW(serialConfig.setPort(9000), InvalidStateException);
+    ASSERT_THROW(serialConfig.asPtr<IPropertyObject>().setPropertyValue("Port", 9000), InvalidStateException);
+    expectSelection(serialConfig, "serial", -1);
+    expectPortSet(serialConfig, false);
+    expectTransportOptionSet(serialConfig, false);
+
+    ASSERT_NO_THROW(serialConfig.setPort(-1));
+
+    const std::string saved = R"({"__type":"AddTransportConfig","propValues":{"TransportOption":"serial","Port":9000}})";
+    ASSERT_THROW(load(saved, serialConfig.getAvailableTransportOptions()), InvalidStateException);
+}
+
+TEST_F(AddTransportConfigTest, SelectingOptionWithoutPortClearsPort)
+{
+    const auto serialConfig = createConfig(createOptions({{"plain", 7420}, {"serial", -1}}));
+    serialConfig.setPort(9000);
+    serialConfig.setTransportOption("serial");
+    expectSelection(serialConfig, "serial", -1);
+    expectPortSet(serialConfig, false);
+
+    serialConfig.setTransportOption("plain");
+    expectSelection(serialConfig, "plain", 7420);
+
+    const auto obj = serialConfig.asPtr<IPropertyObject>();
+    obj.beginUpdate();
+    serialConfig.setPort(9000);
+    serialConfig.setTransportOption("serial");
+    obj.endUpdate();
+    expectSelection(serialConfig, "serial", -1);
+    expectPortSet(serialConfig, false);
 }
 
 TEST_F(AddTransportConfigTest, PropertyViewMatchesTypedGetters)
@@ -480,6 +540,28 @@ TEST_F(AddTransportConfigTest, Resolve)
         EXPECT_EQ(resolved.getPort(), c.expectedPort);
         EXPECT_EQ(serialize(resolving), before);
     }
+}
+
+TEST_F(AddTransportConfigTest, ResolveRejectsPortForFirstOptionWithoutPort)
+{
+    const auto typeOptions = createOptions({{"serial", -1}, {"plain", 7420}});
+    const auto resolving = createConfig(typeOptions);
+    const auto resolvePort = [&](const ServerCapabilityPtr& capability, Int addressPort)
+    {
+        return resolving.asPtr<IAddTransportConfigPrivate>().resolve(capability, addressPort).getPort();
+    };
+
+    ASSERT_EQ(resolvePort(nullptr, -1), -1);
+    ASSERT_THROW(resolvePort(nullptr, 7500), InvalidParameterException);
+    ASSERT_THROW(resolvePort(createCapability(8500), -1), InvalidParameterException);
+    ASSERT_THROW(AddTransportConfigImpl::Create(typeOptions, nullptr, 7500), InvalidParameterException);
+
+    const auto advertised = createCapability(createOptions({{"serial", -1}, {"plain", 8420}}));
+    resolving.setTransportOption("serial");
+    ASSERT_EQ(resolvePort(advertised, 8420), -1);
+
+    resolving.setTransportOption("plain");
+    ASSERT_THROW(resolvePort(nullptr, 7500), InvalidParameterException);
 }
 
 TEST_F(AddTransportConfigTest, LoadKeepsSelectionWithUnsetPort)

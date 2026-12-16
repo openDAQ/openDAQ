@@ -1373,7 +1373,7 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceAppliesConnectionStringToAddDevic
     ASSERT_EQ(module->lastTransportOption.getPort(), 7421);
 
     const auto atPort = storedTransportConfig("tlsdev://x:7500", create(deviceInfo("tlsdev://")));
-    ASSERT_EQ(atPort.getPort(), 7500);
+    ASSERT_EQ(atPort.getPort(), 7420);
     ASSERT_FALSE(atPort.asPtr<IAddTransportConfigPrivate>().isPortSet());
     ASSERT_EQ(lastConnectionString(), "tlsdev://x:7500");
     ASSERT_EQ(module->lastTransportOption.getId(), "plain");
@@ -1382,6 +1382,8 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceAppliesConnectionStringToAddDevic
     const auto explicitOption = storedTransportConfig("tlsdev://x:7500", addConfig);
     ASSERT_EQ(explicitOption.getTransportOption().getId(), "ws-tls");
     ASSERT_EQ(explicitOption.getPort(), 7421);
+    ASSERT_EQ(lastConnectionString(), "tlsdev://x:7421");
+    ASSERT_EQ(module->lastTransportOption.getPort(), 7421);
     ASSERT_FALSE(addConfig.getConnectionString().assigned());
 
     const auto explicitPort = create(deviceInfo("tlsdev://"));
@@ -1409,13 +1411,23 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceAppliesConnectionStringToAddDevic
 
     const auto discoveredWithTemplate = storedTransportConfig("tlsdev://y:7420", addConfig);
     ASSERT_EQ(discoveredWithTemplate.getTransportOption().getId(), "ws-tls");
-    ASSERT_EQ(discoveredWithTemplate.getPort(), 8421);
+    ASSERT_EQ(discoveredWithTemplate.getPort(), 7421);
+    ASSERT_EQ(lastConnectionString(), "tlsdev://y:8421");
+    ASSERT_EQ(module->lastTransportOption.getId(), "ws-tls");
+    ASSERT_EQ(module->lastTransportOption.getPort(), 8421);
 
     const auto otherAdvertisedPort = storedTransportConfig("tlsdev://y:8421");
     ASSERT_EQ(otherAdvertisedPort.getTransportOption().getId(), "ws-tls");
     ASSERT_TRUE(otherAdvertisedPort.asPtr<IAddTransportConfigPrivate>().isTransportOptionSet());
     ASSERT_FALSE(otherAdvertisedPort.asPtr<IAddTransportConfigPrivate>().isPortSet());
     ASSERT_EQ(module->lastTransportOption.getPort(), 8421);
+
+    const auto implicitTemplate = create(deviceInfo("tlsdev://"));
+    const auto storedTemplate = storedTransportConfig("tlsdev://y:8421", implicitTemplate);
+    ASSERT_EQ(module->lastTransportOption.getId(), "ws-tls");
+    ASSERT_EQ(module->lastTransportOption.getPort(), 8421);
+    ASSERT_FALSE(storedTemplate.asPtr<IAddTransportConfigPrivate>().isTransportOptionSet());
+    ASSERT_FALSE(storedTemplate.asPtr<IAddTransportConfigPrivate>().isPortSet());
 
     const auto withoutOptionsInfo = DeviceInfo("extdev://z:7500");
     withoutOptionsInfo.asPtr<IDeviceInfoInternal>().addServerCapability(
@@ -1442,9 +1454,13 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceWithTransportOptionWithoutPort)
     ASSERT_EQ(module->createdConnectionStrings, List<IString>("serialdev://x"));
     ASSERT_EQ(module->lastTransportOption.getId(), "serial");
     ASSERT_EQ(module->lastTransportOption.getPort(), -1);
+
+    utils.createDevice("serialdev://x:7500", parent, config);
+    ASSERT_EQ(module->createdConnectionStrings[1], "serialdev://x");
+    ASSERT_EQ(module->lastTransportOption.getPort(), -1);
 }
 
-TEST_F(ModuleManagerAddConfigTest, CreateDeviceConnectsAtConnectionStringPortOfUndiscoveredAddDeviceConfig)
+TEST_F(ModuleManagerAddConfigTest, CreateDeviceIgnoresCapabilitiesOfUndiscoveredAddDeviceConfig)
 {
     module->addDeviceType("tlsdev", nullptr, DeviceKind::Adapter, typeTransportOptions());
     const auto advertised = TransportOptionsById({TestTransportOption("plain", 8420), TestTransportOption("ws-tls", 8421)});
@@ -1458,6 +1474,11 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceConnectsAtConnectionStringPortOfU
 
     config.getTransportConfig().setTransportOption("ws-tls");
     utils.createDevice("", parent, config);
+    ASSERT_EQ(module->lastTransportOption.getId(), "ws-tls");
+    ASSERT_EQ(module->lastTransportOption.getPort(), 7421);
+
+    const auto onlyOtherOption = TransportOptionsById({TestTransportOption("ws-tls", 8421)});
+    utils.createDevice("", parent, create(deviceInfo("tlsdev://y:8421", {{"tlsdev", cfg, "", onlyOtherOption}})));
     ASSERT_EQ(module->lastTransportOption.getId(), "ws-tls");
     ASSERT_EQ(module->lastTransportOption.getPort(), 7421);
 }
@@ -1481,7 +1502,7 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceConnectsSmartAtPortOfCapabilityWi
         return device.asPtr<IComponentPrivate>(true).getComponentConfig().asPtr<IAddDeviceConfig>().getTransportConfig();
     };
 
-    ASSERT_EQ(storedTransportConfig(nullptr).getPort(), 7500);
+    ASSERT_EQ(storedTransportConfig(nullptr).getPort(), 7420);
     ASSERT_EQ(module->createdConnectionStrings, List<IString>("tlsdev://h:7500"));
     ASSERT_EQ(module->lastTransportOption.getId(), "plain");
     ASSERT_EQ(module->lastTransportOption.getPort(), 7500);
@@ -1570,23 +1591,50 @@ TEST_F(ModuleManagerAddConfigTest, CreateStreamingStopsAtFirstModule)
     ASSERT_EQ(second.impl->createdConnectionStrings.getCount(), 0u);
 }
 
-TEST_F(ModuleManagerAddConfigTest, CreateStreamingBindsWithCapabilitiesOfOwner)
+TEST_F(ModuleManagerAddConfigTest, CreateStreamingResolvesWithCapabilitiesOfOwner)
 {
     module->addStreamingType("tlsstr", nullptr, streamingConfig(), typeTransportOptions());
-    const auto addStreamingConfig = AddStreamingConfig(module->streamingTypes.get("tlsstr"));
-    addStreamingConfig.getTransportConfig().setTransportOption("ws-tls");
+    const auto implicitOption = AddStreamingConfig(module->streamingTypes.get("tlsstr"));
+    const auto explicitOption = AddStreamingConfig(module->streamingTypes.get("tlsstr"));
+    explicitOption.getTransportConfig().setTransportOption("ws-tls");
 
-    const DevicePtr owner = createWithImplementation<IDevice, ScanTestDevice>(NullContext(), nullptr, String("owner"));
-    const auto plainOnly = TransportOptionsById({TestTransportOption("plain", 8420)});
-    owner.getInfo().asPtr<IDeviceInfoInternal>().addServerCapability(
-        ServerCapability("tlsstr", "tlsstr", streaming).setPrefix("tlsstr").setAvailableTransportOptions(plainOnly));
+    const auto createOwner = [](const DictPtr<IString, ITransportOption>& transportOptions)
+    {
+        const DevicePtr owner = createWithImplementation<IDevice, ScanTestDevice>(NullContext(), nullptr, String("owner"));
+        owner.getInfo().asPtr<IDeviceInfoInternal>().addServerCapability(
+            ServerCapability("tlsstr", "tlsstr", streaming).setPrefix("tlsstr").setAvailableTransportOptions(transportOptions));
+        return owner;
+    };
+    const auto plainOnly = createOwner(TransportOptionsById({TestTransportOption("plain", 8420)}));
+    const auto bothOptions = createOwner(TransportOptionsById({TestTransportOption("plain", 8420), TestTransportOption("ws-tls", 8421)}));
+
+    struct Row
+    {
+        std::string connectionString;
+        AddStreamingConfigPtr config;
+        DevicePtr owner;
+        std::string expectedConnectionString;
+        std::string expectedOption;
+        Int expectedPort;
+    };
+
+    const std::vector<Row> rows = {
+        {"tlsstr://a", explicitOption, nullptr, "tlsstr://a:7421", "ws-tls", 7421},
+        {"tlsstr://a", explicitOption, plainOnly, "tlsstr://a:7421", "ws-tls", 7421},
+        {"tlsstr://a:8420", explicitOption, bothOptions, "tlsstr://a:8421", "ws-tls", 8421},
+        {"tlsstr://a:8421", implicitOption, bothOptions, "tlsstr://a:8421", "ws-tls", 8421},
+        {"tlsstr://a:7600", implicitOption, bothOptions, "tlsstr://a:7600", "plain", 7600},
+    };
 
     const ModuleManagerUtilsPtr utils = manager;
-    utils.createStreaming("tlsstr://a", addStreamingConfig, nullptr);
-    utils.createStreaming("tlsstr://a", addStreamingConfig, owner);
-    ASSERT_EQ(module->createdConnectionStrings.getCount(), 2u);
-    ASSERT_EQ(module->lastTransportOption.getId(), "ws-tls");
-    ASSERT_EQ(module->lastTransportOption.getPort(), 7421);
+    for (const auto& row : rows)
+    {
+        utils.createStreaming(row.connectionString, row.config, row.owner);
+        ASSERT_EQ(module->createdConnectionStrings[module->createdConnectionStrings.getCount() - 1], row.expectedConnectionString);
+        ASSERT_EQ(module->lastTransportOption.getId(), row.expectedOption);
+        ASSERT_EQ(module->lastTransportOption.getPort(), row.expectedPort);
+    }
+    ASSERT_FALSE(implicitOption.getTransportConfig().asPtr<IAddTransportConfigPrivate>().isTransportOptionSet());
 }
 
 // Reports one device whose capability lists the given addresses, in order, as the discovery modules do.

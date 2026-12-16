@@ -21,11 +21,6 @@ static constexpr const char* UnsetTransportOption = "";
 static constexpr Int UnsetPort = -1;
 static constexpr Int MaxPort = 65535;
 
-static bool hasOptions(const ServerCapabilityPtr& capability)
-{
-    return capability.assigned() && capability.getAvailableTransportOptions().getCount() > 0;
-}
-
 static TransportOptionPtr findAtPort(const DictPtr<IString, ITransportOption>& options, Int port)
 {
     for (const auto& [_, option] : options)
@@ -364,63 +359,6 @@ void AddTransportConfigImpl::LoadSelection(const SerializedObjectPtr& saved,
         config.setPort(values.readInt(add_transport_config::Port));
 }
 
-void AddTransportConfigImpl::FollowCapabilityPort(const AddTransportConfigPtr& config,
-                                                  const ServerCapabilityPtr& capability,
-                                                  Int addressPort)
-{
-    if (!config.assigned())
-        return;
-
-    const auto configPrivate = config.asPtr<IAddTransportConfigPrivate>();
-    const bool portSet = configPrivate.isPortSet();
-    if (!portSet && addressPort == add_transport_config::UnsetPort)
-        return;
-
-    const Int port = portSet ? config.getPort() : addressPort;
-    StringPtr advertisedAtPort;
-    for (const auto& [id, option] : advertisedOptions(config.getAvailableTransportOptions(), capability, add_transport_config::UnsetPort))
-        if (option.getPort() == port)
-        {
-            advertisedAtPort = id;
-            break;
-        }
-
-    if (!advertisedAtPort.assigned())
-        return;
-
-    if (!configPrivate.isTransportOptionSet() && advertisedAtPort != config.getTransportOption().getId())
-        config.setTransportOption(advertisedAtPort);
-    if (portSet)
-        config.setPort(add_transport_config::UnsetPort);
-}
-
-DictPtr<IString, ITransportOption> AddTransportConfigImpl::advertisedOptions(const DictPtr<IString, ITransportOption>& options,
-                                                                             const ServerCapabilityPtr& capability,
-                                                                             Int addressPort)
-{
-    if (!options.assigned() || options.getCount() == 0)
-        return Dict<IString, ITransportOption>();
-
-    if (add_transport_config::hasOptions(capability))
-    {
-        const auto listing = capability.getAvailableTransportOptions();
-        auto listed = Dict<IString, ITransportOption>();
-        for (const auto& id : options.getKeyList())
-            if (listing.hasKey(id))
-                listed.set(id, listing.get(id));
-        return listed;
-    }
-
-    auto advertised = Dict<IString, ITransportOption>();
-    const Int capabilityPort = capability.assigned() ? static_cast<Int>(capability.getPort()) : -1;
-    if (const Int port = (capabilityPort >= 0) ? capabilityPort : addressPort; port >= 0)
-    {
-        const StringPtr first = options.getKeyList().getItemAt(0);
-        advertised.set(first, TransportOptionBuilderCopy(options.get(first)).setPort(port).build());
-    }
-    return advertised;
-}
-
 void AddTransportConfigImpl::freezeTransportOptions()
 {
     objPtr.getPropertyValue(nested_transport_options::AvailableTransportOptions).freeze();
@@ -491,16 +429,6 @@ ErrCode loadSelection(ISerializedObject* nestingSaved,
         checkErrorInfo(get(owner, &config, propertyName));
         AddTransportConfigImpl::LoadSelection(saved, config, type.getAvailableTransportOptions());
     });
-}
-
-void followCapabilityPort(const PropertyObjectPtr& owner,
-                          const ServerCapabilityPtr& capability,
-                          Int addressPort,
-                          const StringPtr& propertyName)
-{
-    AddTransportConfigPtr config;
-    checkErrorInfo(get(owner, &config, propertyName));
-    AddTransportConfigImpl::FollowCapabilityPort(config, capability, addressPort);
 }
 }
 

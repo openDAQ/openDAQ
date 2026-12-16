@@ -206,20 +206,16 @@ TEST_F(AddDeviceConfigTest, TransportConfigListsAllTypeOptionsWithoutMatchingCap
 
 TEST_F(AddDeviceConfigTest, TransportConfigListsFirstTypeOptionAtPortOfCapabilityWithoutOptions)
 {
-    const auto deviceTypes = Dict<IString, IDeviceType>({{"dev", createDeviceTypeWithTransportOptions(typeTransportOptions())}});
+    const auto deviceType = createDeviceTypeWithTransportOptions(typeTransportOptions());
     const auto capabilities =
         List<IServerCapability>(ServerCapability("dev", "dev", ProtocolType::Configuration).setPrefix("dev").setPort(7500));
 
-    const auto transportConfig =
-        AddDeviceConfig(deviceTypes.get("dev"), nullptr, true, createDeviceInfo("", capabilities)).getTransportConfig();
+    const auto transportConfig = AddDeviceConfig(deviceType, nullptr, true, createDeviceInfo("", capabilities)).getTransportConfig();
     const auto listed = transportConfig.getAvailableTransportOptions();
     ASSERT_EQ(listed.getKeyList(), List<IString>("plain", "ws-tls"));
     ASSERT_EQ(listed.get("plain").getPort(), 7500);
     ASSERT_EQ(listed.get("ws-tls").getPort(), 7421);
     ASSERT_EQ(transportConfig.getPort(), 7500);
-
-    const auto fromType = AddDeviceConfig(deviceTypes.get("dev"), nullptr, true);
-    ASSERT_EQ(fromType.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, nullptr, capabilities).getTransportConfig().getPort(), 7500);
 }
 
 TEST_F(AddDeviceConfigTest, ConnectionStringIsReadOnlyAndNotSaved)
@@ -239,7 +235,7 @@ TEST_F(AddDeviceConfigTest, ConnectionStringIsReadOnlyAndNotSaved)
     ASSERT_EQ(deserialized.getConnectionString(), "dev://host/path");
 
     ASSERT_EQ(serializeForUpdate(config).find("ConnectionString"), std::string::npos);
-    ASSERT_FALSE(config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, nullptr, nullptr).getConnectionString().assigned());
+    ASSERT_FALSE(config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, nullptr).getConnectionString().assigned());
 }
 
 TEST_F(AddDeviceConfigTest, ConnectionStringIsNormalised)
@@ -408,7 +404,7 @@ TEST_F(AddDeviceConfigTest, RemoteMarkIsKeptByCloneButNotByBind)
 
     const AddDeviceConfigPtr cloned = config.asPtr<IPropertyObjectInternal>().clone();
     ASSERT_TRUE(cloned.asPtr<IAddDeviceConfigPrivate>().getRemote());
-    const auto bound = configPrivate.bind(Dict<IString, IDeviceType>({{"dev", deviceType}}), Dict<IString, IStreamingType>(), nullptr);
+    const auto bound = configPrivate.bind(Dict<IString, IDeviceType>({{"dev", deviceType}}), Dict<IString, IStreamingType>());
     ASSERT_FALSE(bound.asPtr<IAddDeviceConfigPrivate>().getRemote());
 }
 
@@ -750,6 +746,31 @@ TEST_F(AddDeviceConfigTest, StreamingTransportConfigListsTypeOptionsTheCapabilit
     ASSERT_EQ(transportConfig.getPort(), 8421);
 }
 
+TEST_F(AddDeviceConfigTest, OnlyConfigWithConnectionStringSetsAdvertisedTransportOption)
+{
+    const auto deviceType = createDeviceType(DeviceKind::Mirrored, 7420, typeTransportOptions());
+    const auto streamingType = createStreamingTypeWithTransportOptions("a");
+    const auto streamingTypes = Dict<IString, IStreamingType>({{"a", streamingType}});
+    const auto capabilities = List<IServerCapability>(
+        createCapability("dev", TransportOptionsById({TestTransportOption("ws-tls", 8421)})),
+        createCapability("a", TransportOptionsById({TestTransportOption("ws-tls", 8422)}), ProtocolType::Streaming));
+
+    const auto expectOptionSet = [](const AddTransportConfigPtr& transportConfig, bool optionSet)
+    {
+        ASSERT_EQ(transportConfig.getTransportOption().getId(), "ws-tls");
+        ASSERT_EQ(transportConfig.asPtr<IAddTransportConfigPrivate>().isTransportOptionSet(), optionSet);
+        ASSERT_FALSE(transportConfig.asPtr<IAddTransportConfigPrivate>().isPortSet());
+    };
+
+    const auto config = AddDeviceConfig(deviceType, streamingTypes, true, createDeviceInfo("dev://h", capabilities));
+    expectOptionSet(config.getTransportConfig(), true);
+    expectOptionSet(config.getStreamingOptions().getAvailableStreamingConfigs().get("a").getTransportConfig(), false);
+    expectOptionSet(AddDeviceConfig(deviceType, nullptr, true, createDeviceInfo("", capabilities)).getTransportConfig(), false);
+
+    expectOptionSet(AddStreamingConfig(streamingType, capabilities, "a://h").getTransportConfig(), true);
+    expectOptionSet(AddStreamingConfig(streamingType, capabilities).getTransportConfig(), false);
+}
+
 TEST_F(AddDeviceConfigTest, StreamingObjectsWireFormRoundTrip)
 {
     const auto standalone = AddStreamingConfig(createStreamingType("a", "dev"));
@@ -893,62 +914,46 @@ TEST_F(AddDeviceConfigTest, UpdateWithoutTransportConfigResetsTransportSelection
     ASSERT_FALSE(transportConfig.asPtr<IAddTransportConfigPrivate>().isPortSet());
 }
 
-TEST_F(AddDeviceConfigTest, BindKeepsSetTransportOptionTheCapabilityDoesNotList)
-{
-    const auto deviceTypes = Dict<IString, IDeviceType>({{"dev", createDeviceTypeWithTransportOptions(typeTransportOptions())}});
-    const auto config = AddDeviceConfig(deviceTypes.get("dev"), nullptr, true);
-    const auto capabilities = List<IServerCapability>(createCapability("dev", TransportOptionsById({TestTransportOption("ws-tls", 8421)})));
-
-    const auto implicit = config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, nullptr, capabilities).getTransportConfig();
-    ASSERT_EQ(implicit.getAvailableTransportOptions().getKeyList(), List<IString>("ws-tls"));
-    ASSERT_EQ(implicit.getTransportOption().getId(), "ws-tls");
-    ASSERT_EQ(implicit.getPort(), 8421);
-
-    config.getTransportConfig().setTransportOption("plain");
-    const auto transportConfig = config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, nullptr, capabilities).getTransportConfig();
-    ASSERT_EQ(transportConfig.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "ws-tls"));
-    ASSERT_EQ(transportConfig.getTransportOption().getId(), "plain");
-    ASSERT_EQ(transportConfig.getPort(), 7420);
-}
-
-TEST_F(AddDeviceConfigTest, BindKeepsTransportOptionWithSetPortTheCapabilityDoesNotList)
+TEST_F(AddDeviceConfigTest, BindKeepsTransportPortEqualToTypePort)
 {
     const auto deviceTypes = Dict<IString, IDeviceType>({{"dev", createDeviceTypeWithTransportOptions(typeTransportOptions())}});
     const auto config = AddDeviceConfig(deviceTypes.get("dev"), nullptr, true);
     config.getTransportConfig().setTransportOption("ws-tls");
-    config.getTransportConfig().setPort(9000);
+    config.getTransportConfig().setPort(7421);
 
-    const auto plainOnly = List<IServerCapability>(createCapability("dev", TransportOptionsById({TestTransportOption("plain", 8420)})));
-    const auto transportConfig = config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, nullptr, plainOnly).getTransportConfig();
-    ASSERT_EQ(transportConfig.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "ws-tls"));
+    const auto transportConfig = config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, nullptr).getTransportConfig();
     ASSERT_EQ(transportConfig.getTransportOption().getId(), "ws-tls");
-    ASSERT_EQ(transportConfig.getPort(), 9000);
-}
-
-TEST_F(AddDeviceConfigTest, BindUnsetsTransportPortEqualToCapabilityPort)
-{
-    const auto deviceTypes = Dict<IString, IDeviceType>({{"dev", createDeviceTypeWithTransportOptions(typeTransportOptions())}});
-    const auto config = AddDeviceConfig(deviceTypes.get("dev"), nullptr, true);
-    config.getTransportConfig().setTransportOption("ws-tls");
-    config.getTransportConfig().setPort(8421);
-
-    const auto capabilities = List<IServerCapability>(
-        createCapability("dev", TransportOptionsById({TestTransportOption("plain", 8420), TestTransportOption("ws-tls", 8421)})));
-    const auto transportConfig = config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, nullptr, capabilities).getTransportConfig();
+    ASSERT_TRUE(transportConfig.asPtr<IAddTransportConfigPrivate>().isPortSet());
     transportConfig.setTransportOption("plain");
-    ASSERT_EQ(transportConfig.getPort(), 8420);
-    ASSERT_TRUE(config.getTransportConfig().asPtr<IAddTransportConfigPrivate>().isPortSet());
-
-    const auto otherType = createDeviceTypeWithTransportOptions(TransportOptionsById({TestTransportOption("wss", 7414)}));
-    const auto unknownOption = AddDeviceConfig(otherType, nullptr, true);
-    unknownOption.getTransportConfig().setTransportOption("wss");
-    unknownOption.getTransportConfig().setPort(8414);
-    const auto withUnknown = List<IServerCapability>(
-        createCapability("dev", TransportOptionsById({TestTransportOption("plain", 8420), TestTransportOption("wss", 8414)})));
-    ASSERT_THROW(unknownOption.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, nullptr, withUnknown), InvalidValueException);
+    ASSERT_EQ(transportConfig.getPort(), 7421);
 }
 
-TEST_F(AddDeviceConfigTest, BindWithoutCapabilitiesListsFirstTransportOptionAtConnectionStringPort)
+TEST_F(AddDeviceConfigTest, BindToTypeWithoutTransportOptionsDropsTransportConfig)
+{
+    const auto config = AddDeviceConfig(createDeviceTypeWithTransportOptions(typeTransportOptions()), nullptr, true);
+    const auto withoutOptions = Dict<IString, IDeviceType>({{"dev", createDeviceType(DeviceKind::Adapter)}});
+    ASSERT_FALSE(config.asPtr<IAddDeviceConfigPrivate>().bind(withoutOptions, nullptr).getTransportConfig().assigned());
+}
+
+TEST_F(AddDeviceConfigTest, BindRejectsTransportOptionTheTypeDoesNotHave)
+{
+    const auto config = AddDeviceConfig(createDeviceTypeWithTransportOptions(typeTransportOptions()), nullptr, true);
+    config.getTransportConfig().setTransportOption("ws-tls");
+    const auto streamingConfig = AddStreamingConfig(createStreamingTypeWithTransportOptions("a"));
+    streamingConfig.getTransportConfig().setTransportOption("ws-tls");
+
+    const auto withOtherOption = createDeviceTypeWithTransportOptions(TransportOptionsById({TestTransportOption("wss", 7414)}));
+    for (const auto& deviceType : {withOtherOption, createDeviceType(DeviceKind::Adapter)})
+    {
+        ASSERT_THROW(config.asPtr<IAddDeviceConfigPrivate>().bind(Dict<IString, IDeviceType>({{"dev", deviceType}}), nullptr),
+                     InvalidValueException);
+    }
+
+    const auto withoutOptions = Dict<IString, IStreamingType>({{"a", createStreamingType("a")}});
+    ASSERT_THROW(streamingConfig.asPtr<IAddStreamingConfigPrivate>().bind(withoutOptions), NotFoundException);
+}
+
+TEST_F(AddDeviceConfigTest, BindListsAllTransportOptionsAtTypePorts)
 {
     const auto deviceTypes = Dict<IString, IDeviceType>({{"dev", createDeviceType(DeviceKind::Mirrored, 7420, typeTransportOptions())}});
     const auto streamingTypes = Dict<IString, IStreamingType>({{"a", createStreamingTypeWithTransportOptions("a")}});
@@ -958,25 +963,21 @@ TEST_F(AddDeviceConfigTest, BindWithoutCapabilitiesListsFirstTransportOptionAtCo
     const auto config = AddDeviceConfig(deviceTypes.get("dev"), streamingTypes, true, createDeviceInfo("dev://h:8420", capabilities));
     config.getStreamingOptions().setStreamingType("a");
 
-    const auto bound = config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, streamingTypes, nullptr);
+    const auto bound = config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, streamingTypes);
     const auto transportConfig = bound.getTransportConfig();
     ASSERT_EQ(transportConfig.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "ws-tls"));
     ASSERT_EQ(transportConfig.getAvailableTransportOptions().get("ws-tls").getPort(), 7421);
-    ASSERT_EQ(transportConfig.getPort(), 8420);
+    ASSERT_EQ(transportConfig.getPort(), 7420);
     ASSERT_FALSE(transportConfig.asPtr<IAddTransportConfigPrivate>().isTransportOptionSet());
     const auto streamingTransportConfig = bound.getStreamingOptions().getStreamingConfig().getTransportConfig();
     ASSERT_EQ(streamingTransportConfig.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "ws-tls"));
     ASSERT_EQ(streamingTransportConfig.getPort(), 7420);
 
     config.getTransportConfig().setPort(8421);
-    const auto setPort = config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, streamingTypes, nullptr).getTransportConfig();
+    const auto setPort = config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, streamingTypes).getTransportConfig();
     ASSERT_EQ(setPort.getTransportOption().getId(), "plain");
+    ASSERT_EQ(setPort.getPort(), 8421);
     ASSERT_TRUE(setPort.asPtr<IAddTransportConfigPrivate>().isPortSet());
-
-    const auto fromType = AddDeviceConfig(deviceTypes.get("dev"), nullptr, true);
-    const auto fromTypeTransportConfig = fromType.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, nullptr, nullptr).getTransportConfig();
-    ASSERT_EQ(fromTypeTransportConfig.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "ws-tls"));
-    ASSERT_EQ(fromTypeTransportConfig.getPort(), 7420);
 }
 
 TEST_F(AddDeviceConfigTest, BindSaveFormLoadsStreamingTransportSelection)
@@ -992,14 +993,6 @@ TEST_F(AddDeviceConfigTest, BindSaveFormLoadsStreamingTransportSelection)
     const auto transportConfig = bound.getStreamingOptions().getStreamingConfig().getTransportConfig();
     ASSERT_EQ(transportConfig.getTransportOption().getId(), "ws-tls");
     ASSERT_EQ(transportConfig.getPort(), 9000);
-
-    const auto plainOnly =
-        List<IServerCapability>(createCapability("a", TransportOptionsById({TestTransportOption("plain", 8420)}), ProtocolType::Streaming));
-    const auto boundToCapability = config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, streamingTypes, plainOnly);
-    const auto keptTransportConfig = boundToCapability.getStreamingOptions().getStreamingConfig().getTransportConfig();
-    ASSERT_EQ(keptTransportConfig.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "ws-tls"));
-    ASSERT_EQ(keptTransportConfig.getTransportOption().getId(), "ws-tls");
-    ASSERT_EQ(keptTransportConfig.getPort(), 9000);
 }
 
 TEST_F(AddDeviceConfigTest, BindSaveFormTakesUnsetScanOnAddFromCaller)
@@ -1020,7 +1013,7 @@ TEST_F(AddDeviceConfigTest, BindDeserializedWireForm)
 
     const AddDeviceConfigPtr deserialized = deserialize(serialize(config)).asPtr<IAddDeviceConfig>();
     const auto bound =
-        deserialized.asPtr<IAddDeviceConfigPrivate>().bind(Dict<IString, IDeviceType>({{"dev", deviceType}}), streamingTypes, nullptr);
+        deserialized.asPtr<IAddDeviceConfigPrivate>().bind(Dict<IString, IDeviceType>({{"dev", deviceType}}), streamingTypes);
     ASSERT_EQ(bound.getDeviceType().getObject(), deviceType.getObject());
 
     const auto boundOptions = bound.getStreamingOptions();
@@ -1033,7 +1026,7 @@ TEST_F(AddDeviceConfigTest, BindUnknownDeviceType)
     const auto config = createMirroredConfig();
     const auto deviceTypes = Dict<IString, IDeviceType>({{"otherDev", createDeviceType(DeviceKind::Mirrored)}});
 
-    ASSERT_THROW(config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, nullptr, nullptr), NotFoundException);
+    ASSERT_THROW(config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, nullptr), NotFoundException);
 }
 
 TEST_F(AddDeviceConfigTest, BindOtherSavedObjectIsNull)
@@ -1092,23 +1085,9 @@ TEST_F(AddDeviceConfigTest, BindDropsUnknownStreamingType)
     const auto deviceTypes = Dict<IString, IDeviceType>({{"dev", config.getDeviceType()}});
     const auto streamingTypes = Dict<IString, IStreamingType>({{"linked", createStreamingType("linked", "dev")}});
 
-    const auto boundOptions = config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, streamingTypes, nullptr).getStreamingOptions();
+    const auto boundOptions = config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, streamingTypes).getStreamingOptions();
     ASSERT_FALSE(boundOptions.getStreamingType().assigned());
     ASSERT_EQ(boundOptions.getAvailableStreamingConfigs().getCount(), 0u);
-}
-
-TEST_F(AddDeviceConfigTest, BindDropsStreamingTypeNoCapabilityAdvertises)
-{
-    const auto config = createMirroredConfig();
-    config.getStreamingOptions().setStreamingType("a");
-
-    const AddDeviceConfigPrivatePtr configPrivate = config.asPtr<IAddDeviceConfigPrivate>();
-    const auto deviceTypes = Dict<IString, IDeviceType>({{"dev", config.getDeviceType()}});
-    const auto streamingTypes = Dict<IString, IStreamingType>({{"a", createStreamingType("a")}});
-    const auto capabilities = List<IServerCapability>(ServerCapability("dev", "dev", ProtocolType::Configuration).setPrefix("dev"));
-
-    ASSERT_EQ(configPrivate.bind(deviceTypes, streamingTypes, nullptr).getStreamingOptions().getStreamingType(), "a");
-    ASSERT_FALSE(configPrivate.bind(deviceTypes, streamingTypes, capabilities).getStreamingOptions().getStreamingType().assigned());
 }
 
 TEST_F(AddDeviceConfigTest, BindDropsUndefinedSavedValues)
@@ -1163,7 +1142,7 @@ TEST_F(AddDeviceConfigTest, StreamingConfigBindRebindsToGivenType)
         StreamingTypeBuilder().setId("a").setName("a").setConnectionStringPrefix("a").setDefaultConfig(givenTypeNestedConfig).build();
 
     const AddStreamingConfigPtr boundConfig =
-        unboundConfig.asPtr<IAddStreamingConfigPrivate>().bind(Dict<IString, IStreamingType>({{"a", givenType}}), nullptr);
+        unboundConfig.asPtr<IAddStreamingConfigPrivate>().bind(Dict<IString, IStreamingType>({{"a", givenType}}));
 
     const PropertyObjectPtr boundTypeConfig = boundConfig.getTypeConfig();
     ASSERT_EQ(boundConfig.getStreamingType(), givenType);
@@ -1177,30 +1156,11 @@ TEST_F(AddDeviceConfigTest, StreamingConfigBindUnknownType)
     const AddStreamingConfigPtr unboundConfig = AddStreamingConfig(createStreamingType("a"));
     const AddStreamingConfigPrivatePtr unboundConfigPrivate = unboundConfig.asPtr<IAddStreamingConfigPrivate>();
 
-    ASSERT_THROW(unboundConfigPrivate.bind(Dict<IString, IStreamingType>({{"b", createStreamingType("b")}}), nullptr), NotFoundException);
-    ASSERT_THROW(unboundConfigPrivate.bind(nullptr, nullptr), NotFoundException);
+    ASSERT_THROW(unboundConfigPrivate.bind(Dict<IString, IStreamingType>({{"b", createStreamingType("b")}})), NotFoundException);
+    ASSERT_THROW(unboundConfigPrivate.bind(nullptr), NotFoundException);
 }
 
-TEST_F(AddDeviceConfigTest, StreamingConfigBindKeepsSetTransportOptionTheCapabilityDoesNotList)
-{
-    const auto streamingType = createStreamingTypeWithTransportOptions("a");
-    const auto streamingTypes = Dict<IString, IStreamingType>({{"a", streamingType}});
-    const auto capabilities = List<IServerCapability>(
-        createCapability("a", TransportOptionsById({TestTransportOption("ws-tls", 8421)}), ProtocolType::Streaming));
-
-    const auto unboundConfig = AddStreamingConfig(streamingType);
-    const AddStreamingConfigPtr implicit = unboundConfig.asPtr<IAddStreamingConfigPrivate>().bind(streamingTypes, capabilities);
-    ASSERT_EQ(implicit.getTransportConfig().getAvailableTransportOptions().getKeyList(), List<IString>("ws-tls"));
-    ASSERT_EQ(implicit.getTransportConfig().getTransportOption().getId(), "ws-tls");
-
-    unboundConfig.getTransportConfig().setTransportOption("plain");
-    const AddStreamingConfigPtr boundConfig = unboundConfig.asPtr<IAddStreamingConfigPrivate>().bind(streamingTypes, capabilities);
-    const auto transportConfig = boundConfig.getTransportConfig();
-    ASSERT_EQ(transportConfig.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "ws-tls"));
-    ASSERT_EQ(transportConfig.getTransportOption().getId(), "plain");
-}
-
-TEST_F(AddDeviceConfigTest, StreamingConfigBindWithoutCapabilitiesListsFirstTransportOptionAtConnectionStringPort)
+TEST_F(AddDeviceConfigTest, StreamingConfigBindKeepsResolvedTransportOptionAtTypePort)
 {
     const auto streamingType = createStreamingTypeWithTransportOptions("a");
     const auto capabilities = List<IServerCapability>(
@@ -1208,11 +1168,12 @@ TEST_F(AddDeviceConfigTest, StreamingConfigBindWithoutCapabilitiesListsFirstTran
 
     const auto unboundConfig = AddStreamingConfig(streamingType, capabilities, "a://h:8422");
     const AddStreamingConfigPtr boundConfig =
-        unboundConfig.asPtr<IAddStreamingConfigPrivate>().bind(Dict<IString, IStreamingType>({{"a", streamingType}}), nullptr);
+        unboundConfig.asPtr<IAddStreamingConfigPrivate>().bind(Dict<IString, IStreamingType>({{"a", streamingType}}));
     const auto transportConfig = boundConfig.getTransportConfig();
     ASSERT_EQ(transportConfig.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "ws-tls"));
-    ASSERT_EQ(transportConfig.getTransportOption().getId(), "plain");
-    ASSERT_EQ(transportConfig.getPort(), 8422);
+    ASSERT_EQ(transportConfig.getTransportOption().getId(), "ws-tls");
+    ASSERT_TRUE(transportConfig.asPtr<IAddTransportConfigPrivate>().isTransportOptionSet());
+    ASSERT_EQ(transportConfig.getPort(), 7421);
 }
 
 // Bind keeps the selected authentication method, but drops the supplied credential and resets the deprecated
@@ -1229,7 +1190,7 @@ TEST_F(AddDeviceConfigTest, StreamingConfigBindDropsCredentialsOfAuthenticatedTy
     unboundAuthenticationConfig.setSuppliedCredential(Dict<IString, IString>({{"UserName", "user"}, {"Password", "pw"}}));
 
     const AddStreamingConfigPtr boundConfig =
-        unboundConfig.asPtr<IAddStreamingConfigPrivate>().bind(Dict<IString, IStreamingType>({{"a", streamingType}}), nullptr);
+        unboundConfig.asPtr<IAddStreamingConfigPrivate>().bind(Dict<IString, IStreamingType>({{"a", streamingType}}));
 
     const PropertyObjectPtr boundTypeConfig = boundConfig.getTypeConfig();
     ASSERT_EQ(boundTypeConfig.getPropertyValue("Username"), "");
@@ -1249,7 +1210,7 @@ TEST_F(AddDeviceConfigTest, StreamingConfigBindKeepsCredentialPropsOfTypeWithout
     unboundTypeConfig.setPropertyValue("Password", "pw");
 
     const AddStreamingConfigPtr boundConfig =
-        unboundConfig.asPtr<IAddStreamingConfigPrivate>().bind(Dict<IString, IStreamingType>({{"a", streamingType}}), nullptr);
+        unboundConfig.asPtr<IAddStreamingConfigPrivate>().bind(Dict<IString, IStreamingType>({{"a", streamingType}}));
 
     const PropertyObjectPtr boundTypeConfig = boundConfig.getTypeConfig();
     ASSERT_EQ(boundTypeConfig.getPropertyValue("Username"), "user");

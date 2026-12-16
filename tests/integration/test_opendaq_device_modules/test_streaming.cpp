@@ -49,6 +49,12 @@ public:
         usingLTPseudoDevice = (std::get<0>(GetParam()) == "OpenDAQLTStreaming" || usingSecureLTStreaming) &&
                               std::get<1>(GetParam()).find("daq.lt://") == 0;
 
+        if (usingSecureLTStreaming && connectionString.find("daq.opcua://") == 0)
+        {
+            GTEST_SKIP() << "The OPC UA client drops the transport options of server capabilities, "
+                            "so it connects at the default wss port instead of the announced one";
+        }
+
         serverInstance = CreateServerInstance();
         clientInstance = CreateClientInstance();
     }

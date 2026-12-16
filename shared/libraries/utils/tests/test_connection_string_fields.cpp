@@ -2,6 +2,7 @@
 #include <opendaq/utils/connection_string_fields.h>
 #include <functional>
 #include <stdexcept>
+#include <tuple>
 
 using namespace daq::utils;
 
@@ -12,6 +13,11 @@ protected:
     {
         return {"daq.nd", AddressKind::Hostname, "device.local", 7420, "/path", {{"a", "1"}, {"b", "2"}}};
     }
+
+    static ConnectionStringFields unknownFields(const std::string& address)
+    {
+        return {"daq.nd", AddressKind::Unknown, address, std::nullopt, "", {}};
+    }
 };
 
 TEST_F(ConnectionStringFieldsTest, RoundTrip)
@@ -21,14 +27,28 @@ TEST_F(ConnectionStringFieldsTest, RoundTrip)
         {"daq.nd://device.local:7420/path?a=1&b=2", hostFields()},
         {"daq.nd://device.local:0", {"daq.nd", AddressKind::Hostname, "device.local", 0, "", {}}},
         {"daq.nd://device.local?a=", {"daq.nd", AddressKind::Hostname, "device.local", std::nullopt, "", {{"a", ""}}}},
-        {"daq.nd://device.local?a%26b=%3D%25%20%C3%A9,/",
-         {"daq.nd", AddressKind::Hostname, "device.local", std::nullopt, "", {{"a&b", "=% \xC3\xA9,/"}}}},
+        {"daq.nd://device.local?=1", {"daq.nd", AddressKind::Hostname, "device.local", std::nullopt, "", {{"", "1"}}}},
+        {"daq.nd://device.local?%26=%3D%G0%4#,/",
+         {"daq.nd", AddressKind::Hostname, "device.local", std::nullopt, "", {{"%26", "%3D%G0%4#,/"}}}},
         {"daqref://device0", {"daqref", AddressKind::Hostname, "device0", std::nullopt, "", {}}},
         {"daq.lt://192.168.1.10:65535/path?a=1", {"daq.lt", AddressKind::IPv4, "192.168.1.10", 65535, "/path", {{"a", "1"}}}},
         {"daq.opcua://[fe80::1%eth0]", {"daq.opcua", AddressKind::IPv6, "fe80::1%eth0", std::nullopt, "", {}}},
         {"daq.opcua://[fe80::1%eth0]:4840/path?a=1", {"daq.opcua", AddressKind::IPv6, "fe80::1%eth0", 4840, "/path", {{"a", "1"}}}},
         {"daq.opcua://[::1]/path", {"daq.opcua", AddressKind::IPv6, "::1", std::nullopt, "/path", {}}},
-        {"daq://192.168.1.10:7420/path?a=1", {"daq", AddressKind::Smart, "192.168.1.10", 7420, "/path", {{"a", "1"}}}},
+        {"daq://192.168.1.10:7420/path?a=1", {"daq", AddressKind::Smart, "192.168.1.10:7420/path", std::nullopt, "", {{"a", "1"}}}},
+        {"daq://Vendor_00:11:22:33:44:55", {"daq", AddressKind::Smart, "Vendor_00:11:22:33:44:55", std::nullopt, "", {}}},
+        {"daq://[Vendor]_serial", {"daq", AddressKind::Smart, "[Vendor]_serial", std::nullopt, "", {}}},
+        {"daq.nd://fe80::1", unknownFields("fe80::1")},
+        {"daq.nd://[fe80::1", unknownFields("[fe80::1")},
+        {"daq.nd://[device.local]", unknownFields("[device.local]")},
+        {"daq.nd://[fe80::[1]", unknownFields("[fe80::[1]")},
+        {"daq.nd://[fe80::1]7420", unknownFields("[fe80::1]7420")},
+        {"daq.nd://:7420", unknownFields(":7420")},
+        {"daq.nd://device.local:", unknownFields("device.local:")},
+        {"daq.nd://device.local:74a0", unknownFields("device.local:74a0")},
+        {"daq.nd://device.local:65536", unknownFields("device.local:65536")},
+        {"daq.nd://device.local/path#fragment?a=1",
+         {"daq.nd", AddressKind::Unknown, "device.local/path#fragment", std::nullopt, "", {{"a", "1"}}}},
     };
 
     for (const auto& [connectionString, expected] : cases)
@@ -46,24 +66,12 @@ TEST_F(ConnectionStringFieldsTest, ParseErrors)
         "device.local",
         "://device.local",
         "daq.nd://",
-        "daq.nd://[fe80::1",
-        "daq.nd://[]",
-        "daq.nd://[device.local]",
-        "daq.nd://[fe80::1]7420",
-        "daq.nd://fe80::1",
-        "daq.nd://device.local:",
-        "daq.nd://device.local:74a0",
-        "daq.nd://device.local:07420",
-        "daq.nd://device.local:65536",
-        "daq.nd://device.local:1000000",
+        "daq.nd://?a=1",
         "daq.nd://device.local?a=1?b=2",
-        "daq.nd://device.local?=1",
+        "daq.nd://device.local?",
         "daq.nd://device.local?a",
+        "daq.nd://device.local?a=1&",
         "daq.nd://device.local?a=1=2",
-        "daq.nd://device.local?a=1&a=2",
-        "daq.nd://device.local?a=%4",
-        "daq.nd://device.local?a=%G0",
-        "daq.nd://device.local?%=1",
     };
 
     for (const auto& connectionString : malformed)
@@ -79,9 +87,22 @@ TEST_F(ConnectionStringFieldsTest, TryParse)
     ASSERT_EQ(ConnectionStringFields::tryParse("daq.nd://device.local:7420/path?a=1&b=2"), hostFields());
 }
 
-TEST_F(ConnectionStringFieldsTest, ParseDecodesLowercaseHex)
+TEST_F(ConnectionStringFieldsTest, ParseNormalises)
 {
-    ASSERT_EQ(*ConnectionStringFields::parse("daq.nd://device.local?a=%3d").findOption("a"), "=");
+    const std::vector<std::tuple<std::string, ConnectionStringFields, std::string>> cases = {
+        {"daq.nd://device.local:07420", {"daq.nd", AddressKind::Hostname, "device.local", 7420, "", {}}, "daq.nd://device.local:7420"},
+        {"daq.nd://device.local?a=1&a=2",
+         {"daq.nd", AddressKind::Hostname, "device.local", std::nullopt, "", {{"a", "1"}}},
+         "daq.nd://device.local?a=1"},
+    };
+
+    for (const auto& [connectionString, expected, normalised] : cases)
+    {
+        SCOPED_TRACE(connectionString);
+        const auto fields = ConnectionStringFields::parse(connectionString);
+        EXPECT_EQ(fields, expected);
+        EXPECT_EQ(fields.toString(), normalised);
+    }
 }
 
 TEST_F(ConnectionStringFieldsTest, ToStringErrors)
@@ -93,6 +114,7 @@ TEST_F(ConnectionStringFieldsTest, ToStringErrors)
         {"empty address", [](ConnectionStringFields& fields) { fields.address = ""; }},
         {"address with '/'", [](ConnectionStringFields& fields) { fields.address = "device/local"; }},
         {"address with '?'", [](ConnectionStringFields& fields) { fields.address = "device?local"; }},
+        {"address with '#'", [](ConnectionStringFields& fields) { fields.address = "device#local"; }},
         {"address starting with '['", [](ConnectionStringFields& fields) { fields.address = "[device.local"; }},
         {"IPv6 address with brackets",
          [](ConnectionStringFields& fields)
@@ -102,10 +124,13 @@ TEST_F(ConnectionStringFieldsTest, ToStringErrors)
          }},
         {"Smart address without prefix \"daq\"", [](ConnectionStringFields& fields) { fields.addressKind = AddressKind::Smart; }},
         {"prefix \"daq\" without a Smart address", [](ConnectionStringFields& fields) { fields.prefix = "daq"; }},
+        {"Unknown address with a port and path", [](ConnectionStringFields& fields) { fields.addressKind = AddressKind::Unknown; }},
         {"address kind mismatch", [](ConnectionStringFields& fields) { fields.addressKind = AddressKind::IPv4; }},
         {"path without leading '/'", [](ConnectionStringFields& fields) { fields.path = "path"; }},
         {"path with '?'", [](ConnectionStringFields& fields) { fields.path = "/pa?th"; }},
-        {"option with an empty key", [](ConnectionStringFields& fields) { fields.options[0].first = ""; }},
+        {"path with '#'", [](ConnectionStringFields& fields) { fields.path = "/pa#th"; }},
+        {"option key with '&'", [](ConnectionStringFields& fields) { fields.options[0].first = "a&b"; }},
+        {"option value with '='", [](ConnectionStringFields& fields) { fields.options[0].second = "1=2"; }},
         {"repeated option", [](ConnectionStringFields& fields) { fields.options[1].first = "a"; }},
     };
 

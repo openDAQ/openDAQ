@@ -27,18 +27,22 @@
 BEGIN_NAMESPACE_UTILS
 
 // Smart addresses identify a discovered device and come only with the "daq" prefix.
+// Unknown addresses don't parse as a Hostname, IPv4 or IPv6 address with an optional port and path.
+// Smart and Unknown addresses are held as written and have no port and no path.
 // IPv6 addresses are held without brackets.
 enum class AddressKind
 {
     Hostname,
     IPv4,
     IPv6,
-    Smart
+    Smart,
+    Unknown
 };
 
 // prefix://address[:port][/path][?key=value&...]
-// Option keys and values are percent-encoded in the connection string and held decoded.
-// toString encodes only '%', '&', '=', '?', '#', spaces, control and non-ASCII characters.
+// The address of a Smart or Unknown connection string is everything between "://" and '?'.
+// Option keys and values are held as written.
+// A repeated option keeps its first value.
 struct ConnectionStringFields
 {
     std::string prefix;
@@ -48,11 +52,12 @@ struct ConnectionStringFields
     std::string path;
     std::vector<std::pair<std::string, std::string>> options;
 
-    // Throws std::invalid_argument when the connection string is malformed
+    // Throws std::invalid_argument when the prefix or the address is empty or missing, or an option is malformed
     static ConnectionStringFields parse(const std::string& connectionString);
     static std::optional<ConnectionStringFields> tryParse(const std::string& connectionString);
 
-    // Throws std::invalid_argument when the fields don't parse back to themselves
+    // Throws std::invalid_argument when the fields don't parse back to themselves.
+    // An Unknown address is written without being classified and can parse back as another kind.
     std::string toString() const;
 
     bool isSmart() const;
@@ -70,7 +75,8 @@ std::ostream& operator<<(std::ostream& stream, const ConnectionStringFields& fie
 // A prefix alone is a non-empty prefix followed by "://" and nothing else
 bool isPrefix(const std::string& connectionString);
 
-// An address with a colon is IPv6, four dot-separated numbers from 0 to 255 are IPv4, anything else is a Hostname
+// An address with a colon is IPv6, four dot-separated numbers from 0 to 255 are IPv4, anything else is a Hostname.
+// It never returns Smart or Unknown.
 AddressKind classifyAddress(const std::string& address);
 
 END_NAMESPACE_UTILS

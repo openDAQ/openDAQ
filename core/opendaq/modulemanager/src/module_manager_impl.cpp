@@ -154,7 +154,7 @@ AddConfigPtr WithConnectionString(const AddConfigPtr& addConfig, const StringPtr
 
 // With a transport config the transport option is passed with the port to connect at.
 // The connection string names that port, unless it names none and the port is the one of the type's first option.
-// It names no port when the option has none.
+// It names no port when the option has none. An Unknown address is passed unchanged.
 inline ConnectionParamsBuilderPtr CreateConnectionParams(const StringPtr& connectionString,
                                                          const ComponentTypePtr& type,
                                                          const PropertyObjectPtr& typeConfig,
@@ -168,9 +168,10 @@ inline ConnectionParamsBuilderPtr CreateConnectionParams(const StringPtr& connec
     const Int port = transportConfig.getPort();
     const DictPtr<IString, ITransportOption> typeTransportOptions = type.getAvailableTransportOptions();
     const Int defaultPort = typeTransportOptions.get(typeTransportOptions.getKeyList().getItemAt(0)).getPort();
+    const bool takesPort = fields.addressKind != utils::AddressKind::Unknown;
     if (port < 0)
         fields.port.reset();
-    else if (fields.port.has_value() || port != defaultPort)
+    else if (takesPort && (fields.port.has_value() || port != defaultPort))
         fields.port = static_cast<uint16_t>(port);
     const auto transportOption = TransportOptionBuilderCopy(transportConfig.getTransportOption()).setPort(port).build();
     return paramsBuilder.setConnectionString(String(fields.toString())).setTransportOption(transportOption);
@@ -942,7 +943,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
                 return false;
 
             auto atPort = utils::ConnectionStringFields::tryParse(str.toStdString());
-            if (!atPort.has_value())
+            if (!atPort.has_value() || atPort->isSmart() || atPort->addressKind == utils::AddressKind::Unknown)
                 return false;
 
             for (const auto& [_, option] : options)

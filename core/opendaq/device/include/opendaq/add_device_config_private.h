@@ -79,10 +79,12 @@ DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfigPrivate, IBaseObject)
     /*!
      * @brief Sets the config's `ConnectionString` and the config's values from a connection string.
      * @param connectionString The connection string
-     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the connection string can't be parsed, is empty or is only a prefix.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the connection string can't be parsed, has another prefix than the Device type, is empty or
+     * is only a prefix.
      *
-     * `ConnectionString` is set to the address with no options.
-     * It has the Device type's prefix and keeps the port unless it is a `daq://` address.
+     * A `daq://` address is accepted with any Device type.
+     * A connection string rejected with this error leaves the config unchanged.
+     * `ConnectionString` is set to the connection string without its options.
      *
      * Each connection string option that the type config has sets that property.
      * Other options are ignored.

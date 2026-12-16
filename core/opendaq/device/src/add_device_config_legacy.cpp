@@ -1,6 +1,7 @@
 #include <opendaq/add_device_config_legacy.h>
 #include <opendaq/add_device_config_impl.h>
 #include <opendaq/add_device_config_private_ptr.h>
+#include <opendaq/add_transport_config_ptr.h>
 #include <opendaq/address_info_utils.h>
 #include <opendaq/add_component_config_factory.h>
 #include <opendaq/streaming_type_utils.h>
@@ -391,6 +392,31 @@ PropertyObjectPtr toLegacyAddDeviceConfig(const AddDeviceConfigPtr& config)
     legacyConfig.addProperty(ObjectProperty(LegacyAddDeviceConfig::StreamingSection, streamingSection.detach()));
     legacyConfig.addProperty(ObjectProperty(LegacyAddDeviceConfig::GeneralSection, general.detach()));
     return legacyConfig.detach();
+}
+
+void checkLegacyTransportOptions(const AddDeviceConfigPtr& config)
+{
+    const auto checkOption = [](const ComponentTypePtr& type, const AddTransportConfigPtr& transportConfig)
+    {
+        if (!transportConfig.assigned())
+            return;
+
+        const StringPtr id = transportConfig.getTransportOption().getId();
+        if (id != type.getAvailableTransportOptions().getKeyList().getItemAt(0))
+        {
+            DAQ_THROW_EXCEPTION(NotSupportedException,
+                                R"(Transport option "{}" of the type "{}" can't be translated into a legacy config)",
+                                id,
+                                type.getId());
+        }
+    };
+
+    checkOption(config.getDeviceType(), config.getTransportConfig());
+
+    const auto options = config.getStreamingOptions();
+    const auto streamingConfig = options.assigned() ? options.getStreamingConfig() : nullptr;
+    if (streamingConfig.assigned())
+        checkOption(streamingConfig.getStreamingType(), streamingConfig.getTransportConfig());
 }
 
 END_NAMESPACE_OPENDAQ

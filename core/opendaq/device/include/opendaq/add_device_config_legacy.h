@@ -143,6 +143,7 @@ PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyO
  * The `Device` section holds a copy of the type config, keyed by the Device type ID.
  * The `Streaming` section holds a copy of each listed streaming config.
  * The copies hold the values of their type configs.
+ * The transport options are left out, as the legacy config has no place for them.
  * The deprecated `Username` and `Password` of a copy instead hold the credential supplied for the selected `UserNamePassword`
  * method of its authentication config, when there is one.
  * The `General` section holds every legacy key.
@@ -158,6 +159,13 @@ PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyO
  * A Mirrored or Unspecified Device type without streaming options turns `AutomaticallyConnectStreaming` off.
  */
 PUBLIC_EXPORT PropertyObjectPtr toLegacyAddDeviceConfig(const AddDeviceConfigPtr& config);
+
+/*!
+ * @brief Checks that an Add device config loses no transport option when it is translated into a legacy config.
+ * @param config The Add device config
+ * @throws NotSupportedException when the transport option of the device or of the selected Streaming type isn't the first one of its type.
+ */
+PUBLIC_EXPORT void checkLegacyTransportOptions(const AddDeviceConfigPtr& config);
 
 /*!
  * @brief Supplies the `Username` and `Password` of a type config as the credential of the `UserNamePassword` method.

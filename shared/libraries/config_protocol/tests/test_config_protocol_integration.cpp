@@ -19,6 +19,7 @@
 #include <config_protocol/exceptions.h>
 #include <opendaq/exceptions.h>
 #include <testutils/testutils.h>
+#include <testutils/transport_options.h>
 #include <opendaq/recorder_ptr.h>
 #include <opendaq/module_impl.h>
 #include <opendaq/module_manager_ptr.h>
@@ -1313,6 +1314,43 @@ TEST_F(ConfigProtocolIntegrationTest, AddDeviceRejectsSecondConnectionStringOnOl
     const auto config = createAddDeviceConfigForPrefix("daqmockx");
     config.asPtr<IAddDeviceConfigPrivate>().setConnectionString("daqmockx://test");
     ASSERT_THROW(clientDevice.addDevice("mock://test", config), InvalidParameterException);
+}
+
+TEST_F(ConfigProtocolIntegrationTest, AddDeviceRejectsOtherTransportOptionOnOldServer)
+{
+    const auto transportOptions = TransportOptionsById({TestTransportOption("plain", 7420), TestTransportOption("tls", 7421)});
+    const auto deviceType = DeviceTypeBuilder()
+                                .setId("mock_transport_device")
+                                .setName("mock_transport_device")
+                                .setConnectionStringPrefix("mock")
+                                .setDeviceKind(DeviceKind::Mirrored)
+                                .setAvailableTransportOptions(transportOptions)
+                                .build();
+    const auto streamingType = StreamingTypeBuilder()
+                                   .setId("mock_transport_streaming")
+                                   .setName("mock_transport_streaming")
+                                   .setConnectionStringPrefix("mock_streaming")
+                                   .setAvailableTransportOptions(transportOptions)
+                                   .build();
+    const auto config = AddDeviceConfig(deviceType, Dict<IString, IStreamingType>({{streamingType.getId(), streamingType}}), False);
+    const auto transportConfig = config.getTransportConfig();
+    const auto streamingOptions = config.getStreamingOptions();
+
+    const auto mock = dynamic_cast<test_utils::MockDevice2Impl*>(serverDevice.getObject());
+    connectClient(26);
+
+    transportConfig.setTransportOption("tls");
+    ASSERT_THROW(clientDevice.addDevice("mock://host", config), NotSupportedException);
+
+    transportConfig.setTransportOption("plain");
+    streamingOptions.setStreamingType(streamingType.getId());
+    streamingOptions.getStreamingConfig().getTransportConfig().setTransportOption("tls");
+    ASSERT_THROW(clientDevice.addDevice("mock://host", config), NotSupportedException);
+    ASSERT_FALSE(mock->lastAddDeviceConnectionString.assigned());
+
+    streamingOptions.setStreamingType("Auto");
+    ASSERT_THROW(clientDevice.addDevice("mock://host", config), NotFoundException);
+    ASSERT_TRUE(mock->lastAddDeviceConnectionString.assigned());
 }
 
 TEST_F(ConfigProtocolIntegrationTest, AddDevicesResolvesDaqConnectionStringsOnOldServer)

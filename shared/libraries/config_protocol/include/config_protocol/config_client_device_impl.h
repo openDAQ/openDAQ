@@ -298,6 +298,8 @@ StringPtr GenericConfigClientDeviceImpl<TDeviceBase>::resolveAddConnectionString
     if (this->clientComm->getProtocolVersion() >= 27 || !addDeviceConfig.assigned())
         return connectionString;
 
+    checkLegacyTransportOptions(addDeviceConfig);
+
     const std::string connectionStringStr = selectAddConnectionString(connectionString, addDeviceConfig.getConnectionString());
     if (connectionStringStr.rfind("daq://", 0) != 0)
         return connectionStringStr;

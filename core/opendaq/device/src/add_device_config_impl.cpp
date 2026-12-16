@@ -65,7 +65,7 @@ AddDeviceConfigImpl::AddDeviceConfigImpl(const DeviceTypePtr& deviceType,
         Super::addProperty(ObjectProperty(add_device_config::Streaming, options));
     }
 
-    const auto fields = initConnectionString(objPtr, deviceType, prefix, connectionString, capabilities);
+    const auto fields = initConnectionString(objPtr, prefix, connectionString, capabilities);
     if (const auto addressType = toAddressType(fields.addressKind); addressType.has_value())
         checkErrorInfo(setPrimaryAddressType(addressType.value()));
 }

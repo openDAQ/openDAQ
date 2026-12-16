@@ -183,9 +183,21 @@ ErrCode AddTransportConfigImpl::resolve(IServerCapability* capability, Int addre
         const StringPtr explicitOption = option.assigned() ? option.asPtr<IString, StringPtr>() : nullptr;
         const Int explicitPort = port.assigned() ? static_cast<Int>(port) : add_transport_config::UnsetPort;
 
-        *resolved = add_transport_config::resolveOption(
-                        nested_transport_options::get(objPtr), capability, addressPort, explicitOption, explicitPort)
-                        .detach();
+        auto connected = add_transport_config::resolveOption(
+            nested_transport_options::get(objPtr), capability, addressPort, explicitOption, explicitPort);
+
+        const auto server = ServerCapabilityPtr::Borrow(capability);
+        // An address port of an option other than the capability's first is a choice, so that option is kept
+        if (!explicitOption.assigned() && addressPort != add_transport_config::UnsetPort && server.assigned() &&
+            addressPort != static_cast<Int>(server.getPort()))
+        {
+            const auto advertised = server.getAvailableTransportOptions();
+            const auto id = connected.getId();
+            if (advertised.hasKey(id) && advertised.get(id).getPort() == addressPort)
+                checkErrorInfo(setTransportOption(id));
+        }
+
+        *resolved = connected.detach();
     });
 }
 

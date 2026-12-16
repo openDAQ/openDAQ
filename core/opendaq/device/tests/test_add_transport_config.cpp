@@ -557,6 +557,17 @@ TEST_F(AddTransportConfigTest, Resolve)
     }
 }
 
+TEST_F(AddTransportConfigTest, ResolveSelectsOtherOptionAdvertisedAtAddressPort)
+{
+    const auto capability = createCapability(createOptions({{"ws-tls", 8421}, {"plain", 8420}}));
+    const auto resolved = config.asPtr<IAddTransportConfigPrivate>().resolve(capability, 8420);
+    ASSERT_EQ(resolved.getId(), "plain");
+    ASSERT_EQ(resolved.getPort(), 8420);
+    expectSelection(config, "plain", 7420);
+    expectTransportOptionSet(config, true);
+    expectPortSet(config, false);
+}
+
 TEST_F(AddTransportConfigTest, ResolveRejectsPortForFirstOptionWithoutPort)
 {
     const auto typeOptions = createOptions({{"serial", -1}, {"plain", 7420}});

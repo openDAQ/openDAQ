@@ -1446,8 +1446,16 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceAppliesConnectionStringToAddDevic
     const auto storedTemplate = storedTransportConfig("tlsdev://y:8421", implicitTemplate);
     ASSERT_EQ(module->lastTransportOption.getId(), "ws-tls");
     ASSERT_EQ(module->lastTransportOption.getPort(), 8421);
-    ASSERT_EQ(storedTemplate.getTransportOption().getId(), "plain");
-    ASSERT_EQ(storedTemplate.getPort(), 7420);
+    ASSERT_EQ(storedTemplate.getTransportOption().getId(), "ws-tls");
+    ASSERT_EQ(storedTemplate.getPort(), 7421);
+    ASSERT_EQ(implicitTemplate.getTransportConfig().getTransportOption().getId(), "plain");
+
+    const auto withoutCapabilities = create(deviceInfo("tlsdev://y:8421"));
+    ASSERT_EQ(storedTransportConfig("", withoutCapabilities).getTransportOption().getId(), "ws-tls");
+    withoutCapabilities.getTransportConfig().setTransportOption("plain");
+    ASSERT_EQ(storedTransportConfig("", withoutCapabilities).getTransportOption().getId(), "plain");
+    ASSERT_EQ(module->lastTransportOption.getId(), "plain");
+    ASSERT_EQ(module->lastTransportOption.getPort(), 7420);
 
     const auto withoutOptionsInfo = DeviceInfo("extdev://z:7500");
     withoutOptionsInfo.asPtr<IDeviceInfoInternal>().addServerCapability(
@@ -1497,10 +1505,14 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceIgnoresCapabilitiesOfUndiscovered
     ASSERT_EQ(module->lastTransportOption.getId(), "ws-tls");
     ASSERT_EQ(module->lastTransportOption.getPort(), 7421);
 
-    const auto onlyOtherOption = TransportOptionsById({TestTransportOption("ws-tls", 8421)});
-    utils.createDevice("", parent, create(deviceInfo("tlsdev://y:8421", {{"tlsdev", cfg, "", onlyOtherOption}})));
+    utils.createDevice("", parent, create(deviceInfo("tlsdev://y:8421", {{"tlsdev", cfg, "", advertised}})));
     ASSERT_EQ(module->lastTransportOption.getId(), "ws-tls");
     ASSERT_EQ(module->lastTransportOption.getPort(), 7421);
+
+    const auto onlyOtherOption = TransportOptionsById({TestTransportOption("ws-tls", 8421)});
+    utils.createDevice("", parent, create(deviceInfo("tlsdev://y:8421", {{"tlsdev", cfg, "", onlyOtherOption}})));
+    ASSERT_EQ(module->lastTransportOption.getId(), "plain");
+    ASSERT_EQ(module->lastTransportOption.getPort(), 8421);
 }
 
 TEST_F(ModuleManagerAddConfigTest, CreateDeviceConnectsSmartAtPortOfCapabilityWithoutOptions)

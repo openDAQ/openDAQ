@@ -40,6 +40,7 @@ if (OPENDAQ_ENABLE_WEBSOCKET_STREAMING AND (DAQMODULES_OPENDAQ_CLIENT_MODULE OR 
 
         opendaq_get_custom_fetch_content_params(LtStreamingModulesModern FC_PARAMS)
         
+        # The head of https://github.com/openDAQ/LTStreamingModulesModern/pull/45 until it is merged
         FetchContent_Declare(
             LtStreamingModulesModern
             GIT_REPOSITORY https://github.com/openDAQ/LTStreamingModulesModern.git

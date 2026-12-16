@@ -1,13 +1,17 @@
 # LT streaming over TLS — `lt_tls_server.py` / `lt_tls_client.py`
 
-A pair of examples demonstrating the secure (TLS) channel of the LT streaming module.
+A pair of examples demonstrating the TLS channel of the LT streaming module: the `wss` transport
+option of `daq.lt://`.
 
-* **`lt_tls_server.py`** — publishes the signals of a reference device over `daq.lts://` only. The
-  plaintext `daq.lt://` channel and the control port stay closed.
-* **`lt_tls_client.py`** — discovers the server over mDNS, prints its server capabilities
-  (protocol group ID, security level, prefix, port), connects to the most secure one and reads a
-  signal.
-* **`generate_certificates.sh`** — creates the throwaway certificates both of them need.
+* **`lt_tls_server.py`** — publishes the signals of a reference device over the TLS channel only. The
+  plaintext channel and the control port stay closed.
+* **`lt_tls_client.py`** — discovers the server over mDNS, prints its LT server capability (prefix,
+  port, connection string), connects to it over the `wss` option and reads a signal.
+* **`generate_certificates.sh`** — creates the throwaway certificate and key the server needs.
+
+The TLS channel authenticates neither side: the client does not verify the server certificate, and
+the server does not ask the client for one. The connection is encrypted, but not protected against
+an active man-in-the-middle.
 
 ## 1. Certificates
 
@@ -15,23 +19,22 @@ A pair of examples demonstrating the secure (TLS) channel of the LT streaming mo
 ./generate_certificates.sh
 ```
 
-Writes `secrets/` next to the script: `ca`, `server`, `client` and `other-ca` (an unrelated
-authority used by the negative demo). Existing files are kept; use `--force` to regenerate and
-`--out DIR` to write elsewhere. These are development certificates — never use them anywhere else.
+Writes `secrets/` next to the script: `server` and the `ca` that signs it. Existing files are kept;
+use `--force` to regenerate and `--out DIR` to write elsewhere. These are development certificates —
+never use them anywhere else.
 
 ## 2. Server (terminal 1)
 
 ```bash
-python3 lt_tls_server.py --cert secrets/server.crt --key secrets/server.key --ca secrets/ca.crt
+python3 lt_tls_server.py --cert secrets/server.crt --key secrets/server.key
 ```
 
 | Option | Meaning |
 | --- | --- |
 | `--cert`, `--key` | server certificate and private key (required) |
-| `--ca` | CA verifying the client certificates; required unless `--no-mutual-tls` |
-| `--no-mutual-tls` | do not request a certificate from the client |
 
-The channel always listens on the default TLS port, 7415.
+The channel always listens on the default TLS port, 7415. The server announces it over mDNS as the
+`_streaming-lt._tcp` service at that port.
 
 Stop it with `Ctrl+C`. The device is always published as `LT TLS streaming server` with local ID
 `LtTlsServer` and serial number `lt-tls-01`, so only one instance may run at a time — a second one
@@ -40,7 +43,7 @@ clashes during discovery.
 ## 3. Client (terminal 2)
 
 ```bash
-python3 lt_tls_client.py --ca secrets/ca.crt --cert secrets/client.crt --key secrets/client.key
+python3 lt_tls_client.py
 ```
 
 Reads the first signal the device publishes for 10 seconds and exits. On the reference device that
@@ -48,25 +51,8 @@ is the analog input of channel `RefCh0` — a 10 Hz sine sampled at 1 kHz.
 
 | Option | Meaning |
 | --- | --- |
-| `--ca` | CA the client trusts when verifying the server |
-| `--cert`, `--key` | client certificate and key, sent when mutual TLS is on |
-| `--no-mutual-tls` | do not send a client certificate |
-| `--no-verify-server-cert` | encrypt without authenticating the server (no client certificate is sent either) |
-| `--host HOST[:PORT]` | connect directly, skipping discovery |
+| `--host HOST[:PORT]` | connect directly, skipping discovery (default port 7415) |
 | `--duration SECONDS` | how long to read (default 10) |
-| `--demo-negative` | run the failing-configuration matrix instead of reading data |
-| `--other-ca` | the untrusted CA for that matrix (default: `other-ca.crt` next to `--ca`) |
-
-### Negative demo
-
-```bash
-python3 lt_tls_client.py --ca secrets/ca.crt --cert secrets/client.crt --key secrets/client.key --demo-negative
-```
-
-Tries six client configurations against a running server and prints why each one is accepted or
-rejected: valid secrets, an untrusted CA, mutual TLS turned off, server verification turned off, no
-CA configured, and a plaintext `daq.lt://` connection to the TLS port. Exits non-zero if any of them
-behaves unexpectedly. The expectations assume a server with mutual TLS enabled (the default).
 
 ## Running against a build tree
 

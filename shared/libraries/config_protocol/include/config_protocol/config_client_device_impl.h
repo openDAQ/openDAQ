@@ -302,7 +302,7 @@ StringPtr GenericConfigClientDeviceImpl<TDeviceBase>::resolveAddConnectionString
 
     const std::string connectionStringStr = selectAddConnectionString(connectionString, addDeviceConfig.getConnectionString());
     if (connectionStringStr.rfind("daq://", 0) != 0)
-        return connectionStringStr;
+        return toLegacyConnectionString(addDeviceConfig, connectionStringStr);
 
     const auto optionsPos = connectionStringStr.find('?');
     const StringPtr pureConnectionString = connectionStringStr.substr(0, optionsPos);
@@ -326,7 +326,7 @@ StringPtr GenericConfigClientDeviceImpl<TDeviceBase>::resolveAddConnectionString
                       "Trying to connect to an unreachable address {}. No reachable/unknown addresses were available.",
                       address.getConnectionString());
         }
-        return address.getConnectionString().toStdString() + options;
+        return toLegacyConnectionString(addDeviceConfig, address.getConnectionString().toStdString() + options);
     }
 
     DAQ_THROW_EXCEPTION(NotFoundException, R"(Device with connection string "{}" not found)", pureConnectionString);

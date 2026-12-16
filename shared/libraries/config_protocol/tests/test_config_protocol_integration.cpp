@@ -1316,7 +1316,7 @@ TEST_F(ConfigProtocolIntegrationTest, AddDeviceRejectsSecondConnectionStringOnOl
     ASSERT_THROW(clientDevice.addDevice("mock://test", config), InvalidParameterException);
 }
 
-TEST_F(ConfigProtocolIntegrationTest, AddDeviceRejectsOtherTransportOptionOnOldServer)
+TEST_F(ConfigProtocolIntegrationTest, AddDeviceRejectsTransportConfigWithoutLegacyFormOnOldServer)
 {
     const auto transportOptions = TransportOptionsById({TestTransportOption("plain", 7420), TestTransportOption("tls", 7421)});
     const auto deviceType = DeviceTypeBuilder()
@@ -1344,13 +1344,44 @@ TEST_F(ConfigProtocolIntegrationTest, AddDeviceRejectsOtherTransportOptionOnOldS
 
     transportConfig.setTransportOption("plain");
     streamingOptions.setStreamingType(streamingType.getId());
-    streamingOptions.getStreamingConfig().getTransportConfig().setTransportOption("tls");
+    const auto streamingTransportConfig = streamingOptions.getStreamingConfig().getTransportConfig();
+    streamingTransportConfig.setTransportOption("tls");
+    ASSERT_THROW(clientDevice.addDevice("mock://host", config), NotSupportedException);
+
+    streamingTransportConfig.setTransportOption("plain");
+    streamingTransportConfig.setPort(7500);
     ASSERT_THROW(clientDevice.addDevice("mock://host", config), NotSupportedException);
     ASSERT_FALSE(mock->lastAddDeviceConnectionString.assigned());
 
     streamingOptions.setStreamingType("Auto");
     ASSERT_THROW(clientDevice.addDevice("mock://host", config), NotFoundException);
     ASSERT_TRUE(mock->lastAddDeviceConnectionString.assigned());
+}
+
+TEST_F(ConfigProtocolIntegrationTest, AddDeviceSendsPortInConnectionStringToOldServer)
+{
+    const auto deviceType = DeviceTypeBuilder()
+                                .setId("mock_transport_device")
+                                .setName("mock_transport_device")
+                                .setConnectionStringPrefix("daqmockx")
+                                .setAvailableTransportOptions(TransportOptionsById({TestTransportOption("plain", 7420)}))
+                                .build();
+    const auto config = AddDeviceConfig(deviceType, nullptr, False);
+    const auto mock = dynamic_cast<test_utils::MockDevice2Impl*>(serverDevice.getObject());
+    connectClient(26);
+
+    ASSERT_THROW(clientDevice.addDevice("mock://host:9000/path?Opt='1'", config), NotFoundException);
+    ASSERT_EQ(mock->lastAddDeviceConnectionString, "mock://host:9000/path?Opt='1'");
+    ASSERT_THROW(clientDevice.addDevice("mock://host", config), NotFoundException);
+    ASSERT_EQ(mock->lastAddDeviceConnectionString, "mock://host");
+
+    config.getTransportConfig().setPort(7420);
+    ASSERT_THROW(clientDevice.addDevice("mock://host:9000/path?Opt='1'", config), NotFoundException);
+    ASSERT_EQ(mock->lastAddDeviceConnectionString, "mock://host:7420/path?Opt='1'");
+
+    config.getTransportConfig().setPort(7500);
+    ASSERT_THROW(clientDevice.addDevice("daq://Testing_smart?Opt='1'", config), NotFoundException);
+    ASSERT_EQ(mock->lastAddDeviceConnectionString, "mock://test:7500?Opt='1'");
 }
 
 TEST_F(ConfigProtocolIntegrationTest, AddDevicesResolvesDaqConnectionStringsOnOldServer)

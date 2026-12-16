@@ -2,8 +2,11 @@
 #include <opendaq/add_device_config_impl.h>
 #include <opendaq/add_device_config_private_ptr.h>
 #include <opendaq/add_transport_config_ptr.h>
+#include <opendaq/add_transport_config_private_ptr.h>
 #include <opendaq/address_info_utils.h>
 #include <opendaq/add_component_config_factory.h>
+#include <opendaq/connection_string_config.h>
+#include <opendaq/container_utils.h>
 #include <opendaq/streaming_type_utils.h>
 #include <opendaq/streaming_type_factory.h>
 #include <opendaq/client_type.h>
@@ -415,8 +418,37 @@ void checkLegacyTransportOptions(const AddDeviceConfigPtr& config)
 
     const auto options = config.getStreamingOptions();
     const auto streamingConfig = options.assigned() ? options.getStreamingConfig() : nullptr;
-    if (streamingConfig.assigned())
-        checkOption(streamingConfig.getStreamingType(), streamingConfig.getTransportConfig());
+    if (!streamingConfig.assigned())
+        return;
+
+    const auto streamingTransportConfig = streamingConfig.getTransportConfig();
+    checkOption(streamingConfig.getStreamingType(), streamingTransportConfig);
+    if (streamingTransportConfig.assigned() &&
+        streamingTransportConfig.getPort() != streamingTransportConfig.getTransportOption().getPort())
+    {
+        DAQ_THROW_EXCEPTION(NotSupportedException,
+                            R"(Port {} of the type "{}" can't be translated into a legacy config)",
+                            streamingTransportConfig.getPort(),
+                            streamingConfig.getStreamingType().getId());
+    }
+}
+
+StringPtr toLegacyConnectionString(const AddDeviceConfigPtr& config, const StringPtr& connectionString)
+{
+    const std::string str = connectionString.toStdString();
+    const auto transportConfig = config.getTransportConfig();
+    auto fields = utils::ConnectionStringFields::tryParse(str);
+    if (!transportConfig.assigned() || !fields.has_value() || fields->isSmart() || fields->addressKind == utils::AddressKind::Unknown)
+        return connectionString;
+
+    const Int defaultPort = firstValue(config.getDeviceType().getAvailableTransportOptions()).getPort();
+    const Int port = transportConfig.asPtr<IAddTransportConfigPrivate>().resolve(nullptr, getAddressPort(connectionString)).getPort();
+    if (port >= 0 && (fields->port.has_value() || port != defaultPort))
+        fields->port = static_cast<uint16_t>(port);
+
+    fields->options.clear();
+    const auto optionsPos = str.find('?');
+    return fields->toString() + ((optionsPos == std::string::npos) ? "" : str.substr(optionsPos));
 }
 
 END_NAMESPACE_OPENDAQ

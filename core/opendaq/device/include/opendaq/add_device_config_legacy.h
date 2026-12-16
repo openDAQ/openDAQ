@@ -161,11 +161,26 @@ PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyO
 PUBLIC_EXPORT PropertyObjectPtr toLegacyAddDeviceConfig(const AddDeviceConfigPtr& config);
 
 /*!
- * @brief Checks that an Add device config loses no transport option when it is translated into a legacy config.
+ * @brief Checks that an Add device config loses no transport option or streaming port when it is translated into a legacy config.
  * @param config The Add device config
  * @throws NotSupportedException when the transport option of the device or of the selected Streaming type isn't the first one of its type.
+ * @throws NotSupportedException when the transport config of the selected Streaming type has another port than its transport option.
+ *
+ * The port of the device isn't checked, as `toLegacyConnectionString` sets it.
  */
 PUBLIC_EXPORT void checkLegacyTransportOptions(const AddDeviceConfigPtr& config);
+
+/*!
+ * @brief Sets the port of a connection string that is used with a legacy config, as the legacy config has no place for it.
+ * @param config The Add device config that is translated into the legacy config
+ * @param connectionString The connection string
+ * @returns The connection string with the port that the transport config of the device connects at
+ *
+ * A connection string without a port gets none when the port is the one of the type's first transport option.
+ * The options are kept as written.
+ * A connection string is returned unchanged when the device has no transport config, it has a `daq://` address, or it can't be parsed.
+ */
+PUBLIC_EXPORT StringPtr toLegacyConnectionString(const AddDeviceConfigPtr& config, const StringPtr& connectionString);
 
 /*!
  * @brief Supplies the `Username` and `Password` of a type config as the credential of the `UserNamePassword` method.

@@ -7,6 +7,7 @@
 #include <coreobjects/property_object_internal_ptr.h>
 #include <coretypes/json_serializer_factory.h>
 #include <coretypes/json_deserializer_factory.h>
+#include <testutils/transport_options.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -48,12 +49,12 @@ protected:
 
     static void expectPortSet(const AddTransportConfigPtr& config, bool portSet)
     {
-        ASSERT_EQ(config.asPtr<IAddTransportConfigPrivate>().isPortSet(), portSet);
+        ASSERT_EQ(IsExplicit(config, "Port"), portSet);
     }
 
     static void expectTransportOptionSet(const AddTransportConfigPtr& config, bool optionSet)
     {
-        ASSERT_EQ(config.asPtr<IAddTransportConfigPrivate>().isTransportOptionSet(), optionSet);
+        ASSERT_EQ(IsExplicit(config, "TransportOption"), optionSet);
     }
 
     static void expectOptionsFrozen(const AddTransportConfigPtr& config)

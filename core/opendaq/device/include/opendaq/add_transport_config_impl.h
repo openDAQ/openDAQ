@@ -44,8 +44,6 @@ public:
     ErrCode INTERFACE_FUNC setPort(Int port) override;
     ErrCode INTERFACE_FUNC getPort(Int* port) override;
 
-    ErrCode INTERFACE_FUNC isPortSet(Bool* isSet) override;
-    ErrCode INTERFACE_FUNC isTransportOptionSet(Bool* isSet) override;
     ErrCode INTERFACE_FUNC resolve(IServerCapability* capability, Int addressPort, ITransportOption** resolved) override;
 
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;

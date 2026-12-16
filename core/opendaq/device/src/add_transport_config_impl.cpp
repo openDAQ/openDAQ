@@ -155,27 +155,6 @@ ErrCode AddTransportConfigImpl::getPort(Int* port)
     return daqTry([&] { *port = objPtr.getPropertyValue(add_transport_config::Port); });
 }
 
-ErrCode AddTransportConfigImpl::isPortSet(Bool* isSet)
-{
-    OPENDAQ_PARAM_NOT_NULL(isSet);
-
-    auto lock = getRecursiveConfigLock2();
-    const auto& values = getCloneParameters().propValues;
-    const auto it = values.find(add_transport_config::Port);
-    *isSet = it != values.end() && it->second != add_transport_config::UnsetPort;
-    return OPENDAQ_SUCCESS;
-}
-
-ErrCode AddTransportConfigImpl::isTransportOptionSet(Bool* isSet)
-{
-    OPENDAQ_PARAM_NOT_NULL(isSet);
-
-    auto lock = getRecursiveConfigLock2();
-    const auto& values = getCloneParameters().propValues;
-    *isSet = values.find(add_transport_config::TransportOption) != values.end();
-    return OPENDAQ_SUCCESS;
-}
-
 ErrCode AddTransportConfigImpl::resolve(IServerCapability* capability, Int addressPort, ITransportOption** resolved)
 {
     OPENDAQ_PARAM_NOT_NULL(resolved);
@@ -183,14 +162,14 @@ ErrCode AddTransportConfigImpl::resolve(IServerCapability* capability, Int addre
     return daqTry([&]
     {
         auto lock = getRecursiveConfigLock2();
-        Bool optionSet;
-        checkErrorInfo(isTransportOptionSet(&optionSet));
-        Bool portSet;
-        checkErrorInfo(isPortSet(&portSet));
+        // The stored values, as an implicit option or port reads as the one it follows
+        const auto& values = getCloneParameters().propValues;
+        const auto option = values.find(add_transport_config::TransportOption);
+        const auto port = values.find(add_transport_config::Port);
 
-        const StringPtr explicitOption = optionSet ? objPtr.getPropertyValue(add_transport_config::TransportOption) : nullptr;
-        const Int explicitPort =
-            portSet ? static_cast<Int>(objPtr.getPropertyValue(add_transport_config::Port)) : add_transport_config::UnsetPort;
+        const StringPtr explicitOption = (option != values.end()) ? option->second.asPtr<IString, StringPtr>() : nullptr;
+        const Int explicitPort = (port != values.end()) ? static_cast<Int>(port->second) : add_transport_config::UnsetPort;
+
         *resolved = add_transport_config::resolveOption(
                         nested_transport_options::get(objPtr), capability, addressPort, explicitOption, explicitPort)
                         .detach();

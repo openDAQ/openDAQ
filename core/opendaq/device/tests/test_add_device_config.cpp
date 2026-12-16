@@ -2,7 +2,6 @@
 #include <opendaq/add_component_config_factory.h>
 #include <opendaq/add_device_config_private_ptr.h>
 #include <opendaq/add_streaming_config_private_ptr.h>
-#include <opendaq/add_transport_config_private_ptr.h>
 #include <opendaq/add_streaming_options_impl.h>
 #include <opendaq/authentication_method_factory.h>
 #include <opendaq/add_device_config_legacy.h>
@@ -275,8 +274,8 @@ TEST_F(AddDeviceConfigTest, SetConnectionString)
     const auto implicit = AddDeviceConfig(createDeviceTypeWithTransportOptions(typeTransportOptions()), nullptr, true);
     implicit.asPtr<IAddDeviceConfigPrivate>().setConnectionString("dev://host:7425");
     ASSERT_EQ(implicit.getTransportConfig().getPort(), 7420);
-    ASSERT_FALSE(implicit.getTransportConfig().asPtr<IAddTransportConfigPrivate>().isPortSet());
-    ASSERT_FALSE(implicit.getTransportConfig().asPtr<IAddTransportConfigPrivate>().isTransportOptionSet());
+    ASSERT_FALSE(IsExplicit(implicit.getTransportConfig(), "Port"));
+    ASSERT_FALSE(IsExplicit(implicit.getTransportConfig(), "TransportOption"));
 
     transportConfig.setTransportOption("ws-tls");
     configPrivate.setConnectionString("dev://host");
@@ -345,34 +344,34 @@ TEST_F(AddDeviceConfigTest, ConnectionStringSetsDefaults)
 
     const auto defaultPort = transportConfigFor("dev://127.0.0.1:7420");
     ASSERT_EQ(defaultPort.getTransportOption().getId(), "plain");
-    ASSERT_FALSE(defaultPort.asPtr<IAddTransportConfigPrivate>().isPortSet());
+    ASSERT_FALSE(IsExplicit(defaultPort, "Port"));
 
     const auto otherOptionPort = transportConfigFor("dev://127.0.0.1:7421");
     ASSERT_EQ(otherOptionPort.getTransportOption().getId(), "plain");
     ASSERT_EQ(otherOptionPort.getPort(), 7421);
-    ASSERT_FALSE(otherOptionPort.asPtr<IAddTransportConfigPrivate>().isPortSet());
+    ASSERT_FALSE(IsExplicit(otherOptionPort, "Port"));
 
-    ASSERT_FALSE(transportConfigFor("daq://openDAQ_sim01:9999").asPtr<IAddTransportConfigPrivate>().isPortSet());
+    ASSERT_FALSE(IsExplicit(transportConfigFor("daq://openDAQ_sim01:9999"), "Port"));
 
     const auto capabilities = List<IServerCapability>(
         createCapability("dev", TransportOptionsById({TestTransportOption("plain", 7500), TestTransportOption("ws-tls", 8421)})));
     const auto advertisedPort = transportConfigFor("dev://127.0.0.1:7500", capabilities);
     ASSERT_EQ(advertisedPort.getTransportOption().getId(), "plain");
     ASSERT_EQ(advertisedPort.getPort(), 7500);
-    ASSERT_FALSE(advertisedPort.asPtr<IAddTransportConfigPrivate>().isPortSet());
-    ASSERT_FALSE(advertisedPort.asPtr<IAddTransportConfigPrivate>().isTransportOptionSet());
+    ASSERT_FALSE(IsExplicit(advertisedPort, "Port"));
+    ASSERT_FALSE(IsExplicit(advertisedPort, "TransportOption"));
 
     const auto otherAdvertisedPort = transportConfigFor("dev://127.0.0.1:8421", capabilities);
     ASSERT_EQ(otherAdvertisedPort.getTransportOption().getId(), "ws-tls");
     ASSERT_EQ(otherAdvertisedPort.getPort(), 8421);
-    ASSERT_TRUE(otherAdvertisedPort.asPtr<IAddTransportConfigPrivate>().isTransportOptionSet());
-    ASSERT_FALSE(otherAdvertisedPort.asPtr<IAddTransportConfigPrivate>().isPortSet());
+    ASSERT_TRUE(IsExplicit(otherAdvertisedPort, "TransportOption"));
+    ASSERT_FALSE(IsExplicit(otherAdvertisedPort, "Port"));
 
     const auto typePortWithCapability = transportConfigFor("dev://127.0.0.1:7420", capabilities);
     ASSERT_EQ(typePortWithCapability.getTransportOption().getId(), "plain");
     ASSERT_EQ(typePortWithCapability.getPort(), 7420);
     ASSERT_EQ(typePortWithCapability.getAvailableTransportOptions().get("ws-tls").getPort(), 7421);
-    ASSERT_FALSE(typePortWithCapability.asPtr<IAddTransportConfigPrivate>().isPortSet());
+    ASSERT_FALSE(IsExplicit(typePortWithCapability, "Port"));
 }
 
 TEST_F(AddDeviceConfigTest, ConnectionStringOfInfoWithOtherPrefixIsThatOfTypeCapability)
@@ -700,14 +699,14 @@ TEST_F(AddDeviceConfigTest, StreamingConfigSetsValuesFromConnectionString)
     const auto withTransport = AddStreamingConfig(createStreamingTypeWithTransportOptions("a"), nullptr, "a://host:7500");
     ASSERT_EQ(withTransport.getConnectionString(), "a://host:7500");
     ASSERT_EQ(withTransport.getTransportConfig().getPort(), 7500);
-    ASSERT_FALSE(withTransport.getTransportConfig().asPtr<IAddTransportConfigPrivate>().isPortSet());
+    ASSERT_FALSE(IsExplicit(withTransport.getTransportConfig(), "Port"));
 
     const auto capabilities =
         List<IServerCapability>(createCapability("a", TransportOptionsById({TestTransportOption("plain", 7500)}), ProtocolType::Streaming));
     const auto advertisedPort =
         AddStreamingConfig(createStreamingTypeWithTransportOptions("a"), capabilities, "a://host:7500").getTransportConfig();
     ASSERT_EQ(advertisedPort.getPort(), 7500);
-    ASSERT_FALSE(advertisedPort.asPtr<IAddTransportConfigPrivate>().isPortSet());
+    ASSERT_FALSE(IsExplicit(advertisedPort, "Port"));
 }
 
 TEST_F(AddDeviceConfigTest, StreamingConfigRejectsPrefixOnlyAndSmartConnectionStrings)
@@ -760,8 +759,8 @@ TEST_F(AddDeviceConfigTest, OnlyConfigWithConnectionStringSetsAdvertisedTranspor
     const auto expectOptionSet = [](const AddTransportConfigPtr& transportConfig, bool optionSet)
     {
         ASSERT_EQ(transportConfig.getTransportOption().getId(), "ws-tls");
-        ASSERT_EQ(transportConfig.asPtr<IAddTransportConfigPrivate>().isTransportOptionSet(), optionSet);
-        ASSERT_FALSE(transportConfig.asPtr<IAddTransportConfigPrivate>().isPortSet());
+        ASSERT_EQ(IsExplicit(transportConfig, "TransportOption"), optionSet);
+        ASSERT_FALSE(IsExplicit(transportConfig, "Port"));
     };
 
     const auto config = AddDeviceConfig(deviceType, streamingTypes, true, createDeviceInfo("dev://h", capabilities));
@@ -898,7 +897,7 @@ TEST_F(AddDeviceConfigTest, UpdateRejectsTransportOptionTheConfigDoesNotList)
     const auto transportConfig = config.getTransportConfig();
     ASSERT_EQ(transportConfig.getAvailableTransportOptions().getKeyList(), List<IString>("plain"));
     ASSERT_EQ(transportConfig.getTransportOption().getId(), "plain");
-    ASSERT_FALSE(transportConfig.asPtr<IAddTransportConfigPrivate>().isPortSet());
+    ASSERT_FALSE(IsExplicit(transportConfig, "Port"));
     ASSERT_TRUE(config.getScanOnAdd());
     ASSERT_EQ(config.getTypeConfig().getPropertyValue("Port"), 7420);
 
@@ -949,8 +948,8 @@ TEST_F(AddDeviceConfigTest, UpdateWithoutTransportConfigResetsTransportSelection
     const auto transportConfig = config.getTransportConfig();
     ASSERT_EQ(transportConfig.getTransportOption().getId(), "plain");
     ASSERT_EQ(transportConfig.getPort(), 7420);
-    ASSERT_FALSE(transportConfig.asPtr<IAddTransportConfigPrivate>().isTransportOptionSet());
-    ASSERT_FALSE(transportConfig.asPtr<IAddTransportConfigPrivate>().isPortSet());
+    ASSERT_FALSE(IsExplicit(transportConfig, "TransportOption"));
+    ASSERT_FALSE(IsExplicit(transportConfig, "Port"));
 }
 
 TEST_F(AddDeviceConfigTest, BindKeepsTransportPortEqualToTypePort)
@@ -962,7 +961,7 @@ TEST_F(AddDeviceConfigTest, BindKeepsTransportPortEqualToTypePort)
 
     const auto transportConfig = config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, nullptr).getTransportConfig();
     ASSERT_EQ(transportConfig.getTransportOption().getId(), "ws-tls");
-    ASSERT_TRUE(transportConfig.asPtr<IAddTransportConfigPrivate>().isPortSet());
+    ASSERT_TRUE(IsExplicit(transportConfig, "Port"));
     transportConfig.setTransportOption("plain");
     ASSERT_EQ(transportConfig.getPort(), 7421);
 }
@@ -1007,7 +1006,7 @@ TEST_F(AddDeviceConfigTest, BindListsAllTransportOptionsAtTypePorts)
     ASSERT_EQ(transportConfig.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "ws-tls"));
     ASSERT_EQ(transportConfig.getAvailableTransportOptions().get("ws-tls").getPort(), 7421);
     ASSERT_EQ(transportConfig.getPort(), 7420);
-    ASSERT_FALSE(transportConfig.asPtr<IAddTransportConfigPrivate>().isTransportOptionSet());
+    ASSERT_FALSE(IsExplicit(transportConfig, "TransportOption"));
     const auto streamingTransportConfig = bound.getStreamingOptions().getStreamingConfig().getTransportConfig();
     ASSERT_EQ(streamingTransportConfig.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "ws-tls"));
     ASSERT_EQ(streamingTransportConfig.getPort(), 7420);
@@ -1016,7 +1015,7 @@ TEST_F(AddDeviceConfigTest, BindListsAllTransportOptionsAtTypePorts)
     const auto setPort = config.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, streamingTypes).getTransportConfig();
     ASSERT_EQ(setPort.getTransportOption().getId(), "plain");
     ASSERT_EQ(setPort.getPort(), 8421);
-    ASSERT_TRUE(setPort.asPtr<IAddTransportConfigPrivate>().isPortSet());
+    ASSERT_TRUE(IsExplicit(setPort, "Port"));
 }
 
 TEST_F(AddDeviceConfigTest, BindSaveFormLoadsStreamingTransportSelection)
@@ -1211,7 +1210,7 @@ TEST_F(AddDeviceConfigTest, StreamingConfigBindKeepsResolvedTransportOptionAtTyp
     const auto transportConfig = boundConfig.getTransportConfig();
     ASSERT_EQ(transportConfig.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "ws-tls"));
     ASSERT_EQ(transportConfig.getTransportOption().getId(), "ws-tls");
-    ASSERT_TRUE(transportConfig.asPtr<IAddTransportConfigPrivate>().isTransportOptionSet());
+    ASSERT_TRUE(IsExplicit(transportConfig, "TransportOption"));
     ASSERT_EQ(transportConfig.getPort(), 7421);
 }
 

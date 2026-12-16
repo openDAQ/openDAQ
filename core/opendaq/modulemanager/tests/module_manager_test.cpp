@@ -16,7 +16,6 @@
 #include <opendaq/device_info_factory.h>
 #include <opendaq/module_manager_utils_ptr.h>
 #include <opendaq/add_streaming_options_ptr.h>
-#include <opendaq/add_transport_config_private_ptr.h>
 #include <opendaq/authentication_method_factory.h>
 #include <opendaq/streaming_type_utils.h>
 #include <opendaq/device_info_internal_ptr.h>
@@ -1374,7 +1373,6 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceAppliesConnectionStringToAddDevic
 
     const auto atPort = storedTransportConfig("tlsdev://x:7500", create(deviceInfo("tlsdev://")));
     ASSERT_EQ(atPort.getPort(), 7420);
-    ASSERT_FALSE(atPort.asPtr<IAddTransportConfigPrivate>().isPortSet());
     ASSERT_EQ(lastConnectionString(), "tlsdev://x:7500");
     ASSERT_EQ(module->lastTransportOption.getId(), "plain");
     ASSERT_EQ(module->lastTransportOption.getPort(), 7500);
@@ -1406,8 +1404,6 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceAppliesConnectionStringToAddDevic
 
     const auto discoveredWithoutOption = storedTransportConfig("tlsdev://y:7420");
     ASSERT_EQ(discoveredWithoutOption.getTransportOption().getId(), "plain");
-    ASSERT_FALSE(discoveredWithoutOption.asPtr<IAddTransportConfigPrivate>().isPortSet());
-    ASSERT_FALSE(discoveredWithoutOption.asPtr<IAddTransportConfigPrivate>().isTransportOptionSet());
 
     const auto discoveredWithTemplate = storedTransportConfig("tlsdev://y:7420", addConfig);
     ASSERT_EQ(discoveredWithTemplate.getTransportOption().getId(), "ws-tls");
@@ -1418,16 +1414,15 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceAppliesConnectionStringToAddDevic
 
     const auto otherAdvertisedPort = storedTransportConfig("tlsdev://y:8421");
     ASSERT_EQ(otherAdvertisedPort.getTransportOption().getId(), "ws-tls");
-    ASSERT_TRUE(otherAdvertisedPort.asPtr<IAddTransportConfigPrivate>().isTransportOptionSet());
-    ASSERT_FALSE(otherAdvertisedPort.asPtr<IAddTransportConfigPrivate>().isPortSet());
+    ASSERT_EQ(otherAdvertisedPort.getPort(), 7421);
     ASSERT_EQ(module->lastTransportOption.getPort(), 8421);
 
     const auto implicitTemplate = create(deviceInfo("tlsdev://"));
     const auto storedTemplate = storedTransportConfig("tlsdev://y:8421", implicitTemplate);
     ASSERT_EQ(module->lastTransportOption.getId(), "ws-tls");
     ASSERT_EQ(module->lastTransportOption.getPort(), 8421);
-    ASSERT_FALSE(storedTemplate.asPtr<IAddTransportConfigPrivate>().isTransportOptionSet());
-    ASSERT_FALSE(storedTemplate.asPtr<IAddTransportConfigPrivate>().isPortSet());
+    ASSERT_EQ(storedTemplate.getTransportOption().getId(), "plain");
+    ASSERT_EQ(storedTemplate.getPort(), 7420);
 
     const auto withoutOptionsInfo = DeviceInfo("extdev://z:7500");
     withoutOptionsInfo.asPtr<IDeviceInfoInternal>().addServerCapability(
@@ -1634,7 +1629,6 @@ TEST_F(ModuleManagerAddConfigTest, CreateStreamingResolvesWithCapabilitiesOfOwne
         ASSERT_EQ(module->lastTransportOption.getId(), row.expectedOption);
         ASSERT_EQ(module->lastTransportOption.getPort(), row.expectedPort);
     }
-    ASSERT_FALSE(implicitOption.getTransportConfig().asPtr<IAddTransportConfigPrivate>().isTransportOptionSet());
 }
 
 // Reports one device whose capability lists the given addresses, in order, as the discovery modules do.

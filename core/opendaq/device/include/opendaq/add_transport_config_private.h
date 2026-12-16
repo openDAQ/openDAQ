@@ -31,25 +31,10 @@ BEGIN_NAMESPACE_OPENDAQ
  */
 
 /*!
- * @brief Tells which parts of the add transport config are explicit, and resolves the option to connect over.
- *
- * A part is explicit when it was written and not cleared since.
- * An explicit port always comes with an explicit option.
+ * @brief Resolves the transport option to connect over.
  */
 DECLARE_OPENDAQ_INTERFACE(IAddTransportConfigPrivate, IBaseObject)
 {
-    /*!
-     * @brief Tells whether the port is explicit.
-     * @param[out] isSet True when the port is explicit
-     */
-    virtual ErrCode INTERFACE_FUNC isPortSet(Bool* isSet) = 0;
-
-    /*!
-     * @brief Tells whether the transport option is explicit.
-     * @param[out] isSet True when the option is explicit
-     */
-    virtual ErrCode INTERFACE_FUNC isTransportOptionSet(Bool* isSet) = 0;
-
     /*!
      * @brief Gets the transport option to connect over, with the port to connect at.
      * @param capability The server capability that matches the type of the add config, or null

@@ -144,12 +144,15 @@ TEST_F(AddTransportConfigTest, SetPortMakesShownTransportOptionExplicit)
 
 TEST_F(AddTransportConfigTest, ClearTransportOptionClearsPort)
 {
-    config.setTransportOption("ws-tls");
-    config.setPort(9000);
-    config.setTransportOption(nullptr);
-    expectSelection(config, "plain", 7420);
-    expectPortSet(config, false);
-    expectTransportOptionSet(config, false);
+    for (const auto& unset : {StringPtr(), StringPtr("")})
+    {
+        config.setTransportOption("ws-tls");
+        config.setPort(9000);
+        config.setTransportOption(unset);
+        expectSelection(config, "plain", 7420);
+        expectPortSet(config, false);
+        expectTransportOptionSet(config, false);
+    }
 }
 
 TEST_F(AddTransportConfigTest, PortAndTransportOptionWrittenInOneUpdate)

@@ -118,7 +118,7 @@ ErrCode AddTransportConfigImpl::getAvailableTransportOptions(IDict** transportOp
 
 ErrCode AddTransportConfigImpl::setTransportOption(IString* id)
 {
-    if (id == nullptr)
+    if (id == nullptr || StringPtr::Borrow(id).getLength() == 0)
         return Super::clearPropertyValue(String(add_transport_config::TransportOption));
 
     return Super::setPropertyValue(String(add_transport_config::TransportOption), id);

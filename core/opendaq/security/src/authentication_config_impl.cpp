@@ -1,5 +1,4 @@
 #include <opendaq/authentication_config_impl.h>
-#include <opendaq/authentication_method_factory.h>
 #include <coreobjects/property_factory.h>
 #include <coreobjects/eval_value_factory.h>
 #include <coreobjects/property_object_internal_ptr.h>
@@ -82,13 +81,7 @@ AuthenticationConfigImpl::AuthenticationConfigImpl(Partial)
 
 ListPtr<IString> AuthenticationConfigImpl::authenticationMethodIds()
 {
-    const ListPtr<IString> ids = objPtr.getProperty(authentication_config::AuthenticationMethodPropertyName).getSelectionValues();
-    return ids.assigned() ? ids : List<IString>();
-}
-
-bool AuthenticationConfigImpl::listsAuthenticationMethods()
-{
-    return authenticationMethodIds().getCount() > 0;
+    return objPtr.getProperty(authentication_config::AuthenticationMethodPropertyName).getSelectionValues();
 }
 
 DictPtr<IString, IAuthenticationMethod> AuthenticationConfigImpl::onGetAvailableAuthenticationMethods()
@@ -103,9 +96,6 @@ DictPtr<IString, IAuthenticationMethod> AuthenticationConfigImpl::onGetAvailable
 AuthenticationMethodPtr AuthenticationConfigImpl::onGetAuthenticationMethod()
 {
     const StringPtr selectedId = objPtr.getPropertyValue(authentication_config::AuthenticationMethodPropertyName);
-    if (!listsAuthenticationMethods())
-        return AuthenticationMethod(selectedId, Dict<IString, ICredentialField>(), "");
-
     return objPtr.getPropertyValue(selectedId);
 }
 
@@ -126,7 +116,7 @@ ErrCode AuthenticationConfigImpl::setAuthenticationMethod(IString* authenticatio
     OPENDAQ_RETURN_IF_FAILED(daqTry([&]
     {
         const auto ids = authenticationMethodIds();
-        available = ids.getCount() == 0 || std::find(ids.begin(), ids.end(), idPtr) != ids.end();
+        available = std::find(ids.begin(), ids.end(), idPtr) != ids.end();
     }));
     if (!available)
     {
@@ -209,7 +199,7 @@ ErrCode AuthenticationConfigImpl::setPropertyValue(IString* propertyName, IBaseO
         {
             const BaseObjectPtr valuePtr = BaseObjectPtr::Borrow(value);
             const DictPtr<IString, IString> credential = valuePtr.asPtr<IDict>();
-            if (credential.getCount() > 0 && listsAuthenticationMethods())
+            if (credential.getCount() > 0)
             {
                 const AuthenticationMethodPtr selected = onGetAuthenticationMethod();
                 if (!selected.asPtr<IAuthenticationMethodInternal>().acceptsCredentials(credential))
@@ -297,12 +287,8 @@ ErrCode AuthenticationConfigImpl::Deserialize(ISerializedObject* serialized, IBa
 
     return daqTry([&]
     {
-        const auto serializedPtr = SerializedObjectPtr::Borrow(serialized);
-        if (!serializedPtr.hasKey(authentication_config::PropertiesKey))
-        {
-            *obj = createFromSaved(serializedPtr).detach();
-            return;
-        }
+        if (!SerializedObjectPtr::Borrow(serialized).hasKey(authentication_config::PropertiesKey))
+            DAQ_THROW_EXCEPTION(DeserializeException, "The update form of an authentication config can only update an existing config");
 
         const auto createConfig = [](const SerializedObjectPtr&, const BaseObjectPtr&, const StringPtr&)
         {
@@ -311,18 +297,6 @@ ErrCode AuthenticationConfigImpl::Deserialize(ISerializedObject* serialized, IBa
 
         *obj = Super::DeserializePropertyObject(serialized, context, factoryCallback, createConfig).detach();
     });
-}
-
-PropertyObjectPtr AuthenticationConfigImpl::createFromSaved(const SerializedObjectPtr& saved)
-{
-    const auto id = authentication_config::savedAuthenticationMethodId(saved);
-    if (!id.assigned())
-        DAQ_THROW_EXCEPTION(DeserializeException, "The saved authentication config has no authentication method id");
-
-    auto config = createWithImplementation<IPropertyObject, AuthenticationConfigImpl>(Partial());
-    config.addProperty(StringProperty(authentication_config::AuthenticationMethodPropertyName, id));
-    config.addProperty(DictProperty(authentication_config::SuppliedCredentialPropertyName, Dict<IString, IString>()));
-    return config;
 }
 
 OPENDAQ_DEFINE_CLASS_FACTORY_WITH_INTERFACE(

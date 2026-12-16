@@ -298,37 +298,10 @@ TEST_F(AuthenticationConfigTest, UpdateWithUnsupportedMethodThrows)
     ASSERT_THROW(UpdateFromSaved(target, SaveForUpdate(source)), NotFoundException);
 }
 
-TEST_F(AuthenticationConfigTest, DeserializedUpdateFormListsNoMethods)
-{
-    const AuthenticationConfigPtr source = MakeAuthenticationConfig(AnonymousAndUserNamePasswordMethods());
-    source.setAuthenticationMethod(StandardUserNamePasswordId);
-
-    const AuthenticationConfigPtr config = JsonDeserializer().deserialize(String(SaveForUpdate(source)), nullptr, nullptr);
-    ASSERT_EQ(config.getAvailableAuthenticationMethods().getCount(), 0u);
-    ASSERT_EQ(config.getAuthenticationMethod().getId(), StandardUserNamePasswordId);
-    ASSERT_EQ(config.getAuthenticationMethod().getFields().getCount(), 0u);
-    ASSERT_EQ(config.getSuppliedCredential().getCount(), 0u);
-}
-
-TEST_F(AuthenticationConfigTest, DeserializedUpdateFormAcceptsAnyMethodAndCredential)
+TEST_F(AuthenticationConfigTest, UpdateFormDoesNotDeserialize)
 {
     const auto saved = SaveForUpdate(MakeAuthenticationConfig(AnonymousAndUserNamePasswordMethods()));
-    const AuthenticationConfigPtr config = JsonDeserializer().deserialize(String(saved), nullptr, nullptr);
-
-    const auto credential = Dict<IString, IString>({{"Field", "value"}});
-    config.setAuthenticationMethod("Other");
-    config.setSuppliedCredential(credential);
-    ASSERT_EQ(config.getAuthenticationMethod().getId(), "Other");
-    ASSERT_EQ(config.getSuppliedCredential(), credential);
-    ASSERT_EQ(SaveForUpdate(config), R"({"__type":"AuthenticationConfig","propValues":{"AuthenticationMethod":"Other"}})");
-
-    config.setAuthenticationMethod(StandardAnonymousId);
-    ASSERT_EQ(config.getSuppliedCredential().getCount(), 0u);
-}
-
-TEST_F(AuthenticationConfigTest, DeserializeWithoutMethodIdThrows)
-{
-    ASSERT_THROW(JsonDeserializer().deserialize(R"({"__type":"AuthenticationConfig","propValues":{}})", nullptr, nullptr), DeserializeException);
+    ASSERT_THROW(JsonDeserializer().deserialize(String(saved), nullptr, nullptr), DeserializeException);
 }
 
 TEST_F(AuthenticationConfigTest, MethodsAreReadOnlyPropertiesVisibleWhenSelected)

@@ -149,13 +149,4 @@ void defineIDeviceUpdateOptions(pybind11::module_ m, PyDaqIntf<daq::IDeviceUpdat
         },
         py::return_value_policy::take_ownership,
         "Gets the list of child device options for the device. These are used to configure subdevices of the current device.");
-    cls.def_property_readonly("authentication_config",
-        [](daq::IDeviceUpdateOptions *object)
-        {
-            py::gil_scoped_release release;
-            const auto objectPtr = daq::DeviceUpdateOptionsPtr::Borrow(object);
-            return objectPtr.getAuthenticationConfig().detach();
-        },
-        py::return_value_policy::take_ownership,
-        "Gets the authentication config this device was saved with. It holds only the ID of the selected method: it lists no available methods, and accepts any method ID and credential. Both are checked when the device is loaded. A device whose type does not support the saved or the set method is not added. Unassigned if the device was saved without authentication.");
 }

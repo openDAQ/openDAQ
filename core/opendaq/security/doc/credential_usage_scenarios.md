@@ -281,10 +281,10 @@ config, so nothing about it needs to survive a save/reload round trip.
 
 Unlike 6.3 (a corrupted save), this is about the save being valid but the *module* having since changed what
 it supports - e.g. updated between save and reload. The device's own reload path
-(`GenericDevice::updateDevice`) binds the saved add-device config to the live device type, and copies the
-saved selected method id (and any supplied credential) into its authentication config - created from the live
-type's own supported methods - before the same `addDevice` call a live connection would use. So the saved
-method is always checked against what the type *currently* supports.
+(`GenericDevice::updateDevice`) binds the saved add-device config to the live device type, which selects the
+saved method id on an authentication config created from the live type's own supported methods - before the
+same `addDevice` call a live connection would use. So the saved method is always checked against what the type
+*currently* supports.
 
 - **Given** a device saved with a method the live module no longer recognizes at all (renamed, removed), while
   the live device type still supports authentication via some *other* method(s)
@@ -303,18 +303,19 @@ method is always checked against what the type *currently* supports.
   **Then** that failure is caught locally by the device's own reload handling and only logged as a warning -
   it does not fail `loadConfiguration` as a whole; this one device is simply absent afterward, same as §6.2.
 
-### 6.6 — Overriding the selected method or supplying a fresh credential through update options
+### 6.6 — Loading a device with another method or credential than it was saved with
 
-- **Given** a saved configuration, and `DeviceUpdateOptions` created from it
-  **When** I select another method and supply its credential on the device's `getAuthenticationConfig()`, and pass the
-  options to `loadConfiguration`
-  **Then** the device re-authenticates using that method and credential, without a registered provider.
-- **Given** the same options
-  **When** I select a method the device type does not support, or supply a credential without a required field
-  **Then** `loadConfiguration` does not fail, but the device is not added, same as §6.5.
-- **Given** a device whose type no longer supports the saved method
-  **When** I select a supported method on its options
-  **Then** the device is still not added, as the saved method is selected first.
+The update options (`IDeviceUpdateOptions`) hold no authentication settings. A credential comes from the registered
+provider (§6.1). To use another method, add the device before loading: a device that is already there is updated, not
+added again.
+
+- **Given** a saved configuration, and a new instance with no provider registered
+  **When** I add the device with another method and its supplied credential, and then call
+  `loadConfiguration(savedConfiguration)`
+  **Then** the device stays connected with that method, and the saved settings are applied to it.
+- **Given** a device whose type no longer supports the saved method (§6.5)
+  **When** I add it with a supported method before loading
+  **Then** the result is the same, as the saved method is not used for a device that is already there.
 
 ---
 

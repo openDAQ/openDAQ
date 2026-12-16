@@ -63,7 +63,7 @@ public:
     ErrCode INTERFACE_FUNC updateInternal(ISerializedObject* obj, IBaseObject* context) override;
     ErrCode INTERFACE_FUNC getSerializeId(ConstCharPtr* id) const override;
     static ConstCharPtr SerializeId();
-    // The update form gives a config that lists no methods, and accepts any method id and credential
+    // Takes only the full form - the update form does not hold the methods
     static ErrCode Deserialize(ISerializedObject* serialized, IBaseObject* context, IFunction* factoryCallback, IBaseObject** obj);
 
 protected:
@@ -77,8 +77,6 @@ private:
     // Resets "SuppliedCredential" after a write of "AuthenticationMethod"
     ErrCode onPropertyValueChanged(const StringPtr& name);
     ListPtr<IString> authenticationMethodIds();
-    bool listsAuthenticationMethods();
-    static PropertyObjectPtr createFromSaved(const SerializedObjectPtr& saved);
     AuthenticationMethodPtr onGetAuthenticationMethod();
     DictPtr<IString, IAuthenticationMethod> onGetAvailableAuthenticationMethods();
 };

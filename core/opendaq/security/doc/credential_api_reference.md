@@ -90,7 +90,7 @@ There is no "additional config" on `IAuthenticationConfig` itself - any other pe
 
 `"SuppliedCredential"` is never set by either factory - set it afterward via that property directly, the same way regardless of which one built the config.
 
-**Serialization:** the generic property object one, with the supported methods as object properties, and the selected method's id as the value of `"AuthenticationMethod"`. `"SuppliedCredential"` is never written. The form saved for an update (e.g. as a part of a saved add-device config) holds only the selected method's id. Deserialized on its own, as `IDeviceUpdateOptions` does, it gives a config that lists no available methods, and accepts any method id and credential. An update selects the saved method by its id on the updated config - the methods stay those of the updated config, and the update fails with `NotFoundException` if that config doesn't support the saved method.
+**Serialization:** the generic property object one, with the supported methods as object properties, and the selected method's id as the value of `"AuthenticationMethod"`. `"SuppliedCredential"` is never written. The form saved for an update (e.g. as a part of a saved add-device config) holds only the selected method's id. It can only update an existing config: deserialized on its own, it fails with `DeserializeException`. An update selects the saved method by its id on the updated config - the methods stay those of the updated config, and the update fails with `NotFoundException` if that config doesn't support the saved method.
 
 ---
 
@@ -403,7 +403,7 @@ Saving an instance persists the connected device's `AuthenticationConfig` as a p
 See `core/opendaq/security/doc/credential_usage_scenarios.md` §6 for the edge cases here in more
 detail, including what happens when the live device type's own supported methods have changed since the save.
 
-To load a device with another method, or to supply its credential, change the config that `IDeviceUpdateOptions::getAuthenticationConfig` gives for it, and pass the options to `loadConfiguration`. That config holds only the saved method id: an empty list of available methods means that they are not known, not that there are none. The methods the device supports are listed by its device type. The method id and the credential are checked when the device is loaded. The saved method is selected first, so a device whose type no longer supports it is not added, whichever method the options set.
+To load a device with another method than the saved one, add it with that method before calling `loadConfiguration`. A device that is already there is updated, not added again, so it stays connected with that method.
 
 ---
 

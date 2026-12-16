@@ -20,13 +20,6 @@
 
 BEGIN_NAMESPACE_OPENDAQ
 
-struct IAuthenticationConfig;
-
-/*#
- * [interfaceLibrary(IAuthenticationConfig, "opendaq")]
- * [interfaceSmartPtr(IAuthenticationConfig, AuthenticationConfigPtr, "<opendaq/authentication_config_ptr.h>")]
- */
-
 /*!
  * @ingroup opendaq_utility
  * @addtogroup opendaq_device_options DeviceOptions
@@ -150,16 +143,6 @@ DECLARE_OPENDAQ_INTERFACE(IDeviceUpdateOptions, IBaseObject)
      * @param childDeviceOptions The list of child device options for the device.
      */
     virtual ErrCode INTERFACE_FUNC getChildDeviceOptions(IList** childDeviceOptions) = 0;
-
-    /*!
-     * @brief Gets the authentication config this device was saved with. It holds only the ID of the selected method: it lists
-     * no available methods, and accepts any method ID and credential.
-     * Both are checked when the device is loaded. A device whose type does not support the saved or the set method is not
-     * added.
-     * Unassigned if the device was saved without authentication.
-     * @param authenticationConfig The device's saved authentication config, or unassigned if none.
-     */
-    virtual ErrCode INTERFACE_FUNC getAuthenticationConfig(IAuthenticationConfig** authenticationConfig) = 0;
 };
 
 /*!@}*/

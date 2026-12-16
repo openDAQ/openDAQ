@@ -183,8 +183,11 @@ runs:
     - name: Install macOS dependencies
       if: runner.os == 'macOS'
       shell: bash
+      # mono from the mono-mdk cask: Homebrew ships no mono bottle for Intel macOS, and the cask's
+      # .pkg puts mono on PATH only through /etc/paths.d, which job steps do not read
       run: |
-        HOMEBREW_NO_AUTO_UPDATE=1 brew install mono ${{ inputs.additional-dependencies }}
+        HOMEBREW_NO_AUTO_UPDATE=1 brew install mono-mdk ${{ inputs.additional-dependencies }}
+        echo /Library/Frameworks/Mono.framework/Versions/Current/Commands >> "$GITHUB_PATH"
 
     - name: Install ninja-build
       if: inputs.cmake-generator == 'Ninja' && inputs.skip-setup-ninja != 'true'

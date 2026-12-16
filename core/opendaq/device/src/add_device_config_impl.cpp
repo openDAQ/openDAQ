@@ -232,11 +232,9 @@ ErrCode AddDeviceConfigImpl::setConnectionString(IString* connectionString)
 
 ErrCode AddDeviceConfigImpl::updateInternal(ISerializedObject* obj, IBaseObject* context)
 {
-    const ErrCode errCode = Super::updateInternal(obj, context);
-    if (OPENDAQ_FAILED(errCode) || errCode == OPENDAQ_IGNORED)
-        return errCode;
-
-    return nested_transport_config::loadSelection(obj, objPtr, deviceType);
+    // Checked first, so that an unlisted option in the device's own transport config changes nothing
+    OPENDAQ_RETURN_IF_FAILED(nested_transport_config::checkSavedOption(obj, objPtr));
+    return Super::updateInternal(obj, context);
 }
 
 ErrCode AddDeviceConfigImpl::serialize(ISerializer* serializer)

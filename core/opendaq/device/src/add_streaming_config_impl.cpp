@@ -174,11 +174,9 @@ ErrCode AddStreamingConfigImpl::clone(IPropertyObject** cloned)
 
 ErrCode AddStreamingConfigImpl::updateInternal(ISerializedObject* obj, IBaseObject* context)
 {
-    const ErrCode errCode = Super::updateInternal(obj, context);
-    if (OPENDAQ_FAILED(errCode) || errCode == OPENDAQ_IGNORED)
-        return errCode;
-
-    return nested_transport_config::loadSelection(obj, objPtr, streamingType);
+    // Checked first, so that an unlisted transport option changes nothing
+    OPENDAQ_RETURN_IF_FAILED(nested_transport_config::checkSavedOption(obj, objPtr));
+    return Super::updateInternal(obj, context);
 }
 
 ErrCode AddStreamingConfigImpl::getSerializeId(ConstCharPtr* id) const

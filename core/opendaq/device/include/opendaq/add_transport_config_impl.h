@@ -50,8 +50,6 @@ public:
 
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
 
-    ErrCode INTERFACE_FUNC updateInternal(ISerializedObject* obj, IBaseObject* context) override;
-
     ErrCode INTERFACE_FUNC getSerializeId(ConstCharPtr* id) const override;
 
     static ConstCharPtr SerializeId();
@@ -70,38 +68,6 @@ public:
     static AddTransportConfigPtr Create(const DictPtr<IString, ITransportOption>& typeOptions,
                                         const ServerCapabilityPtr& capability = nullptr,
                                         Int addressPort = -1);
-    /*!
-     * @brief Creates a config as `Create` does and loads the selection of a saved form into it.
-     * @param saved The saved form
-     * @param typeOptions The transport options of the type, keyed by ID
-     * @param capability The server capability that matches the type, or null
-     * @param addressPort The port of the connection string that addresses the device, or -1
-     * @throws InvalidParameterException when `saved` is not the saved form of an add transport config.
-     * @throws NotFoundException when the type doesn't know the saved option.
-     *
-     * The saved form holds the ID of the selected option and the port only when they are explicit.
-     *
-     * The selection is loaded by `LoadSelection`.
-     */
-    static AddTransportConfigPtr Bind(const SerializedObjectPtr& saved,
-                                      const DictPtr<IString, ITransportOption>& typeOptions,
-                                      const ServerCapabilityPtr& capability = nullptr,
-                                      Int addressPort = -1);
-    /*!
-     * @brief Loads the selection of a saved form into a config.
-     * @param saved The saved form, or null to keep the selection
-     * @param config The config, or null when the type has no options
-     * @param typeOptions The transport options of the type, keyed by ID
-     * @throws NotFoundException when the type doesn't know the saved option.
-     *
-     * The saved option is loaded before the saved port.
-     * A saved form without an option or a port keeps that part of the selection.
-     * A saved option is selected and added to the listed options in the type's order when they don't list it.
-     * `updateInternal` only resets the selection, to an implicit option and port.
-     */
-    static void LoadSelection(const SerializedObjectPtr& saved,
-                              const AddTransportConfigPtr& config,
-                              const DictPtr<IString, ITransportOption>& typeOptions);
 
 protected:
     ErrCode serializePropertyValue(const StringPtr& name,
@@ -126,10 +92,9 @@ PUBLIC_EXPORT void add(const PropertyObjectPtr& owner,
 PUBLIC_EXPORT ErrCode get(const PropertyObjectPtr& owner,
                           IAddTransportConfig** config,
                           const StringPtr& propertyName = TransportConfig);
-PUBLIC_EXPORT ErrCode loadSelection(ISerializedObject* nestingSaved,
-                                    const PropertyObjectPtr& owner,
-                                    const ComponentTypePtr& type,
-                                    const StringPtr& propertyName = TransportConfig);
+PUBLIC_EXPORT ErrCode checkSavedOption(ISerializedObject* nestingSaved,
+                                       const PropertyObjectPtr& owner,
+                                       const StringPtr& propertyName = TransportConfig);
 }
 
 END_NAMESPACE_OPENDAQ

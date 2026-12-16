@@ -72,11 +72,13 @@ protected:
 
     static StreamingTypePtr createStreamingTypeWithTransportOptions(const StringPtr& id)
     {
+        auto defaultConfig = PropertyObject();
+        defaultConfig.addProperty(StringProperty("Id", id));
         return StreamingTypeBuilder()
             .setId(id)
             .setName(id)
             .setConnectionStringPrefix(id)
-            .setDefaultConfig(PropertyObject())
+            .setDefaultConfig(defaultConfig)
             .setAvailableTransportOptions(typeTransportOptions())
             .build();
     }
@@ -880,23 +882,60 @@ TEST_F(AddDeviceConfigTest, BindSaveFormLoadsTransportSelection)
     ASSERT_EQ(transportConfig.getPort(), 9000);
 }
 
-TEST_F(AddDeviceConfigTest, UpdateLoadsTransportOptionTheCapabilityDoesNotList)
+TEST_F(AddDeviceConfigTest, UpdateRejectsTransportOptionTheConfigDoesNotList)
 {
     const auto deviceType = createDeviceTypeWithTransportOptions(typeTransportOptions());
     const auto saved = AddDeviceConfig(deviceType, nullptr, true);
     saved.getTransportConfig().setTransportOption("ws-tls");
     saved.getTransportConfig().setPort(9000);
+    saved.setScanOnAdd(false);
+    saved.getTypeConfig().setPropertyValue("Port", 1);
 
     const auto plainOnly = List<IServerCapability>(createCapability("dev", TransportOptionsById({TestTransportOption("plain", 8420)})));
     const auto config = AddDeviceConfig(deviceType, nullptr, true, createDeviceInfo("", plainOnly));
-    JsonDeserializer().update(config.asPtr<IUpdatable>(), serializeForUpdate(saved));
+    ASSERT_THROW(JsonDeserializer().update(config.asPtr<IUpdatable>(), serializeForUpdate(saved)), NotFoundException);
 
     const auto transportConfig = config.getTransportConfig();
-    ASSERT_EQ(transportConfig.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "ws-tls"));
-    ASSERT_EQ(transportConfig.getTransportOption().getId(), "ws-tls");
-    ASSERT_EQ(transportConfig.getPort(), 9000);
-    const PropertyObjectPtr listed = transportConfig.asPtr<IPropertyObject>().getPropertyValue("AvailableTransportOptions");
-    ASSERT_TRUE(listed.isFrozen());
+    ASSERT_EQ(transportConfig.getAvailableTransportOptions().getKeyList(), List<IString>("plain"));
+    ASSERT_EQ(transportConfig.getTransportOption().getId(), "plain");
+    ASSERT_FALSE(transportConfig.asPtr<IAddTransportConfigPrivate>().isPortSet());
+    ASSERT_TRUE(config.getScanOnAdd());
+    ASSERT_EQ(config.getTypeConfig().getPropertyValue("Port"), 7420);
+
+    config.getTypeConfig().setPropertyValue("Port", 2);
+    ASSERT_EQ(config.getTypeConfig().getPropertyValue("Port"), 2);
+}
+
+TEST_F(AddDeviceConfigTest, UpdateRejectsStreamingTransportOptionTheConfigDoesNotList)
+{
+    const auto streamingType = createStreamingTypeWithTransportOptions("a");
+    const auto plainOnly =
+        List<IServerCapability>(createCapability("a", TransportOptionsById({TestTransportOption("plain", 8420)}), ProtocolType::Streaming));
+    const auto change = [](const AddStreamingConfigPtr& config)
+    {
+        config.getTransportConfig().setTransportOption("ws-tls");
+        config.getTypeConfig().setPropertyValue("Id", "changed");
+    };
+    const auto expectUnchanged = [](const AddStreamingConfigPtr& config)
+    {
+        ASSERT_EQ(config.getTransportConfig().getTransportOption().getId(), "plain");
+        ASSERT_EQ(config.getTypeConfig().getPropertyValue("Id"), "a");
+    };
+
+    const auto saved = AddStreamingConfig(streamingType);
+    change(saved);
+    const auto config = AddStreamingConfig(streamingType, plainOnly);
+    ASSERT_THROW(JsonDeserializer().update(config.asPtr<IUpdatable>(), serializeForUpdate(saved)), NotFoundException);
+    expectUnchanged(config);
+
+    const auto deviceType = createDeviceType(DeviceKind::Mirrored);
+    const auto streamingTypes = Dict<IString, IStreamingType>({{"a", streamingType}});
+    const auto savedDevice = AddDeviceConfig(deviceType, streamingTypes, true);
+    savedDevice.getStreamingOptions().setStreamingType("a");
+    change(savedDevice.getStreamingOptions().getStreamingConfig());
+    const auto deviceConfig = AddDeviceConfig(deviceType, streamingTypes, true, createDeviceInfo("", plainOnly));
+    ASSERT_THROW(JsonDeserializer().update(deviceConfig.asPtr<IUpdatable>(), serializeForUpdate(savedDevice)), NotFoundException);
+    expectUnchanged(deviceConfig.getStreamingOptions().getAvailableStreamingConfigs().get("a"));
 }
 
 TEST_F(AddDeviceConfigTest, UpdateWithoutTransportConfigResetsTransportSelection)

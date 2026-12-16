@@ -15,7 +15,6 @@ namespace add_transport_config
 static const char* TransportOption = "TransportOption";
 static const char* Port = "Port";
 static const char* PropValuesKey = "propValues";
-static const char* PropertiesKey = "properties";
 
 static constexpr const char* UnsetTransportOption = "";
 static constexpr Int UnsetPort = -1;
@@ -228,21 +227,6 @@ ErrCode AddTransportConfigImpl::serializePropertyValue(const StringPtr& name,
     return Super::serializePropertyValue(name, value, serializer, forUpdate);
 }
 
-ErrCode AddTransportConfigImpl::updateInternal(ISerializedObject* obj, IBaseObject* /*context*/)
-{
-    OPENDAQ_PARAM_NOT_NULL(obj);
-
-    Bool frozen;
-    OPENDAQ_RETURN_IF_FAILED(isFrozen(&frozen));
-    if (frozen)
-        return OPENDAQ_IGNORED;
-
-    auto lock = getRecursiveConfigLock2();
-    OPENDAQ_RETURN_IF_FAILED(Super::clearPropertyValue(String(add_transport_config::Port)));
-    OPENDAQ_RETURN_IF_FAILED(Super::clearPropertyValue(String(add_transport_config::TransportOption)));
-    return OPENDAQ_SUCCESS;
-}
-
 ErrCode AddTransportConfigImpl::getSerializeId(ConstCharPtr* id) const
 {
     OPENDAQ_PARAM_NOT_NULL(id);
@@ -295,66 +279,6 @@ AddTransportConfigPtr AddTransportConfigImpl::Create(const DictPtr<IString, ITra
         options.set(first.getId(), first);
     }
     return createWithImplementation<IAddTransportConfig, AddTransportConfigImpl>(options);
-}
-
-AddTransportConfigPtr AddTransportConfigImpl::Bind(const SerializedObjectPtr& saved,
-                                                   const DictPtr<IString, ITransportOption>& typeOptions,
-                                                   const ServerCapabilityPtr& capability,
-                                                   Int addressPort)
-{
-    if (!saved.hasKey("__type") || saved.readString("__type") != SerializeId())
-    {
-        DAQ_THROW_EXCEPTION(InvalidParameterException, "The saved form is not an add transport config");
-    }
-    if (saved.hasKey(add_transport_config::PropertiesKey))
-    {
-        DAQ_THROW_EXCEPTION(InvalidParameterException, "Only a saved form can be bound, not a full serialized one");
-    }
-
-    auto config = Create(typeOptions, capability, addressPort);
-    LoadSelection(saved, config, typeOptions);
-    return config;
-}
-
-void AddTransportConfigImpl::LoadSelection(const SerializedObjectPtr& saved,
-                                           const AddTransportConfigPtr& config,
-                                           const DictPtr<IString, ITransportOption>& typeOptions)
-{
-    if (!saved.assigned() || !saved.hasKey(add_transport_config::PropValuesKey))
-        return;
-
-    const auto values = saved.readSerializedObject(add_transport_config::PropValuesKey);
-    if (values.hasKey(add_transport_config::TransportOption))
-    {
-        const StringPtr id = values.readString(add_transport_config::TransportOption);
-        if (!typeOptions.assigned() || !typeOptions.hasKey(id))
-        {
-            DAQ_THROW_EXCEPTION(NotFoundException, R"(Transport option "{}" is unknown)", id);
-        }
-
-        const auto options = config.getAvailableTransportOptions();
-        if (!options.hasKey(id))
-        {
-            auto withSaved = Dict<IString, ITransportOption>();
-            for (const auto& [typeId, typeOption] : typeOptions)
-            {
-                if (options.hasKey(typeId))
-                    withSaved.set(typeId, options.get(typeId));
-                else if (typeId == id)
-                    withSaved.set(typeId, typeOption);
-            }
-
-            const auto container = nested_transport_options::create(withSaved);
-            container.freeze();
-            config.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue(nested_transport_options::AvailableTransportOptions,
-                                                                               container);
-        }
-
-        config.setTransportOption(id);
-    }
-
-    if (config.assigned() && values.hasKey(add_transport_config::Port))
-        config.setPort(values.readInt(add_transport_config::Port));
 }
 
 void AddTransportConfigImpl::freezeTransportOptions()
@@ -416,27 +340,33 @@ ErrCode get(const PropertyObjectPtr& owner, IAddTransportConfig** config, const 
     });
 }
 
-ErrCode loadSelection(ISerializedObject* nestingSaved,
-                      const PropertyObjectPtr& owner,
-                      const ComponentTypePtr& type,
-                      const StringPtr& propertyName)
+ErrCode checkSavedOption(ISerializedObject* nestingSaved, const PropertyObjectPtr& owner, const StringPtr& propertyName)
 {
     OPENDAQ_PARAM_NOT_NULL(nestingSaved);
 
     return daqTry([&]
     {
-        const auto nestingSavedPtr = SerializedObjectPtr::Borrow(nestingSaved);
-        SerializedObjectPtr saved;
-        if (nestingSavedPtr.hasKey(add_transport_config::PropValuesKey))
+        if (owner.isFrozen())
+            return;
+
+        auto values = SerializedObjectPtr::Borrow(nestingSaved);
+        for (const auto& key : List<IString>(add_transport_config::PropValuesKey, propertyName, add_transport_config::PropValuesKey))
         {
-            const auto values = nestingSavedPtr.readSerializedObject(add_transport_config::PropValuesKey);
-            if (values.hasKey(propertyName))
-                saved = values.readSerializedObject(propertyName);
+            if (!values.hasKey(key))
+                return;
+            values = values.readSerializedObject(key);
         }
 
+        if (!values.hasKey(add_transport_config::TransportOption))
+            return;
+
+        const StringPtr id = values.readString(add_transport_config::TransportOption);
         AddTransportConfigPtr config;
         checkErrorInfo(get(owner, &config, propertyName));
-        AddTransportConfigImpl::LoadSelection(saved, config, type.getAvailableTransportOptions());
+        if (!config.assigned() || !config.getAvailableTransportOptions().hasKey(id))
+        {
+            DAQ_THROW_EXCEPTION(NotFoundException, R"(Transport option "{}" is not available)", id);
+        }
     });
 }
 }

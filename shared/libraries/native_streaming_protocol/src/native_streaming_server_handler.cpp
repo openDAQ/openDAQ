@@ -36,6 +36,48 @@ static void releaseConfigProtocolServer(const std::shared_ptr<ServerSessionHandl
     sessionHandler->setPacketBufferReceivedHandler(nullptr);
 }
 
+// Collects the clients whose sessions are released under the sync lock and reports them after it; declare it before the lock is taken
+class DisconnectedClients
+{
+public:
+    explicit DisconnectedClients(const OnClientDisconnectedCallback& handler)
+        : handler(handler)
+    {
+    }
+
+    // Reports the clients not reported yet, when the scope is left by an exception
+    ~DisconnectedClients()
+    {
+        while (!ids.empty())
+        {
+            try
+            {
+                notify();
+            }
+            catch (...)
+            {
+                // another exception is already on its way to the caller
+            }
+        }
+    }
+
+    // A client is taken off the list before its handler runs, so a handler that throws does not get it again
+    void notify()
+    {
+        while (!ids.empty())
+        {
+            const std::string clientId = std::move(ids.front());
+            ids.erase(ids.begin());
+            handler(clientId);
+        }
+    }
+
+    std::vector<std::string> ids;
+
+private:
+    const OnClientDisconnectedCallback& handler;
+};
+
 
 NativeStreamingServerHandler::NativeStreamingServerHandler(const ContextPtr& context,
                                                            std::shared_ptr<boost::asio::io_context> ioContextPtr,
@@ -417,10 +459,14 @@ void NativeStreamingServerHandler::setStreamingToDeviceHandlers(const OnSignalAv
 
 void NativeStreamingServerHandler::releaseSessionHandler(SessionPtr session)
 {
-    releaseConfigProtocolServer(releaseSessionHandlerInternal(session, true));
+    DisconnectedClients disconnectedClients(clientDisconnectedHandler);
+    releaseConfigProtocolServer(releaseSessionHandlerInternal(session, true, disconnectedClients.ids));
+    disconnectedClients.notify();
 }
 
-std::shared_ptr<ServerSessionHandler> NativeStreamingServerHandler::releaseSessionHandlerInternal(SessionPtr session, bool enableSyncLock)
+std::shared_ptr<ServerSessionHandler> NativeStreamingServerHandler::releaseSessionHandlerInternal(SessionPtr session,
+                                                                                                  bool enableSyncLock,
+                                                                                                  std::vector<std::string>& disconnectedClientIds)
 {
     std::shared_ptr<ServerSessionHandler> removedSessionHandler;
     // keep session handler object outside the scoped lock as it holds reference to config protocol server object
@@ -445,8 +491,9 @@ std::shared_ptr<ServerSessionHandler> NativeStreamingServerHandler::releaseSessi
             auto clientId = clientIter->first;
 
             // remove from list of connected clients if was added there - streaming was requested or config protocol was used
+            // the caller reports it once the sync lock is released, see `DisconnectedClients`
             if (streamingManager.getPacketServerIfRegistered(clientId) || removedSessionHandler->isConfigProtocolUsed())
-                clientDisconnectedHandler(clientId);
+                disconnectedClientIds.push_back(clientId);
 
             streamingManager.unregisterClientSignals(clientId, signalUnavailableHandler);
 
@@ -514,7 +561,9 @@ void NativeStreamingServerHandler::handleTransportLayerProps(const PropertyObjec
         // session handler object have to be released outside the sync lock
         // see `releaseSessionHandlerInternal` for details
         std::shared_ptr<ServerSessionHandler> removedObsoleteSessionHandler;
+        DisconnectedClients disconnectedClients(clientDisconnectedHandler);
         bool doRegisterSessionWithClientId = true;
+        bool sessionIsRegistered = true;
         {
             std::scoped_lock lock(sync);
 
@@ -523,7 +572,8 @@ void NativeStreamingServerHandler::handleTransportLayerProps(const PropertyObjec
                 if (reconnected)
                 {
                     LOG_W("Client with id {} reconnected, removing obsolete session", clientId);
-                    removedObsoleteSessionHandler = releaseSessionHandlerInternal(clientIter->second->getSession(), false);
+                    removedObsoleteSessionHandler =
+                        releaseSessionHandlerInternal(clientIter->second->getSession(), false, disconnectedClients.ids);
                 }
                 else
                 {
@@ -543,11 +593,17 @@ void NativeStreamingServerHandler::handleTransportLayerProps(const PropertyObjec
                 }
                 else
                 {
-                    throw NativeStreamingProtocolException(fmt::format("Client with id {} is not registered", clientIdAssignedByServer));
+                    sessionIsRegistered = false;
                 }
             }
         }
         releaseConfigProtocolServer(removedObsoleteSessionHandler);
+
+        // notified before the throw below, so a session released above is always reported
+        disconnectedClients.notify();
+
+        if (!sessionIsRegistered)
+            throw NativeStreamingProtocolException(fmt::format("Client with id {} is not registered", sessionHandler->getClientId()));
 
         if (doRegisterSessionWithClientId)
             sessionHandler->setClientId(clientId.toStdString());
@@ -626,6 +682,7 @@ void NativeStreamingServerHandler::connectConfigProtocol(std::shared_ptr<ServerS
     // session handlers have to be released outside the sync lock
     // see `releaseSessionHandlerInternal` for details
     std::vector<std::shared_ptr<ServerSessionHandler>> releasedSessions;
+    DisconnectedClients disconnectedClients(clientDisconnectedHandler);
 
     {
         std::scoped_lock lock(sync);
@@ -658,7 +715,7 @@ void NativeStreamingServerHandler::connectConfigProtocol(std::shared_ptr<ServerS
         {
             if (sessionHandler->isExclusiveControlDropOthersEnabled() && !sessionHandler->getReconnected())
             {
-                releaseOtherControlConnectionsInternal(sessionHandler, releasedSessions);
+                releaseOtherControlConnectionsInternal(sessionHandler, releasedSessions, disconnectedClients.ids);
                 LOG_W("Exclusive control client connected with \"ExclusiveControlDropOthers\" flag enabled, disconnecting other control "
                       "and exclusive control clients");
             }
@@ -672,14 +729,17 @@ void NativeStreamingServerHandler::connectConfigProtocol(std::shared_ptr<ServerS
 
         sessionHandler->triggerUseConfigProtocol();
         incrementConfigConnectionCount(sessionHandler);
-        clientConnectedHandler(sessionHandler->getClientId(),
-                               sessionHandler->getSession()->getEndpointAddress(),
-                               false,
-                               sessionHandler->getClientType(),
-                               sessionHandler->getClientHostName());
     }
     for (const auto& released : releasedSessions)
         releaseConfigProtocolServer(released);
+
+    // the dropped clients are reported before the one that replaced them, as they were when this ran under the sync lock
+    disconnectedClients.notify();
+    clientConnectedHandler(sessionHandler->getClientId(),
+                           sessionHandler->getSession()->getEndpointAddress(),
+                           false,
+                           sessionHandler->getClientType(),
+                           sessionHandler->getClientHostName());
 
     this->setUpConfigProtocolCallbacks(sessionHandler, std::move(firstPacketBuffer));
 }
@@ -758,28 +818,30 @@ void NativeStreamingServerHandler::onPacketBufferReceived(const packet_streaming
 
 void NativeStreamingServerHandler::handleStreamingInit(std::shared_ptr<ServerSessionHandler> sessionHandler)
 {
-    std::scoped_lock lock(sync);
-
-    streamingManager.registerClient(sessionHandler->getClientId(),
-                                    sessionHandler->getReconnected(),
-                                    streamingPacketSendTimeout != UNLIMITED_PACKET_SEND_TIME,
-                                    packetStreamingReleaseThreshold,
-                                    cacheablePacketPayloadSizeMax);
-
-    OnPacketBufferReceivedCallback packetBufferReceivedHandler =
-        [clientId = sessionHandler->getClientId(), thisWeakPtr = this->weak_from_this()](const packet_streaming::PacketBufferPtr& packetBuffer)
     {
-        if (const auto thisPtr = thisWeakPtr.lock())
-            thisPtr->onPacketBufferReceived(packetBuffer, clientId);
-    };
-    sessionHandler->setPacketBufferReceivedHandler(packetBufferReceivedHandler);
+        std::scoped_lock lock(sync);
 
-    auto registeredSignals = streamingManager.getRegisteredSignals();
-    for (const auto& [signalNumericId, signalPtr] : registeredSignals)
-    {
-        sessionHandler->sendSignalAvailable(signalNumericId, signalPtr);
+        streamingManager.registerClient(sessionHandler->getClientId(),
+                                        sessionHandler->getReconnected(),
+                                        streamingPacketSendTimeout != UNLIMITED_PACKET_SEND_TIME,
+                                        packetStreamingReleaseThreshold,
+                                        cacheablePacketPayloadSizeMax);
+
+        OnPacketBufferReceivedCallback packetBufferReceivedHandler =
+            [clientId = sessionHandler->getClientId(), thisWeakPtr = this->weak_from_this()](const packet_streaming::PacketBufferPtr& packetBuffer)
+        {
+            if (const auto thisPtr = thisWeakPtr.lock())
+                thisPtr->onPacketBufferReceived(packetBuffer, clientId);
+        };
+        sessionHandler->setPacketBufferReceivedHandler(packetBufferReceivedHandler);
+
+        auto registeredSignals = streamingManager.getRegisteredSignals();
+        for (const auto& [signalNumericId, signalPtr] : registeredSignals)
+        {
+            sessionHandler->sendSignalAvailable(signalNumericId, signalPtr);
+        }
+        sessionHandler->sendStreamingInitDone();
     }
-    sessionHandler->sendStreamingInitDone();
 
     clientConnectedHandler(sessionHandler->getClientId(),
                            sessionHandler->getSession()->getEndpointAddress(),
@@ -801,7 +863,9 @@ void NativeStreamingServerHandler::onSessionError(const std::string& errorMessag
 }
 
 void NativeStreamingServerHandler::releaseOtherControlConnectionsInternal(
-    std::shared_ptr<ServerSessionHandler> currentSessionHandler, std::vector<std::shared_ptr<ServerSessionHandler>>& releasedSessionHandlers)
+    std::shared_ptr<ServerSessionHandler> currentSessionHandler,
+    std::vector<std::shared_ptr<ServerSessionHandler>>& releasedSessionHandlers,
+    std::vector<std::string>& disconnectedClientIds)
 {
     std::vector<SessionPtr> sessionsToRelease;
 
@@ -823,7 +887,7 @@ void NativeStreamingServerHandler::releaseOtherControlConnectionsInternal(
 
     for (const auto& session : sessionsToRelease)
     {
-        const auto& released = releaseSessionHandlerInternal(session, false);
+        const auto& released = releaseSessionHandlerInternal(session, false, disconnectedClientIds);
         releasedSessionHandlers.push_back(released);
     }
 }

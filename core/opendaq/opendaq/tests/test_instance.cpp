@@ -1105,7 +1105,7 @@ TEST_F(InstanceTest, InstanceBuilderCredentialProviderAppliesWithoutCustomModule
 TEST_F(InstanceTest, InstanceBuilderAcceptsCustomModuleManagerWithItsOwnCredentialProvider)
 {
     // The credential provider goes directly on the custom module manager.
-    const auto moduleManager = ModuleManager("[[none]]", CmdLineCredentialProvider());
+    const auto moduleManager = ModuleManagerWithCredentialProvider("[[none]]", CmdLineCredentialProvider());
 
     ASSERT_NO_THROW(InstanceBuilder().setModuleManager(moduleManager).build());
 }

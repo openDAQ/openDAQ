@@ -157,7 +157,7 @@ static ContextPtr ContextFromInstanceBuilder(IInstanceBuilder* instanceBuilder)
     const auto credentialProvider = builderPtr.getCredentialProvider();
     if (!moduleManager.assigned())
     {
-        moduleManager = ModuleManagerMultiplePaths(builderPtr.getModulePathsList(), credentialProvider);
+        moduleManager = ModuleManagerMultiplePathsWithCredentialProvider(builderPtr.getModulePathsList(), credentialProvider);
         moduleManager.setAuthenticatedOnly(loadAuthenticatedModulesOnly);
         if (moduleAuthenticator != nullptr)
         {

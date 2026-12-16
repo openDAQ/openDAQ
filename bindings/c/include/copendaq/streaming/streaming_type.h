@@ -45,7 +45,8 @@ extern "C"
 
     daqErrCode EXPORTED daqStreamingType_getConnectionStringPrefix(daqStreamingType* self, daqString** prefix);
     daqErrCode EXPORTED daqStreamingType_getLinkedDeviceType(daqStreamingType* self, daqDeviceType** deviceType);
-    daqErrCode EXPORTED daqStreamingType_createStreamingType(daqStreamingType** obj, daqString* id, daqString* name, daqString* description, daqString* prefix, daqPropertyObject* defaultConfig, daqDict* supportedAuthenticationMethods, daqDeviceType* linkedDeviceType);
+    daqErrCode EXPORTED daqStreamingType_createStreamingType(daqStreamingType** obj, daqString* id, daqString* name, daqString* description, daqString* prefix, daqPropertyObject* defaultConfig);
+    daqErrCode EXPORTED daqStreamingType_createStreamingTypeWithAuthenticationMethods(daqStreamingType** obj, daqString* id, daqString* name, daqString* description, daqString* prefix, daqPropertyObject* defaultConfig, daqDict* supportedAuthenticationMethods);
 
 #ifdef __cplusplus
 }

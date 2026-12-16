@@ -90,9 +90,15 @@ DECLARE_OPENDAQ_INTERFACE(IModuleManager, IBaseObject)
 /*!@}*/
 
 OPENDAQ_DECLARE_CLASS_FACTORY(
-    LIBRARY_FACTORY, ModuleManager, IString*, path, ICredentialProvider*, credentialProvider)
+    LIBRARY_FACTORY, ModuleManager, IString*, path)
 
 OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(LIBRARY_FACTORY,
-    ModuleManagerMultiplePaths, IModuleManager, IList*, paths, ICredentialProvider*, credentialProvider)
+    ModuleManagerMultiplePaths, IModuleManager, IList*, paths)
+
+OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(LIBRARY_FACTORY,
+    ModuleManagerWithCredentialProvider, IModuleManager, IString*, path, ICredentialProvider*, credentialProvider)
+
+OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(LIBRARY_FACTORY,
+    ModuleManagerMultiplePathsWithCredentialProvider, IModuleManager, IList*, paths, ICredentialProvider*, credentialProvider)
 
 END_NAMESPACE_OPENDAQ

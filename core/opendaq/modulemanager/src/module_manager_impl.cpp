@@ -1902,8 +1902,9 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
                     }
                 }
 
+                const StringPtr canonicalConnectionString = module.getCanonicalConnectionString(paramsBuilder.getConnectionString());
                 const auto credentialRequest = CredentialRequestBuilder()
-                                                   .setConnectionString(module.getCanonicalConnectionString(inputConnectionString))
+                                                   .setConnectionString(canonicalConnectionString)
                                                    .setManufacturer(manufacturer)
                                                    .setSerialNumber(serialNumber)
                                                    .setModel(model)

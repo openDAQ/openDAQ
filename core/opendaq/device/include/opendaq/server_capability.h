@@ -161,6 +161,7 @@ DECLARE_OPENDAQ_INTERFACE(IServerCapability, IPropertyObject)
      * The capability lists all the options the server serves; an add-device config lists those the client module
      * supports as well. A client module sets the capability of the connection info of a connected device to the option
      * the connection uses. The port of the default option is the one returned by getPort.
+     * The dictionary is frozen.
      */
     virtual ErrCode INTERFACE_FUNC getAvailableTransportOptions(IDict** transportOptions) = 0;
 

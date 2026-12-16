@@ -31,7 +31,7 @@ TEST_F(TransportOptionTest, Defaults)
 {
     const auto option = TransportOptionBuilder("serial").build();
 
-    ASSERT_EQ(option.getPort(), 0);
+    ASSERT_EQ(option.getPort(), -1);
     ASSERT_EQ(option.getSecurityMode(), SecurityMode::None);
     ASSERT_FALSE(option.getCertificateRequired());
     ASSERT_EQ(option.getDescription(), "");
@@ -63,6 +63,9 @@ TEST_F(TransportOptionTest, InvalidRejected)
     ASSERT_THROW(TransportOptionBuilder("").build(), InvalidParameterException);
     ASSERT_THROW(TransportOptionBuilder("ws.tls").build(), InvalidParameterException);
     ASSERT_THROW(TransportOptionBuilder("plain").setSecurityMode(static_cast<SecurityMode>(7)).build(), InvalidParameterException);
+    ASSERT_THROW(TransportOptionBuilder("plain").setPort(-2).build(), InvalidParameterException);
+    ASSERT_THROW(TransportOptionBuilder("plain").setPort(65536).build(), InvalidParameterException);
+    ASSERT_EQ(TransportOptionBuilder("plain").setPort(65535).build().getPort(), 65535);
 }
 
 TEST_F(TransportOptionTest, ReadOnlyPropertyObject)

@@ -97,7 +97,7 @@ class TestTransportOption(opendaq_test.TestCase):
 
     def test_builder_defaults(self):
         option = opendaq.TransportOptionBuilder('serial').build()
-        self.assertEqual(option.port, 0)
+        self.assertEqual(option.port, -1)
         # SecurityMode.None cannot be written in Python: None is a keyword
         self.assertEqual(option.security_mode, getattr(opendaq.SecurityMode, 'None'))
         self.assertFalse(option.certificate_required)

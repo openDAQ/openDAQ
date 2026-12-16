@@ -556,7 +556,9 @@ inline ErrCode ServerCapabilityConfigImpl::getAvailableTransportOptions(IDict** 
 
     return daqTry([&]
     {
-        *transportOptions = nested_transport_options::get(objPtr, AvailableTransportOptions).detach();
+        auto options = nested_transport_options::get(objPtr, AvailableTransportOptions);
+        options.freeze();
+        *transportOptions = options.detach();
         return OPENDAQ_SUCCESS;
     });
 }
@@ -594,8 +596,7 @@ inline ErrCode ServerCapabilityConfigImpl::addAvailableTransportOption(ITranspor
     return daqTry([&]
     {
         const auto option = TransportOptionPtr::Borrow(transportOption);
-        DictPtr<IString, ITransportOption> options;
-        OPENDAQ_RETURN_IF_FAILED(getAvailableTransportOptions(&options));
+        auto options = nested_transport_options::get(objPtr, AvailableTransportOptions);
         if (options.hasKey(option.getId()))
             return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_ALREADYEXISTS, fmt::format(R"(Transport option "{}" is already set)", option.getId()));
 

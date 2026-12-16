@@ -206,12 +206,13 @@ TEST_F(AddTransportConfigTest, CreateListsTypeOptionsFilteredByCapability)
             AddTransportConfigImpl::Create(typeOptions, createCapability(capabilityOptions)).getAvailableTransportOptions().getKeyList(),
             List<IString>("plain", "ws-tls", "wss"));
 
-    const auto created =
-        AddTransportConfigImpl::Create(typeOptions, createCapability(createOptions({{"wss", 8414}, {"other", 9000}, {"plain", 8420}})));
+    const auto capability = createCapability(createOptions({{"wss", 8414}, {"other", 9000}, {"plain", 8420}}));
+    const auto created = AddTransportConfigImpl::Create(typeOptions, capability);
 
     const auto options = created.getAvailableTransportOptions();
     ASSERT_EQ(options.getKeyList(), List<IString>("plain", "wss"));
     ASSERT_EQ(options.get("wss").getPort(), 8414);
+    ASSERT_NE(options.get("wss").getObject(), capability.getAvailableTransportOptions().get("wss").getObject());
     expectSelection(created, "plain", 8420);
 }
 

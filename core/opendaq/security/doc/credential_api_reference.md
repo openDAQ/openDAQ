@@ -172,9 +172,9 @@ them: `IAddDeviceConfig::getAuthenticationConfig()`/`IAddStreamingConfig::getAut
 for a type with any supported method, and null for a type with none - see
 [§3](#3-two-ways-to-add-a-device) below and `examples/applications/cpp/credential_providers/credential_providers.cpp`.
 
-A type with at least one method added always goes through `createAuthenticatedDevice`/`createAuthenticatedStreaming`
-- even a field-less one like `"Anonymous"`, with an empty credential and nothing to verify. `createDevice`/
-`createStreaming` only ever run for a type with *no* methods added at all (see
+A type with at least one method added always passes login parameters to `createDevice2`/`createStreaming2`
+- even a field-less one like `"Anonymous"`, with an empty credential and nothing to verify. Only a type with *no*
+methods added at all calls them without login parameters (see
 [§3](#3-two-ways-to-add-a-device)).
 
 ### `IInstanceBuilder`
@@ -196,13 +196,13 @@ used.
 
 | Member | Description |
 |---|---|
-| `createAuthenticatedDevice(IDevice**, IString* connectionString, IComponent* parent, IPropertyObject* config, ILoginParameters* loginParameters)` | Creates a device authenticated with the given, already-resolved login parameters (authentication method + credentials). Called by `ModuleManagerImpl` - never directly by application code - once it has itself resolved the method and credentials (see [§8](#8-module-level-implementation)). The base `Module` implementation dispatches straight to the overridable `onCreateAuthenticatedDevice` hook. |
-| `createAuthenticatedStreaming(IStreaming**, IString* connectionString, IPropertyObject* config, ILoginParameters* loginParameters)` | Module-level counterpart for streaming, dispatching to `onCreateAuthenticatedStreaming`. |
+| `createDevice2(IDevice**, IComponent* parent, IConnectionParams* params)` | Creates a device from the given connection parameters: connection string, config and, for a type with any supported authentication method, the already-resolved login parameters (authentication method + credentials). Called by `ModuleManagerImpl` - never directly by application code - once it has itself resolved the method and credentials (see [§8](#8-module-level-implementation)). The base `Module` implementation dispatches to the overridable `onCreateDevice2` hook. |
+| `createStreaming2(IStreaming**, IConnectionParams* params)` | Module-level counterpart for streaming, dispatching to `onCreateStreaming2`. |
 | `getCanonicalConnectionString(IString* connectionString, IString** canonicalConnectionString)` | Returns the canonical form of `connectionString` (routing prefix trimmed, every parameter made explicit) - used as the stable identifying key within a `ICredentialRequest` (see above). The base implementation returns `connectionString` unchanged. |
 
 ### `ILoginParameters`
 
-Carries the already-resolved authentication method and credentials handed to `createAuthenticatedDevice`/`createAuthenticatedStreaming` above - built by `ModuleManagerImpl`, never by application code, via `ILoginParametersBuilder`. Immutable.
+Carries the already-resolved authentication method and credentials handed to `createDevice2`/`createStreaming2` above in their `IConnectionParams` - built by `ModuleManagerImpl`, never by application code, via `ILoginParametersBuilder`. Immutable.
 
 | Member | Description |
 |---|---|
@@ -223,9 +223,9 @@ Carries the already-resolved authentication method and credentials handed to `cr
 
 ## 3. Two Ways to Add a Device
 
-A type with *no* authentication methods added only ever connects through the plain `Module::createDevice` - no
-`IAuthenticationConfig` can even be built for it (`createAuthenticationConfig()` throws). A type with *any*
-method added always goes through `createAuthenticatedDevice` instead - even for a field-less method like
+A type with *no* authentication methods added only ever connects through `Module::createDevice2` without login
+parameters - no `IAuthenticationConfig` can even be built for it (`createAuthenticationConfig()` throws). A type
+with *any* method added always passes login parameters to `createDevice2` instead - even for a field-less method like
 `"Anonymous"`, with an empty credential and nothing to verify. Which of these two applies depends only on
 whether the type has a supported method at all, never on whether a config was attached.
 
@@ -263,7 +263,7 @@ its streaming alike.
 
 ## 4. Streaming Authentication
 
-Attaching a streaming connection is authenticated **independently** of however the device itself got connected — a device authenticated via PIN can have a streaming source attached to it that goes through its own, entirely separate credential request. `IDevice::addStreaming`'s `config` resolves exactly like `addDevice`'s does ([§3](#3-two-ways-to-add-a-device)): the streaming type's default method with no config passed, or the caller's explicit selection on the add-streaming config's own authentication config. A streaming type with no methods added goes through `createStreaming`; one with any method added always goes through `createAuthenticatedStreaming` instead, field-less resolved method included.
+Attaching a streaming connection is authenticated **independently** of however the device itself got connected — a device authenticated via PIN can have a streaming source attached to it that goes through its own, entirely separate credential request. `IDevice::addStreaming`'s `config` resolves exactly like `addDevice`'s does ([§3](#3-two-ways-to-add-a-device)): the streaming type's default method with no config passed, or the caller's explicit selection on the add-streaming config's own authentication config. A streaming type with no methods added goes through `createStreaming2` without login parameters; one with any method added always passes login parameters to it instead, field-less resolved method included.
 
 ```cpp
 // Resolves the streaming type's default method:
@@ -315,7 +315,7 @@ Whether or not a credential provider is registered, the module uses the supplied
 
 ## 6. Authentication Flow
 
-Both ways of adding a device converge on the same entry point at the application level — a connection string and a config object. A type with no authentication methods always resolves to the module's plain `createDevice`; a type with any method always resolves to `createAuthenticatedDevice` instead. Attaching a config only changes *which* method gets resolved (the caller's explicit pick instead of the type's default) - not which of these two it goes through ([§3](#3-two-ways-to-add-a-device)).
+Both ways of adding a device converge on the same entry point at the application level — a connection string and a config object. A type with no authentication methods always resolves to the module's `createDevice2` without login parameters; a type with any method always resolves to `createDevice2` with login parameters instead. Attaching a config only changes *which* method gets resolved (the caller's explicit pick instead of the type's default) - not which of these two it goes through ([§3](#3-two-ways-to-add-a-device)).
 
 For a type with any method, the module manager hands off to the module together with the authentication config. It works out which credentials are needed - the single registered credential provider, if any, obtaining them interactively, a directly-supplied credential used instead (see [§5](#5-supplying-a-credential-directly)), or nothing at all for a field-less method - and builds a fresh credential request for it, whether this is a first-time connection or a reload. The module then verifies the resolved credentials and constructs the device. The authentication config itself (not the credential request, which is never saved) stays on the device as a part of its add-device config, saved in reduced form - so a future reload can repeat this same resolution process rather than needing the original credentials to be saved anywhere.
 
@@ -412,7 +412,7 @@ this resolution runs on every `addDevice`/`addStreaming` call for such a type, c
 [§3](#3-two-ways-to-add-a-device)/[§6](#6-authentication-flow)) - none of it is visible to, or called directly by,
 application code. Steps 1-3 and 5 are `ModuleManagerImpl`'s own responsibility, not the module's - a module
 implementation only ever sees step 4, through its own
-`onCreateAuthenticatedDevice`/`onCreateAuthenticatedStreaming` hook.
+`onCreateDevice2`/`onCreateStreaming2` hook.
 
 1. **Resolve the authentication method to use.** For a type supporting authentication, `ModuleManagerImpl` takes the authentication config of the add-device/add-streaming config - the caller's own, or one created for the type with its default method when none was passed (with a legacy config's `"Username"`/`"Password"` converted into it, see [§3](#3-two-ways-to-add-a-device)). Any type with at least one supported method proceeds from here - a field-less resolved method (e.g. `"Anonymous"`) included.
 
@@ -422,6 +422,6 @@ implementation only ever sees step 4, through its own
    - **A credential is supplied (non-empty):** no provider is consulted at all — the supplied dictionary (already validated against the method's required fields when it was set, see [§1](#1-core-interfaces)) is used directly as the credential for this connection.
    - **No credential supplied (empty):** throws `CredentialsRequiredException` immediately if no provider is registered at all; otherwise the registered provider is asked via `provider.requestCredentials(request)`, obtaining credentials - a dictionary of field value(s), keyed by their own field id - interactively, fresh every time. What it returns is then checked against the method's required fields the same way a directly-supplied credential is - `CredentialsRequiredException` again if incomplete. Any other failure the provider's own `requestCredentials` raises (a cancelled prompt, an unsupported field kind, etc.) propagates up unmodified.
 
-4. **Construct the component and authenticate.** The only step a module's own `onCreateAuthenticatedDevice`/`onCreateAuthenticatedStreaming` override implements: construct the device or streaming object and run its authentication step — reading the credentials' property values (already resolved and handed in as the `authenticationMethodId`/`credentials` parameters) and verifying them against whatever the specific method requires (a fixed value, a signed challenge, nothing at all for a field-less method, etc.). A mismatch throws `AuthenticationFailedException`, and construction fails.
+4. **Construct the component and authenticate.** The only step a module's own `onCreateDevice2`/`onCreateStreaming2` override implements: construct the device or streaming object and run its authentication step — reading the credentials' property values (already resolved and handed in as the login parameters of its `IConnectionParams`) and verifying them against whatever the specific method requires (a fixed value, a signed challenge, nothing at all for a field-less method, etc.). A mismatch throws `AuthenticationFailedException`, and construction fails.
 
 5. **Persist the authentication config for later reload (devices only).** Also handled by `ModuleManagerImpl` itself, after the device is constructed: the add-device config it resolved the authentication config from is stored on the newly created device (`IComponentPrivate::setComponentConfig`) — the authentication config's custom serialization then reduces it, on save, to every candidate authentication method and the selected method id (see [Serialization](#serialization) in [§1](#1-core-interfaces)) — so a future reload can repeat this same resolution process (see [Save and reload](#save-and-reload)) rather than needing the credential itself, or how it was obtained, to be saved anywhere. The module implementation never sees this happen.

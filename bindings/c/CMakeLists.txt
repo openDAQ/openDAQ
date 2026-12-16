@@ -250,6 +250,8 @@ set(SRC_OpenDAQ_Headers
     include/copendaq/modulemanager/module_manager_errors.h
     include/copendaq/modulemanager/module_manager.h
     include/copendaq/modulemanager/module.h
+    include/copendaq/modulemanager/connection_params.h
+    include/copendaq/modulemanager/connection_params_builder.h
 
     include/copendaq/opendaq/common.h
     include/copendaq/opendaq/config_provider.h
@@ -400,6 +402,8 @@ set(SRC_OpenDAQ_Cpp
     src/copendaq/modulemanager/module_info.cpp
     src/copendaq/modulemanager/module_manager.cpp
     src/copendaq/modulemanager/module.cpp
+    src/copendaq/modulemanager/connection_params.cpp
+    src/copendaq/modulemanager/connection_params_builder.cpp
 
     src/copendaq/opendaq/config_provider.cpp
     src/copendaq/opendaq/instance_builder.cpp

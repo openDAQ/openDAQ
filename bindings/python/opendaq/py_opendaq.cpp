@@ -65,6 +65,8 @@ void wrapDaqComponentOpenDaq(pybind11::module_ m)
     auto classIModule = declareIModule(m);
     auto classIModuleManager = declareIModuleManager(m);
     auto classIDiscoveryServer = declareIDiscoveryServer(m);
+    auto classIConnectionParams = declareIConnectionParams(m);
+    auto classIConnectionParamsBuilder = declareIConnectionParamsBuilder(m);
     auto classIReader = declareIReader(m);
     auto classIPacketReader = declareIPacketReader(m);
     auto classISampleReader = declareISampleReader(m);
@@ -186,6 +188,8 @@ void wrapDaqComponentOpenDaq(pybind11::module_ m)
     defineIModule(m, classIModule);
     defineIModuleManager(m, classIModuleManager);
     defineIDiscoveryServer(m, classIDiscoveryServer);
+    defineIConnectionParams(m, classIConnectionParams);
+    defineIConnectionParamsBuilder(m, classIConnectionParamsBuilder);
     defineIReader(m, classIReader);
     defineIPacketReader(m, classIPacketReader);
     defineISampleReader(m, classISampleReader);

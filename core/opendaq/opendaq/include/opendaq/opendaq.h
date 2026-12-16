@@ -31,6 +31,7 @@
 
 #include <opendaq/module_manager_factory.h>
 #include <opendaq/module_ptr.h>
+#include <opendaq/connection_params_factory.h>
 
 #include <opendaq/scheduler_ptr.h>
 #include <opendaq/task_ptr.h>

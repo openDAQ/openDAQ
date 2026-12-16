@@ -7,12 +7,16 @@
 #include <opendaq/function_block_type_factory.h>
 #include <opendaq/server_type_factory.h>
 #include <opendaq/streaming_type_factory.h>
+#include <opendaq/connection_params_factory.h>
+#include <opendaq/transport_option_factory.h>
+#include <opendaq/login_parameters_factory.h>
+#include <opendaq/authentication_method_factory.h>
 
 using ModuleCallbacksTest = testing::Test;
 
 BEGIN_NAMESPACE_OPENDAQ
 
-class TestModuleImpl final : public Module
+class TestModuleImpl : public Module
 {
 public:
 
@@ -69,9 +73,21 @@ public:
         return availableDevices;
     }
 
+    ComponentTypePtr createConnectableType(const ComponentTypeBuilderPtr& builder) const
+    {
+        return builder.setId("id")
+            .setName("name")
+            .setDescription("desc")
+            .setConnectionStringPrefix("daqtest")
+            .setDefaultConfig(obj)
+            .addAuthenticationMethod(StandardAnonymousAuthenticationMethod())
+            .setAvailableTransportOptions(Dict<IString, ITransportOption>({{"tls", TransportOptionBuilder("tls").build()}}))
+            .build();
+    }
+
     DictPtr<IString, IDeviceType> onGetAvailableDeviceTypes() override
     {
-        return Dict<IString, IDeviceType>({{"id", DeviceType("id", "name", "desc", "daqtest", obj)}});
+        return Dict<IString, IDeviceType>({{"id", createConnectableType(DeviceTypeBuilder()).asPtr<IDeviceType>()}});
     }
 
     DevicePtr onCreateDevice(const StringPtr& connectionString, const ComponentPtr& parent, const PropertyObjectPtr& config) override
@@ -106,7 +122,7 @@ public:
 
     DictPtr<IString, IStreamingType> onGetAvailableStreamingTypes() override
     {
-        return Dict<IString, IStreamingType>({{"id", StreamingType("id", "name", "desc", "daqtest", obj)}});
+        return Dict<IString, IStreamingType>({{"id", createConnectableType(StreamingTypeBuilder()).asPtr<IStreamingType>()}});
     }
 
     StreamingPtr onCreateStreaming(const StringPtr& connectionString, const PropertyObjectPtr& config) override
@@ -117,6 +133,25 @@ public:
 
     PropertyObjectPtr obj;
     ListPtr<IDeviceInfo> availableDevices = List<IDeviceInfo>();
+};
+
+class TestConnectionParamsModuleImpl final : public TestModuleImpl
+{
+public:
+    DevicePtr onCreateDevice2(const ComponentPtr& parent, const ConnectionParamsPtr& params) override
+    {
+        deviceParams = params;
+        return {};
+    }
+
+    StreamingPtr onCreateStreaming2(const ConnectionParamsPtr& params) override
+    {
+        streamingParams = params;
+        return {};
+    }
+
+    ConnectionParamsPtr deviceParams;
+    ConnectionParamsPtr streamingParams;
 };
 
 
@@ -174,4 +209,105 @@ TEST_F(ModuleCallbacksTest, RootDeviceListed)
     ASSERT_EQ(_module->getAvailableDevices(&devices), OPENDAQ_ERR_INVALIDSTATE);
     daqClearErrorInfo();
 }
+
+TEST_F(ModuleCallbacksTest, CreateDevice2AndCreateStreaming2PassParams)
+{
+    const auto _module = createWithImplementation<IModule, TestConnectionParamsModuleImpl>();
+    auto impl = reinterpret_cast<TestConnectionParamsModuleImpl*>(_module.getObject());
+
+    const auto option = TransportOptionBuilder("tls").setPort(7443).build();
+    const auto loginParameters = LoginParametersBuilder().setAuthenticationMethod(StandardAnonymousAuthenticationMethod()).build();
+    const auto paramsBuilder = ConnectionParamsBuilder()
+                                   .setConnectionString("daqtest://dev:7443")
+                                   .setConfig(TestModuleImpl::CreatePartialConfigObject())
+                                   .setTransportOption(option)
+                                   .setLoginParameters(loginParameters);
+    const ComponentTypePtr deviceType = _module.getAvailableDeviceTypes().get("id");
+    const ComponentTypePtr streamingType = _module.getAvailableStreamingTypes().get("id");
+
+    _module.createDevice2(nullptr, paramsBuilder.setComponentType(deviceType).build());
+    _module.createStreaming2(paramsBuilder.setComponentType(streamingType).build());
+
+    ASSERT_EQ(impl->deviceParams.getComponentType(), deviceType);
+    ASSERT_EQ(impl->streamingParams.getComponentType(), streamingType);
+    for (const auto& passed : {impl->deviceParams, impl->streamingParams})
+    {
+        ASSERT_EQ(passed.getConnectionString(), "daqtest://dev:7443");
+        impl->configValid(passed.getConfig(), impl->obj);
+        ASSERT_EQ(passed.getTransportOption(), option);
+        ASSERT_EQ(passed.getLoginParameters(), loginParameters);
+    }
+}
+
+TEST_F(ModuleCallbacksTest, LegacyCreateRejectsLoginParametersAndTransportOption)
+{
+    const auto _module = createWithImplementation<IModule, TestModuleImpl>();
+
+    const auto withLoginParameters =
+        ConnectionParamsBuilder()
+            .setConnectionString("daqtest://dev")
+            .setLoginParameters(LoginParametersBuilder().setAuthenticationMethod(StandardAnonymousAuthenticationMethod()).build());
+    const auto withTransportOption =
+        ConnectionParamsBuilder().setConnectionString("daqtest://dev").setTransportOption(TransportOptionBuilder("tls").build());
+
+    for (const auto& paramsBuilder : {withLoginParameters, withTransportOption})
+    {
+        ASSERT_THROW(_module.createDevice2(nullptr, paramsBuilder.setComponentType(_module.getAvailableDeviceTypes().get("id")).build()),
+                     NotSupportedException);
+        ASSERT_THROW(_module.createStreaming2(paramsBuilder.setComponentType(_module.getAvailableStreamingTypes().get("id")).build()),
+                     NotSupportedException);
+    }
+}
+
+TEST_F(ModuleCallbacksTest, Create2RejectsParamsThatDontFitTheType)
+{
+    const auto _module = createWithImplementation<IModule, TestModuleImpl>();
+    const ComponentTypePtr deviceType = _module.getAvailableDeviceTypes().get("id");
+    const ComponentTypePtr streamingType = _module.getAvailableStreamingTypes().get("id");
+    const auto otherType = DeviceTypeBuilder().setId("other").setName("name").setConnectionStringPrefix("daqtest").build();
+
+    const auto rejectedDeviceParams = {
+        ConnectionParamsBuilder().setComponentType(streamingType).setConnectionString("daqtest://dev"),
+        ConnectionParamsBuilder().setComponentType(otherType).setConnectionString("daqtest://dev"),
+        ConnectionParamsBuilder().setComponentType(deviceType).setConnectionString("other://dev"),
+        ConnectionParamsBuilder()
+            .setComponentType(deviceType)
+            .setConnectionString("daqtest://dev")
+            .setTransportOption(TransportOptionBuilder("plain").build()),
+        ConnectionParamsBuilder()
+            .setComponentType(deviceType)
+            .setConnectionString("daqtest://dev")
+            .setLoginParameters(LoginParametersBuilder()
+                                    .setAuthenticationMethod(StandardUserNamePasswordAuthenticationMethod())
+                                    .setCredentials(Dict<IString, IString>({{"UserName", "user"}, {"Password", "pass"}}))
+                                    .build()),
+    };
+    for (const auto& paramsBuilder : rejectedDeviceParams)
+    {
+        ASSERT_THROW(_module.createDevice2(nullptr, paramsBuilder.build()), InvalidParameterException);
+    }
+
+    ASSERT_THROW(
+        _module.createStreaming2(ConnectionParamsBuilder().setComponentType(deviceType).setConnectionString("daqtest://dev").build()),
+        InvalidParameterException);
+}
+
+TEST_F(ModuleCallbacksTest, CreateDeviceAndCreateStreamingReachCreate2)
+{
+    const auto _module = createWithImplementation<IModule, TestConnectionParamsModuleImpl>();
+    auto impl = reinterpret_cast<TestConnectionParamsModuleImpl*>(_module.getObject());
+
+    _module.createDevice("daqtest://dev", nullptr, nullptr);
+    _module.createStreaming("daqtest://dev", nullptr);
+
+    for (const auto& passed : {impl->deviceParams, impl->streamingParams})
+    {
+        ASSERT_EQ(passed.getComponentType().getId(), "id");
+        ASSERT_EQ(passed.getConnectionString(), "daqtest://dev");
+        impl->configValid(passed.getConfig(), impl->obj);
+        ASSERT_FALSE(passed.getTransportOption().assigned());
+        ASSERT_FALSE(passed.getLoginParameters().assigned());
+    }
+}
+
 END_NAMESPACE_OPENDAQ

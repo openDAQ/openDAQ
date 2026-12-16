@@ -7,6 +7,8 @@ function(rtgen_component_${BASE_NAME})
     rtgen(SRC_ContextInternal context_internal.h)
     rtgen(SRC_DiscoveryServer discovery_server.h)
     rtgen(SRC_ModuleInfo module_info.h)
+    rtgen(SRC_ConnectionParams connection_params.h)
+    rtgen(SRC_ConnectionParamsBuilder connection_params_builder.h)
 
     set(SRC_PublicHeaders_Component_Generated
         ${SRC_Module_PublicHeaders}
@@ -16,6 +18,8 @@ function(rtgen_component_${BASE_NAME})
         ${SRC_ContextInternal_PublicHeaders}
         ${SRC_DiscoveryServer_PublicHeaders}
         ${SRC_ModuleInfo_PublicHeaders}
+        ${SRC_ConnectionParams_PublicHeaders}
+        ${SRC_ConnectionParamsBuilder_PublicHeaders}
         PARENT_SCOPE
     )
 
@@ -24,6 +28,8 @@ function(rtgen_component_${BASE_NAME})
         ${SRC_ModuleManager_PrivateHeaders}
         ${SRC_ContextInternal_PrivateHeaders}
         ${SRC_DiscoveryServer_PrivateHeaders}
+        ${SRC_ConnectionParams_PrivateHeaders}
+        ${SRC_ConnectionParamsBuilder_PrivateHeaders}
         PARENT_SCOPE
     )
 
@@ -32,6 +38,8 @@ function(rtgen_component_${BASE_NAME})
         ${SRC_ModuleManager_Cpp}
         ${SRC_DiscoveryServer_Cpp}
         ${SRC_ModuleInfo_Cpp}
+        ${SRC_ConnectionParams_Cpp}
+        ${SRC_ConnectionParamsBuilder_Cpp}
         PARENT_SCOPE
     )
 endfunction()
@@ -47,6 +55,16 @@ function(create_component_source_groups_${BASE_NAME})
         ${SDK_HEADERS_DIR}/module_factory.h
         ${SDK_HEADERS_DIR}/module_check_dependencies.h
         ${SDK_SRC_DIR}/module_impl.cpp
+    )
+
+    source_group("module_manager//connection_params" FILES
+        ${SDK_HEADERS_DIR}/connection_params.h
+        ${SDK_HEADERS_DIR}/connection_params_factory.h
+        ${SDK_HEADERS_DIR}/connection_params_impl.h
+        ${SDK_HEADERS_DIR}/connection_params_builder.h
+        ${SDK_HEADERS_DIR}/connection_params_builder_impl.h
+        ${SDK_SRC_DIR}/connection_params_impl.cpp
+        ${SDK_SRC_DIR}/connection_params_builder_impl.cpp
     )
 
     source_group("module_manager//manager" FILES
@@ -107,6 +125,9 @@ set(SRC_PublicHeaders_Component
     module_info_factory.h
     module_info_impl.h
     module_manager_check_dependencies.h
+    connection_params.h
+    connection_params_factory.h
+    connection_params_builder.h
     PARENT_SCOPE
 )
 
@@ -118,6 +139,8 @@ set(SRC_PrivateHeaders_Component
     context_impl.h
     mdns_discovery_server_impl.h
     icmp_ping.h
+    connection_params_impl.h
+    connection_params_builder_impl.h
     PARENT_SCOPE
 )
 
@@ -129,6 +152,8 @@ set(SRC_Cpp_Component
     icmp_ping.cpp
     mdns_discovery_server_impl.cpp
     module_info_impl.cpp
+    connection_params_impl.cpp
+    connection_params_builder_impl.cpp
     module_manager.natvis
     PARENT_SCOPE
 )

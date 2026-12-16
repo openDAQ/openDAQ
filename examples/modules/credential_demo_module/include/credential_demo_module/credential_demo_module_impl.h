@@ -37,16 +37,11 @@ public:
     DictPtr<IString, IDeviceType> onGetAvailableDeviceTypes() override;
     DevicePtr onCreateDevice(const StringPtr& connectionString, const ComponentPtr& parent, const PropertyObjectPtr& config) override;
     StringPtr onGetCanonicalConnectionString(const StringPtr& connectionString) override;
-    DevicePtr onCreateAuthenticatedDevice(const StringPtr& connectionString,
-                                          const ComponentPtr& parent,
-                                          const PropertyObjectPtr& config,
-                                          const LoginParametersPtr& loginParameters) override;
+    DevicePtr onCreateDevice2(const ComponentPtr& parent, const ConnectionParamsPtr& params) override;
 
     DictPtr<IString, IStreamingType> onGetAvailableStreamingTypes() override;
     StreamingPtr onCreateStreaming(const StringPtr& connectionString, const PropertyObjectPtr& config) override;
-    StreamingPtr onCreateAuthenticatedStreaming(const StringPtr& connectionString,
-                                                const PropertyObjectPtr& config,
-                                                const LoginParametersPtr& loginParameters) override;
+    StreamingPtr onCreateStreaming2(const ConnectionParamsPtr& params) override;
 
 private:
     static DictPtr<IString, IBaseObject> populateDefaultModuleOptions(const DictPtr<IString, IBaseObject>& inputOptions);

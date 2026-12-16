@@ -12,7 +12,7 @@ using namespace daq;
 // - the app layer (`InstanceBuilder`/`Instance::addDevice`/`addStreaming`),
 // - the module manager to module layer,
 // - the credential provider layer (`ICredentialProvider`) -
-// rather than calling the demo-module's own `createAuthenticatedDevice`/`createAuthenticatedStreaming` directly,
+// rather than calling the demo-module's own `createDevice2`/`createStreaming2` directly,
 // which `examples/modules/credential_demo_module/tests/test_credential_demo_module.cpp` already covers.
 
 // The simplest `ICredentialProvider` - returns the one dictionary it was given at construction time,

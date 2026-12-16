@@ -7,6 +7,7 @@
 #include "mock/mock_module.h"
 
 #include <chrono>
+#include <mutex>
 #include <set>
 #include <thread>
 
@@ -249,6 +250,9 @@ public:
     DeviceTypePtr type;
     int scanCount = 0;
     StringPtr lastConnectionString;
+
+private:
+    std::mutex lastConnectionStringSync;
 };
 
 MockModuleInternal::MockModuleInternal()
@@ -275,7 +279,10 @@ daq::ErrCode MockModuleInternal::createDevice2(daq::IDevice** device, daq::IComp
     OPENDAQ_PARAM_NOT_NULL(params);
 
     const StringPtr connectionStringPtr = ConnectionParamsPtr::Borrow(params).getConnectionString();
-    lastConnectionString = connectionStringPtr;
+    {
+        std::scoped_lock lock(lastConnectionStringSync);
+        lastConnectionString = connectionStringPtr;
+    }
     if (connectionStringPtr == "daqmock://invalid_arg")
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALID_ARGUMENT);
     else if (connectionStringPtr == "daqmock://not_found")

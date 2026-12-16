@@ -71,6 +71,16 @@ class TestAddDeviceConfig(opendaq_test.TestCase):
         options.streaming_topology = opendaq.StreamingTopology.MinHops
         self.assertEqual(options.streaming_topology, opendaq.StreamingTopology.MinHops)
 
+    def test_transport_config(self):
+        instance = opendaq.Instance()
+        transport_config = instance.create_add_device_config(opendaq.DeviceInfoConfig('dev', 'daq.nd://127.0.0.1')).transport_config
+
+        self.assertIn('ws', transport_config.available_transport_options.keys())
+        transport_config.transport_option = 'ws'
+        self.assertEqual(transport_config.transport_option.id, 'ws')
+        transport_config.port = 7500
+        self.assertEqual(transport_config.port, 7500)
+
 class TestTransportOption(opendaq_test.TestCase):
 
     def test_builder(self):

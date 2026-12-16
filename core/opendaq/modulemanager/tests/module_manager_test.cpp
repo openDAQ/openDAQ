@@ -407,17 +407,17 @@ TEST_F(ModuleManagerTest, CreateDeviceTakesConnectionStringOfAddDeviceConfig)
     auto utils = manager.asPtr<IModuleManagerUtils>();
 
     const PropertyObjectPtr config = utils.createAddDeviceConfig(DeviceInfo("daqmock://device/path?Option=1"));
-    utils.createDevice(nullptr, nullptr, config);
+    utils.createDevice("", nullptr, config);
     ASSERT_EQ(impl->lastConnectionString, "daqmock://device/path");
 
     impl->lastConnectionString = nullptr;
-    utils.createDevice("", nullptr, config);
+    utils.createDevice("daqmock://device/path", nullptr, config);
     ASSERT_EQ(impl->lastConnectionString, "daqmock://device/path");
 
     ASSERT_THROW(utils.createDevice("daqmock://device", nullptr, config), InvalidParameterException);
 
     const PropertyObjectPtr withoutConnectionString = utils.createAddDeviceConfig(DeviceInfo("daqmock://"));
-    ASSERT_THROW(utils.createDevice(nullptr, nullptr, withoutConnectionString), ArgumentNullException);
+    ASSERT_THROW(utils.createDevice("", nullptr, withoutConnectionString), ArgumentNullException);
     ASSERT_THROW(utils.createDevice(nullptr, nullptr), ArgumentNullException);
 }
 
@@ -1532,6 +1532,30 @@ TEST_F(ModuleManagerAddConfigTest, CreateStreamingConfig)
     ASSERT_EQ(utils->createStreaming(&streaming, String("mockstr://a"), addStreamingConfig.asPtr<IPropertyObject>(), nullptr),
               OPENDAQ_ERR_INVALIDPARAMETER);
     daqClearErrorInfo();
+}
+
+TEST_F(ModuleManagerAddConfigTest, CreateAddStreamingConfig)
+{
+    const ModuleManagerUtilsPtr utils = manager;
+
+    const auto withAddress = utils.createAddStreamingConfig("free://h:7600?Port=5");
+    ASSERT_EQ(withAddress.getStreamingType().getId(), "free");
+    ASSERT_EQ(withAddress.getConnectionString(), "free://h:7600");
+    ASSERT_EQ(withAddress.getTypeConfig().getPropertyValue("Port"), 5);
+
+    const auto prefixOnly = utils.createAddStreamingConfig("free://");
+    ASSERT_EQ(prefixOnly.getStreamingType().getId(), "free");
+    ASSERT_FALSE(prefixOnly.getConnectionString().assigned());
+
+    module->addStreamingType("tlsstr", nullptr, streamingConfig(), typeTransportOptions());
+    const DevicePtr owner = createWithImplementation<IDevice, ScanTestDevice>(NullContext(), nullptr, String("owner"));
+    owner.getInfo().asPtr<IDeviceInfoInternal>().addServerCapability(
+        ServerCapability("tlsstr", "tlsstr", streaming)
+            .setPrefix("tlsstr")
+            .setAvailableTransportOptions(TransportOptionsById({TestTransportOption("ws-tls", 8421)})));
+    ASSERT_EQ(utils.createAddStreamingConfig("tlsstr://h").getTransportConfig().getAvailableTransportOptions().getCount(), 2u);
+    ASSERT_EQ(utils.createAddStreamingConfig("tlsstr://h", owner).getTransportConfig().getAvailableTransportOptions().getKeyList(),
+              List<IString>("ws-tls"));
 }
 
 TEST_F(ModuleManagerAddConfigTest, CreateStreamingStopsAtFirstModule)

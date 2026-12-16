@@ -1306,6 +1306,15 @@ TEST_F(ConfigProtocolIntegrationTest, AddDeviceResolvesDaqConnectionStringOnOldS
     ASSERT_EQ(mock->lastAddDeviceConnectionString, "mock://test?Opt=1");
 }
 
+TEST_F(ConfigProtocolIntegrationTest, AddDeviceRejectsSecondConnectionStringOnOldServer)
+{
+    connectClient(26);
+
+    const auto config = createAddDeviceConfigForPrefix("daqmockx");
+    config.asPtr<IAddDeviceConfigPrivate>().setConnectionString("daqmockx://test");
+    ASSERT_THROW(clientDevice.addDevice("mock://test", config), InvalidParameterException);
+}
+
 TEST_F(ConfigProtocolIntegrationTest, AddDevicesResolvesDaqConnectionStringsOnOldServer)
 {
     connectClient(26);

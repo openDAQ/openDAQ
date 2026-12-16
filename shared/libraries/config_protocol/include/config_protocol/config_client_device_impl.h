@@ -20,6 +20,7 @@
 #include <config_protocol/config_protocol_deserialize_context_impl.h>
 #include <opendaq/component_holder_ptr.h>
 #include <opendaq/address_info_utils.h>
+#include <opendaq/connection_string_config.h>
 #include <opendaq/add_device_config_legacy.h>
 #include <opendaq/exceptions.h>
 
@@ -297,9 +298,7 @@ StringPtr GenericConfigClientDeviceImpl<TDeviceBase>::resolveAddConnectionString
     if (this->clientComm->getProtocolVersion() >= 27 || !addDeviceConfig.assigned())
         return connectionString;
 
-    const StringPtr configConnectionString = addDeviceConfig.getConnectionString();
-    const bool takesConfigConnectionString = (connectionString.getLength() == 0) && configConnectionString.assigned();
-    const std::string connectionStringStr = takesConfigConnectionString ? configConnectionString : connectionString;
+    const std::string connectionStringStr = selectAddConnectionString(connectionString, addDeviceConfig.getConnectionString());
     if (connectionStringStr.rfind("daq://", 0) != 0)
         return connectionStringStr;
 

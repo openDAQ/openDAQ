@@ -78,4 +78,21 @@ Int getAddressPort(const StringPtr& connectionString)
     return (fields.has_value() && fields->port.has_value()) ? fields->port.value() : -1;
 }
 
+StringPtr selectAddConnectionString(const StringPtr& connectionString, const StringPtr& configConnectionString)
+{
+    if (!configConnectionString.assigned())
+        return connectionString;
+    if (connectionString.getLength() == 0)
+        return configConnectionString;
+
+    if (connectionString != configConnectionString)
+    {
+        DAQ_THROW_EXCEPTION(InvalidParameterException,
+                            R"(Connection string "{}" differs from the connection string "{}" of the add config)",
+                            connectionString,
+                            configConnectionString);
+    }
+    return configConnectionString;
+}
+
 END_NAMESPACE_OPENDAQ

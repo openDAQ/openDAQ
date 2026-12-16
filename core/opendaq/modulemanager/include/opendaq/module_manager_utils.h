@@ -66,12 +66,12 @@ DECLARE_OPENDAQ_INTERFACE(IModuleManagerUtils, IBaseObject)
      * @param parent The parent component/device to which the device attaches.
      * @param config A configuration object that contains parameters used to configure a device in the form of key-value pairs.
      * @retval OPENDAQ_ERR_INVALIDPARAMETER when the device type's kind can't be used with the given parent.
-     * @retval OPENDAQ_ERR_INVALIDPARAMETER when a connection string is given with an `IAddDeviceConfig` that has one.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when a connection string is given with an `IAddDeviceConfig` that has another one.
      *
      * Iterates through all loaded modules and creates a device with the first module that accepts the provided connection string.
      * A device of Root kind can only be created without a parent.
      * A device of Adapter or Mirrored kind can only be created with a parent.
-     * The connection string of an `IAddDeviceConfig` takes the place of the connection string, which is then null or empty.
+     * The connection string can be empty when the `IAddDeviceConfig` has one.
      */
     virtual ErrCode INTERFACE_FUNC createDevice(IDevice** device, IString* connectionString, IComponent* parent, IPropertyObject* config = nullptr) = 0;
 
@@ -111,9 +111,9 @@ DECLARE_OPENDAQ_INTERFACE(IModuleManagerUtils, IBaseObject)
      * @param owner The device the streaming connection is being attached to, its own `IDeviceInfo`
      * (manufacturer, serial number, model) identifies the connection endpoint.
      * @retval OPENDAQ_ERR_INVALIDPARAMETER when an add streaming config's Streaming type has another prefix than the connection string.
-     * @retval OPENDAQ_ERR_INVALIDPARAMETER when a connection string is given with an `IAddStreamingConfig` that has one.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when a connection string is given with an `IAddStreamingConfig` that has another one.
      *
-     * The connection string of an `IAddStreamingConfig` takes the place of the connection string, which is then empty.
+     * The connection string can be empty when the `IAddStreamingConfig` has one.
      * An `IAddStreamingConfig` without one is applied to a copy of the config.
      * With an add streaming config, the module that has its Streaming type creates the streaming connection.
      * Otherwise the first module that has a Streaming type with the connection string's prefix creates it.

@@ -276,6 +276,36 @@ TEST_F(COpendaqDeviceTest, AddDeviceConfigTransportConfig)
     ASSERT_EQ(daq::AddTransportConfigPtr::Adopt((daq::IAddTransportConfig*) transportConfig), configPtr.getTransportConfig());
 }
 
+TEST_F(COpendaqDeviceTest, AddTransportConfig)
+{
+    const auto options =
+        daq::Dict<daq::IString, daq::ITransportOption>({{"ws", daq::TransportOptionBuilder("ws").setPort(7420).build()},
+                                                        {"tls", daq::TransportOptionBuilder("tls").setPort(7422).build()}});
+    const auto deviceType =
+        daq::DeviceTypeBuilder().setId("dev").setConnectionStringPrefix("dev").setAvailableTransportOptions(options).build();
+    const auto transportConfigPtr = daq::AddDeviceConfig(deviceType, nullptr, true).getTransportConfig();
+    auto* transportConfig = (daqAddTransportConfig*) transportConfigPtr.getObject();
+
+    daqDict* availableOptions = nullptr;
+    daqAddTransportConfig_getAvailableTransportOptions(transportConfig, &availableOptions);
+    const auto availableOptionsPtr = daq::DictPtr<daq::IString, daq::ITransportOption>::Adopt((daq::IDict*) availableOptions);
+    ASSERT_EQ(availableOptionsPtr, transportConfigPtr.getAvailableTransportOptions());
+
+    const daq::StringPtr optionId = "tls";
+    ASSERT_EQ(daqAddTransportConfig_setTransportOption(transportConfig, (daqString*) optionId.getObject()), DAQ_SUCCESS);
+    daqTransportOption* option = nullptr;
+    daqAddTransportConfig_getTransportOption(transportConfig, &option);
+    const auto optionPtr = daq::TransportOptionPtr::Adopt((daq::ITransportOption*) option);
+    ASSERT_EQ(optionPtr.getId(), optionId);
+    ASSERT_EQ(optionPtr, transportConfigPtr.getTransportOption());
+
+    ASSERT_EQ(daqAddTransportConfig_setPort(transportConfig, 7500), DAQ_SUCCESS);
+    daqInt port = 0;
+    daqAddTransportConfig_getPort(transportConfig, &port);
+    ASSERT_EQ(port, 7500);
+    ASSERT_EQ(port, transportConfigPtr.getPort());
+}
+
 TEST_F(COpendaqDeviceTest, AddStreamingConfigTransportConfig)
 {
     const auto options =

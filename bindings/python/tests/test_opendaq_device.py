@@ -19,7 +19,7 @@ class TestDeviceType(opendaq_test.TestCase):
         default_config.add_property(opendaq.StringProperty(opendaq.String(
             'property'), opendaq.String('value'), opendaq.Boolean(True)))
         methods = {'Anonymous': opendaq.AuthenticationMethod('Anonymous', {}, 'No authentication')}
-        device_type = opendaq.DeviceType('id', 'name', 'description', default_config, 'prefix', methods)
+        device_type = opendaq.DeviceTypeWithAuthenticationMethods('id', 'name', 'description', default_config, 'prefix', methods)
 
         self.assertEqual(device_type.id, 'id')
         self.assertEqual(device_type.name, 'name')

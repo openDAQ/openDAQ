@@ -33,6 +33,7 @@
 #include <opendaq/module_authenticator_ptr.h>
 #include <opendaq/authentication_config_ptr.h>
 #include <opendaq/component_type_ptr.h>
+#include <opendaq/connection_params_builder_ptr.h>
 #include <opendaq/credential_request_ptr.h>
 #include <opendaq/credential_provider_ptr.h>
 
@@ -81,10 +82,9 @@ public:
 
 private:
     DevicePtr onCreateDevice(const StringPtr& connectionString, const ComponentPtr& parent, const PropertyObjectPtr& inputConfig);
-    DevicePtr connectDevice(const StringPtr& connectionStringPtr,
+    DevicePtr connectDevice(const ConnectionParamsBuilderPtr& paramsBuilder,
                             const ComponentPtr& parent,
                             const DeviceTypePtr& deviceType,
-                            const PropertyObjectPtr& deviceTypeConfig,
                             const AuthenticationConfigPtr& authenticationConfig,
                             const DictPtr<IString, IString>& userCredentials,
                             Bool remote);

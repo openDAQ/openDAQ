@@ -39,19 +39,41 @@ BEGIN_NAMESPACE_OPENDAQ
  * @param prefix The prefix of the connection string used when adding the device (the part before  the "://" delimiter in the connection string)
  * @param defaultConfig The property object, to be cloned and returned, each time user creates default
  * configuration object. This way each instance of the device has its own configuration object.
- * @param supportedAuthenticationMethods The authentication methods this device type supports authenticating
- * with, keyed by their own id. The first entry, in dict iteration order, is the one a built `IAuthenticationConfig` starts out selected on.
- * Left unset, the device type supports none at all - the openDAQ core treats it as not supporting authentication.
+ *
+ * The created device type supports no authentication methods.
  */
 inline DeviceTypePtr DeviceType(const StringPtr& id,
                                 const StringPtr& name,
                                 const StringPtr& description,
                                 const StringPtr& prefix,
-                                const PropertyObjectPtr& defaultConfig = PropertyObject(),
-                                const DictPtr<IString, IAuthenticationMethod>& supportedAuthenticationMethods = Dict<IString, IAuthenticationMethod>())
+                                const PropertyObjectPtr& defaultConfig = PropertyObject())
+{
+    DeviceTypePtr obj(DeviceType_Create(id, name, description, defaultConfig, prefix));
+    return obj;
+}
+
+/*!
+ * @brief Creates a DeviceTypePtr pointer, with the id, name, description, prefix, defaultConfig and
+ * the supported authentication methods.
+ * @param id The unique type ID of the device.
+ * @param name The name of the device type.
+ * @param description A short description of the device type.
+ * @param prefix The prefix of the connection string used when adding the device (the part before  the "://" delimiter in the connection string)
+ * @param supportedAuthenticationMethods The authentication methods this device type supports authenticating
+ * with, keyed by their own id. The first entry, in dict iteration order, is the one a built `IAuthenticationConfig` starts out selected on.
+ * An empty dict means the device type supports none at all - the openDAQ core treats it as not supporting authentication.
+ * @param defaultConfig The property object, to be cloned and returned, each time user creates default
+ * configuration object. This way each instance of the device has its own configuration object.
+ */
+inline DeviceTypePtr DeviceTypeWithAuthenticationMethods(const StringPtr& id,
+                                                         const StringPtr& name,
+                                                         const StringPtr& description,
+                                                         const StringPtr& prefix,
+                                                         const DictPtr<IString, IAuthenticationMethod>& supportedAuthenticationMethods,
+                                                         const PropertyObjectPtr& defaultConfig = PropertyObject())
 {
     DeviceTypePtr obj(
-        DeviceType_Create(id, name, description, defaultConfig, prefix, supportedAuthenticationMethods));
+        DeviceTypeWithAuthenticationMethods_Create(id, name, description, defaultConfig, prefix, supportedAuthenticationMethods));
     return obj;
 }
 

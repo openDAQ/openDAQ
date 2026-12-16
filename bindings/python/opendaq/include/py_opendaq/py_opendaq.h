@@ -56,6 +56,8 @@ PyDaqIntf<daq::ILoggerThreadPool, daq::IBaseObject> declareILoggerThreadPool(pyb
 PyDaqIntf<daq::IModule, daq::IBaseObject> declareIModule(pybind11::module_ m);
 PyDaqIntf<daq::IModuleManager, daq::IBaseObject> declareIModuleManager(pybind11::module_ m);
 PyDaqIntf<daq::IDiscoveryServer, daq::IBaseObject> declareIDiscoveryServer(pybind11::module_ m);
+PyDaqIntf<daq::IConnectionParams, daq::IBaseObject> declareIConnectionParams(pybind11::module_ m);
+PyDaqIntf<daq::IConnectionParamsBuilder, daq::IBaseObject> declareIConnectionParamsBuilder(pybind11::module_ m);
 PyDaqIntf<daq::IReader, daq::IBaseObject> declareIReader(pybind11::module_ m);
 PyDaqIntf<daq::IPacketReader, daq::IReader> declareIPacketReader(pybind11::module_ m);
 PyDaqIntf<daq::ISampleReader, daq::IReader> declareISampleReader(pybind11::module_ m);
@@ -179,6 +181,8 @@ void defineILoggerThreadPool(pybind11::module_ m, PyDaqIntf<daq::ILoggerThreadPo
 void defineIModule(pybind11::module_ m, PyDaqIntf<daq::IModule, daq::IBaseObject> cls);
 void defineIModuleManager(pybind11::module_ m, PyDaqIntf<daq::IModuleManager, daq::IBaseObject> cls);
 void defineIDiscoveryServer(pybind11::module_ m, PyDaqIntf<daq::IDiscoveryServer, daq::IBaseObject> cls);
+void defineIConnectionParams(pybind11::module_ m, PyDaqIntf<daq::IConnectionParams, daq::IBaseObject> cls);
+void defineIConnectionParamsBuilder(pybind11::module_ m, PyDaqIntf<daq::IConnectionParamsBuilder, daq::IBaseObject> cls);
 void defineIReader(pybind11::module_ m, PyDaqIntf<daq::IReader, daq::IBaseObject> cls);
 void defineIPacketReader(pybind11::module_ m, PyDaqIntf<daq::IPacketReader, daq::IReader> cls);
 void defineISampleReader(pybind11::module_ m, PyDaqIntf<daq::ISampleReader, daq::IReader> cls);

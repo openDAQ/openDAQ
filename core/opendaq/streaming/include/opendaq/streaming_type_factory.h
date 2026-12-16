@@ -21,7 +21,6 @@
 #include <opendaq/component_type_builder_factory.h>
 #include <opendaq/authentication_method_factory.h>
 #include <coretypes/dictobject_factory.h>
-#include <opendaq/device_type_ptr.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -39,24 +38,44 @@ BEGIN_NAMESPACE_OPENDAQ
  * @param prefix The prefix of the connection string used to add this streaming connection to a device.
  * @param defaultConfig The property object, to be cloned and returned, each time user creates default
  * configuration object. This way each instance of the Streaming has its own configuration object.
- * @param supportedAuthenticationMethods The authentication methods this streaming type supports authenticating
- * with, keyed by their own id. The first entry, in dict iteration order, is the one a built
- * `IAuthenticationConfig` starts out selected on. Left unset, the streaming type supports none - the core treats
- * it as not supporting authentication.
- * @param linkedDeviceType The device type this streaming type shares its connection parameters with (including
- * supported authentication methods). Left unset, this streaming type doesn't share its parameters with any
- * specific device type.
+ *
+ * The created streaming type supports no authentication methods and is not linked to any device type.
  */
 inline StreamingTypePtr StreamingType(const StringPtr& id,
                                               const StringPtr& name,
                                               const StringPtr& description,
                                               const StringPtr& prefix,
-                                              const PropertyObjectPtr& defaultConfig = PropertyObject(),
-                                              const DictPtr<IString, IAuthenticationMethod>& supportedAuthenticationMethods = Dict<IString, IAuthenticationMethod>(),
-                                              const DeviceTypePtr& linkedDeviceType = nullptr)
+                                              const PropertyObjectPtr& defaultConfig = PropertyObject())
 {
-    StreamingTypePtr obj(
-        StreamingType_Create(id, name, description, prefix, defaultConfig, supportedAuthenticationMethods, linkedDeviceType));
+    StreamingTypePtr obj(StreamingType_Create(id, name, description, prefix, defaultConfig));
+    return obj;
+}
+
+/*!
+ * @brief Creates a StreamingType pointer, with the id, name, description, prefix, the supported
+ * authentication methods and optional defaultConfig.
+ * @param id The unique type ID of the Streaming.
+ * @param name The name of the Streaming. Eg. OpenDAQNativeStreaming.
+ * @param description A short description of the Streaming and its behaviour.
+ * @param prefix The prefix of the connection string used to add this streaming connection to a device.
+ * @param supportedAuthenticationMethods The authentication methods this streaming type supports authenticating
+ * with, keyed by their own id. The first entry, in dict iteration order, is the one a built
+ * `IAuthenticationConfig` starts out selected on. An empty dict means the streaming type supports none - the core
+ * treats it as not supporting authentication.
+ * @param defaultConfig The property object, to be cloned and returned, each time user creates default
+ * configuration object. This way each instance of the Streaming has its own configuration object.
+ *
+ * A linked device type can be set only through the streaming type builder (`setLinkedDeviceType`).
+ */
+inline StreamingTypePtr StreamingTypeWithAuthenticationMethods(const StringPtr& id,
+                                                               const StringPtr& name,
+                                                               const StringPtr& description,
+                                                               const StringPtr& prefix,
+                                                               const DictPtr<IString, IAuthenticationMethod>& supportedAuthenticationMethods,
+                                                               const PropertyObjectPtr& defaultConfig = PropertyObject())
+{
+    StreamingTypePtr obj(StreamingTypeWithAuthenticationMethods_Create(
+        id, name, description, prefix, defaultConfig, supportedAuthenticationMethods));
     return obj;
 }
 

@@ -171,7 +171,7 @@ ErrCode AddStreamingConfigImpl::clone(IPropertyObject** cloned)
 ErrCode AddStreamingConfigImpl::updateInternal(ISerializedObject* obj, IBaseObject* context)
 {
     // Checked first, so that an unlisted transport option changes nothing
-    OPENDAQ_RETURN_IF_FAILED(nested_transport_config::checkSavedOption(obj, objPtr));
+    OPENDAQ_RETURN_IF_FAILED(nested_transport_config::checkSavedOption(obj, objPtr, streamingType));
     return Super::updateInternal(obj, context);
 }
 

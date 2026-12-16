@@ -91,6 +91,7 @@ PUBLIC_EXPORT ErrCode get(const PropertyObjectPtr& owner,
                           const StringPtr& propertyName = TransportConfig);
 PUBLIC_EXPORT ErrCode checkSavedOption(ISerializedObject* nestingSaved,
                                        const PropertyObjectPtr& owner,
+                                       const ComponentTypePtr& type,
                                        const StringPtr& propertyName = TransportConfig);
 }
 

@@ -310,7 +310,10 @@ ErrCode get(const PropertyObjectPtr& owner, IAddTransportConfig** config, const 
     });
 }
 
-ErrCode checkSavedOption(ISerializedObject* nestingSaved, const PropertyObjectPtr& owner, const StringPtr& propertyName)
+ErrCode checkSavedOption(ISerializedObject* nestingSaved,
+                         const PropertyObjectPtr& owner,
+                         const ComponentTypePtr& type,
+                         const StringPtr& propertyName)
 {
     OPENDAQ_PARAM_NOT_NULL(nestingSaved);
 
@@ -333,10 +336,19 @@ ErrCode checkSavedOption(ISerializedObject* nestingSaved, const PropertyObjectPt
         const StringPtr id = values.readString(add_transport_config::TransportOption);
         AddTransportConfigPtr config;
         checkErrorInfo(get(owner, &config, propertyName));
-        if (!config.assigned() || !config.getAvailableTransportOptions().hasKey(id))
-        {
-            DAQ_THROW_EXCEPTION(NotFoundException, R"(Transport option "{}" is not available)", id);
-        }
+        const auto options = config.assigned() ? config.getAvailableTransportOptions() : Dict<IString, ITransportOption>();
+        if (options.hasKey(id))
+            return;
+
+        std::string supported;
+        for (const auto& optionId : options.getKeyList())
+            supported += (supported.empty() ? "" : ", ") + optionId.toStdString();
+
+        DAQ_THROW_EXCEPTION(NotFoundException,
+                            R"(Saved transport option "{}" is not supported by type "{}" (supported: {}))",
+                            id,
+                            type.getId(),
+                            supported.empty() ? "none" : supported);
     });
 }
 }

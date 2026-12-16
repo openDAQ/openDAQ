@@ -229,7 +229,7 @@ ErrCode AddDeviceConfigImpl::setConnectionString(IString* connectionString)
 ErrCode AddDeviceConfigImpl::updateInternal(ISerializedObject* obj, IBaseObject* context)
 {
     // Checked first, so that an unlisted option in the device's own transport config changes nothing
-    OPENDAQ_RETURN_IF_FAILED(nested_transport_config::checkSavedOption(obj, objPtr));
+    OPENDAQ_RETURN_IF_FAILED(nested_transport_config::checkSavedOption(obj, objPtr, deviceType));
     return Super::updateInternal(obj, context);
 }
 

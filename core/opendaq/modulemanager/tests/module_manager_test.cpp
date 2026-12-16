@@ -1534,6 +1534,30 @@ TEST_F(ModuleManagerAddConfigTest, CreateStreamingConfig)
     daqClearErrorInfo();
 }
 
+TEST_F(ModuleManagerAddConfigTest, CreateAddStreamingConfig)
+{
+    const ModuleManagerUtilsPtr utils = manager;
+
+    const auto withAddress = utils.createAddStreamingConfig("free://h:7600?Port=5");
+    ASSERT_EQ(withAddress.getStreamingType().getId(), "free");
+    ASSERT_EQ(withAddress.getConnectionString(), "free://h:7600");
+    ASSERT_EQ(withAddress.getTypeConfig().getPropertyValue("Port"), 5);
+
+    const auto prefixOnly = utils.createAddStreamingConfig("free://");
+    ASSERT_EQ(prefixOnly.getStreamingType().getId(), "free");
+    ASSERT_FALSE(prefixOnly.getConnectionString().assigned());
+
+    module->addStreamingType("tlsstr", nullptr, streamingConfig(), typeTransportOptions());
+    const DevicePtr owner = createWithImplementation<IDevice, ScanTestDevice>(NullContext(), nullptr, String("owner"));
+    owner.getInfo().asPtr<IDeviceInfoInternal>().addServerCapability(
+        ServerCapability("tlsstr", "tlsstr", streaming)
+            .setPrefix("tlsstr")
+            .setAvailableTransportOptions(TransportOptionsById({TestTransportOption("ws-tls", 8421)})));
+    ASSERT_EQ(utils.createAddStreamingConfig("tlsstr://h").getTransportConfig().getAvailableTransportOptions().getCount(), 2u);
+    ASSERT_EQ(utils.createAddStreamingConfig("tlsstr://h", owner).getTransportConfig().getAvailableTransportOptions().getKeyList(),
+              List<IString>("ws-tls"));
+}
+
 TEST_F(ModuleManagerAddConfigTest, CreateStreamingStopsAtFirstModule)
 {
     auto second = makeModule("second");

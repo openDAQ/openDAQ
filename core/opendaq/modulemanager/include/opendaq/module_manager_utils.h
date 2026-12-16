@@ -277,7 +277,7 @@ DECLARE_OPENDAQ_INTERFACE(IModuleManagerUtils, IBaseObject)
      * Without a connection string, the Streaming type is chosen by `selectStreamingType` from the owner's available Streaming types.
      * Without an owner, it is chosen from all loaded types.
      * When none is chosen, the loaded type linked to the owner's mirrored device type is used.
-     * The transport config lists only the options of the owner's server capability with the type's prefix.
+     * The transport options are listed as `IAddTransportConfig` describes, for the owner's server capability with the type's prefix.
      */
     virtual ErrCode INTERFACE_FUNC createAddStreamingConfig(IAddStreamingConfig** config,
                                                             IString* connectionString = nullptr,

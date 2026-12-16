@@ -56,18 +56,9 @@ DECLARE_OPENDAQ_INTERFACE(IAddTransportConfigPrivate, IBaseObject)
      * @param addressPort The port of the connection string that addresses the device, or -1
      * @param[out] resolved The option with the port to connect at
      *
+     * The option and port are chosen as `IAddTransportConfig` describes.
      * The config is not changed.
      * It has to list all options of the type at the type's ports, or be created with the same capability and address port.
-     *
-     * A capability advertises the listed options that it has too, at its ports.
-     * A capability without transport options advertises the first listed option at its port.
-     * The capability is ignored when the address port is none of its ports, as the connection string then names another server.
-     *
-     * The option is the explicit one, else the one advertised at the address port.
-     * Without either, it is the first advertised option, else the first listed one.
-     * The port is the explicit one, else the one the option is advertised at.
-     * When nothing is advertised, the first listed option is at the address port, if there is one.
-     * Any other option is at its listed port.
      */
     virtual ErrCode INTERFACE_FUNC resolve(IServerCapability* capability, Int addressPort, ITransportOption** resolved) = 0;
 };

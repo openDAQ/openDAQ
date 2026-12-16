@@ -37,20 +37,46 @@ BEGIN_NAMESPACE_OPENDAQ
  * @brief Selects the transport option and the port that a device or a streaming connects over.
  *
  * The `TransportOption` selection reads as the ID of the selected option.
- * `TransportOption` is implicit until it is written, and an implicit option reads as the first listed option.
- * Selecting null or clearing `TransportOption` makes it implicit again.
- * `Port` is implicit until it is written.
+ * `TransportOption` and `Port` are implicit until they are written.
+ * An implicit option reads as the first listed option.
  * An implicit port reads as the port of the selected option, so it follows the selection.
- * A written port is explicit, whatever value it was written with, and stays when another option is selected.
- * Writing -1 or clearing `Port` makes it implicit again.
+ * Writing a port other than -1 makes it explicit, also when it equals the option's port, and makes the shown option explicit too.
+ * Selecting another option keeps an explicit port.
+ * Selecting null or clearing `TransportOption` makes the option and the port implicit again.
+ * Writing -1 or clearing `Port` makes only the port implicit again.
+ *
  * `AvailableTransportOptions` holds one object per listed option, named by its ID.
  * The listed options are read-only.
- * The saved form of a config holds the selected option only when it is explicit, and never the listed options.
- * Loading a saved form keeps its option and adds the type's option to the listed ones when they don't list it.
- * An explicit port with an implicit option names the port to connect at without naming the option.
- * Binding the config to a server capability resolves an explicit port that the capability advertises for one of the listed options.
- * The port then becomes implicit.
- * With an implicit option, the option it is advertised for is selected, unless it is the first listed option.
+ * A config created for a discovered device lists only the type's options that the device's server capability lists, at its ports.
+ * Without such options, it lists all of the type's options at the type's ports.
+ * The first of them is then at the port it would connect at.
+ *
+ * The option and the port to connect at are resolved when the device or the streaming is added.
+ * The server capabilities known at that time are used.
+ * A server capability without transport options advertises the type's first option at its port.
+ * A server capability is ignored when the connection string has a port that is none of its ports.
+ *
+ * The option is the first one that applies:
+ * - The explicit option.
+ * - The option advertised at the port of the connection string.
+ * - The first of the type's options that is advertised.
+ * - The type's first option.
+ *
+ * The port is the first one that applies:
+ * - The explicit port.
+ * - The port the option is advertised at.
+ * - The port of the connection string, when none of the type's options is advertised and the option is the type's first.
+ * - The type's port of the option.
+ *
+ * Without a discovered device, an option other than the type's first thus connects at the type's port, unless the port is explicit.
+ *
+ * The option is also resolved when a config is created with a connection string, with the server capabilities known then.
+ * A resolved option other than the type's first becomes explicit in the created config, so later adds with it keep that option.
+ * A resolved port never becomes explicit.
+ * An add never changes the config.
+ *
+ * The saved form of a config holds only the explicit option and the explicit port.
+ * Loading a saved option that the config doesn't list fails with `OPENDAQ_ERR_NOTFOUND` and leaves the config unchanged.
  */
 DECLARE_OPENDAQ_INTERFACE(IAddTransportConfig, IBaseObject)
 {
@@ -63,7 +89,7 @@ DECLARE_OPENDAQ_INTERFACE(IAddTransportConfig, IBaseObject)
 
     /*!
      * @brief Selects a listed transport option.
-     * @param id The ID of the option, or null to make the option implicit again
+     * @param id The ID of the option, or null to make the option and the port implicit again
      * @retval OPENDAQ_ERR_NOTFOUND when no listed option has the ID.
      */
     virtual ErrCode INTERFACE_FUNC setTransportOption(IString* id) = 0;
@@ -82,8 +108,10 @@ DECLARE_OPENDAQ_INTERFACE(IAddTransportConfig, IBaseObject)
     virtual ErrCode INTERFACE_FUNC setPort(Int port) = 0;
 
     /*!
-     * @brief Gets the port to connect at.
-     * @param[out] port The explicit port, else the port of the selected option
+     * @brief Gets the explicit port, or the listed port of the selected option.
+     * @param[out] port The port
+     *
+     * The port an add connects at can differ from an implicit port, as it is resolved at the add.
      */
     virtual ErrCode INTERFACE_FUNC getPort(Int* port) = 0;
 };

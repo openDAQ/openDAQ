@@ -44,15 +44,16 @@ BEGIN_NAMESPACE_OPENDAQ
  * @retval OPENDAQ_ERR_INVALIDPARAMETER when the device info's connection string has another prefix than the Device type and no server
  * capability with the type's prefix has a connection string.
  *
- * When the device info has server capabilities, the Streaming types and transport options are filtered by them.
- * A capability without transport options lists all of the type's options, the first at the capability's port when it has one.
+ * When the device info has server capabilities, the Streaming types are filtered by them.
+ * The transport options are listed as `IAddTransportConfig` describes.
  * The device info's connection string sets the config's defaults.
  * When its prefix differs from the Device type's, the first one set on a server capability with the type's prefix is used.
  * A `daq://` address is used as it is.
  * An IPv4 or IPv6 address sets `PrimaryAddressType`.
  * Each option sets the type config property of the same name, if there is one.
  * `ConnectionString` is set as `IAddDeviceConfigPrivate::setConnectionString` sets it.
- * A port selects the transport option that the server capability advertises at it.
+ * With a connection string, the transport option that `IAddTransportConfig` resolves to is selected, unless it is the type's first one.
+ * The resolved port is not set.
  * The streaming types are ignored unless the Device type is Mirrored or Unspecified.
  * Such a config has streaming options also when no streaming types are given.
  * Its streaming options select `Auto`.
@@ -93,7 +94,7 @@ inline AddDeviceConfigPtr BoundAddDeviceConfig(const SerializedObjectPtr& saved,
  * @param connectionString The connection string of the streaming
  * @retval OPENDAQ_ERR_INVALIDPARAMETER when the connection string has another prefix than the Streaming type.
  *
- * The capabilities filter the transport options as the device info's capabilities do for `AddDeviceConfig`.
+ * The capabilities set the listed transport options as the device info's capabilities do for `AddDeviceConfig`.
  * The connection string sets the config's defaults as the device info's connection string does for `AddDeviceConfig`.
  */
 inline AddStreamingConfigPtr AddStreamingConfig(const StreamingTypePtr& streamingType,

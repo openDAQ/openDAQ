@@ -338,9 +338,9 @@ class AddDeviceDialog(Dialog):
         if rest == len(self.options):
             applies = 'Connect with below applies to each'
         elif rest:
-            applies = f'Connect with below applies to the {rest} without their own config'
+            applies = f'Connect with below applies to the {rest} not configured'
         else:
-            applies = 'Every selected device has its own config'
+            applies = 'Every selected device is configured'
         ttk.Label(frame, text=applies, style='AddDeviceMuted.TLabel').pack(
             anchor=tk.W, padx=PANEL_PAD, pady=(0, 6))
         rows = self.rows_scrolled_draw(frame)
@@ -399,7 +399,7 @@ class AddDeviceDialog(Dialog):
         line.pack(fill=tk.X)
         below = line
         if own:
-            below = ttk.Label(frame, text=f'Own config, connects with {options.row.type_id}', foreground=BLUE,
+            below = ttk.Label(frame, text=f'Configured, uses {options.row.type_id}', foreground=BLUE,
                               style='AddDevicePanel.TLabel', cursor='hand2')
             below.pack(anchor=tk.W, padx=(PANEL_PAD + DETAILS_INDENT, 0), pady=(0, 9))
         arrow = ttk.Label(line, width=2, style='AddDevicePanel.TLabel', font=('TkDefaultFont', 11))
@@ -445,10 +445,6 @@ class AddDeviceDialog(Dialog):
         self.own_configs[info.connection_string] = copy
         self.selection_draw()
 
-    def own_config_names(self):
-        return [o.info.name for o in self.options if o.info is not None and
-                self.own_configs.get(o.info.connection_string) is o]
-
     def info_typed_draw(self, typed, error=None):
         frame = self.content
         ttk.Label(frame, text='Typed connection string', style='AddDeviceHeader.TLabel').pack(anchor=tk.W)
@@ -469,22 +465,22 @@ class AddDeviceDialog(Dialog):
 
     def handle_connect_selected(self, type_id):
         self.connect_value = type_id
-        own = self.own_config_names()
         own_ids = set(map(id, self.own_configs.values()))
         shared = [o for o in self.options if id(o) not in own_ids]
-        own_text = f', {", ".join(own)} with {"its" if len(own) == 1 else "their"} own config' if own else ''
-        if type_id == EACH_DEFAULT:
+        count = f'{len(shared)} device' if len(shared) == 1 else f'{len(shared)} devices'
+        if len(self.options) > 1 and not shared:
+            self.connects_to.configure(text='Every selected device is configured')
+        elif type_id == EACH_DEFAULT:
             for p in shared:
                 helpers.select_row(p, self.rows_of(p)[0])
-            self.connects_to.configure(text=f'{len(self.options)} devices, each over its first type{own_text}')
+            self.connects_to.configure(text=f'{count}, each over its first type')
         elif type_id is not None:
             for p in shared:
                 if p.row.type_id != type_id:
                     helpers.select_row(p, next(r for r in self.rows_of(p) if r.type_id == type_id))
             self.connects_to.configure(text=f'Connects to {helpers.connects_to(self.options[0])}'
-                                       if len(self.options) == 1 else f'{len(self.options)} devices{own_text}')
-        elif len(self.options) > 1 and not shared:
-            self.connects_to.configure(text=f'{len(self.options)} devices, each with its own config')
+                                       if len(self.options) == 1 else
+                                       f'{count} {"uses" if len(shared) == 1 else "use"} {type_id}')
         else:
             self.connects_to.configure(text='')
         all_own = len(self.options) > 1 and not shared

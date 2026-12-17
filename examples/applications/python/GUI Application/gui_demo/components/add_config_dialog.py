@@ -9,21 +9,15 @@ from ..add_config_helpers import ADDRESS_TYPES, STREAMING_MODES, HIDDEN_SETTINGS
 from ..app_context import AppContext
 from .dialog import Dialog
 from .generic_properties_treeview import PropertiesTreeview
-
-WHITE = 'white'
-CARD_BORDER = '#ced4da'
-MUTED = '#868e96'
-GREEN = '#2f9e44'
-RED = '#c92a2a'
-AMBER = '#e67700'
+from ..utils import Color
 
 NONE_SELECTED = 'None'
 CONNECT_ROWS_SHOWN = 3
 
 SECURITY_TEXT = {
-    'None': ('Not encrypted', AMBER),
-    'Signed': ('Signed, not encrypted', AMBER),
-    'Encrypted': ('Encrypted', GREEN),
+    'None': ('Not encrypted', Color.WARNING),
+    'Signed': ('Signed, not encrypted', Color.WARNING),
+    'Encrypted': ('Encrypted', Color.OK),
 }
 
 
@@ -75,7 +69,7 @@ class ConnectList(ttk.Frame):
             self.tree.heading(column, text=heading, anchor=tk.W)
             self.tree.column(column, width=int(width * dpi_factor), minwidth=int(min(width, 60) * dpi_factor),
                              stretch=stretch, anchor=tk.CENTER if column == 'mark' else tk.W)
-        self.tree.tag_configure('unreachable', foreground=RED)
+        self.tree.tag_configure('unreachable', foreground=Color.ERROR)
         for value, title, kind, accepts, address, reachable in rows:
             cells = {'mark': UNMARKED, 'type': title, 'kind': kind, 'accepts': accepts, 'address': address,
                      'reachable': '' if reachable is None else 'yes' if reachable else 'no'}
@@ -133,23 +127,23 @@ def connect_row_data(p):
 class Card(tk.Frame):
 
     def __init__(self, parent, dialog, title, summary=''):
-        super().__init__(parent, background=WHITE, highlightthickness=1, highlightbackground=CARD_BORDER)
+        super().__init__(parent, background=Color.WHITE, highlightthickness=1, highlightbackground=Color.CARD_BORDER)
         self.dialog = dialog
         self.title = title
         opened = dialog.opened.get(title, True)
 
-        top = tk.Frame(self, background=WHITE)
+        top = tk.Frame(self, background=Color.WHITE)
         top.pack(fill=tk.X, padx=(4, 8), pady=6)
         size = int(10 * dialog.context.dpi_factor)
-        toggle = tk.Canvas(top, width=size, height=size, background=WHITE, highlightthickness=0, cursor='hand2')
-        toggle.create_line(0, size // 2, size, size // 2, fill='gray', width=2)
+        toggle = tk.Canvas(top, width=size, height=size, background=Color.WHITE, highlightthickness=0, cursor='hand2')
+        toggle.create_line(0, size // 2, size, size // 2, fill=Color.DIM, width=2)
         if not opened:
-            toggle.create_line(size // 2, 0, size // 2, size, fill='gray', width=2)
+            toggle.create_line(size // 2, 0, size // 2, size, fill=Color.DIM, width=2)
         toggle.pack(side=tk.LEFT, padx=(4, 8))
-        name = tk.Label(top, text=title, background=WHITE, font=('TkDefaultFont', 10, 'bold'), cursor='hand2')
+        name = tk.Label(top, text=title, background=Color.WHITE, font=('TkDefaultFont', 10, 'bold'), cursor='hand2')
         name.pack(side=tk.LEFT)
         if not opened and summary:
-            label = tk.Label(top, text=summary, background=WHITE, foreground=MUTED, anchor=tk.W)
+            label = tk.Label(top, text=summary, background=Color.WHITE, foreground=Color.MUTED, anchor=tk.W)
             label.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(10, 0))
             font = tkfont.Font(font=label.cget('font'))
             label.bind('<Configure>', lambda e: label.configure(text=elided(summary, font, e.width)))
@@ -158,7 +152,7 @@ class Card(tk.Frame):
 
         self.body = None
         if opened:
-            tk.Frame(self, height=1, background=CARD_BORDER).pack(fill=tk.X)
+            tk.Frame(self, height=1, background=Color.CARD_BORDER).pack(fill=tk.X)
             self.body = ttk.Frame(self, style='AddConfigCard.TFrame', padding=(12, 8, 12, 10))
             self.body.pack(fill=tk.BOTH, expand=True)
             self.body.columnconfigure(1, weight=1)
@@ -211,7 +205,7 @@ class Card(tk.Frame):
             wrap_to_width(label)
         self.row += 1
 
-    def note(self, text, color=MUTED, mono=False, span=False):
+    def note(self, text, color=Color.MUTED, mono=False, span=False):
         label = ttk.Label(self.body, text=text, style='AddConfigCard.TLabel', foreground=color,
                           font=('Consolas', 8) if mono else ('TkDefaultFont', 8), anchor=tk.W, justify=tk.LEFT,
                           wraplength=int(260 * self.dialog.context.dpi_factor))
@@ -296,11 +290,11 @@ class AddConfigDialog(Dialog):
         self.protocol('WM_DELETE_WINDOW', self.close)
 
         style = ttk.Style(self)
-        style.configure('AddConfigCard.TFrame', background=WHITE)
-        style.configure('AddConfigCard.TLabel', background=WHITE)
-        style.configure('AddConfigMuted.TLabel', background=WHITE, foreground=MUTED)
-        style.configure('AddConfigCard.TCheckbutton', background=WHITE)
-        style.configure('AddConfigSettings.Treeview', background=WHITE, fieldbackground=WHITE, borderwidth=0)
+        style.configure('AddConfigCard.TFrame', background=Color.WHITE)
+        style.configure('AddConfigCard.TLabel', background=Color.WHITE)
+        style.configure('AddConfigMuted.TLabel', background=Color.WHITE, foreground=Color.MUTED)
+        style.configure('AddConfigCard.TCheckbutton', background=Color.WHITE)
+        style.configure('AddConfigSettings.Treeview', background=Color.WHITE, fieldbackground=Color.WHITE, borderwidth=0)
         style.layout('AddConfigSettings.Treeview', [('Treeview.treearea', {'sticky': 'nswe'})])
 
         footer = ttk.Frame(self, padding=(0, 8, 0, 4))
@@ -313,7 +307,7 @@ class AddConfigDialog(Dialog):
         self.status_label = ttk.Label(footer, text='', wraplength=int(600 * scale))
         self.status_label.pack(side=tk.LEFT, fill=tk.X, expand=True)
 
-        self.header = tk.Frame(self, background=WHITE, highlightthickness=1, highlightbackground=CARD_BORDER)
+        self.header = tk.Frame(self, background=Color.WHITE, highlightthickness=1, highlightbackground=Color.CARD_BORDER)
         self.header.pack(fill=tk.X, pady=(5, 10))
 
         self.body = ttk.Frame(self)
@@ -365,8 +359,8 @@ class AddConfigDialog(Dialog):
 
     def header_draw(self, rows):
         old = self.header.winfo_children()
-        inner = tk.Frame(self.header, background=WHITE)
-        tk.Label(inner, text='Connect with', background=WHITE, font=('TkDefaultFont', 10, 'bold')).pack(
+        inner = tk.Frame(self.header, background=Color.WHITE)
+        tk.Label(inner, text='Connect with', background=Color.WHITE, font=('TkDefaultFont', 10, 'bold')).pack(
             anchor=tk.W, pady=(0, 6))
         ConnectList(inner, rows, self.p.row.type_id, self.connect_selected,
                     ('mark', 'type', 'kind', 'accepts', 'address', 'reachable'), self.context.dpi_factor).pack(fill=tk.X)
@@ -418,7 +412,7 @@ class AddConfigDialog(Dialog):
         if label is None:
             return
         if key in self.port_errors:
-            label.configure(text='Not a port: a number from 1 to 65535', foreground=RED)
+            label.configure(text='Not a port: a number from 1 to 65535', foreground=Color.ERROR)
         else:
             label.grid_remove()
             return
@@ -534,13 +528,13 @@ class AddConfigDialog(Dialog):
             return
         option = helpers.selected_option(config)
         if option is None or not typed:
-            label.configure(text='', foreground=MUTED)
+            label.configure(text='', foreground=Color.MUTED)
         elif helpers.encrypted(option):
-            label.configure(text=f'Encrypted with {option.id}', foreground=MUTED)
+            label.configure(text=f'Encrypted with {option.id}', foreground=Color.MUTED)
         else:
             better = helpers.encrypted_option(config)
             text = f'Sent unencrypted over {option.id}'
-            label.configure(text=text + (f'; {better.id} encrypts it' if better else ''), foreground=AMBER)
+            label.configure(text=text + (f'; {better.id} encrypts it' if better else ''), foreground=Color.WARNING)
 
     def warnings_update(self):
         device_typed = self.device_secret_typed()
@@ -605,11 +599,11 @@ class AddConfigDialog(Dialog):
                                                              streaming.type_config)
 
     def settings_draw(self, column, title, config):
-        card = tk.Frame(column, background=WHITE, highlightthickness=1, highlightbackground=CARD_BORDER)
+        card = tk.Frame(column, background=Color.WHITE, highlightthickness=1, highlightbackground=Color.CARD_BORDER)
         card.grid(row=1, column=0, sticky=tk.NSEW, pady=(10, 0))
-        tk.Label(card, text=title, background=WHITE, font=('TkDefaultFont', 10, 'bold'), anchor=tk.W).pack(
+        tk.Label(card, text=title, background=Color.WHITE, font=('TkDefaultFont', 10, 'bold'), anchor=tk.W).pack(
             fill=tk.X, padx=12, pady=6)
-        tk.Frame(card, height=1, background=CARD_BORDER).pack(fill=tk.X)
+        tk.Frame(card, height=1, background=Color.CARD_BORDER).pack(fill=tk.X)
         frame = ttk.Frame(card, style='AddConfigCard.TFrame', padding=(8, 0, 0, 0))
         frame.pack(fill=tk.BOTH, expand=True)
         shown = [] if config is None else [p for p in config.visible_properties if p.name not in HIDDEN_SETTINGS]
@@ -632,7 +626,7 @@ class AddConfigDialog(Dialog):
     def status_update(self):
         errors = self.status_errors()
         if errors:
-            self.status_label.configure(text='[ERROR] ' + '; '.join(errors), foreground=RED)
+            self.status_label.configure(text='[ERROR] ' + '; '.join(errors), foreground=Color.ERROR)
             self.add_button.state(['disabled'])
             return
         self.add_button.state(['!disabled'])
@@ -640,7 +634,7 @@ class AddConfigDialog(Dialog):
         option = helpers.selected_option(self.cfg)
         if option is not None:
             text += f' over {option.id}'
-        self.status_label.configure(text='[OK] ' + text, foreground=GREEN)
+        self.status_label.configure(text='[OK] ' + text, foreground=Color.OK)
 
     def card_toggle(self, title):
         self.opened[title] = not self.opened.get(title, True)

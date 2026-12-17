@@ -269,7 +269,7 @@ class BlockView(ttk.Frame):
 
             def _on_enter(e):
                 for w in (status_frame, self.status_message):
-                    w.configure(bg='#e0e0e0')
+                    w.configure(bg=utils.Color.HOVER)
 
             def _on_leave(e):
                 bg = self.header_frame.winfo_rgb(ttk.Style().lookup('TFrame', 'background'))

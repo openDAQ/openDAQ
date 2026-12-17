@@ -10,18 +10,14 @@ from ..add_config_helpers import info_value
 from ..app_context import AppContext
 from ..event_port import *
 from .dialog import Dialog
-from .add_config_dialog import AddConfigDialog, WHITE, connect_row_data, transports_text
+from .add_config_dialog import AddConfigDialog, connect_row_data, transports_text
 from .device_info_dialog import DeviceInfoDialog
+from ..utils import Color
 
-MUTED = '#868e96'
 WRAP_MARGIN = 8
 DETAILS_INDENT = 18
 PANEL_PAD = 12
 SCROLLBAR_ROOM = 18
-PANEL_BORDER = '#828790'
-GREEN = '#2f9e44'
-RED = '#c92a2a'
-BLUE = '#0078d7'
 EACH_DEFAULT = "Each device's default"
 
 
@@ -39,11 +35,11 @@ class AddDeviceDialog(Dialog):
         self.geometry('{}x{}'.format(int(1000 * scale), int(540 * scale)))
 
         style = ttk.Style(self)
-        style.configure('AddDevicePanel.TFrame', background=WHITE)
-        style.configure('AddDevicePanel.TLabel', background=WHITE)
-        style.configure('AddDeviceHeader.TLabel', background=WHITE, font=('TkDefaultFont', 12, 'bold'))
-        style.configure('AddDeviceSection.TLabel', background=WHITE, font=('TkDefaultFont', 9, 'bold'))
-        style.configure('AddDeviceMuted.TLabel', background=WHITE, foreground=MUTED)
+        style.configure('AddDevicePanel.TFrame', background=Color.WHITE)
+        style.configure('AddDevicePanel.TLabel', background=Color.WHITE)
+        style.configure('AddDeviceHeader.TLabel', background=Color.WHITE, font=('TkDefaultFont', 12, 'bold'))
+        style.configure('AddDeviceSection.TLabel', background=Color.WHITE, font=('TkDefaultFont', 9, 'bold'))
+        style.configure('AddDeviceMuted.TLabel', background=Color.WHITE, foreground=Color.MUTED)
 
         footer = ttk.Frame(self)
         footer.pack(side=tk.BOTTOM, fill=tk.X, pady=(8, 0))
@@ -91,7 +87,7 @@ class AddDeviceDialog(Dialog):
         self._keep_open_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(footer, text='Keep open after adding', variable=self._keep_open_var).pack(side=tk.LEFT)
 
-        border = tk.Frame(side, background=WHITE, highlightthickness=1, highlightbackground=PANEL_BORDER)
+        border = tk.Frame(side, background=Color.WHITE, highlightthickness=1, highlightbackground=Color.PANEL_BORDER)
         border.pack(fill=tk.BOTH, expand=True)
         self.panel = ttk.Frame(border, style='AddDevicePanel.TFrame', padding=(0, 8, 0, 10))
         self.panel.pack(fill=tk.BOTH, expand=True)
@@ -204,7 +200,7 @@ class AddDeviceDialog(Dialog):
 
         typed = self.conn_string_var.get().strip()
         if error is not None and (infos or not typed):
-            ttk.Label(self.content, text=error, foreground=RED, wraplength=300, style='AddDevicePanel.TLabel').pack(anchor=tk.W)
+            ttk.Label(self.content, text=error, foreground=Color.ERROR, wraplength=300, style='AddDevicePanel.TLabel').pack(anchor=tk.W)
         if len(infos) > 1:
             self.info_many_draw(infos)
         elif len(self.options) == 1 and self.options[0].info is not None:
@@ -287,7 +283,7 @@ class AddDeviceDialog(Dialog):
             reachable = helpers.reachable(capability)
             if reachable is not None:
                 ttk.Label(caps, text='reachable' if reachable else 'unreachable',
-                          foreground=GREEN if reachable else RED, style='AddDevicePanel.TLabel').grid(row=index * 2, column=1, sticky=tk.E)
+                          foreground=Color.OK if reachable else Color.ERROR, style='AddDevicePanel.TLabel').grid(row=index * 2, column=1, sticky=tk.E)
             under = ttk.Frame(caps, style='AddDevicePanel.TFrame')
             under.grid(row=index * 2 + 1, column=0, columnspan=2, sticky=tk.EW, pady=(0, 4))
             ttk.Label(under, text=transports_text(helpers.option_ports(helpers.transport_options(capability)), ports=True),
@@ -354,7 +350,7 @@ class AddDeviceDialog(Dialog):
     def rows_scrolled_draw(self, frame):
         area = ttk.Frame(frame, style='AddDevicePanel.TFrame')
         area.pack(fill=tk.BOTH, expand=True)
-        canvas = tk.Canvas(area, background=WHITE, highlightthickness=0, borderwidth=0)
+        canvas = tk.Canvas(area, background=Color.WHITE, highlightthickness=0, borderwidth=0)
         bar = ttk.Scrollbar(area, orient=tk.VERTICAL, command=canvas.yview)
         canvas.configure(yscrollcommand=bar.set)
         canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
@@ -399,7 +395,7 @@ class AddDeviceDialog(Dialog):
         line.pack(fill=tk.X)
         below = line
         if own:
-            below = ttk.Label(frame, text=f'Configured, uses {options.row.type_id}', foreground=BLUE,
+            below = ttk.Label(frame, text=f'Configured, uses {options.row.type_id}', foreground=Color.CONFIGURED,
                               style='AddDevicePanel.TLabel', cursor='hand2')
             below.pack(anchor=tk.W, padx=(PANEL_PAD + DETAILS_INDENT, 0), pady=(0, 9))
         arrow = ttk.Label(line, width=2, style='AddDevicePanel.TLabel', font=('TkDefaultFont', 11))
@@ -452,16 +448,16 @@ class AddDeviceDialog(Dialog):
             anchor=tk.W, pady=(0, 6))
         if helpers.has_user_part(typed):
             ttk.Label(frame, text="A login in the connection string ('user:password@') is not allowed. "
-                                  'Remove it and enter the login in Add with config', foreground=RED,
+                                  'Remove it and enter the login in Add with config', foreground=Color.ERROR,
                       wraplength=300, style='AddDevicePanel.TLabel').pack(anchor=tk.W)
         elif self.options and self.options[0].row is not None:
             ttk.Label(frame, text='The prefix picks the type', style='AddDeviceMuted.TLabel').pack(anchor=tk.W)
         elif error is not None:
-            self.wrap(ttk.Label(frame, text=error, foreground=RED, style='AddDevicePanel.TLabel')).pack(anchor=tk.W)
+            self.wrap(ttk.Label(frame, text=error, foreground=Color.ERROR, style='AddDevicePanel.TLabel')).pack(anchor=tk.W)
         elif typed.startswith('daq://'):
-            ttk.Label(frame, text="'daq://' is only for discovered devices", foreground=RED, style='AddDevicePanel.TLabel').pack(anchor=tk.W)
+            ttk.Label(frame, text="'daq://' is only for discovered devices", foreground=Color.ERROR, style='AddDevicePanel.TLabel').pack(anchor=tk.W)
         else:
-            ttk.Label(frame, text='No loaded module accepts this prefix', foreground=RED, style='AddDevicePanel.TLabel').pack(anchor=tk.W)
+            ttk.Label(frame, text='No loaded module accepts this prefix', foreground=Color.ERROR, style='AddDevicePanel.TLabel').pack(anchor=tk.W)
 
     def handle_connect_selected(self, type_id):
         self.connect_value = type_id

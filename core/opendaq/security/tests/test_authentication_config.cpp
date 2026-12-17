@@ -131,7 +131,7 @@ TEST_F(AuthenticationConfigTest, GenericPropertyObjectAccess)
 {
     const AuthenticationConfigPtr config = MakeAuthenticationConfig(AnonymousAndUserNamePasswordMethods());
 
-    const PropertyObjectPtr configObject = config.asPtr<IPropertyObject>();
+    const PropertyObjectPtr configObject = config;
 
     ASSERT_EQ(configObject.getPropertyValue("AuthenticationMethod"), StandardAnonymousId);
     ASSERT_ANY_THROW(configObject.setPropertyValue("AuthenticationMethod", "TestUnknownMethodId"));
@@ -305,7 +305,7 @@ TEST_F(AuthenticationConfigTest, UpdateFormDoesNotDeserialize)
 TEST_F(AuthenticationConfigTest, MethodsAreReadOnlyPropertiesVisibleWhenSelected)
 {
     const AuthenticationConfigPtr config = MakeAuthenticationConfig(AnonymousAndUserNamePasswordMethods());
-    const PropertyObjectPtr configObject = config.asPtr<IPropertyObject>();
+    const PropertyObjectPtr configObject = config;
 
     ASSERT_TRUE(configObject.getProperty(StandardAnonymousId).getReadOnly());
     ASSERT_TRUE(configObject.getProperty(StandardUserNamePasswordId).getReadOnly());

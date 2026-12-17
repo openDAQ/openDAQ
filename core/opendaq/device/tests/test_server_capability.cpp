@@ -196,7 +196,7 @@ TEST_F(ServerCapabilityTest, EntryThatIsNotATransportOptionIsLeftOut)
 
     auto container = PropertyObject();
     container.addProperty(ObjectProperty("plain", plain));
-    container.addProperty(ObjectProperty("tls", TestTransportOption("tls", 7421).asPtr<IPropertyObject>()));
+    container.addProperty(ObjectProperty("tls", TestTransportOption("tls", 7421)));
 
     capability.asPtr<IPropertyObjectProtected>()->setProtectedPropertyValue(String("AvailableTransportOptions"), container);
 

@@ -533,7 +533,7 @@ TEST_F(ConfigCoreEventTest, AddDeviceConfigReachesServerInFormOfProtocolVersion)
                            .setLinkedDeviceType(deviceType)
                            .build());
     const auto addConfig = AddDeviceConfig(deviceType, streamingTypes, False);
-    addConfig.asPtr<IPropertyObject>().addProperty(ObjectProperty("__AuthenticationConfig", PropertyObject()));
+    addConfig.addProperty(ObjectProperty("__AuthenticationConfig", PropertyObject()));
 
     const auto mock = dynamic_cast<test_utils::MockDevice2Impl*>(serverDevice.getObject());
 
@@ -541,7 +541,7 @@ TEST_F(ConfigCoreEventTest, AddDeviceConfigReachesServerInFormOfProtocolVersion)
     const auto device = clientDevice.addDevice("mock://test", addConfig);
     const auto uploadedConfig = mock->lastAddDeviceConfig.asPtrOrNull<IAddDeviceConfig>();
     ASSERT_TRUE(uploadedConfig.assigned());
-    ASSERT_TRUE(uploadedConfig.asPtr<IPropertyObject>().hasProperty("__AuthenticationConfig"));
+    ASSERT_TRUE(uploadedConfig.hasProperty("__AuthenticationConfig"));
     ASSERT_EQ(uploadedConfig.getStreamingOptions().getStreamingType(), "Auto");
     ASSERT_EQ(uploadedConfig.getStreamingOptions().getAvailableStreamingConfigs().getKeyList(), List<IString>("other", "linked"));
 

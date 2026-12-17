@@ -45,7 +45,6 @@ TransportOptionPtr RequiredTransportOption(const ConnectionParamsPtr& params)
 }
 
 // A Port changed in the config comes first, and must not differ from a port set in the transport config.
-// The port of the connection string counts only for the default option, whose port the string names.
 Int ConnectionPort(const ConnectionParamsPtr& params,
                    const PropertyObjectPtr& config,
                    const TransportOptionPtr& option,
@@ -70,8 +69,6 @@ Int ConnectionPort(const ConnectionParamsPtr& params,
               option.getPort());
         return configPort;
     }
-    if (option.getId() == CONST_NATIVE_TRANSPORT_WS)
-        return std::stoi(ConnectionStringUtils::GetPort(params.getConnectionString()).toStdString());
     return option.getPort();
 }
 

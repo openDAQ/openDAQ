@@ -195,19 +195,22 @@ class AddDeviceDialog(Dialog):
         else:
             self.content = ttk.Frame(holder, style='AddDevicePanel.TFrame', padding=(PANEL_PAD, 0))
             self.content.pack(fill=tk.BOTH, expand=True)
+        error = None
         try:
             self.options = self.current_options()
         except Exception as e:
             self.options = []
-            ttk.Label(self.content, text=str(e), foreground=RED, wraplength=300, style='AddDevicePanel.TLabel').pack(anchor=tk.W)
+            error = str(e).splitlines()[0] if str(e) else type(e).__name__
 
         typed = self.conn_string_var.get().strip()
+        if error is not None and (infos or not typed):
+            ttk.Label(self.content, text=error, foreground=RED, wraplength=300, style='AddDevicePanel.TLabel').pack(anchor=tk.W)
         if len(infos) > 1:
             self.info_many_draw(infos)
         elif len(self.options) == 1 and self.options[0].info is not None:
             self.info_one_draw(self.options[0].info)
         elif typed:
-            self.info_typed_draw(typed)
+            self.info_typed_draw(typed, error)
         else:
             ttk.Label(self.content, text='Select one or more devices, or type a connection string',
                       style='AddDeviceMuted.TLabel', wraplength=300).pack(anchor=tk.W, pady=(8, 0))
@@ -446,7 +449,7 @@ class AddDeviceDialog(Dialog):
         return [o.info.name for o in self.options if o.info is not None and
                 self.own_configs.get(o.info.connection_string) is o]
 
-    def info_typed_draw(self, typed):
+    def info_typed_draw(self, typed, error=None):
         frame = self.content
         ttk.Label(frame, text='Typed connection string', style='AddDeviceHeader.TLabel').pack(anchor=tk.W)
         self.wrap(ttk.Label(frame, text=typed, font=('Consolas', 8), style='AddDevicePanel.TLabel')).pack(
@@ -457,6 +460,8 @@ class AddDeviceDialog(Dialog):
                       wraplength=300, style='AddDevicePanel.TLabel').pack(anchor=tk.W)
         elif self.options and self.options[0].row is not None:
             ttk.Label(frame, text='The prefix picks the type', style='AddDeviceMuted.TLabel').pack(anchor=tk.W)
+        elif error is not None:
+            self.wrap(ttk.Label(frame, text=error, foreground=RED, style='AddDevicePanel.TLabel')).pack(anchor=tk.W)
         elif typed.startswith('daq://'):
             ttk.Label(frame, text="'daq://' is only for discovered devices", foreground=RED, style='AddDevicePanel.TLabel').pack(anchor=tk.W)
         else:

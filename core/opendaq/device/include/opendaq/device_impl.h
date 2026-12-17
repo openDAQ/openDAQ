@@ -56,7 +56,6 @@
 #include <opendaq/module_info_factory.h>
 #include <opendaq/component_type_private.h>
 #include <opendaq/mirrored_device_ptr.h>
-#include <opendaq/authentication_config_ptr.h>
 #include <opendaq/add_component_config_factory.h>
 #include <coreobjects/property_factory.h>
 #include <coretypes/function_ptr.h>
@@ -2361,22 +2360,6 @@ void GenericDevice<TInterface, Interfaces...>::updateDevice(const std::string& d
             deviceConfig = onCreateDefaultAddDeviceConfig();
             if (savedConfig.assigned())
                 deviceConfig.template asPtr<IUpdatable>(true).updateInternal(savedConfig, context);
-        }
-
-        // FIXME: DeviceUpdateOptions could hold the whole IAddDeviceConfig, open for editing, instead of only its authentication config
-        const auto addDeviceConfig = deviceConfig.template asPtrOrNull<IAddDeviceConfig>(true);
-        const auto addDeviceAuthenticationConfig = addDeviceConfig.assigned() ? addDeviceConfig.getAuthenticationConfig() : nullptr;
-        if (addDeviceAuthenticationConfig.assigned() && options.assigned())
-        {
-            // The saved authentication method is already selected by binding the saved config. A caller may have changed it
-            // or/and called `setSuppliedCredential` on the one parsed onto the matching DeviceUpdateOptions node, to
-            // bulk-supply credentials across a whole device tree without needing a registered ICredentialProvider.
-            const AuthenticationConfigPtr authenticationConfig = options.getAuthenticationConfig();
-            if (authenticationConfig.assigned())
-            {
-                addDeviceAuthenticationConfig.setAuthenticationMethod(authenticationConfig.getAuthenticationMethod().getId());
-                addDeviceAuthenticationConfig.setSuppliedCredential(authenticationConfig.getSuppliedCredential());
-            }
         }
 
         DeviceInfoPtr discoveredDeviceInfo;

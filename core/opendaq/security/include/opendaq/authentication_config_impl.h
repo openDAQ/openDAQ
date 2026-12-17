@@ -57,13 +57,13 @@ public:
     // an add-device/add-streaming config.
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
 
-    // The full form - a saved device's add-device config holds the update form, and `DeviceUpdateOptions` deserializes
-    // the authentication config from it on its own
+    // Writes only the id of the selected method, also when it is the default one
     ErrCode INTERFACE_FUNC serializeForUpdate(ISerializer* serializer) override;
-    // Selects the saved method by its id, and fails with `NotFoundException` if it is not supported
+    // Selects the saved method by its id, and fails if the id is missing or the method is not supported
     ErrCode INTERFACE_FUNC updateInternal(ISerializedObject* obj, IBaseObject* context) override;
     ErrCode INTERFACE_FUNC getSerializeId(ConstCharPtr* id) const override;
     static ConstCharPtr SerializeId();
+    // Takes only the full form - the update form does not hold the methods
     static ErrCode Deserialize(ISerializedObject* serialized, IBaseObject* context, IFunction* factoryCallback, IBaseObject** obj);
 
 protected:

@@ -860,7 +860,7 @@ DictPtr<IString, IString> ModuleManagerImpl::resolveCredentials(const Authentica
     if (RemoteOperationScope::IsRemote() && !credentialProvider.getRemoteAddSupported())
     {
         DAQ_THROW_EXCEPTION(CredentialsRequiredException,
-                            "Authentication credentials are required but the credential provider doesn't support an add a remote client made");
+                            "Authentication credentials are required but the credential provider isn't asked during a call of a remote client");
     }
 
     const DictPtr<IString, IString> credentials = credentialProvider.requestCredentials(credentialRequest);

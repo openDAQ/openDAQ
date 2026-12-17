@@ -170,18 +170,24 @@ std::map<std::string, ServerCapabilityPtr> discoverNativeCapabilities(const Modu
 class NativeTlsTest : public testing::Test
 {
 protected:
+    ConnectionParamsBuilderPtr deviceParams(const char* typeId,
+                                            const std::string& connectionString,
+                                            const TransportOptionPtr& transportOption,
+                                            const LoginParametersPtr& login = anonymousLogin()) const
+    {
+        return ConnectionParamsBuilder()
+            .setComponentType(module.getAvailableDeviceTypes().get(typeId))
+            .setConnectionString(connectionString)
+            .setTransportOption(transportOption)
+            .setLoginParameters(login);
+    }
+
     DevicePtr createDevice(const char* typeId,
                            const std::string& connectionString,
                            const TransportOptionPtr& transportOption,
                            const LoginParametersPtr& login = anonymousLogin()) const
     {
-        const auto params = ConnectionParamsBuilder()
-                                .setComponentType(module.getAvailableDeviceTypes().get(typeId))
-                                .setConnectionString(connectionString)
-                                .setTransportOption(transportOption)
-                                .setLoginParameters(login)
-                                .build();
-        return module.createDevice2(nullptr, params);
+        return module.createDevice2(nullptr, deviceParams(typeId, connectionString, transportOption, login).build());
     }
 
     InstancePtr client = Instance("[[none]]");
@@ -310,6 +316,27 @@ TEST_F(NativeTlsTest, ConnectsAtPortOfTransportOption)
 
     ASSERT_GT(device.getSignalsRecursive().getCount(), 0u);
     expectConnectedOver(device, WssOption, listeningPort);
+}
+
+// A changed Port of the type config is the port to connect at, also next to an equal port set in the transport config
+TEST_F(NativeTlsTest, ConnectsAtChangedPortOfConfig)
+{
+    constexpr uint16_t listeningPort = 7500;
+    auto server = createServerInstance(/*plainPortEnabled*/ false, listeningPort);
+
+    const PropertyObjectPtr config = module.getAvailableDeviceTypes().get(PlainConfigId).createDefaultConfig();
+    config.setPropertyValue("Port", Int{listeningPort});
+
+    {
+        const auto params = deviceParams(PlainConfigId, connectionString("daq.nd", TlsPort), tlsOption()).setConfig(config).build();
+        expectConnectedOver(module.createDevice2(nullptr, params), WssOption, listeningPort);
+    }
+
+    const auto params = deviceParams(PlainConfigId, connectionString("daq.nd", listeningPort), tlsOption(listeningPort))
+                            .setConfig(config)
+                            .setPortExplicit(True)
+                            .build();
+    expectConnectedOver(module.createDevice2(nullptr, params), WssOption, listeningPort);
 }
 
 TEST_F(NativeTlsTest, ServerRefusesTlsWithoutSecrets)

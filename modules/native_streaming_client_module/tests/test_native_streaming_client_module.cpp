@@ -300,7 +300,7 @@ TEST_F(NativeStreamingClientModuleTest, TypesListTransportOptions)
 #endif
     }
 
-    // The type config has no TransportOption
+    // The type config has no TransportOption, and its Port is deprecated
     for (const auto& type : types)
     {
         const auto config = type.createDefaultConfig();
@@ -308,6 +308,7 @@ TEST_F(NativeStreamingClientModuleTest, TypesListTransportOptions)
         ASSERT_EQ(config.getPropertyValue("Port"), 7420) << type.getId();
 
         const auto port = config.getProperty("Port");
+        ASSERT_NE(port.getDescription().toStdString().find("Deprecated"), std::string::npos) << type.getId();
         ASSERT_EQ(port.getMinValue(), 1) << type.getId();
         ASSERT_EQ(port.getMaxValue(), 65535) << type.getId();
     }
@@ -324,6 +325,32 @@ TEST_F(NativeStreamingClientModuleTest, ConnectionParamsWithoutTransportOptionAr
     const auto streamingParams = anonymousParamsBuilder(streamingType, "daq.ns://127.0.0.1").build();
     ASSERT_THROW(module.createDevice2(nullptr, deviceParams), InvalidParameterException);
     ASSERT_THROW(module.createStreaming2(streamingParams), InvalidParameterException);
+}
+
+TEST_F(NativeStreamingClientModuleTest, ChangedPortDifferentFromExplicitPortIsRejected)
+{
+    auto module = CreateModule();
+    const auto deviceType = module.getAvailableDeviceTypes().get("OpenDAQNativeConfiguration");
+    const auto streamingType = module.getAvailableStreamingTypes().get("OpenDAQNativeStreaming");
+
+    const auto params = [](const ComponentTypePtr& type, const StringPtr& connectionString, Int configPort, Bool portExplicit)
+    {
+        const PropertyObjectPtr config = type.createDefaultConfig();
+        config.setPropertyValue("Port", configPort);
+        return anonymousParamsBuilder(type, connectionString)
+            .setConfig(config)
+            .setTransportOption(TestTransportOption("ws", 7500))
+            .setPortExplicit(portExplicit)
+            .build();
+    };
+
+    ASSERT_THROW(module.createDevice2(nullptr, params(deviceType, "daq.nd://127.0.0.1:7500", 7421, True)), InvalidParameterException);
+    ASSERT_THROW(module.createStreaming2(params(streamingType, "daq.ns://127.0.0.1:7500", 7421, True)), InvalidParameterException);
+
+    // Nothing listens, so a port that passes the check fails at the connection
+    ASSERT_THROW(module.createDevice2(nullptr, params(deviceType, "daq.nd://127.0.0.1:7500", 7421, False)), NotFoundException);
+    ASSERT_THROW(module.createDevice2(nullptr, params(deviceType, "daq.nd://127.0.0.1:7500", 7500, True)), NotFoundException);
+    ASSERT_THROW(module.createStreaming2(params(streamingType, "daq.ns://127.0.0.1:7500", 7421, False)), NotFoundException);
 }
 
 // the capability of another protocol of the same server, which gives the native capabilities their address

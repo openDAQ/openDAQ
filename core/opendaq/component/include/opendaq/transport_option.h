@@ -60,7 +60,7 @@ DECLARE_OPENDAQ_INTERFACE(ITransportOption, IBaseObject)
     /*!
      * @brief Gets the port of the option.
      * @param[out] port The default port on a component type, the served port on a server capability;
-     * 0 for a carrier without ports.
+     * -1 for an option without a port.
      */
     virtual ErrCode INTERFACE_FUNC getPort(Int* port) = 0;
 

@@ -6,8 +6,8 @@
 - [#1242](https://github.com/openDAQ/openDAQ/pull/1242) Implement IContext::getRootDevice
 - [#1244](https://github.com/openDAQ/openDAQ/pull/1244) Static objects and object pool
 - [#1258](https://github.com/openDAQ/openDAQ/pull/1258) Make device info the nested device property
-- [#1262](https://github.com/openDAQ/openDAQ/pull/1262) Add protocol group ID and security level to server capabilities. Streaming protocols sharing a group ID are treated as variants of one another, so only the most preferred source of each group is attached. A single server can now advertise multiple discovery services.
-- [#1251](https://github.com/openDAQ/openDAQ/pull/1251) TLS encrypted channel for the LT streaming module. With `EnableTlsStreamingPort` the server serves the secure channel alongside the plaintext one, registering both the `OpenDAQLTStreaming` and `OpenDAQLTStreamingSecure` capabilities and advertising the `_streaming-lt._tcp` and `_streaming-lts._tcp` mDNS services. Mutual TLS is enabled by default. LT capabilities now carry the `LTStreaming` protocol group ID and a protocol security level (`0` plaintext / `10` secure), so a client ordering streaming protocols by security level prefers the secure channel on its own. The channel is opt-in: without `EnableTlsStreamingPort` the server behaves as before. It is opt-in at build time as well: see [#1278](https://github.com/openDAQ/openDAQ/pull/1278).
+- [#1262](https://github.com/openDAQ/openDAQ/pull/1262) A single server can advertise multiple discovery services.
+- [#1251](https://github.com/openDAQ/openDAQ/pull/1251) TLS encrypted channel for the LT streaming module. With `EnableTlsStreamingPort` the server serves the secure channel alongside the plaintext one, registering both the `OpenDAQLTStreaming` and `OpenDAQLTStreamingSecure` capabilities and advertising the `_streaming-lt._tcp` and `_streaming-lts._tcp` mDNS services. Mutual TLS is enabled by default. The channel is opt-in: without `EnableTlsStreamingPort` the server behaves as before. It is opt-in at build time as well: see [#1278](https://github.com/openDAQ/openDAQ/pull/1278).
 - [#1278](https://github.com/openDAQ/openDAQ/pull/1278) Building the TLS channel of the LT streaming modules is controlled by the new CMake option `OPENDAQ_ENABLE_WEBSOCKET_STREAMING_WITH_TLS`, off by default and on in the `full`, `package` and `simulator_package` presets. With it off the LT streaming modules are built without their OpenSSL dependency and the `daq.lts://` channel is absent. The option has no meaning for the legacy LT streaming modules (`DAQMODULES_LT_LEGACY_MODULES`) and is ignored there.
 - [#1311](https://github.com/openDAQ/openDAQ/pull/1311) Add the `ScanOnAdd` option to skip the network scan on `addDevice`; tests wait for state instead of sleeping; declare `RESOURCE_LOCK` for parallel ctest; write a minidump on access violations.
 - [#1361](https://github.com/openDAQ/openDAQ/pull/1361) Device types declare a kind with `setDeviceKind` on the device type builder. Root types can only be the root device, and Adapter and Mirrored types only sub-devices. Module load logs a message for each device type without a kind, and later releases raise its level.
@@ -16,8 +16,10 @@
 - [#1389](https://github.com/openDAQ/openDAQ/pull/1389) Device, Function Block and Servers send their `ComponentType` objects over native. Server types have a new field `ServerKind`
 - [#1389](https://github.com/openDAQ/openDAQ/pull/1389) Servers can own function blocks - they can be added/removed by applications.
 - [#1398](https://github.com/openDAQ/openDAQ/pull/1398) `createAddDeviceConfig` picks the default device type from the device's capabilities: native configuration first, else the first Mirrored type. The default streaming type is `Auto`: each device that streams on its own, nested devices under `MinHops` included, tries the types it advertises until one connects: the type linked to its device type, then native streaming, then the rest. The device also streams through a type that it advertises only after connecting. The device's add config keeps `Auto`. `addDevice` without a config uses the same defaults.
+- [#1391](https://github.com/openDAQ/openDAQ/pull/1391) Device, streaming and server types, and server capabilities, list the transport options they support. A transport option is one way to connect: an id, a port, a security mode, whether a certificate is required, and a description. A capability gives its port either with `setPort` or through its options.
 - [#1407](https://github.com/openDAQ/openDAQ/pull/1407) `createAddDeviceConfig` works on a remote device. A server at protocol 27 or later builds the config. For a server at protocol 19 to 26, the client builds it from the server's device types and the streaming types of its default add device config. Older servers fail with `OPENDAQ_ERR_SERVER_VERSION_TOO_LOW`.
 - [#1422](https://github.com/openDAQ/openDAQ/pull/1422) Native devices are discovered with their transport options. The native server announces an mDNS service per transport option, `_opendaq-ns-ws._tcp` and `_opendaq-ns-wss._tcp`. The legacy `_opendaq-streaming-native._tcp` is deprecated: it is still announced for older clients, at the `ws` port and only while the plain channel is on. The native client joins the services of a device into one configuration and one streaming capability, with the options in the order of its types, so `ws` is the default when a device announces both. The connection info of a connected native device names the port of the connection. An mDNS service without a manufacturer or serial number is listed once with all its addresses instead of once per address.
+- [#1439](https://github.com/openDAQ/openDAQ/pull/1439) The add device and add streaming configs hold the connection string of the device they were created for. The connection string given to `addDevice` and `addStreaming` can then be empty. A config without one is a template that can be used for several devices.
 
 ## Python
 
@@ -125,6 +127,15 @@ The module manager no longer ignores the error code returned by `IModuleAuthenti
 On a client connected with protocol 27 or later, `IComponentPrivate::getComponentConfig` of a remote device that its server added through the module manager returns an `IAddDeviceConfig`, not the old three-section config.
 Read its values through the `IAddDeviceConfig` getters instead of property names.
 
+### [#1439](https://github.com/openDAQ/openDAQ/pull/1439) Connection strings are parsed more strictly
+
+The value of a connection string option is plain text, converted to the type of the property that it sets.
+It is no longer evaluated as an expression, so lists, references, units and arithmetic don't work.
+Text needs no quotes, but a pair of single or double quotes around a value is still removed.
+
+`addDevice` fails with `OPENDAQ_ERR_INVALIDPARAMETER` when the connection string has no `://` or no address after it.
+Before, such a string was passed to the module with that prefix.
+
 ## Required module changes
 
 ### [#1352](https://github.com/openDAQ/openDAQ/pull/1352) A public value signal cannot have a private domain signal
@@ -171,6 +182,18 @@ Read its values through the `IAddDeviceConfig` getters instead of property names
   `Module` rejects parameters whose type, prefix, transport option or authentication method the module's type doesn't have.
 - `Module::createDevice` fails with `OPENDAQ_ERR_INVALIDPARAMETER` when no device type of the module matches the prefix of the connection string, as `createStreaming` already did.
 
+### [#1439](https://github.com/openDAQ/openDAQ/pull/1439) Streaming modules get the connection string without its options
+
+The options of a connection string given to `addStreaming` set the properties of the same name in the Streaming type's config, as they do for `addDevice`.
+Other options are ignored, and the module gets the connection string without any options.
+A module that read options from the connection string adds them to the default config of its Streaming type and reads them from the config.
+
+### Devices that support streaming implement `createAddStreamingConfig`
+
+A device that implements `addStreaming` but isn't derived from `MirroredDeviceBase` also overrides `onCreateAddStreamingConfig`.
+Forward it to `IModuleManagerUtils::createAddStreamingConfig` with the device as the owner, as `MirroredDeviceBase` does.
+Otherwise `IDevice::createAddStreamingConfig` fails with `OPENDAQ_ERR_NOT_SUPPORTED`, and so does `IModuleManagerUtils::createStreaming` with the device as the owner and no config.
+
 ## Interface API changes
 
 ### New interfaces
@@ -182,6 +205,10 @@ Read its values through the `IAddDeviceConfig` getters instead of property names
 + [interface] ISyncInterfaceInternal
 + [enum] SyncMode, SyncSourceStatus, SyncRoleStatus
 + [enum] ServerKind
++ [interface] ITransportOption
++ [interface] ITransportOptionBuilder
++ [interface] IAddTransportConfig
++ [enum] SecurityMode
 + [interface] IConnectionParams
 + [interface] IConnectionParamsBuilder
 ```
@@ -193,6 +220,8 @@ Read its values through the `IAddDeviceConfig` getters instead of property names
 #### `IDevice`
 ```diff
 + IDevice::getSynchronization(ISynchronization** sync);
++ IDevice::createAddDeviceConfig(IAddDeviceConfig** config, IDeviceInfo* info, IString* prefix = nullptr);
++ IDevice::createAddStreamingConfig(IAddStreamingConfig** config, IString* connectionString = nullptr);
 ```
 
 #### `IReferenceDomainInfo`
@@ -229,25 +258,18 @@ Read its values through the `IAddDeviceConfig` getters instead of property names
 
 #### `IServerCapability`
 ```diff
-+ IServerCapability::getProtocolGroupId(IString** protocolGroupId);
-+ IServerCapability::getProtocolSecurityLevel(IInteger** securityLevel);
++ IServerCapability::getAvailableTransportOptions(IDict** transportOptions);
 ```
 
 #### `IServerCapabilityConfig`
 ```diff
-+ IServerCapabilityConfig::setProtocolGroupId(IString* protocolGroupId);
-+ IServerCapabilityConfig::setProtocolSecurityLevel(IInteger* securityLevel);
++ IServerCapabilityConfig::setAvailableTransportOptions(IDict* transportOptions);
 ```
 
 #### `IModule`
 ```diff
 + IModule::createDevice2(IDevice** device, IComponent* parent, IConnectionParams* params);
 + IModule::createStreaming2(IStreaming** streaming, IConnectionParams* params);
-```
-
-#### `IStreaming`
-```diff
-+ IStreaming::getProtocolGroupId(IString** protocolGroupId);
 ```
 
 #### `IServer`
@@ -264,8 +286,15 @@ Read its values through the `IAddDeviceConfig` getters instead of property names
 + IServerType::getServerKind(ServerKind* kind);
 ```
 
+#### `IComponentType`
+```diff
++ IComponentType::getAvailableTransportOptions(IDict** transportOptions);
+```
+
 #### `IComponentTypeBuilder`
 ```diff
++ IComponentTypeBuilder::setAvailableTransportOptions(IDict* transportOptions);
++ IComponentTypeBuilder::getAvailableTransportOptions(IDict** transportOptions);
 + IComponentTypeBuilder::setServerKind(ServerKind kind);
 + IComponentTypeBuilder::getServerKind(ServerKind* kind);
 ```

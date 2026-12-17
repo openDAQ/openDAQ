@@ -1,13 +1,14 @@
+#include <coretypes/cloneable.h>
 #include <coretypes/dictobject_factory.h>
 #include <coretypes/listobject_factory.h>
 #include <coretypes/validation.h>
 #include <fmt/format.h>
 #include <opendaq/component_type_builder_impl.h>
-#include <opendaq/container_utils.h>
 #include <opendaq/device_type_impl.h>
 #include <opendaq/function_block_type_impl.h>
 #include <opendaq/server_type_impl.h>
 #include <opendaq/streaming_type_impl.h>
+#include <opendaq/container_utils.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -19,6 +20,7 @@ ComponentTypeBuilderImpl::ComponentTypeBuilderImpl(ComponentTypeSort sort)
           (sort == ComponentTypeSort::Device || sort == ComponentTypeSort::Streaming) ? Dict<IString, IAuthenticationMethod>() : nullptr)
     , transportOptions(Dict<IString, ITransportOption>())
 {
+    transportOptions.freeze();
 }
 
 ErrCode ComponentTypeBuilderImpl::build(IComponentType** componentType)
@@ -242,10 +244,13 @@ ErrCode ComponentTypeBuilderImpl::setAvailableTransportOptions(IDict* transportO
 
     return daqTry([&]
     {
-        CheckKeyedByIds<ITransportOption>(transportOptions);
+        checkKeyedByIds<ITransportOption>(transportOptions);
 
         // A copy, so that the options checked here cannot change afterwards
-        this->transportOptions = FrozenClone(DictPtr<IString, ITransportOption>::Borrow(transportOptions));
+        BaseObjectPtr copy;
+        OPENDAQ_RETURN_IF_FAILED(BaseObjectPtr::Borrow(transportOptions).asPtr<ICloneable>()->clone(&copy));
+        this->transportOptions = copy.asPtr<IDict>();
+        this->transportOptions.freeze();
         return OPENDAQ_SUCCESS;
     });
 }

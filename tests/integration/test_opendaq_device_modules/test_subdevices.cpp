@@ -689,7 +689,7 @@ public:
         const auto config = client.createAddDeviceConfig(DeviceInfo(connectionString));
         config.getStreamingOptions().setStreamingType(streamingType);
         config.getStreamingOptions().setStreamingTopology(topology);
-        gatewayDevice = client.addDevice(connectionString, config);
+        gatewayDevice = client.addDevice("", config);
         leafDevice = gatewayDevice.getDevices()[0];
 
         leafSignal = leafDevice.getSignalsRecursive()[0];

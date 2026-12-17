@@ -44,7 +44,9 @@ DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfigPrivate, IBaseObject)
      * @retval OPENDAQ_ERR_NOTFOUND when the Device type is not among the given types.
      * @retval OPENDAQ_ERR_INVALIDVALUE when the values of this config don't fit the given types.
      *
-     * The bound config is created from the default configs of the given types, with the values of this config applied.
+     * The bound config is created from the default configs of the given types, with the saved values of this config applied.
+     * `ConnectionString` is not saved, so the bound config has none.
+     * The transport config lists all of the type's options at the type's ports.
      * Unset values take the current defaults of the given types.
      * A Mirrored Device type lists only the selected Streaming type.
      * It selects `None` when the selected Streaming type is not among the given types.
@@ -70,6 +72,25 @@ DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfigPrivate, IBaseObject)
      * @param[out] remote True for an add triggered by a remote client; false by default
      */
     virtual ErrCode INTERFACE_FUNC getRemote(Bool* remote) = 0;
+
+    /*!
+     * @brief Sets the config's `ConnectionString` and the config's values from a connection string.
+     * @param connectionString The connection string
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the connection string can't be parsed, has another prefix than the Device type, is empty or
+     * is only a prefix.
+     *
+     * A `daq://` address is accepted with any Device type.
+     * A connection string rejected with this error leaves the config unchanged.
+     * `ConnectionString` is set to the connection string without its options.
+     *
+     * Each connection string option that the type config has sets that property.
+     * Other options are ignored.
+     * A `Username` option then supplies the type config's credential as `applyLegacyCredentials` does.
+     * Without one, the supplied credential is kept.
+     *
+     * `PrimaryAddressType` and the transport config are kept.
+     */
+    virtual ErrCode INTERFACE_FUNC setConnectionString(IString* connectionString) = 0;
 };
 
 /*!@}*/

@@ -1073,7 +1073,7 @@ namespace test_helpers
         clientTypeConfig.setPropertyValue("ClientType", (Int) clientType);
         clientTypeConfig.setPropertyValue("ExclusiveControlDropOthers", dropOthers);
 
-        auto device = clientInstance.addDevice(connectionString, config);
+        auto device = clientInstance.addDevice(useLegacyConfig ? connectionString : "", config);
         return clientInstance;
     }
 

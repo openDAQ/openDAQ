@@ -974,7 +974,7 @@ TEST_P(ConfigDeviceWithStreamingCredentialsTest, SeparateDeviceAndStreamingCrede
         test_helpers::setDeviceCredentials(config, "OpenDAQOPCUAConfiguration", "opcuaUser", "opcuaPass", GetParam());
         test_helpers::setStreamingCredentials(config, "OpenDAQNativeStreaming", "streamingUser", "wrongPass", GetParam());
 
-        const auto device = clientInstance.addDevice(connectionString, config);
+        const auto device = clientInstance.addDevice(GetParam() ? connectionString : "", config);
         ASSERT_EQ(device.asPtr<IMirroredDevice>().getStreamingSources().getCount(), 0u);
         clientInstance.removeDevice(device);
     }
@@ -984,7 +984,7 @@ TEST_P(ConfigDeviceWithStreamingCredentialsTest, SeparateDeviceAndStreamingCrede
         test_helpers::setDeviceCredentials(config, "OpenDAQOPCUAConfiguration", "opcuaUser", "opcuaPass", GetParam());
         test_helpers::setStreamingCredentials(config, "OpenDAQNativeStreaming", "streamingUser", "streamingPass", GetParam());
 
-        const auto device = clientInstance.addDevice(connectionString, config);
+        const auto device = clientInstance.addDevice(GetParam() ? connectionString : "", config);
         ASSERT_TRUE(test_helpers::waitForStreamingSources(device, 1));
         ASSERT_EQ(device.asPtr<IMirroredDevice>().getStreamingSources()[0].getProtocolId(), "OpenDAQNativeStreaming");
     }

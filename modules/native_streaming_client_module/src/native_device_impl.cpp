@@ -14,7 +14,7 @@
 #include <opendaq/exceptions.h>
 #include <opendaq/mirrored_device_config_ptr.h>
 #include <opendaq/address_info_factory.h>
-#include <opendaq/transport_selection_utils.h>
+#include <opendaq/utils/connection_string_fields.h>
 #include <native_streaming_protocol/native_streaming_client_handler.h>
 
 BEGIN_NAMESPACE_OPENDAQ_NATIVE_STREAMING_CLIENT_MODULE
@@ -585,7 +585,7 @@ void NativeDeviceImpl::updateDeviceInfo(const StringPtr& connectionString)
     // Set the connection info for the device, at the port the connection uses, which the device config may have changed
     const TransportOptionPtr transportOption = deviceHelper ? deviceHelper->getTransportOption() : nullptr;
     const StringPtr connectedString =
-        transportOption.assigned() ? transport_selection::WithConnectionPort(connectionString, transportOption.getPort()) : connectionString;
+        transportOption.assigned() ? ConnectionStringUtils::ReplacePort(connectionString, transportOption.getPort()) : connectionString;
     const auto host = ConnectionStringUtils::GetHost(connectionString);
     const auto addressInfo = AddressInfoBuilder().setAddress(host)
                                     .setReachabilityStatus(AddressReachabilityStatus::Reachable)
@@ -674,6 +674,16 @@ StringPtr ConnectionStringUtils::GetPath(const StringPtr& url)
     {
         return String("/");
     }
+}
+
+StringPtr ConnectionStringUtils::ReplacePort(const StringPtr& url, Int port)
+{
+    auto fields = utils::ConnectionStringFields::tryParse(url.toStdString());
+    if (!fields.has_value() || !fields->port.has_value())
+        return url;
+
+    fields->port = static_cast<uint16_t>(port);
+    return String(fields->toString());
 }
 
 END_NAMESPACE_OPENDAQ_NATIVE_STREAMING_CLIENT_MODULE

@@ -298,6 +298,8 @@ protected:
     virtual ErrCode serializeCustomValues(ISerializer* serializer, bool forUpdate);
     virtual ErrCode serializePropertyValue(const StringPtr& name, const ObjectPtr<IBaseObject>& value, ISerializer* serializer, bool forUpdate = false);
     virtual ErrCode serializeProperty(const PropertyPtr& property, ISerializer* serializer);
+    // Serializers below this version leave out the property and its value, for peers that can't read them
+    virtual Int getMinSerializerVersion(const StringPtr& propertyName);
 
     // Update
     virtual void endApplyUpdate();
@@ -320,6 +322,11 @@ protected:
     virtual PropertyObjectPtr cloneChildPropertyObject(const PropertyPtr& prop);
 
     ErrCode addCoreProperty(IProperty* property);
+
+    // Gets the property value, if stored in local value dictionary (propValues)
+    // Parses brackets, if the property is a list
+    // Returns OPENDAQ_ERR_NOTFOUND and sets the error info, if no value is stored
+    ErrCode readLocalValue(const StringPtr& name, BaseObjectPtr& value) const;
 
 private:
     ObjectPtr<IPropertyObjectCore> propObjCore;
@@ -415,9 +422,6 @@ private:
     ErrCode getPropertyInternal(IString* propertyName, IProperty** property, bool lock);
     ErrCode hasPropertyInternal(IString* propertyName, Bool* hasProperty, bool lock);
 
-    // Gets the property value, if stored in local value dictionary (propValues)
-    // Parses brackets, if the property is a list
-    ErrCode readLocalValue(const StringPtr& name, BaseObjectPtr& value) const;
     static PropertyNameInfo getPropertyNameInfo(const StringPtr& name);
 
     // Checks if the value is a container type, or base `IPropertyObject`. Only such values can be set in `setProperty`
@@ -3327,6 +3331,12 @@ ErrCode GenericPropertyObjectImpl<PropObjInterface, Interfaces...>::serializePro
 }
 
 template <class PropObjInterface, class... Interfaces>
+Int GenericPropertyObjectImpl<PropObjInterface, Interfaces...>::getMinSerializerVersion(const StringPtr& /*propertyName*/)
+{
+    return 0;
+}
+
+template <class PropObjInterface, class... Interfaces>
 ErrCode GenericPropertyObjectImpl<PropObjInterface, Interfaces...>::serializeProperty(const PropertyPtr& property, ISerializer* serializer)
 {
     const ErrCode errCode = daqTry([&property, &serializer]
@@ -3352,6 +3362,8 @@ ErrCode GenericPropertyObjectImpl<PropObjInterface, Interfaces...>::serializePro
     if (numOfSerializablePropertyValues == 0)
         return OPENDAQ_SUCCESS;
 
+    const auto version = serializerPtr.getVersion();
+
     serializer->key("propValues");
     serializer->startObject();
     {
@@ -3363,7 +3375,7 @@ ErrCode GenericPropertyObjectImpl<PropObjInterface, Interfaces...>::serializePro
             auto propValue = sorted.find(propName);
             if (propValue != sorted.cend())
             {
-                if (!hasUserReadAccess(serializerPtr.getUser(), propValue->second))
+                if (!hasUserReadAccess(serializerPtr.getUser(), propValue->second) || version < getMinSerializerVersion(propName))
                     continue;
 
                 ErrCode err = serializePropertyValue(propValue->first, propValue->second, serializer, forUpdate);
@@ -3375,7 +3387,7 @@ ErrCode GenericPropertyObjectImpl<PropObjInterface, Interfaces...>::serializePro
         // Serialize the rest of without set order
         for (auto&& propValue : sorted)
         {
-            if (!hasUserReadAccess(serializerPtr.getUser(), propValue.second))
+            if (!hasUserReadAccess(serializerPtr.getUser(), propValue.second) || version < getMinSerializerVersion(propValue.first))
                 continue;
 
             ErrCode err = serializePropertyValue(propValue.first, propValue.second, serializer, forUpdate);
@@ -3398,13 +3410,15 @@ ErrCode GenericPropertyObjectImpl<PropObjInterface, Interfaces...>::serializeLoc
             return OPENDAQ_NOTFOUND;
 
         auto serializerPtr = SerializerPtr::Borrow(serializer);
+        const auto version = serializerPtr.getVersion();
 
         if (!customOrder.empty())
         {
             serializerPtr.key("propertyOrder");
             serializerPtr.startList();
             for (const auto& group : customOrder)
-                group.serialize(serializer);
+                if (version >= getMinSerializerVersion(group))
+                    group.serialize(serializer);
             serializerPtr.endList();
         }
 
@@ -3412,6 +3426,9 @@ ErrCode GenericPropertyObjectImpl<PropObjInterface, Interfaces...>::serializeLoc
         serializerPtr.startList();
         for (const auto& prop : localProperties)
         {
+            if (version < getMinSerializerVersion(prop.first))
+                continue;
+
             bool isObjectProp = prop.second.template asPtr<IPropertyInternal>().getValueTypeUnresolved() == ctObject;
             if (isObjectProp && !hasUserReadAccess(serializerPtr.getUser(), prop.second.getDefaultValue()))
                 continue;

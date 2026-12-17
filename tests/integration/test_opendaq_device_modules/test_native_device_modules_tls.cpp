@@ -24,7 +24,7 @@
 #include "test_helpers/native_tls.h"
 #include "test_helpers/test_helpers.h"
 
-#include <opendaq/connection_string_utils.h>
+#include <opendaq/utils/connection_string_fields.h>
 
 #include <algorithm>
 #include <chrono>
@@ -412,6 +412,51 @@ TEST_F(NativeTlsTest, StreamingOverTls)
     ASSERT_EQ(streaming.getConnectionString(), streamingConnectionString);
 }
 
+TEST_F(NativeTlsTest, ConnectThroughInstanceAtPortOfTransportConfig)
+{
+    constexpr uint16_t listeningPort = 7500;
+    auto server = createServerInstance(/*plainPortEnabled*/ false, listeningPort);
+    client.getModuleManager().addModule(module);
+
+    const auto config = client.createAddDeviceConfig(DeviceInfo("daq.nd://127.0.0.1"));
+    config.getTransportConfig().setTransportOption(WssOption);
+    config.getTransportConfig().setPort(listeningPort);
+
+    auto device = client.addDevice("", config);
+    expectConnectedOver(device, WssOption, listeningPort);
+}
+
+TEST_F(NativeTlsTest, SavedWssSelectionConnectsAfterBindAndUpdate)
+{
+    auto server = createServerInstance();
+    client.getModuleManager().addModule(module);
+
+    const std::string deviceConnectionString = "daq.nd://127.0.0.1";
+    const auto saved = client.createAddDeviceConfig(DeviceInfo(deviceConnectionString));
+    saved.getTransportConfig().setTransportOption(WssOption);
+    const auto serializer = JsonSerializer();
+    saved.asPtr<IUpdatable>().serializeForUpdate(serializer);
+    const auto json = serializer.getOutput();
+
+    AddDeviceConfigPtr bound;
+    const ModuleManagerUtilsPtr managerUtils = client.getModuleManager().asPtr<IModuleManagerUtils>();
+    const auto bind = [&](const SerializedObjectPtr& savedConfig) { bound = managerUtils.createBoundAddDeviceConfig(savedConfig); };
+    JsonDeserializer().callCustomProc(bind, json);
+    ASSERT_EQ(bound.getConnectionString(), "");
+    ASSERT_EQ(bound.getTransportConfig().getTransportOption().getId(), WssOption);
+
+    auto device = client.addDevice(deviceConnectionString, bound);
+    expectConnectedOver(device, WssOption, TlsPort);
+    client.removeDevice(device);
+
+    const auto updated = client.createAddDeviceConfig(DeviceInfo(deviceConnectionString));
+    JsonDeserializer().update(updated.asPtr<IUpdatable>(), json, nullptr);
+    ASSERT_EQ(updated.getTransportConfig().getTransportOption().getId(), WssOption);
+
+    device = client.addDevice(deviceConnectionString, updated);
+    expectConnectedOver(device, WssOption, TlsPort);
+}
+
 // Through the module manager: the add device config selects wss
 TEST_F(NativeTlsTest, ConnectThroughInstance)
 {
@@ -420,9 +465,9 @@ TEST_F(NativeTlsTest, ConnectThroughInstance)
 
     const std::string deviceConnectionString = "daq.nd://127.0.0.1/";
     auto config = client.createAddDeviceConfig(DeviceInfo(deviceConnectionString));
-    config.setTransportOption(WssOption);
+    config.getTransportConfig().setTransportOption(WssOption);
 
-    auto device = client.addDevice(deviceConnectionString, config);
+    auto device = client.addDevice("", config);
     expectConnectedOver(device, WssOption, TlsPort);
 }
 
@@ -501,9 +546,9 @@ TEST_F(NativeTlsTest, DiscoveredTransportOptionsInTypeOrder)
         const Int port = capability.getPort();
         ASSERT_EQ(port, PlainPort);
         for (const auto& connectionString : capability.getConnectionStrings())
-            ASSERT_EQ(GetConnectionStringPort(connectionString).value_or(port), port) << connectionString;
+            ASSERT_EQ(utils::ConnectionStringFields::parse(connectionString).port.value_or(port), port) << connectionString;
         for (const auto& addressInfo : capability.getAddressInfo())
-            ASSERT_EQ(GetConnectionStringPort(addressInfo.getConnectionString()).value_or(port), port) << addressInfo.getConnectionString();
+            ASSERT_EQ(utils::ConnectionStringFields::parse(addressInfo.getConnectionString()).port.value_or(port), port) << addressInfo.getConnectionString();
     }
 
     ASSERT_TRUE(instance.addDevice(discovered.getConnectionString()).assigned());

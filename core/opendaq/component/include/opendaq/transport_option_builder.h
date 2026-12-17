@@ -27,7 +27,7 @@ BEGIN_NAMESPACE_OPENDAQ
 /*!
  * @brief Builds a transport option.
  *
- * The id is given when the builder is created and cannot be changed. The other fields default to port 0,
+ * The id is given when the builder is created and cannot be changed. The other fields default to port -1,
  * SecurityMode::None, no client certificate required and an empty description.
  */
 DECLARE_OPENDAQ_INTERFACE(ITransportOptionBuilder, IBaseObject)
@@ -35,7 +35,8 @@ DECLARE_OPENDAQ_INTERFACE(ITransportOptionBuilder, IBaseObject)
     /*!
      * @brief Builds a transport option from the values set on the builder.
      * @param[out] transportOption The built option.
-     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the id is null or empty, or the security mode is not valid.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the id is not a non-empty string of ASCII letters, digits, `_` and `-`,
+     * the port is not between -1 and 65535, or the security mode is not valid.
      */
     virtual ErrCode INTERFACE_FUNC build(ITransportOption** transportOption) = 0;
 
@@ -48,8 +49,8 @@ DECLARE_OPENDAQ_INTERFACE(ITransportOptionBuilder, IBaseObject)
     // [returnSelf]
     /*!
      * @brief Sets the port of the option.
-     * @param port The default port on a component type, the served port on a server capability; 0 for a carrier
-     * without ports.
+     * @param port The default port on a component type, the served port on a server capability; -1 for an
+     * option without a port.
      */
     virtual ErrCode INTERFACE_FUNC setPort(Int port) = 0;
 
@@ -108,7 +109,7 @@ DECLARE_OPENDAQ_INTERFACE(ITransportOptionBuilder, IBaseObject)
 
 /*!
  * @brief Creates a transport option builder with the default values of the fields other than the id.
- * @param id The id of the option, unique within a component type (e.g. "plain", "tls"). Must not be empty.
+ * @param id The id of the option, unique within a component type (e.g. "plain", "tls")
  */
 OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(
     LIBRARY_FACTORY, TransportOptionBuilder, ITransportOptionBuilder,

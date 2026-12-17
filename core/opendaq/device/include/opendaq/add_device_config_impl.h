@@ -16,13 +16,11 @@
 #pragma once
 #include <opendaq/add_device_config_ptr.h>
 #include <opendaq/add_device_config_private.h>
-#include <opendaq/transport_option_ptr.h>
-#include <opendaq/transport_option_impl.h>
 #include <opendaq/device_type_ptr.h>
-#include <opendaq/server_capability_ptr.h>
 #include <opendaq/streaming_type_ptr.h>
+#include <opendaq/device_info_ptr.h>
+#include <opendaq/server_capability_ptr.h>
 #include <coreobjects/property_object_impl.h>
-#include <functional>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -41,12 +39,13 @@ public:
 
     AddDeviceConfigImpl(const DeviceTypePtr& deviceType,
                         const DictPtr<IString, IStreamingType>& streamingTypes,
-                        const ListPtr<IServerCapability>& capabilities,
-                        Bool scanOnAdd);
+                        Bool scanOnAdd,
+                        const DeviceInfoPtr& deviceInfo = nullptr);
     AddDeviceConfigImpl(const DeviceTypePtr& deviceType, Partial);
 
     // IAddDeviceConfig
     ErrCode INTERFACE_FUNC getDeviceType(IDeviceType** type) override;
+    ErrCode INTERFACE_FUNC getConnectionString(IString** connectionString) override;
     ErrCode INTERFACE_FUNC getTypeConfig(IPropertyObject** config) override;
     ErrCode INTERFACE_FUNC getPrimaryAddressType(AddressType* type) override;
     ErrCode INTERFACE_FUNC setPrimaryAddressType(AddressType type) override;
@@ -54,19 +53,18 @@ public:
     ErrCode INTERFACE_FUNC setScanOnAdd(Bool scanOnAdd) override;
     ErrCode INTERFACE_FUNC getStreamingOptions(IAddStreamingOptions** options) override;
     ErrCode INTERFACE_FUNC getAuthenticationConfig(IAuthenticationConfig** config) override;
-    ErrCode INTERFACE_FUNC getAvailableTransportOptions(IDict** transportOptions) override;
-    ErrCode INTERFACE_FUNC setTransportOption(IString* id) override;
-    ErrCode INTERFACE_FUNC getTransportOption(ITransportOption** transportOption) override;
-    ErrCode INTERFACE_FUNC setPort(Int port) override;
-    ErrCode INTERFACE_FUNC getPort(Int* port) override;
+    ErrCode INTERFACE_FUNC getTransportConfig(IAddTransportConfig** config) override;
 
     // IAddDeviceConfigPrivate
     ErrCode INTERFACE_FUNC bind(IDict* deviceTypes, IDict* streamingTypes, IAddDeviceConfig** bound) override;
     ErrCode INTERFACE_FUNC setRemote(Bool remote) override;
     ErrCode INTERFACE_FUNC getRemote(Bool* remote) override;
+    ErrCode INTERFACE_FUNC setConnectionString(IString* connectionString) override;
 
     // IPropertyObject
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
+
+    ErrCode INTERFACE_FUNC updateInternal(ISerializedObject* obj, IBaseObject* context) override;
 
     ErrCode INTERFACE_FUNC serialize(ISerializer* serializer) override;
     ErrCode INTERFACE_FUNC getSerializeId(ConstCharPtr* id) const override;
@@ -77,6 +75,7 @@ public:
                                    const DictPtr<IString, IDeviceType>& deviceTypes,
                                    const DictPtr<IString, IStreamingType>& streamingTypes,
                                    Bool scanOnAdd);
+    static StringPtr selectConnectionString(const DeviceTypePtr& deviceType, const DeviceInfoPtr& deviceInfo);
 
 protected:
     ErrCode serializeCustomValues(ISerializer* serializer, bool forUpdate) override;
@@ -86,23 +85,7 @@ protected:
                                    bool forUpdate) override;
 
 private:
-    using StreamingTransportOptions = std::function<DictPtr<IString, ITransportOption>(const StreamingTypePtr&)>;
-
     static bool takesStreamings(const DeviceTypePtr& deviceType);
-
-    // With `source`, the config lists the transport options of `source` that the types know.
-    // Without it, the config lists the options of the types.
-    static AddDeviceConfigPtr BindSaved(const SerializedObjectPtr& saved,
-                                        const DictPtr<IString, IDeviceType>& deviceTypes,
-                                        const DictPtr<IString, IStreamingType>& streamingTypes,
-                                        Bool scanOnAdd,
-                                        const AddDeviceConfigPtr& source);
-
-    void addConfigProperties(const DictPtr<IString, ITransportOption>& transportOptions,
-                             const DictPtr<IString, IStreamingType>& streamingTypes,
-                             const StreamingTransportOptions& streamingOptions,
-                             Bool scanOnAdd);
-
     DeviceTypePtr deviceType;
     // Marked by the server that receives the config - not a property, so it's never serialized nor compared
     Bool remote = False;

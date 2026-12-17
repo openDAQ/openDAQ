@@ -45,8 +45,10 @@ class TestAddDeviceConfig(opendaq_test.TestCase):
         config = instance.create_add_device_config(opendaq.DeviceInfoConfig('dev', 'daqref://device0'))
 
         self.assertEqual(config.device_type.id, 'daqref')
+        self.assertEqual(config.connection_string, 'daqref://device0')
         self.assertIsNotNone(config.type_config)
         self.assertIsNone(config.streaming_options)
+        self.assertIsNone(config.transport_config)
         config.primary_address_type = opendaq.AddressType.IPv6
         self.assertEqual(config.primary_address_type, opendaq.AddressType.IPv6)
         config.scan_on_add = False
@@ -64,27 +66,20 @@ class TestAddDeviceConfig(opendaq_test.TestCase):
         self.assertEqual(options.streaming_type, 'OpenDAQNativeStreaming')
         self.assertEqual(options.streaming_config.streaming_type.id, 'OpenDAQNativeStreaming')
         self.assertIsNotNone(options.streaming_config.type_config)
+        self.assertEqual(options.streaming_config.connection_string, '')
+        self.assertIsNotNone(options.streaming_config.transport_config)
         options.streaming_topology = opendaq.StreamingTopology.MinHops
         self.assertEqual(options.streaming_topology, opendaq.StreamingTopology.MinHops)
 
-    def test_port_without_transport_options(self):
+    def test_transport_config(self):
         instance = opendaq.Instance()
-        config = instance.create_add_device_config(opendaq.DeviceInfoConfig('dev', 'daq.opcua://127.0.0.1'))
+        transport_config = instance.create_add_device_config(opendaq.DeviceInfoConfig('dev', 'daq.nd://127.0.0.1')).transport_config
 
-        self.assertEqual(len(config.device_type.available_transport_options), 0)
-        self.assertEqual(len(config.available_transport_options), 0)
-        self.assertIsNone(config.transport_option)
-        self.assertEqual(config.port, 4840)
-        config.port = 7500
-        self.assertEqual(config.port, 7500)
-        self.assertEqual(config.type_config.get_property_value('Port'), 7500)
-
-        streaming_config = config.streaming_options.available_streaming_configs['OpenDAQLTStreaming']
-        self.assertEqual(len(streaming_config.available_transport_options), 0)
-        self.assertIsNone(streaming_config.transport_option)
-        self.assertEqual(streaming_config.port, 7414)
-        streaming_config.port = 7600
-        self.assertEqual(streaming_config.port, 7600)
+        self.assertIn('ws', transport_config.available_transport_options.keys())
+        transport_config.transport_option = 'ws'
+        self.assertEqual(transport_config.transport_option.id, 'ws')
+        transport_config.port = 7500
+        self.assertEqual(transport_config.port, 7500)
 
 class TestTransportOption(opendaq_test.TestCase):
 
@@ -112,7 +107,7 @@ class TestTransportOption(opendaq_test.TestCase):
 
     def test_builder_defaults(self):
         option = opendaq.TransportOptionBuilder('serial').build()
-        self.assertEqual(option.port, 0)
+        self.assertEqual(option.port, -1)
         # SecurityMode.None cannot be written in Python: None is a keyword
         self.assertEqual(option.security_mode, getattr(opendaq.SecurityMode, 'None'))
         self.assertFalse(option.certificate_required)

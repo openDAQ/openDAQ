@@ -148,7 +148,7 @@ protected:
 
     static StringPtr selectedStreamingType(const AddDeviceConfigPtr& config)
     {
-        return config.getStreamingOptions().asPtr<IPropertyObject>().getPropertyValue("StreamingType");
+        return config.getStreamingOptions().getPropertyValue("StreamingType");
     }
 
     static std::string serialize(const PropertyObjectPtr& obj)

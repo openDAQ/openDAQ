@@ -28,10 +28,10 @@
 
 BEGIN_NAMESPACE_OPENDAQ
 
-class TransportOptionImpl final : public GenericPropertyObjectImpl<IPropertyObject, ITransportOption>
+class TransportOptionImpl final : public GenericPropertyObjectImpl<ITransportOption>
 {
 public:
-    using Super = GenericPropertyObjectImpl<IPropertyObject, ITransportOption>;
+    using Super = GenericPropertyObjectImpl<ITransportOption>;
 
     TransportOptionImpl();
     explicit TransportOptionImpl(ITransportOptionBuilder* builder);
@@ -47,6 +47,12 @@ public:
     static ErrCode Deserialize(ISerializedObject* serialized, IBaseObject* context, IFunction* factoryCallback, IBaseObject** obj);
 
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
+
+    // IInspectable
+    ErrCode INTERFACE_FUNC getInterfaceIds(SizeT* idCount, IntfID** ids) override
+    {
+        return Super::getNestableInterfaceIds(idCount, ids);
+    }
 };
 
 namespace nested_transport_options

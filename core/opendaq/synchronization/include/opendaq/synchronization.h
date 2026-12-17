@@ -20,8 +20,14 @@
 #include <opendaq/sync_interface.h>
 #include <coretypes/stringobject.h>
 #include <coretypes/dictobject.h>
+#include <coreobjects/property_object.h>
 
 BEGIN_NAMESPACE_OPENDAQ
+
+/*#
+ * [interfaceLibrary(IPropertyObject, "coreobjects")]
+ * [interfaceSmartPtr(IPropertyObject, GenericPropertyObjectPtr, "<coreobjects/property_object_ptr.h>")]
+ */
 
 /*!
  * @ingroup opendaq_synchronization_path
@@ -35,7 +41,7 @@ BEGIN_NAMESPACE_OPENDAQ
  * The device holds it as the hidden property "daqSynchronization". IDevice::getSynchronization
  * returns null when the device is not clocked.
  */
-DECLARE_OPENDAQ_INTERFACE(ISynchronization, IBaseObject)
+DECLARE_OPENDAQ_INTERFACE(ISynchronization, IPropertyObject)
 {
     /*!
      * @brief Gets all synchronization interfaces registered with this synchronization.

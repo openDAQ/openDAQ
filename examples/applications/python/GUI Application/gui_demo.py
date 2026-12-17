@@ -1439,9 +1439,6 @@ class App(tk.Tk):
         if synchronization is None:
             return
 
-        if daq.IPropertyObject.can_cast_from(synchronization):
-            synchronization = daq.IPropertyObject.cast_from(synchronization)
-
         SynchronizationDialog(self, node, synchronization, self.context).show()
 
     # MARK: - Other

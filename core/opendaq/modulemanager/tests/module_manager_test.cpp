@@ -1256,7 +1256,7 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceChecksConfigBeforeConnecting)
     const auto createWith = [&utils, &config](const char* connectionString, const ComponentPtr& owner)
     {
         DevicePtr device;
-        const ErrCode errCode = utils->createDevice(&device, String(connectionString), owner, config.asPtr<IPropertyObject>());
+        const ErrCode errCode = utils->createDevice(&device, String(connectionString), owner, config);
         daqClearErrorInfo();
         return errCode;
     };
@@ -1311,7 +1311,7 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceResolvesSmartForConfigType)
     ASSERT_EQ(module->createdConnectionStrings, List<IString>("extdev://extdev1"));
 
     DevicePtr device;
-    ASSERT_EQ(utils->createDevice(&device, String("daq://m_smart"), parent, create(deviceInfo("unlinked://")).asPtr<IPropertyObject>()),
+    ASSERT_EQ(utils->createDevice(&device, String("daq://m_smart"), parent, create(deviceInfo("unlinked://"))),
               OPENDAQ_ERR_NOTFOUND);
     daqClearErrorInfo();
 }
@@ -1591,7 +1591,7 @@ TEST_F(ModuleManagerAddConfigTest, CreateStreamingConfig)
     ASSERT_EQ(module->lastTransportOption.getPort(), 7600);
 
     StreamingPtr streaming;
-    ASSERT_EQ(utils->createStreaming(&streaming, String("mockstr://a"), addStreamingConfig.asPtr<IPropertyObject>(), nullptr),
+    ASSERT_EQ(utils->createStreaming(&streaming, String("mockstr://a"), addStreamingConfig, nullptr),
               OPENDAQ_ERR_INVALIDPARAMETER);
     daqClearErrorInfo();
 }

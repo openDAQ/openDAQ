@@ -116,7 +116,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, AddDeviceSucceedsWithProviderSupplie
 
     const auto config = instance.createAddDeviceConfig(DeviceInfo(DeviceConnectionString));
     auto authConfig = config.getAuthenticationConfig();
-    authConfig.asPtr<IPropertyObject>().setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
+    authConfig.setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
 
     DevicePtr device;
     ASSERT_NO_THROW(device = instance.addDevice("", config));
@@ -130,7 +130,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, AddDeviceThrowsWhenProviderSuppliesW
 
     const auto config = instance.createAddDeviceConfig(DeviceInfo(DeviceConnectionString));
     auto authConfig = config.getAuthenticationConfig();
-    authConfig.asPtr<IPropertyObject>().setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
+    authConfig.setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
 
     ASSERT_THROW(instance.addDevice("", config), AuthenticationFailedException);
 }
@@ -141,7 +141,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, AddDeviceThrowsWhenNoProviderRegiste
 
     const auto config = instance.createAddDeviceConfig(DeviceInfo(DeviceConnectionString));
     auto authConfig = config.getAuthenticationConfig();
-    authConfig.asPtr<IPropertyObject>().setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
+    authConfig.setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
 
     ASSERT_THROW(instance.addDevice("", config), CredentialsRequiredException);
 }
@@ -152,7 +152,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, AddDeviceWithSuppliedCredentialBypas
 
     const auto config = instance.createAddDeviceConfig(DeviceInfo(DeviceConnectionString));
     auto authConfig = config.getAuthenticationConfig();
-    authConfig.asPtr<IPropertyObject>().setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
+    authConfig.setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
     authConfig.setSuppliedCredential(Dict<IString, IString>({{"UserName", "user"}, {"Password", "pass"}}));
 
     DevicePtr device;
@@ -166,7 +166,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, SetSuppliedCredentialThrowsWhenIncom
 
     const auto config = instance.createAddDeviceConfig(DeviceInfo(DeviceConnectionString));
     auto authConfig = config.getAuthenticationConfig();
-    authConfig.asPtr<IPropertyObject>().setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
+    authConfig.setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
 
     // Missing the "Password" field `UserNamePassword` requires - `AuthenticationConfigImpl::setPropertyValue`
     // validates a supplied credential against the selected method's `acceptsCredentials` immediately, right
@@ -181,7 +181,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, AddDeviceThrowsWhenProviderCancels)
 
     const auto config = instance.createAddDeviceConfig(DeviceInfo(DeviceConnectionString));
     auto authConfig = config.getAuthenticationConfig();
-    authConfig.asPtr<IPropertyObject>().setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
+    authConfig.setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
 
     ASSERT_THROW(instance.addDevice("", config), ProviderCancelledException);
 }
@@ -193,7 +193,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, AddDeviceThrowsWhenProviderFailsWith
 
     const auto config = instance.createAddDeviceConfig(DeviceInfo(DeviceConnectionString));
     auto authConfig = config.getAuthenticationConfig();
-    authConfig.asPtr<IPropertyObject>().setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
+    authConfig.setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
 
     ASSERT_THROW(instance.addDevice("", config), GeneralErrorException);
 }
@@ -206,7 +206,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, AddDeviceThrowsWhenProviderSuppliesI
 
     const auto config = instance.createAddDeviceConfig(DeviceInfo(DeviceConnectionString));
     auto authConfig = config.getAuthenticationConfig();
-    authConfig.asPtr<IPropertyObject>().setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
+    authConfig.setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
 
     ASSERT_THROW(instance.addDevice("", config), CredentialsRequiredException);
 }
@@ -229,7 +229,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, AddDeviceConnectsStreamingWithSepara
     const auto config = instance.createAddDeviceConfig(DeviceInfo(DeviceConnectionString));
     config.getStreamingOptions().setStreamingType(StreamingTypeId);
     auto streamingAuthConfig = config.getStreamingOptions().getStreamingConfig().getAuthenticationConfig();
-    streamingAuthConfig.asPtr<IPropertyObject>().setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
+    streamingAuthConfig.setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
     streamingAuthConfig.setSuppliedCredential(Dict<IString, IString>({{"UserName", "user"}, {"Password", "pass"}}));
 
     auto device = instance.addDevice("", config);
@@ -259,7 +259,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, AddStreamingSucceedsWithProviderSupp
 
     const auto streamingConfig = device.createAddStreamingConfig(StreamingConnectionString);
     auto streamingAuthConfig = streamingConfig.getAuthenticationConfig();
-    streamingAuthConfig.asPtr<IPropertyObject>().setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
+    streamingAuthConfig.setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
 
     StreamingPtr streaming;
     ASSERT_NO_THROW(streaming = device.addStreaming("", streamingConfig));
@@ -275,7 +275,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, AddStreamingThrowsWhenProviderSuppli
 
     const auto streamingConfig = device.createAddStreamingConfig(StreamingConnectionString);
     auto streamingAuthConfig = streamingConfig.getAuthenticationConfig();
-    streamingAuthConfig.asPtr<IPropertyObject>().setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
+    streamingAuthConfig.setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
 
     ASSERT_THROW(device.addStreaming("", streamingConfig), AuthenticationFailedException);
 }

@@ -31,12 +31,12 @@
 #include "py_core_types/py_converter.h"
 #include "py_core_objects/py_variant_extractor.h"
 
-PyDaqIntf<daq::IAuthenticationConfig, daq::IBaseObject> declareIAuthenticationConfig(pybind11::module_ m)
+PyDaqIntf<daq::IAuthenticationConfig, daq::IPropertyObject> declareIAuthenticationConfig(pybind11::module_ m)
 {
-    return wrapInterface<daq::IAuthenticationConfig, daq::IBaseObject>(m, "IAuthenticationConfig");
+    return wrapInterface<daq::IAuthenticationConfig, daq::IPropertyObject>(m, "IAuthenticationConfig");
 }
 
-void defineIAuthenticationConfig(pybind11::module_ m, PyDaqIntf<daq::IAuthenticationConfig, daq::IBaseObject> cls)
+void defineIAuthenticationConfig(pybind11::module_ m, PyDaqIntf<daq::IAuthenticationConfig, daq::IPropertyObject> cls)
 {
     cls.doc() = "Carries the authentication settings used for a single connection attempt to a component.";
 

@@ -31,12 +31,12 @@
 #include "py_core_types/py_converter.h"
 #include "py_core_objects/py_variant_extractor.h"
 
-PyDaqIntf<daq::IAddDeviceConfig, daq::IBaseObject> declareIAddDeviceConfig(pybind11::module_ m)
+PyDaqIntf<daq::IAddDeviceConfig, daq::IPropertyObject> declareIAddDeviceConfig(pybind11::module_ m)
 {
-    return wrapInterface<daq::IAddDeviceConfig, daq::IBaseObject>(m, "IAddDeviceConfig");
+    return wrapInterface<daq::IAddDeviceConfig, daq::IPropertyObject>(m, "IAddDeviceConfig");
 }
 
-void defineIAddDeviceConfig(pybind11::module_ m, PyDaqIntf<daq::IAddDeviceConfig, daq::IBaseObject> cls)
+void defineIAddDeviceConfig(pybind11::module_ m, PyDaqIntf<daq::IAddDeviceConfig, daq::IPropertyObject> cls)
 {
     cls.doc() = "The configuration used when adding a device of a Device type.";
 

@@ -378,19 +378,7 @@ inline ErrCode ServerCapabilityConfigImpl::addAddress(IString* address)
 
 inline ErrCode ServerCapabilityConfigImpl::getInterfaceIds(SizeT* idCount, IntfID** ids)
 {
-    OPENDAQ_PARAM_NOT_NULL(idCount);
-
-    *idCount = InterfaceIds::Count() + 1;
-    if (ids == nullptr)
-    {
-        return OPENDAQ_SUCCESS;
-    }
-
-    **ids = IPropertyObject::Id;
-    (*ids)++;
-
-    InterfaceIds::AddInterfaceIds(*ids);
-    return OPENDAQ_SUCCESS;
+    return Super::getNestableInterfaceIds(idCount, ids);
 }
 
 inline ConstCharPtr ServerCapabilityConfigImpl::SerializeId()

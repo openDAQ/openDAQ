@@ -42,6 +42,7 @@ enum class StreamingTopology : EnumType
  * [templated(defaultAliasName: AddStreamingOptionsPtr)]
  * [interfaceSmartPtr(IAddStreamingOptions, GenericAddStreamingOptionsPtr)]
  * [interfaceLibrary(IPropertyObject, "coreobjects")]
+ * [interfaceSmartPtr(IPropertyObject, GenericPropertyObjectPtr, "<coreobjects/property_object_ptr.h>")]
  */
 
 /*!
@@ -58,7 +59,7 @@ enum class StreamingTopology : EnumType
  * The listed configs are created with the options and never removed or replaced.
  * A Streaming type with a reserved ID can't be listed (see `isStreamingTypeIdReserved`).
  */
-DECLARE_OPENDAQ_INTERFACE(IAddStreamingOptions, IBaseObject)
+DECLARE_OPENDAQ_INTERFACE(IAddStreamingOptions, IPropertyObject)
 {
     // [templateType(configs, IString, IAddStreamingConfig)]
     /*!

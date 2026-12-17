@@ -1535,7 +1535,7 @@ TEST_F(ConfigProtocolIntegrationTest, AddDeviceConfigOfNewerServerSurvivesRoundT
 
     const auto config = clientNewer.createAddDeviceConfig(createMirroredDeviceInfo(), "daqmirrored");
     const auto options = config.getStreamingOptions();
-    ASSERT_EQ(options.asPtr<IPropertyObject>().getProperty("StreamingType").getSelectionValues(),
+    ASSERT_EQ(options.getProperty("StreamingType").getSelectionValues(),
               List<IString>("None", "mock_streaming_c", "mock_streaming_b", "new_streaming"));
     ASSERT_EQ(options.getStreamingType(), "new_streaming");
     ASSERT_FALSE(options.getStreamingConfig().assigned());

@@ -1246,19 +1246,7 @@ ErrCode DeviceInfoConfigImpl<TInterface, Interfaces...>::clone(IPropertyObject**
 template <typename TInterface, typename ... Interfaces>
 ErrCode DeviceInfoConfigImpl<TInterface, Interfaces...>::getInterfaceIds(SizeT* idCount, IntfID** ids)
 {
-    OPENDAQ_PARAM_NOT_NULL(idCount);
-
-    *idCount = Super::InterfaceIds::Count() + 1;
-    if (ids == nullptr)
-    {
-        return OPENDAQ_SUCCESS;
-    }
-
-    **ids = IPropertyObject::Id;
-    (*ids)++;
-
-    Super::InterfaceIds::AddInterfaceIds(*ids);
-    return OPENDAQ_SUCCESS;
+    return Super::getNestableInterfaceIds(idCount, ids);
 }
 
 OPENDAQ_REGISTER_DESERIALIZE_FACTORY(DeviceInfoConfigBase)

@@ -34,11 +34,11 @@
 
 BEGIN_NAMESPACE_OPENDAQ
 
-template <typename TInterface = IPropertyObject, typename... Interfaces>
-class GenericSynchronizationImpl : public GenericPropertyObjectImpl<TInterface, ISynchronization, Interfaces...>
+template <typename TInterface = ISynchronization, typename... Interfaces>
+class GenericSynchronizationImpl : public GenericPropertyObjectImpl<TInterface, Interfaces...>
 {
 public:
-    using Super = GenericPropertyObjectImpl<TInterface, ISynchronization, Interfaces...>;
+    using Super = GenericPropertyObjectImpl<TInterface, Interfaces...>;
 
     explicit GenericSynchronizationImpl(const TypeManagerPtr& manager);
 
@@ -51,12 +51,18 @@ public:
 
     // ISerializable
     ErrCode INTERFACE_FUNC getSerializeId(ConstCharPtr* id) const override;
+
+    // IInspectable
+    ErrCode INTERFACE_FUNC getInterfaceIds(SizeT* idCount, IntfID** ids) override
+    {
+        return Super::getNestableInterfaceIds(idCount, ids);
+    }
 };
 
-class SynchronizationImpl : public GenericSynchronizationImpl<IPropertyObject, ISynchronizationPrivate>
+class SynchronizationImpl : public GenericSynchronizationImpl<ISynchronization, ISynchronizationPrivate>
 {
 public:
-    using Super = GenericSynchronizationImpl<IPropertyObject, ISynchronizationPrivate>;
+    using Super = GenericSynchronizationImpl<ISynchronization, ISynchronizationPrivate>;
 
     explicit SynchronizationImpl(const TypeManagerPtr& manager, const StringPtr& deviceId);
 

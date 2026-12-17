@@ -108,17 +108,14 @@ TEST_F(COpendaqDeviceTest, DeviceType)
     const daq::StringPtr prefix = "prefix";
     const auto defaultConfig = daq::PropertyObject();
     defaultConfig.addProperty(daq::StringProperty("foo", "bar"));
-    const auto methods = daq::Dict<daq::IString, daq::IAuthenticationMethod>(
-        {{"none", daq::AuthenticationMethod("none", daq::Dict<daq::IString, daq::ICredentialField>(), "")}});
 
     daqDeviceType* deviceType = nullptr;
-    daqDeviceType_createDeviceTypeWithAuthenticationMethods(&deviceType,
-                                                            (daqString*) id.getObject(),
-                                                            (daqString*) name.getObject(),
-                                                            (daqString*) description.getObject(),
-                                                            (daqPropertyObject*) defaultConfig.getObject(),
-                                                            (daqString*) prefix.getObject(),
-                                                            (daqDict*) methods.getObject());
+    daqDeviceType_createDeviceType(&deviceType,
+                                   (daqString*) id.getObject(),
+                                   (daqString*) name.getObject(),
+                                   (daqString*) description.getObject(),
+                                   (daqPropertyObject*) defaultConfig.getObject(),
+                                   (daqString*) prefix.getObject());
     ASSERT_NE(deviceType, nullptr);
     daqComponentType* componentType = nullptr;
     daqBaseObject_borrowInterface(deviceType, DAQ_COMPONENT_TYPE_INTF_ID, (daqBaseObject**) &componentType);
@@ -143,10 +140,34 @@ TEST_F(COpendaqDeviceTest, DeviceType)
     ASSERT_EQ(daq::PropertyObjectPtr::Adopt((daq::IPropertyObject*) config).getPropertyValue("foo"), "bar");
 
     daqAuthenticationConfig* authConfig = nullptr;
+    ASSERT_EQ(daqComponentType_createAuthenticationConfig(componentType, &authConfig), DAQ_SUCCESS);
+    ASSERT_EQ(authConfig, nullptr);
+
+    daqBaseObject_releaseRef(deviceType);
+}
+
+TEST_F(COpendaqDeviceTest, DeviceTypeAuthenticationMethods)
+{
+    const daq::StringPtr id = "id";
+    const daq::StringPtr prefix = "prefix";
+    const auto method = daq::AuthenticationMethod("none", daq::Dict<daq::IString, daq::ICredentialField>(), "");
+
+    daqComponentTypeBuilder* builder = nullptr;
+    daqComponentTypeBuilder_createDeviceTypeBuilder(&builder);
+    daqComponentTypeBuilder_setId(builder, (daqString*) id.getObject());
+    daqComponentTypeBuilder_setConnectionStringPrefix(builder, (daqString*) prefix.getObject());
+    ASSERT_EQ(daqComponentTypeBuilder_addAuthenticationMethod(builder, (daqAuthenticationMethod*) method.getObject()), DAQ_SUCCESS);
+
+    daqComponentType* componentType = nullptr;
+    daqComponentTypeBuilder_build(builder, &componentType);
+    ASSERT_NE(componentType, nullptr);
+
+    daqAuthenticationConfig* authConfig = nullptr;
     daqComponentType_createAuthenticationConfig(componentType, &authConfig);
     ASSERT_TRUE(daq::AuthenticationConfigPtr::Adopt((daq::IAuthenticationConfig*) authConfig).getAvailableAuthenticationMethods().hasKey("none"));
 
-    daqBaseObject_releaseRef(deviceType);
+    daqBaseObject_releaseRef(componentType);
+    daqBaseObject_releaseRef(builder);
 }
 
 TEST_F(COpendaqDeviceTest, DeviceKind)

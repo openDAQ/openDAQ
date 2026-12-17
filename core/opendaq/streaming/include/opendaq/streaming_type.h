@@ -88,30 +88,6 @@ OPENDAQ_DECLARE_CLASS_FACTORY(
     IPropertyObject*, defaultConfig
 )
 
-/*!
- * @brief Creates a Streaming type object, with the id, name, description, prefix, defaultConfig and
- * the supported authentication methods.
- * @param id The unique type ID of the Streaming.
- * @param name The name of the Streaming. Eg. OpenDAQNativeStreaming.
- * @param description A short description of the Streaming and its behaviour.
- * @param prefix The prefix of the connection string used to add this streaming connection to a device.
- * @param defaultConfig The property object, to be cloned and returned, each time user creates default
- * configuration object. This way each instance of the Streaming has its own configuration object.
- * @param supportedAuthenticationMethods The authentication methods this streaming type supports authenticating with, keyed
- * by their own id. The first entry, in dict iteration order, is the one a built `IAuthenticationConfig` starts out selected on.
- *
- * A linked device type can be set only through the streaming type builder (`setLinkedDeviceType`).
- */
-OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(
-    LIBRARY_FACTORY, StreamingTypeWithAuthenticationMethods, IStreamingType,
-    IString*, id,
-    IString*, name,
-    IString*, description,
-    IString*, prefix,
-    IPropertyObject*, defaultConfig,
-    IDict*, supportedAuthenticationMethods
-)
-
 /*!@}*/
 
 END_NAMESPACE_OPENDAQ

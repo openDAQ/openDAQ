@@ -72,9 +72,16 @@ inline DeviceTypePtr DeviceTypeWithAuthenticationMethods(const StringPtr& id,
                                                          const DictPtr<IString, IAuthenticationMethod>& supportedAuthenticationMethods,
                                                          const PropertyObjectPtr& defaultConfig = PropertyObject())
 {
-    DeviceTypePtr obj(
-        DeviceTypeWithAuthenticationMethods_Create(id, name, description, defaultConfig, prefix, supportedAuthenticationMethods));
-    return obj;
+    auto builder = DeviceTypeBuilder()
+                       .setId(id)
+                       .setName(name)
+                       .setDescription(description)
+                       .setConnectionStringPrefix(prefix)
+                       .setDefaultConfig(defaultConfig);
+    for (const auto& [_, method] : supportedAuthenticationMethods)
+        builder.addAuthenticationMethod(method);
+
+    return builder.build();
 }
 
 /*!

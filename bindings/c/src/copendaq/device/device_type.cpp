@@ -39,11 +39,3 @@ daqErrCode daqDeviceType_createDeviceType(daqDeviceType** obj, daqString* id, da
     *obj = reinterpret_cast<daqDeviceType*>(ptr);
     return err;
 }
-
-daqErrCode daqDeviceType_createDeviceTypeWithAuthenticationMethods(daqDeviceType** obj, daqString* id, daqString* name, daqString* description, daqPropertyObject* defaultConfig, daqString* prefix, daqDict* supportedAuthenticationMethods)
-{
-    daq::IDeviceType* ptr = nullptr;
-    daqErrCode err = daq::createDeviceTypeWithAuthenticationMethods(&ptr, reinterpret_cast<daq::IString*>(id), reinterpret_cast<daq::IString*>(name), reinterpret_cast<daq::IString*>(description), reinterpret_cast<daq::IPropertyObject*>(defaultConfig), reinterpret_cast<daq::IString*>(prefix), reinterpret_cast<daq::IDict*>(supportedAuthenticationMethods));
-    *obj = reinterpret_cast<daqDeviceType*>(ptr);
-    return err;
-}

@@ -6088,7 +6088,7 @@ TEST_F(NativeDeviceModulesRemoteAddTest, AddDevicesWithoutConfig)
     connect();
     const auto connectionArgs = Dict<IString, IPropertyObject>({{PasswordDevice::ConnectionString, nullptr}});
     // addDevices fails as a whole with a general error - the device's own code is in its error codes
-    testAddAsksOnlySupportingProvider<GeneralException>([&] { serverDevice.addDevices(connectionArgs); });
+    testAddAsksOnlySupportingProvider<GeneralErrorException>([&] { serverDevice.addDevices(connectionArgs); });
 }
 
 TEST_F(NativeDeviceModulesRemoteAddTest, AddByCalledFunction)

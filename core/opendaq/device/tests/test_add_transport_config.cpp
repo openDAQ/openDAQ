@@ -50,6 +50,7 @@ protected:
     static void expectPortSet(const AddTransportConfigPtr& config, bool portSet)
     {
         ASSERT_EQ(IsExplicit(config, "Port"), portSet);
+        ASSERT_EQ(static_cast<bool>(config.asPtr<IAddTransportConfigPrivate>().getPortExplicit()), portSet);
     }
 
     static void expectTransportOptionSet(const AddTransportConfigPtr& config, bool optionSet)

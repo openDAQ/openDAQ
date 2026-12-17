@@ -35,6 +35,7 @@ public:
     ErrCode INTERFACE_FUNC getConfig(IPropertyObject** config) override;
     ErrCode INTERFACE_FUNC getTransportOption(ITransportOption** transportOption) override;
     ErrCode INTERFACE_FUNC getLoginParameters(ILoginParameters** loginParameters) override;
+    ErrCode INTERFACE_FUNC getPortExplicit(Bool* portExplicit) override;
 
 private:
     ComponentTypePtr componentType;
@@ -42,6 +43,7 @@ private:
     PropertyObjectPtr config;
     TransportOptionPtr transportOption;
     LoginParametersPtr loginParameters;
+    Bool portExplicit;
 };
 
 END_NAMESPACE_OPENDAQ

@@ -102,6 +102,7 @@ TEST_F(COpendaqModuleManagerTest, ConnectionParams)
     daqConnectionParamsBuilder_setConfig(builder, (daqPropertyObject*) config.getObject());
     daqConnectionParamsBuilder_setTransportOption(builder, (daqTransportOption*) option.getObject());
     daqConnectionParamsBuilder_setLoginParameters(builder, (daqLoginParameters*) loginParameters.getObject());
+    daqConnectionParamsBuilder_setPortExplicit(builder, True);
 
     daqConnectionParams* params = nullptr;
     ASSERT_EQ(daqConnectionParamsBuilder_build(builder, &params), DAQ_SUCCESS);
@@ -126,6 +127,10 @@ TEST_F(COpendaqModuleManagerTest, ConnectionParams)
     daqLoginParameters* paramsLoginParameters = nullptr;
     daqConnectionParams_getLoginParameters(params, &paramsLoginParameters);
     ASSERT_EQ(daq::LoginParametersPtr::Adopt((daq::ILoginParameters*) paramsLoginParameters), loginParameters);
+
+    daqBool paramsPortExplicit = False;
+    daqConnectionParams_getPortExplicit(params, &paramsPortExplicit);
+    ASSERT_TRUE(paramsPortExplicit);
 }
 
 TEST_F(COpendaqModuleManagerTest, CreateDevice2AndCreateStreaming2)

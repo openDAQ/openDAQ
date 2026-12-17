@@ -386,16 +386,17 @@ class AddConfigDialog(Dialog):
         if option is None:
             type_config = config.type_config
             port = helpers.port_override(type_config)
-            set_port = lambda value: type_config.set_property_value('Port', value)
+            set_port = lambda text: type_config.set_property_value('Port', parse_port(text))
         else:
-            card.combo('Transport', [o.id for o in helpers.transport_options(config)], option.id,
+            transport = helpers.transport_of(config)
+            card.combo('Transport', [o.id for o in helpers.transport_options(transport)], option.id,
                        lambda v: self.transport_changed(key, config, v))
             text, color = SECURITY_TEXT[option.security_mode.name]
             card.value('Security', text, color, option.description)
             if option.certificate_required:
                 card.note('Needs a client certificate, entered under login')
-            port = helpers.connection_port(self.p) if key == 'device' else helpers.port_of(config)
-            set_port = lambda value: setattr(config, 'port', value)
+            port = helpers.port_of(config)
+            set_port = lambda text: setattr(transport, 'port', parse_port(text) if text.strip() else -1)
 
         if port is not None:
             text = self.port_errors.get(key, str(port))
@@ -407,11 +408,8 @@ class AddConfigDialog(Dialog):
         label = self.port_notes.get(key)
         if label is None:
             return
-        actual = helpers.connection_port(self.p) if key == 'device' else None
         if key in self.port_errors:
             label.configure(text='Not a port: a number from 1 to 65535', foreground=RED)
-        elif actual is not None and str(actual) != text.strip():
-            label.configure(text=f'Connects on {actual}, the port in the address', foreground=AMBER)
         else:
             label.grid_remove()
             return
@@ -657,13 +655,13 @@ class AddConfigDialog(Dialog):
         self.refresh()
 
     def transport_changed(self, key, config, name):
-        config.transport_option = name
+        helpers.transport_of(config).transport_option = name
         self.port_errors.pop(key, None)
         self.refresh()
 
     def port_changed(self, key, set_port, text):
         try:
-            set_port(parse_port(text))
+            set_port(text)
             self.port_errors.pop(key, None)
         except (ValueError, RuntimeError):
             self.port_errors[key] = text

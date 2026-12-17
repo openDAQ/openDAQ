@@ -132,8 +132,16 @@ def option_ports(options):
     return {o.id: int(o.port) for o in options}
 
 
+def transport_of(config):
+    try:
+        return config.transport_config if config is not None else None
+    except Exception:
+        return None
+
+
 def selected_option(config):
-    return config.transport_option if transport_options(config) else None
+    transport = transport_of(config)
+    return transport.transport_option if transport is not None else None
 
 
 def encrypted(option):
@@ -141,11 +149,15 @@ def encrypted(option):
 
 
 def encrypted_option(config):
-    return next((o for o in transport_options(config) if encrypted(o)), None)
+    return next((o for o in transport_options(transport_of(config)) if encrypted(o)), None)
 
 
 def port_of(config):
-    return int(config.port) if transport_options(config) else None
+    transport = transport_of(config)
+    if transport is None:
+        return None
+    port = int(transport.port)
+    return port if port >= 0 else None
 
 
 def port_override(type_config):
@@ -303,27 +315,13 @@ def target_address(p):
     return address_of(p.row.capability, p.cfg.primary_address_type.name)
 
 
-def connection_port(p):
-    option = selected_option(p.cfg)
-    if option is None:
-        return None
-    port = int(p.cfg.port)
-    if port != int(option.port):
-        return port
-    default = transport_options(p.cfg)[0]
-    named = string_port(target_address(p))
-    if option.id == default.id and named is not None and named != int(default.port):
-        return named
-    return int(option.port)
-
-
 def connects_to(p):
     if p.cfg is None:
         return ''
     address = target_address(p)
-    port = connection_port(p)
+    port = port_of(p.cfg)
     if port is not None:
-        return with_port(address, port) if string_port(address) is not None else address
+        return address if address.startswith('daq://') else with_port(address, port)
     if p.row is None or p.row.capability is None:
         return address
     typed_port, default_port = port_override(p.cfg.type_config), port_override(p.row.default_config)
@@ -412,13 +410,13 @@ def copy_choices(source, target):
 
 
 def copy_transport(source, target):
-    option = selected_option(source)
-    if option is None or option.id not in option_ports(transport_options(target)):
+    option, transport = selected_option(source), transport_of(target)
+    if option is None or transport is None or option.id not in option_ports(transport_options(transport)):
         return
-    target.transport_option = option.id
+    transport.transport_option = option.id
     port = port_of(source)
-    if port != int(option.port):
-        target.port = port
+    if port is not None and port != int(option.port):
+        transport.port = port
 
 
 def copy_values(source, target):
@@ -426,7 +424,7 @@ def copy_values(source, target):
         return
     for prop in source.all_properties:
         name = prop.name
-        if name == 'TransportOption' or not target.has_property(name):
+        if name in ('TransportOption', 'TransportConfig') or not target.has_property(name):
             continue
         value = source.get_property_value(name)
         try:
@@ -458,7 +456,7 @@ def add_error(code):
 def add_all(parent, pendings):
     added, errors, args, by_string = {}, {}, {}, {}
     for p in pendings:
-        string = connection_string(p)
+        string = p.cfg.connection_string or connection_string(p)
         if string in args:
             errors[p.name] = f'{string} is in the list twice'
             continue

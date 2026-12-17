@@ -7,6 +7,9 @@
 #include <coretypes/json_serializer_factory.h>
 #include <credential_demo_module/module_dll.h>
 #include <opendaq/credential_provider_factory.h>
+#include <opendaq/authentication_method_factory.h>
+#include <opendaq/device_impl.h>
+#include <opendaq/device_type_factory.h>
 #include <native_streaming_client_module/module_dll.h>
 #include <native_streaming_server_module/module_dll.h>
 #include <opendaq/client_type.h>
@@ -30,6 +33,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <future>
 #include <iomanip>
 #include <thread>
@@ -5729,6 +5733,265 @@ TEST_F(NativeDeviceModulesTest, RemoteAddDeviceWithoutCredentialsIsDeclinedByCmd
     const auto config = CreateSuppliedCredentialConfig(serverDevice, CredentialDemoConnectionString, "UserNamePassword", Dict<IString, IString>());
     ASSERT_THROW(serverDevice.addDevice("", config), CredentialsRequiredException);
     ASSERT_EQ(server.getDevices().getCount(), 0u);
+}
+
+class PasswordDevice : public Device
+{
+public:
+    static constexpr const char* ConnectionString = "daq.password://device";
+
+    PasswordDevice(const ContextPtr& context, const ComponentPtr& parent)
+        : Device(context, parent, "password_device")
+    {
+    }
+
+    static DeviceTypePtr CreateType()
+    {
+        return DeviceTypeBuilder()
+            .setId("PasswordDevice")
+            .setName("PasswordDevice")
+            .setConnectionStringPrefix("daq.password")
+            .addAuthenticationMethod(StandardUserNamePasswordAuthenticationMethod())
+            .build();
+    }
+
+private:
+    DeviceInfoPtr onGetInfo() override
+    {
+        const auto info = DeviceInfo(ConnectionString);
+        info.setDeviceType(CreateType());
+        return info;
+    }
+};
+
+class PasswordDeviceModule : public Module
+{
+public:
+    explicit PasswordDeviceModule(const ContextPtr& context)
+        : Module("PasswordDeviceModule", VersionInfo(1, 0, 0), context, "PasswordDeviceModule")
+    {
+    }
+
+    DictPtr<IString, IDeviceType> onGetAvailableDeviceTypes() override
+    {
+        const auto type = PasswordDevice::CreateType();
+        return Dict<IString, IDeviceType>({{type.getId(), type}});
+    }
+
+    DevicePtr onCreateDevice2(const ComponentPtr& parent, const ConnectionParamsPtr& /*params*/) override
+    {
+        return createWithImplementation<IDevice, PasswordDevice>(context, parent);
+    }
+};
+
+// The server's provider has the credentials, and counts the requests for them
+class NativeDeviceModulesRemoteAddTest : public testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        const auto answer = [this](const StringPtr& method, const BaseObjectPtr& /*params*/) -> BaseObjectPtr
+        {
+            if (method == "getRemoteAddSupported")
+                return Dict<IString, IBaseObject>({{"Supported", Boolean(remoteAddSupported.load())}});
+
+            ++requestCount;
+            return Dict<IString, IBaseObject>({{"Credentials", CredentialDemoUserCredentials()}});
+        };
+        server = test_helpers::instanceBuilder()
+                     .setModulePath("[[none]]")
+                     .setCredentialProvider(FunctionCredentialProvider(Function(answer)))
+                     .build();
+        AddCredentialDemoModule(server);
+        server.getModuleManager().addModule(createWithImplementation<IModule, PasswordDeviceModule>(server.getContext()));
+        addNativeServerModule(server);
+        server.addServer("OpenDAQNativeStreaming", nullptr);
+    }
+
+    void connect()
+    {
+        client = test_helpers::createInstance("[[none]]");
+        serverDevice = AddServerDevice(client, "daq.nd://127.0.0.1");
+    }
+
+    template <typename ExpectedException = CredentialsRequiredException>
+    void testAddAsksOnlySupportingProvider(const std::function<void()>& add)
+    {
+        ASSERT_THROW(add(), ExpectedException);
+        ASSERT_EQ(requestCount, 0);
+        ASSERT_EQ(server.getDevices().getCount(), 0u);
+
+        remoteAddSupported = true;
+        ASSERT_NO_THROW(add());
+        ASSERT_EQ(requestCount, 1);
+        ASSERT_EQ(server.getDevices().getCount(), 1u);
+    }
+
+    void testLoadAsksOnlySupportingProvider(const StringPtr& setup)
+    {
+        client.loadConfiguration(setup);
+        ASSERT_EQ(requestCount, 0);
+        ASSERT_EQ(server.getDevices().getCount(), 0u);
+
+        remoteAddSupported = true;
+        client.loadConfiguration(setup);
+        ASSERT_EQ(requestCount, 1);
+        ASSERT_EQ(server.getDevices().getCount(), 1u);
+    }
+
+    AddDeviceConfigPtr createStreamingConfig() const
+    {
+        const auto config = serverDevice.createAddDeviceConfig(DeviceInfo(CredentialDemoConnectionString));
+        config.getStreamingOptions().setStreamingType("CredentialDemoStreaming");
+        config.getStreamingOptions().getStreamingConfig().getAuthenticationConfig().setAuthenticationMethod("UserNamePassword");
+        return config;
+    }
+
+    SizeT streamingSourceCount() const
+    {
+        return server.getDevices()[0].asPtr<IMirroredDevice>().getStreamingSources().getCount();
+    }
+
+    std::atomic<bool> remoteAddSupported{false};
+    std::atomic<int> requestCount{0};
+    InstancePtr server;
+    InstancePtr client;
+    DevicePtr serverDevice;
+};
+
+TEST_F(NativeDeviceModulesRemoteAddTest, AddDeviceConfig)
+{
+    connect();
+    const auto config = serverDevice.createAddDeviceConfig(DeviceInfo(PasswordDevice::ConnectionString));
+    testAddAsksOnlySupportingProvider([&] { serverDevice.addDevice(PasswordDevice::ConnectionString, config); });
+}
+
+TEST_F(NativeDeviceModulesRemoteAddTest, NoConfig)
+{
+    connect();
+    testAddAsksOnlySupportingProvider([&] { serverDevice.addDevice(PasswordDevice::ConnectionString); });
+}
+
+TEST_F(NativeDeviceModulesRemoteAddTest, LegacyConfig)
+{
+    connect();
+    const auto config = serverDevice.createDefaultAddDeviceConfig();
+    testAddAsksOnlySupportingProvider([&] { serverDevice.addDevice(PasswordDevice::ConnectionString, config); });
+}
+
+TEST_F(NativeDeviceModulesRemoteAddTest, AddDevicesWithoutConfig)
+{
+    connect();
+    const auto connectionArgs = Dict<IString, IPropertyObject>({{PasswordDevice::ConnectionString, nullptr}});
+    // addDevices fails as a whole with a general error - the device's own code is in its error codes
+    testAddAsksOnlySupportingProvider<GeneralException>([&] { serverDevice.addDevices(connectionArgs); });
+}
+
+TEST_F(NativeDeviceModulesRemoteAddTest, AddByCalledFunction)
+{
+    const auto root = server.getRootDevice();
+    root.addProperty(FunctionProperty("AddPasswordDevice", ProcedureInfo()));
+    root.setPropertyValue("AddPasswordDevice", Procedure([this] { server.addDevice(PasswordDevice::ConnectionString); }));
+
+    connect();
+    const ProcedurePtr addPasswordDevice = serverDevice.getPropertyValue("AddPasswordDevice");
+    testAddAsksOnlySupportingProvider([&] { addPasswordDevice(); });
+}
+
+TEST_F(NativeDeviceModulesRemoteAddTest, Streaming)
+{
+    connect();
+    const auto config = createStreamingConfig();
+
+    auto device = serverDevice.addDevice(CredentialDemoConnectionString, config);
+    ASSERT_EQ(requestCount, 0);
+    ASSERT_EQ(streamingSourceCount(), 0u);
+
+    serverDevice.removeDevice(device);
+    remoteAddSupported = true;
+    serverDevice.addDevice(CredentialDemoConnectionString, config);
+    ASSERT_EQ(requestCount, 1);
+    ASSERT_EQ(streamingSourceCount(), 1u);
+}
+
+// The server's own load retries the streaming of a device a remote client added, on a thread that isn't marked
+TEST_F(NativeDeviceModulesRemoteAddTest, StreamingOfRemotelyAddedDeviceOnServerLoad)
+{
+    connect();
+    serverDevice.addDevice(CredentialDemoConnectionString, createStreamingConfig());
+    ASSERT_EQ(requestCount, 0);
+    ASSERT_EQ(streamingSourceCount(), 0u);
+
+    const auto serverSetup = server.saveConfiguration();
+    server.loadConfiguration(serverSetup);
+    ASSERT_EQ(requestCount, 0);
+    ASSERT_EQ(streamingSourceCount(), 0u);
+
+    remoteAddSupported = true;
+    server.loadConfiguration(serverSetup);
+    ASSERT_EQ(requestCount, 1);
+    ASSERT_EQ(streamingSourceCount(), 1u);
+}
+
+TEST_F(NativeDeviceModulesRemoteAddTest, StreamingOfLoadedDevice)
+{
+    connect();
+    const auto config = createStreamingConfig();
+    config.getStreamingOptions().getStreamingConfig().getAuthenticationConfig().setSuppliedCredential(CredentialDemoUserCredentials());
+    const auto device = serverDevice.addDevice(CredentialDemoConnectionString, config);
+    ASSERT_EQ(streamingSourceCount(), 1u);
+    const auto setup = client.saveConfiguration();
+    serverDevice.removeDevice(device);
+
+    client.loadConfiguration(setup);
+    ASSERT_EQ(requestCount, 0);
+    ASSERT_EQ(server.getDevices().getCount(), 1u);
+    ASSERT_EQ(streamingSourceCount(), 0u);
+
+    serverDevice.removeDevice(serverDevice.getDevices()[0]);
+    remoteAddSupported = true;
+    client.loadConfiguration(setup);
+    ASSERT_EQ(requestCount, 1);
+    ASSERT_EQ(streamingSourceCount(), 1u);
+}
+
+TEST_F(NativeDeviceModulesRemoteAddTest, Load)
+{
+    connect();
+    const auto config = CreateSuppliedCredentialConfig(serverDevice, CredentialDemoConnectionString, "UserNamePassword", CredentialDemoUserCredentials());
+    const auto device = serverDevice.addDevice(CredentialDemoConnectionString, config);
+    const auto setup = client.saveConfiguration();
+    const auto serverSetup = server.saveConfiguration();
+    serverDevice.removeDevice(device);
+
+    testLoadAsksOnlySupportingProvider(setup);
+
+    // The server's own load is not a remote one
+    remoteAddSupported = false;
+    server.removeDevice(server.getDevices()[0]);
+    server.loadConfiguration(serverSetup);
+    ASSERT_EQ(requestCount, 2);
+    ASSERT_EQ(server.getDevices().getCount(), 1u);
+}
+
+TEST_F(NativeDeviceModulesRemoteAddTest, LoadOf340Setup)
+{
+    connect();
+    const auto config = serverDevice.createAddDeviceConfig(DeviceInfo(PasswordDevice::ConnectionString));
+    config.getAuthenticationConfig().setSuppliedCredential(CredentialDemoUserCredentials());
+    const auto device = serverDevice.addDevice(PasswordDevice::ConnectionString, config);
+    std::string setup = client.saveConfiguration();
+    serverDevice.removeDevice(device);
+
+    const std::string configKey = "\"ComponentConfig\":";
+    const std::string configOf340 = "\"ComponentConfig\":{\"__type\":\"PropertyObject\",\"propValues\":{"
+                                    "\"Device\":{\"__type\":\"PropertyObject\"},"
+                                    "\"General\":{\"__type\":\"PropertyObject\"},"
+                                    "\"Streaming\":{\"__type\":\"PropertyObject\"}}},\"Replaced\":";
+    for (auto position = setup.find(configKey); position != std::string::npos; position = setup.find(configKey, position + configOf340.size()))
+        setup.replace(position, configKey.size(), configOf340);
+
+    testLoadAsksOnlySupportingProvider(setup);
 }
 
 // The legacy form of a server below protocol 27 has no place for a supplied PIN, so the add fails instead of connecting anonymously

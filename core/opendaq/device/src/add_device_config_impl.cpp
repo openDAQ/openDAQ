@@ -169,7 +169,6 @@ ErrCode AddDeviceConfigImpl::clone(IPropertyObject** cloned)
         auto obj = createWithImplementation<IPropertyObject, AddDeviceConfigImpl>(deviceType, Partial());
         const auto clonedImpl = dynamic_cast<AddDeviceConfigImpl*>(obj.getObject());
         clonedImpl->configureClonedMembers(getCloneParameters());
-        clonedImpl->remote = remote;
         *cloned = obj.detach();
     });
 }
@@ -199,20 +198,6 @@ ErrCode AddDeviceConfigImpl::bind(IDict* deviceTypes, IDict* streamingTypes, IAd
 
         *bound = config.detach();
     });
-}
-
-ErrCode AddDeviceConfigImpl::setRemote(Bool remote)
-{
-    this->remote = remote;
-    return OPENDAQ_SUCCESS;
-}
-
-ErrCode AddDeviceConfigImpl::getRemote(Bool* remote)
-{
-    OPENDAQ_PARAM_NOT_NULL(remote);
-
-    *remote = this->remote;
-    return OPENDAQ_SUCCESS;
 }
 
 ErrCode AddDeviceConfigImpl::setConnectionString(IString* connectionString)

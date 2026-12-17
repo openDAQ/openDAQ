@@ -393,23 +393,6 @@ TEST_F(AddDeviceConfigTest, ConnectionStringOfInfoWithOtherPrefixIsThatOfTypeCap
               "daq://Vendor_00:11:22:33:44:55");
 }
 
-// The remote mark of an add made by a remote client is kept only by the config it was set on
-TEST_F(AddDeviceConfigTest, RemoteMarkIsKeptByCloneButNotByBind)
-{
-    const auto deviceType = createDeviceType(DeviceKind::Mirrored);
-    const auto config = AddDeviceConfig(deviceType, nullptr, true);
-    const auto configPrivate = config.asPtr<IAddDeviceConfigPrivate>();
-    ASSERT_FALSE(configPrivate.getRemote());
-
-    configPrivate.setRemote(true);
-    ASSERT_TRUE(configPrivate.getRemote());
-
-    const AddDeviceConfigPtr cloned = config.asPtr<IPropertyObjectInternal>().clone();
-    ASSERT_TRUE(cloned.asPtr<IAddDeviceConfigPrivate>().getRemote());
-    const auto bound = configPrivate.bind(Dict<IString, IDeviceType>({{"dev", deviceType}}), Dict<IString, IStreamingType>());
-    ASSERT_FALSE(bound.asPtr<IAddDeviceConfigPrivate>().getRemote());
-}
-
 TEST_F(AddDeviceConfigTest, StreamingDefaults)
 {
     const auto config = createMirroredConfig();

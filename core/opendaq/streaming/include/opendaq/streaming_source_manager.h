@@ -34,6 +34,7 @@
 #include <opendaq/search_filter_factory.h>
 #include <opendaq/mirrored_signal_config_ptr.h>
 #include <opendaq/module_manager_utils_ptr.h>
+#include <opendaq/remote_operation_scope.h>
 
 #include <opendaq/mirrored_input_port_config_ptr.h>
 
@@ -102,6 +103,7 @@ private:
 
     StreamingTopology streamingTopology;
     AddressType primaryAddressType;
+    const bool remoteAdd;
     std::atomic<bool> stopped{false};
 };
 
@@ -125,6 +127,7 @@ inline StreamingSourceManager::StreamingSourceManager(const ContextPtr& context,
     , loggerComponent(context.getLogger().getOrAddComponent(fmt::format("StreamingSourceManager({})", ownerDevice.getGlobalId())))
     , streamingTopology(ownerDevice.getAddDeviceConfig().getStreamingOptions().getStreamingTopology())
     , primaryAddressType(ownerDevice.getAddDeviceConfig().getPrimaryAddressType())
+    , remoteAdd(RemoteOperationScope::IsRemote())
 {
     this->context.getOnCoreEvent() += event(this, &StreamingSourceManager::coreEventCallback);
 }
@@ -725,6 +728,7 @@ inline std::pair<StreamingSourceManager::AttachStreamingResult, StreamingPtr> St
             auto errCode = daqTry(
                 [&]()
                 {
+                    const RemoteOperationScope remoteOperationScope(remoteAdd);
                     streaming = managerUtils.createStreaming(connectionString, streamingConfig, device);
                     return OPENDAQ_SUCCESS;
                 });

@@ -57,8 +57,6 @@ public:
 
     // IAddDeviceConfigPrivate
     ErrCode INTERFACE_FUNC bind(IDict* deviceTypes, IDict* streamingTypes, IAddDeviceConfig** bound) override;
-    ErrCode INTERFACE_FUNC setRemote(Bool remote) override;
-    ErrCode INTERFACE_FUNC getRemote(Bool* remote) override;
     ErrCode INTERFACE_FUNC setConnectionString(IString* connectionString) override;
 
     // IPropertyObject
@@ -93,8 +91,6 @@ protected:
 private:
     static bool takesStreamings(const DeviceTypePtr& deviceType);
     DeviceTypePtr deviceType;
-    // Marked by the server that receives the config - not a property, so it's never serialized nor compared
-    Bool remote = False;
 };
 
 END_NAMESPACE_OPENDAQ

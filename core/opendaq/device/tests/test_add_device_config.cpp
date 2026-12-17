@@ -739,6 +739,8 @@ TEST_F(AddDeviceConfigTest, SortAddressInfos)
     ASSERT_EQ(connectionStrings, List<IString>("d", "b", "c", "f", "e", "a"));
 }
 
+// Each case builds a config and changes it, then checks that clearing it matches a fresh one, credentials included,
+// and that a clone keeps the changes
 struct AddConfigClearCase
 {
     std::string name;

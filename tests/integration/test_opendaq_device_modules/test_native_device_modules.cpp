@@ -5764,6 +5764,7 @@ TEST_F(NativeDeviceModulesTest, RemoteAddDeviceAtProtocol26SendsSuppliedCredenti
     ASSERT_TRUE(serverDevice.addDevice(deviceConnectionString, config).assigned());
 }
 
+// Random password, searched for in every save, add-device config and log to catch a leak
 static constexpr const char* SecretSentinel = "Sentinel-5f3e9c1a";
 
 static LoggerPtr FileLogger(const std::string& fileName)
@@ -5842,6 +5843,8 @@ TEST_F(NativeDeviceModulesTest, SuppliedSecretAppearsNowhere)
         ASSERT_EQ(text.find(SecretSentinel), std::string::npos) << source;
 }
 
+// A gateway with three leaves, each with different add-device settings, keeps them after a save and load,
+// with leaves on the current and the previous protocol
 using LeafProtocolVersions = std::array<Int, 3>;
 
 class GatewaySaveLoadTest : public testing::TestWithParam<LeafProtocolVersions>
@@ -6006,8 +6009,466 @@ static std::string LeafProtocolsName(const testing::TestParamInfo<LeafProtocolVe
 
 INSTANTIATE_TEST_SUITE_P(LeafProtocols, GatewaySaveLoadTest, testing::Values(CurrentLeafProtocols, MixedLeafProtocols), LeafProtocolsName);
 
-static const char* GatewaySaveV3404 =
-    R"json({"__type":"Instance","rootDevice":{"gateway":{"__type":"Device","isRootDevice":true,"name":"OpenDAQClient","Dev":{"__type":"Folder","name":"Dev","items":{"leaf7431":{"__type":"Device","__version":{"__type":"VersionInfo","major":3,"minor":40,"patch":4},"isRootDevice":true,"name":"OpenDAQClient","ComponentConfig":{"__type":"PropertyObject","propValues":{"Device":{"__type":"PropertyObject","propValues":{"OpenDAQNativeConfiguration":{"__type":"PropertyObject","propValues":{"TransportLayerConfig":{"__type":"PropertyObject"}}},"OpenDAQNativeStreaming":{"__type":"PropertyObject","propValues":{"TransportLayerConfig":{"__type":"PropertyObject"}}}}},"General":{"__type":"PropertyObject","propValues":{"AutomaticallyConnectStreaming":false}},"Streaming":{"__type":"PropertyObject","propValues":{"OpenDAQNativeStreaming":{"__type":"PropertyObject","propValues":{"TransportLayerConfig":{"__type":"PropertyObject"}}}}}}},"Srv":{"__type":"Folder","name":"Srv","items":{"OpenDAQNativeStreaming":{"__type":"Server","id":"OpenDAQNativeStreaming","name":"OpenDAQNativeStreaming"}}},"connectionString":"daq.nd://127.0.0.1:7431","deviceInfo":{"__type":"DeviceInfo","propValues":{}},"Synchronization":{"__type":"SyncComponent","visible":false,"name":"Synchronization","propValues":{"Interfaces":{"__type":"PropertyObject"}}},"UserLock":{"__type":"UserLock","locked":false},"connectionStatuses":{"__type":"ConnectionStatusContainer","connectionStatuses":{"__type":"Dict","keyIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","valueIntfID":"{5E7D128C-87ED-5FE3-9480-CCB7E7CF8F49}","values":[{"key":"daq.nd://127.0.0.1:7431","value":{"__type":"Enumeration","typeName":"ConnectionStatusType","value":"Connected"}}]},"statusNames":{"__type":"Dict","keyIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","valueIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","values":[{"key":"daq.nd://127.0.0.1:7431","value":"ConfigurationStatus"}]},"messages":{"__type":"Dict","keyIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","valueIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","values":[{"key":"daq.nd://127.0.0.1:7431","value":""}]}}},"leaf7432":{"__type":"Device","__version":{"__type":"VersionInfo","major":3,"minor":40,"patch":4},"isRootDevice":true,"name":"OpenDAQClient","ComponentConfig":{"__type":"PropertyObject","propValues":{"Device":{"__type":"PropertyObject","propValues":{"OpenDAQNativeConfiguration":{"__type":"PropertyObject","propValues":{"Password":"pass","TransportLayerConfig":{"__type":"PropertyObject"},"Username":"user"}},"OpenDAQNativeStreaming":{"__type":"PropertyObject","propValues":{"Password":"pass","TransportLayerConfig":{"__type":"PropertyObject"},"Username":"user"}}}},"General":{"__type":"PropertyObject","propValues":{"Password":"pass","Username":"user"}},"Streaming":{"__type":"PropertyObject","propValues":{"OpenDAQNativeStreaming":{"__type":"PropertyObject","propValues":{"Password":"pass","TransportLayerConfig":{"__type":"PropertyObject"},"Username":"user"}}}}}},"Srv":{"__type":"Folder","name":"Srv","items":{"OpenDAQNativeStreaming":{"__type":"Server","id":"OpenDAQNativeStreaming","name":"OpenDAQNativeStreaming"}}},"connectionString":"daq.nd://127.0.0.1:7432","deviceInfo":{"__type":"DeviceInfo","propValues":{}},"Synchronization":{"__type":"SyncComponent","visible":false,"name":"Synchronization","propValues":{"Interfaces":{"__type":"PropertyObject"}}},"UserLock":{"__type":"UserLock","locked":false},"connectionStatuses":{"__type":"ConnectionStatusContainer","connectionStatuses":{"__type":"Dict","keyIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","valueIntfID":"{5E7D128C-87ED-5FE3-9480-CCB7E7CF8F49}","values":[{"key":"daq.nd://127.0.0.1:7432","value":{"__type":"Enumeration","typeName":"ConnectionStatusType","value":"Connected"}},{"key":"daq.ns://127.0.0.1:7432","value":{"__type":"Enumeration","typeName":"ConnectionStatusType","value":"Connected"}}]},"statusNames":{"__type":"Dict","keyIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","valueIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","values":[{"key":"daq.nd://127.0.0.1:7432","value":"ConfigurationStatus"},{"key":"daq.ns://127.0.0.1:7432","value":"StreamingStatus_OpenDAQNativeStreaming_1"}]},"messages":{"__type":"Dict","keyIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","valueIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","values":[{"key":"daq.nd://127.0.0.1:7432","value":""},{"key":"daq.ns://127.0.0.1:7432","value":""}]}}},"leaf7433":{"__type":"Device","__version":{"__type":"VersionInfo","major":3,"minor":40,"patch":4},"isRootDevice":true,"name":"OpenDAQClient","ComponentConfig":{"__type":"PropertyObject","propValues":{"Device":{"__type":"PropertyObject","propValues":{"OpenDAQNativeConfiguration":{"__type":"PropertyObject","propValues":{"TransportLayerConfig":{"__type":"PropertyObject"}}},"OpenDAQNativeStreaming":{"__type":"PropertyObject","propValues":{"TransportLayerConfig":{"__type":"PropertyObject"}}}}},"General":{"__type":"PropertyObject"},"Streaming":{"__type":"PropertyObject","propValues":{"OpenDAQNativeStreaming":{"__type":"PropertyObject","propValues":{"TransportLayerConfig":{"__type":"PropertyObject"}}}}}}},"Srv":{"__type":"Folder","name":"Srv","items":{"OpenDAQNativeStreaming":{"__type":"Server","id":"OpenDAQNativeStreaming","name":"OpenDAQNativeStreaming"}}},"connectionString":"daq.nd://127.0.0.1:7433","deviceInfo":{"__type":"DeviceInfo","propValues":{}},"Synchronization":{"__type":"SyncComponent","visible":false,"name":"Synchronization","propValues":{"Interfaces":{"__type":"PropertyObject"}}},"UserLock":{"__type":"UserLock","locked":false},"connectionStatuses":{"__type":"ConnectionStatusContainer","connectionStatuses":{"__type":"Dict","keyIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","valueIntfID":"{5E7D128C-87ED-5FE3-9480-CCB7E7CF8F49}","values":[{"key":"daq.nd://127.0.0.1:7433","value":{"__type":"Enumeration","typeName":"ConnectionStatusType","value":"Connected"}},{"key":"daq.ns://127.0.0.1:7433","value":{"__type":"Enumeration","typeName":"ConnectionStatusType","value":"Connected"}}]},"statusNames":{"__type":"Dict","keyIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","valueIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","values":[{"key":"daq.nd://127.0.0.1:7433","value":"ConfigurationStatus"},{"key":"daq.ns://127.0.0.1:7433","value":"StreamingStatus_OpenDAQNativeStreaming_1"}]},"messages":{"__type":"Dict","keyIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","valueIntfID":"{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}","values":[{"key":"daq.nd://127.0.0.1:7433","value":""},{"key":"daq.ns://127.0.0.1:7433","value":""}]}}}}},"Srv":{"__type":"Folder","name":"Srv","items":{"OpenDAQNativeStreaming":{"__type":"Server","id":"OpenDAQNativeStreaming","name":"OpenDAQNativeStreaming"}}},"connectionString":"daq.root://default_client","deviceInfo":{"__type":"DeviceInfo","propValues":{}},"Synchronization":{"__type":"SyncComponent","visible":false,"name":"Synchronization","propValues":{"Interfaces":{"__type":"PropertyObject"}}},"UserLock":{"__type":"UserLock","locked":false}}}})json";
+static const char* GatewaySaveV3404 = R"json({
+    "__type": "Instance",
+    "rootDevice": {
+        "gateway": {
+            "__type": "Device",
+            "isRootDevice": true,
+            "name": "OpenDAQClient",
+            "Dev": {
+                "__type": "Folder",
+                "name": "Dev",
+                "items": {
+                    "leaf7431": {
+                        "__type": "Device",
+                        "__version": {
+                            "__type": "VersionInfo",
+                            "major": 3,
+                            "minor": 40,
+                            "patch": 4
+                        },
+                        "isRootDevice": true,
+                        "name": "OpenDAQClient",
+                        "ComponentConfig": {
+                            "__type": "PropertyObject",
+                            "propValues": {
+                                "Device": {
+                                    "__type": "PropertyObject",
+                                    "propValues": {
+                                        "OpenDAQNativeConfiguration": {
+                                            "__type": "PropertyObject",
+                                            "propValues": {
+                                                "TransportLayerConfig": {
+                                                    "__type": "PropertyObject"
+                                                }
+                                            }
+                                        },
+                                        "OpenDAQNativeStreaming": {
+                                            "__type": "PropertyObject",
+                                            "propValues": {
+                                                "TransportLayerConfig": {
+                                                    "__type": "PropertyObject"
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "General": {
+                                    "__type": "PropertyObject",
+                                    "propValues": {
+                                        "AutomaticallyConnectStreaming": false
+                                    }
+                                },
+                                "Streaming": {
+                                    "__type": "PropertyObject",
+                                    "propValues": {
+                                        "OpenDAQNativeStreaming": {
+                                            "__type": "PropertyObject",
+                                            "propValues": {
+                                                "TransportLayerConfig": {
+                                                    "__type": "PropertyObject"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        "Srv": {
+                            "__type": "Folder",
+                            "name": "Srv",
+                            "items": {
+                                "OpenDAQNativeStreaming": {
+                                    "__type": "Server",
+                                    "id": "OpenDAQNativeStreaming",
+                                    "name": "OpenDAQNativeStreaming"
+                                }
+                            }
+                        },
+                        "connectionString": "daq.nd://127.0.0.1:7431",
+                        "deviceInfo": {
+                            "__type": "DeviceInfo",
+                            "propValues": {}
+                        },
+                        "Synchronization": {
+                            "__type": "SyncComponent",
+                            "visible": false,
+                            "name": "Synchronization",
+                            "propValues": {
+                                "Interfaces": {
+                                    "__type": "PropertyObject"
+                                }
+                            }
+                        },
+                        "UserLock": {
+                            "__type": "UserLock",
+                            "locked": false
+                        },
+                        "connectionStatuses": {
+                            "__type": "ConnectionStatusContainer",
+                            "connectionStatuses": {
+                                "__type": "Dict",
+                                "keyIntfID": "{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}",
+                                "valueIntfID": "{5E7D128C-87ED-5FE3-9480-CCB7E7CF8F49}",
+                                "values": [
+                                    {
+                                        "key": "daq.nd://127.0.0.1:7431",
+                                        "value": {
+                                            "__type": "Enumeration",
+                                            "typeName": "ConnectionStatusType",
+                                            "value": "Connected"
+                                        }
+                                    }
+                                ]
+                            },
+                            "statusNames": {
+                                "__type": "Dict",
+                                "keyIntfID": "{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}",
+                                "valueIntfID": "{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}",
+                                "values": [
+                                    {
+                                        "key": "daq.nd://127.0.0.1:7431",
+                                        "value": "ConfigurationStatus"
+                                    }
+                                ]
+                            },
+                            "messages": {
+                                "__type": "Dict",
+                                "keyIntfID": "{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}",
+                                "valueIntfID": "{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}",
+                                "values": [
+                                    {
+                                        "key": "daq.nd://127.0.0.1:7431",
+                                        "value": ""
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    "leaf7432": {
+                        "__type": "Device",
+                        "__version": {
+                            "__type": "VersionInfo",
+                            "major": 3,
+                            "minor": 40,
+                            "patch": 4
+                        },
+                        "isRootDevice": true,
+                        "name": "OpenDAQClient",
+                        "ComponentConfig": {
+                            "__type": "PropertyObject",
+                            "propValues": {
+                                "Device": {
+                                    "__type": "PropertyObject",
+                                    "propValues": {
+                                        "OpenDAQNativeConfiguration": {
+                                            "__type": "PropertyObject",
+                                            "propValues": {
+                                                "Password": "pass",
+                                                "TransportLayerConfig": {
+                                                    "__type": "PropertyObject"
+                                                },
+                                                "Username": "user"
+                                            }
+                                        },
+                                        "OpenDAQNativeStreaming": {
+                                            "__type": "PropertyObject",
+                                            "propValues": {
+                                                "Password": "pass",
+                                                "TransportLayerConfig": {
+                                                    "__type": "PropertyObject"
+                                                },
+                                                "Username": "user"
+                                            }
+                                        }
+                                    }
+                                },
+                                "General": {
+                                    "__type": "PropertyObject",
+                                    "propValues": {
+                                        "Password": "pass",
+                                        "Username": "user"
+                                    }
+                                },
+                                "Streaming": {
+                                    "__type": "PropertyObject",
+                                    "propValues": {
+                                        "OpenDAQNativeStreaming": {
+                                            "__type": "PropertyObject",
+                                            "propValues": {
+                                                "Password": "pass",
+                                                "TransportLayerConfig": {
+                                                    "__type": "PropertyObject"
+                                                },
+                                                "Username": "user"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        "Srv": {
+                            "__type": "Folder",
+                            "name": "Srv",
+                            "items": {
+                                "OpenDAQNativeStreaming": {
+                                    "__type": "Server",
+                                    "id": "OpenDAQNativeStreaming",
+                                    "name": "OpenDAQNativeStreaming"
+                                }
+                            }
+                        },
+                        "connectionString": "daq.nd://127.0.0.1:7432",
+                        "deviceInfo": {
+                            "__type": "DeviceInfo",
+                            "propValues": {}
+                        },
+                        "Synchronization": {
+                            "__type": "SyncComponent",
+                            "visible": false,
+                            "name": "Synchronization",
+                            "propValues": {
+                                "Interfaces": {
+                                    "__type": "PropertyObject"
+                                }
+                            }
+                        },
+                        "UserLock": {
+                            "__type": "UserLock",
+                            "locked": false
+                        },
+                        "connectionStatuses": {
+                            "__type": "ConnectionStatusContainer",
+                            "connectionStatuses": {
+                                "__type": "Dict",
+                                "keyIntfID": "{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}",
+                                "valueIntfID": "{5E7D128C-87ED-5FE3-9480-CCB7E7CF8F49}",
+                                "values": [
+                                    {
+                                        "key": "daq.nd://127.0.0.1:7432",
+                                        "value": {
+                                            "__type": "Enumeration",
+                                            "typeName": "ConnectionStatusType",
+                                            "value": "Connected"
+                                        }
+                                    },
+                                    {
+                                        "key": "daq.ns://127.0.0.1:7432",
+                                        "value": {
+                                            "__type": "Enumeration",
+                                            "typeName": "ConnectionStatusType",
+                                            "value": "Connected"
+                                        }
+                                    }
+                                ]
+                            },
+                            "statusNames": {
+                                "__type": "Dict",
+                                "keyIntfID": "{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}",
+                                "valueIntfID": "{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}",
+                                "values": [
+                                    {
+                                        "key": "daq.nd://127.0.0.1:7432",
+                                        "value": "ConfigurationStatus"
+                                    },
+                                    {
+                                        "key": "daq.ns://127.0.0.1:7432",
+                                        "value": "StreamingStatus_OpenDAQNativeStreaming_1"
+                                    }
+                                ]
+                            },
+                            "messages": {
+                                "__type": "Dict",
+                                "keyIntfID": "{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}",
+                                "valueIntfID": "{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}",
+                                "values": [
+                                    {
+                                        "key": "daq.nd://127.0.0.1:7432",
+                                        "value": ""
+                                    },
+                                    {
+                                        "key": "daq.ns://127.0.0.1:7432",
+                                        "value": ""
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    "leaf7433": {
+                        "__type": "Device",
+                        "__version": {
+                            "__type": "VersionInfo",
+                            "major": 3,
+                            "minor": 40,
+                            "patch": 4
+                        },
+                        "isRootDevice": true,
+                        "name": "OpenDAQClient",
+                        "ComponentConfig": {
+                            "__type": "PropertyObject",
+                            "propValues": {
+                                "Device": {
+                                    "__type": "PropertyObject",
+                                    "propValues": {
+                                        "OpenDAQNativeConfiguration": {
+                                            "__type": "PropertyObject",
+                                            "propValues": {
+                                                "TransportLayerConfig": {
+                                                    "__type": "PropertyObject"
+                                                }
+                                            }
+                                        },
+                                        "OpenDAQNativeStreaming": {
+                                            "__type": "PropertyObject",
+                                            "propValues": {
+                                                "TransportLayerConfig": {
+                                                    "__type": "PropertyObject"
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "General": {
+                                    "__type": "PropertyObject"
+                                },
+                                "Streaming": {
+                                    "__type": "PropertyObject",
+                                    "propValues": {
+                                        "OpenDAQNativeStreaming": {
+                                            "__type": "PropertyObject",
+                                            "propValues": {
+                                                "TransportLayerConfig": {
+                                                    "__type": "PropertyObject"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        "Srv": {
+                            "__type": "Folder",
+                            "name": "Srv",
+                            "items": {
+                                "OpenDAQNativeStreaming": {
+                                    "__type": "Server",
+                                    "id": "OpenDAQNativeStreaming",
+                                    "name": "OpenDAQNativeStreaming"
+                                }
+                            }
+                        },
+                        "connectionString": "daq.nd://127.0.0.1:7433",
+                        "deviceInfo": {
+                            "__type": "DeviceInfo",
+                            "propValues": {}
+                        },
+                        "Synchronization": {
+                            "__type": "SyncComponent",
+                            "visible": false,
+                            "name": "Synchronization",
+                            "propValues": {
+                                "Interfaces": {
+                                    "__type": "PropertyObject"
+                                }
+                            }
+                        },
+                        "UserLock": {
+                            "__type": "UserLock",
+                            "locked": false
+                        },
+                        "connectionStatuses": {
+                            "__type": "ConnectionStatusContainer",
+                            "connectionStatuses": {
+                                "__type": "Dict",
+                                "keyIntfID": "{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}",
+                                "valueIntfID": "{5E7D128C-87ED-5FE3-9480-CCB7E7CF8F49}",
+                                "values": [
+                                    {
+                                        "key": "daq.nd://127.0.0.1:7433",
+                                        "value": {
+                                            "__type": "Enumeration",
+                                            "typeName": "ConnectionStatusType",
+                                            "value": "Connected"
+                                        }
+                                    },
+                                    {
+                                        "key": "daq.ns://127.0.0.1:7433",
+                                        "value": {
+                                            "__type": "Enumeration",
+                                            "typeName": "ConnectionStatusType",
+                                            "value": "Connected"
+                                        }
+                                    }
+                                ]
+                            },
+                            "statusNames": {
+                                "__type": "Dict",
+                                "keyIntfID": "{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}",
+                                "valueIntfID": "{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}",
+                                "values": [
+                                    {
+                                        "key": "daq.nd://127.0.0.1:7433",
+                                        "value": "ConfigurationStatus"
+                                    },
+                                    {
+                                        "key": "daq.ns://127.0.0.1:7433",
+                                        "value": "StreamingStatus_OpenDAQNativeStreaming_1"
+                                    }
+                                ]
+                            },
+                            "messages": {
+                                "__type": "Dict",
+                                "keyIntfID": "{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}",
+                                "valueIntfID": "{D2ED1120-F7FF-556F-A98D-3F3EDF1A3874}",
+                                "values": [
+                                    {
+                                        "key": "daq.nd://127.0.0.1:7433",
+                                        "value": ""
+                                    },
+                                    {
+                                        "key": "daq.ns://127.0.0.1:7433",
+                                        "value": ""
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                }
+            },
+            "Srv": {
+                "__type": "Folder",
+                "name": "Srv",
+                "items": {
+                    "OpenDAQNativeStreaming": {
+                        "__type": "Server",
+                        "id": "OpenDAQNativeStreaming",
+                        "name": "OpenDAQNativeStreaming"
+                    }
+                }
+            },
+            "connectionString": "daq.root://default_client",
+            "deviceInfo": {
+                "__type": "DeviceInfo",
+                "propValues": {}
+            },
+            "Synchronization": {
+                "__type": "SyncComponent",
+                "visible": false,
+                "name": "Synchronization",
+                "propValues": {
+                    "Interfaces": {
+                        "__type": "PropertyObject"
+                    }
+                }
+            },
+            "UserLock": {
+                "__type": "UserLock",
+                "locked": false
+            }
+        }
+    }
+})json";
 
 TEST_F(NativeDeviceModulesTest, LoadsGatewaySaveFromLastRelease)
 {

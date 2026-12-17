@@ -194,6 +194,12 @@ class Card(tk.Frame):
         self.row += 1
         return entry
 
+    def corner_button(self, text, command):
+        button = ttk.Button(self.body, text=text, command=command)
+        button.grid(row=self.row, column=0, columnspan=2, sticky=tk.E, pady=(8, 0))
+        self.row += 1
+        return button
+
     def value(self, text, value, color, extra=''):
         self.label(text)
         row = ttk.Frame(self.body, style='AddConfigCard.TFrame')
@@ -282,6 +288,7 @@ class AddConfigDialog(Dialog):
         self.show_secrets = tk.BooleanVar(value=False)
         self.port_errors = {}
         self.port_notes = {}
+        self.default_buttons = {}
         self.device_warning = self.streaming_warning = None
 
         scale = self.context.ui_scaling_factor * self.context.dpi_factor
@@ -339,6 +346,7 @@ class AddConfigDialog(Dialog):
         self.left, self.middle, self.right = (ttk.Frame(column) for column in self.columns)
         self.device_warning = self.streaming_warning = None
         self.port_notes = {}
+        self.default_buttons = {}
         streaming = helpers.selected_streaming(self.cfg)
         self.device_card_draw()
         self.streaming_card_draw(streaming)
@@ -380,6 +388,7 @@ class AddConfigDialog(Dialog):
                    'readonly' if has_addresses else 'disabled')
         self.transport_draw(card, 'device', cfg)
         card.check('Scan the network before connecting', cfg.scan_on_add, self.scan_changed)
+        self.default_draw(card, 'device', cfg)
 
     def transport_draw(self, card, key, config):
         option = helpers.selected_option(config)
@@ -576,6 +585,7 @@ class AddConfigDialog(Dialog):
             card.note('Added without streaming')
         elif streaming is not None:
             self.transport_draw(card, 'streaming', streaming)
+            self.default_draw(card, 'streaming', streaming)
 
     def settings_update(self, streaming):
         if self.device_settings_key is not self.cfg:
@@ -659,12 +669,38 @@ class AddConfigDialog(Dialog):
         self.port_errors.pop(key, None)
         self.refresh()
 
+    def default_draw(self, card, key, config):
+        if helpers.transport_of(config) is None and key != 'device':
+            return
+        button = card.corner_button('Default', lambda: self.default_clicked(key, config))
+        self.default_buttons[key] = (button, config)
+        self.defaults_update()
+
+    def default_clicked(self, key, config):
+        transport = helpers.transport_of(config)
+        if transport is not None:
+            daq.IPropertyObject.cast_from(transport).clear_property_values()
+        if key == 'device':
+            daq.IPropertyObject.cast_from(config).clear_property_value('ScanOnAdd')
+        self.port_errors.pop(key, None)
+        self.refresh()
+
+    def defaults_update(self):
+        for key, (button, config) in self.default_buttons.items():
+            changed = key in self.port_errors or (key == 'device' and not config.scan_on_add)
+            option = helpers.selected_option(config)
+            if option is not None:
+                first = helpers.transport_options(helpers.transport_of(config))[0]
+                changed = changed or option.id != first.id or helpers.port_of(config) != int(option.port)
+            button.state(['!disabled' if changed else 'disabled'])
+
     def port_changed(self, key, set_port, text):
         try:
             set_port(text)
             self.port_errors.pop(key, None)
         except (ValueError, RuntimeError):
             self.port_errors[key] = text
+        self.defaults_update()
         self.port_note_update(key, text)
         self.status_update()
 
@@ -679,6 +715,7 @@ class AddConfigDialog(Dialog):
 
     def scan_changed(self, value):
         self.cfg.scan_on_add = value
+        self.defaults_update()
 
     def login_changed(self, method_id):
         self.p.auth.authentication_method = method_id

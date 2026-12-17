@@ -4,7 +4,7 @@
 
 BEGIN_NAMESPACE_OPENDAQ
 
-template class GenericSyncInterfaceImpl<IPropertyObject, ISyncInterfaceInternal>;
+template class GenericSyncInterfaceImpl<ISyncInterface, ISyncInterfaceInternal>;
 
 SyncInterfaceBaseImpl::SyncInterfaceBaseImpl(const TypeManagerPtr& manager,
                                              const StringPtr& id,

@@ -23,7 +23,7 @@
 
 BEGIN_NAMESPACE_OPENDAQ
 
-class AddStreamingConfigImpl : public GenericPropertyObjectImpl<IPropertyObject, IAddStreamingConfig, IAddStreamingConfigPrivate>
+class AddStreamingConfigImpl : public GenericPropertyObjectImpl<IAddStreamingConfig, IAddStreamingConfigPrivate>
 {
     class Partial
     {
@@ -34,7 +34,7 @@ class AddStreamingConfigImpl : public GenericPropertyObjectImpl<IPropertyObject,
     };
 
 public:
-    using Super = GenericPropertyObjectImpl<IPropertyObject, IAddStreamingConfig, IAddStreamingConfigPrivate>;
+    using Super = GenericPropertyObjectImpl<IAddStreamingConfig, IAddStreamingConfigPrivate>;
 
     explicit AddStreamingConfigImpl(const StreamingTypePtr& streamingType,
                                     const ListPtr<IServerCapability>& capabilities = nullptr,
@@ -51,6 +51,12 @@ public:
     ErrCode INTERFACE_FUNC setConnectionString(IString* connectionString) override;
 
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
+
+    // IInspectable
+    ErrCode INTERFACE_FUNC getInterfaceIds(SizeT* idCount, IntfID** ids) override
+    {
+        return Super::getNestableInterfaceIds(idCount, ids);
+    }
 
     ErrCode INTERFACE_FUNC updateInternal(ISerializedObject* obj, IBaseObject* context) override;
 

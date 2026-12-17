@@ -31,12 +31,12 @@
 #include "py_core_types/py_converter.h"
 #include "py_core_objects/py_variant_extractor.h"
 
-PyDaqIntf<daq::IAuthenticationMethod, daq::IBaseObject> declareIAuthenticationMethod(pybind11::module_ m)
+PyDaqIntf<daq::IAuthenticationMethod, daq::IPropertyObject> declareIAuthenticationMethod(pybind11::module_ m)
 {
-    return wrapInterface<daq::IAuthenticationMethod, daq::IBaseObject>(m, "IAuthenticationMethod");
+    return wrapInterface<daq::IAuthenticationMethod, daq::IPropertyObject>(m, "IAuthenticationMethod");
 }
 
-void defineIAuthenticationMethod(pybind11::module_ m, PyDaqIntf<daq::IAuthenticationMethod, daq::IBaseObject> cls)
+void defineIAuthenticationMethod(pybind11::module_ m, PyDaqIntf<daq::IAuthenticationMethod, daq::IPropertyObject> cls)
 {
     cls.doc() = "Describes one way to authenticate - its id, a human-readable description, and the named credential fields it needs (if any).";
 

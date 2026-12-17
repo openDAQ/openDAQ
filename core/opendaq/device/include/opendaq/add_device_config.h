@@ -33,6 +33,7 @@ BEGIN_NAMESPACE_OPENDAQ
  * [templated(defaultAliasName: AddDeviceConfigPtr)]
  * [interfaceSmartPtr(IAddDeviceConfig, GenericAddDeviceConfigPtr)]
  * [interfaceLibrary(IPropertyObject, "coreobjects")]
+ * [interfaceSmartPtr(IPropertyObject, GenericPropertyObjectPtr, "<coreobjects/property_object_ptr.h>", true)]
  * [interfaceSmartPtr(IDeviceType, GenericDeviceTypePtr, "<opendaq/device_type_ptr.h>", true)]
  * [interfaceSmartPtr(IAddTransportConfig, AddTransportConfigPtr, "<opendaq/add_transport_config_ptr.h>")]
  */
@@ -49,7 +50,7 @@ BEGIN_NAMESPACE_OPENDAQ
  * The `TransportConfig` child object selects the transport option and the port to connect at.
  * It exists only when the type has transport options.
  */
-DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfig, IBaseObject)
+DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfig, IPropertyObject)
 {
     /*!
      * @brief Gets the Device type the config is created for.

@@ -31,16 +31,16 @@
 #include "py_core_types/py_converter.h"
 #include "py_core_objects/py_variant_extractor.h"
 
-PyDaqIntf<daq::IAddStreamingOptions, daq::IBaseObject> declareIAddStreamingOptions(pybind11::module_ m)
+PyDaqIntf<daq::IAddStreamingOptions, daq::IPropertyObject> declareIAddStreamingOptions(pybind11::module_ m)
 {
     py::enum_<daq::StreamingTopology>(m, "StreamingTopology")
         .value("MinHops", daq::StreamingTopology::MinHops)
         .value("MinConnections", daq::StreamingTopology::MinConnections);
 
-    return wrapInterface<daq::IAddStreamingOptions, daq::IBaseObject>(m, "IAddStreamingOptions");
+    return wrapInterface<daq::IAddStreamingOptions, daq::IPropertyObject>(m, "IAddStreamingOptions");
 }
 
-void defineIAddStreamingOptions(pybind11::module_ m, PyDaqIntf<daq::IAddStreamingOptions, daq::IBaseObject> cls)
+void defineIAddStreamingOptions(pybind11::module_ m, PyDaqIntf<daq::IAddStreamingOptions, daq::IPropertyObject> cls)
 {
     cls.doc() = "The streaming options of an add device config.";
 

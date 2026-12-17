@@ -24,7 +24,7 @@
 
 BEGIN_NAMESPACE_OPENDAQ
 
-class AddDeviceConfigImpl : public GenericPropertyObjectImpl<IPropertyObject, IAddDeviceConfig, IAddDeviceConfigPrivate>
+class AddDeviceConfigImpl : public GenericPropertyObjectImpl<IAddDeviceConfig, IAddDeviceConfigPrivate>
 {
     class Partial
     {
@@ -35,7 +35,7 @@ class AddDeviceConfigImpl : public GenericPropertyObjectImpl<IPropertyObject, IA
     };
 
 public:
-    using Super = GenericPropertyObjectImpl<IPropertyObject, IAddDeviceConfig, IAddDeviceConfigPrivate>;
+    using Super = GenericPropertyObjectImpl<IAddDeviceConfig, IAddDeviceConfigPrivate>;
 
     AddDeviceConfigImpl(const DeviceTypePtr& deviceType,
                         const DictPtr<IString, IStreamingType>& streamingTypes,
@@ -63,6 +63,12 @@ public:
 
     // IPropertyObject
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
+
+    // IInspectable
+    ErrCode INTERFACE_FUNC getInterfaceIds(SizeT* idCount, IntfID** ids) override
+    {
+        return Super::getNestableInterfaceIds(idCount, ids);
+    }
 
     ErrCode INTERFACE_FUNC updateInternal(ISerializedObject* obj, IBaseObject* context) override;
 

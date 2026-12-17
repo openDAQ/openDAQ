@@ -29,7 +29,7 @@ BEGIN_NAMESPACE_OPENDAQ
     #pragma warning(disable : 4275)
 #endif
 
-class PUBLIC_EXPORT AddTransportConfigImpl : public GenericPropertyObjectImpl<IPropertyObject, IAddTransportConfig, IAddTransportConfigPrivate>
+class PUBLIC_EXPORT AddTransportConfigImpl : public GenericPropertyObjectImpl<IAddTransportConfig, IAddTransportConfigPrivate>
 {
     class Partial
     {
@@ -40,7 +40,7 @@ class PUBLIC_EXPORT AddTransportConfigImpl : public GenericPropertyObjectImpl<IP
     };
 
 public:
-    using Super = GenericPropertyObjectImpl<IPropertyObject, IAddTransportConfig, IAddTransportConfigPrivate>;
+    using Super = GenericPropertyObjectImpl<IAddTransportConfig, IAddTransportConfigPrivate>;
 
     explicit AddTransportConfigImpl(const DictPtr<IString, ITransportOption>& transportOptions);
     explicit AddTransportConfigImpl(Partial);
@@ -54,6 +54,12 @@ public:
     ErrCode INTERFACE_FUNC resolve(IServerCapability* capability, Int addressPort, ITransportOption** resolved) override;
 
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
+
+    // IInspectable
+    ErrCode INTERFACE_FUNC getInterfaceIds(SizeT* idCount, IntfID** ids) override
+    {
+        return Super::getNestableInterfaceIds(idCount, ids);
+    }
 
     ErrCode INTERFACE_FUNC getSerializeId(ConstCharPtr* id) const override;
 

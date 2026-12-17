@@ -31,12 +31,12 @@
 #include "py_core_types/py_converter.h"
 #include "py_core_objects/py_variant_extractor.h"
 
-PyDaqIntf<daq::IAddTransportConfig, daq::IBaseObject> declareIAddTransportConfig(pybind11::module_ m)
+PyDaqIntf<daq::IAddTransportConfig, daq::IPropertyObject> declareIAddTransportConfig(pybind11::module_ m)
 {
-    return wrapInterface<daq::IAddTransportConfig, daq::IBaseObject>(m, "IAddTransportConfig");
+    return wrapInterface<daq::IAddTransportConfig, daq::IPropertyObject>(m, "IAddTransportConfig");
 }
 
-void defineIAddTransportConfig(pybind11::module_ m, PyDaqIntf<daq::IAddTransportConfig, daq::IBaseObject> cls)
+void defineIAddTransportConfig(pybind11::module_ m, PyDaqIntf<daq::IAddTransportConfig, daq::IPropertyObject> cls)
 {
     cls.doc() = "Selects the transport option and the port that a device or a streaming connects over.";
 

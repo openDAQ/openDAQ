@@ -3,7 +3,7 @@
 
 BEGIN_NAMESPACE_OPENDAQ
 
-template class GenericSynchronizationImpl<IPropertyObject>;
+template class GenericSynchronizationImpl<ISynchronization>;
 
 SynchronizationImpl::SynchronizationImpl(const TypeManagerPtr& manager, const StringPtr& deviceId)
     : Super(manager)

@@ -24,7 +24,7 @@
 
 BEGIN_NAMESPACE_OPENDAQ
 
-class AuthenticationConfigImpl : public GenericPropertyObjectImpl<IPropertyObject, IAuthenticationConfig>
+class AuthenticationConfigImpl : public GenericPropertyObjectImpl<IAuthenticationConfig>
 {
     class Partial
     {
@@ -35,7 +35,7 @@ class AuthenticationConfigImpl : public GenericPropertyObjectImpl<IPropertyObjec
     };
 
 public:
-    using Super = GenericPropertyObjectImpl<IPropertyObject, IAuthenticationConfig>;
+    using Super = GenericPropertyObjectImpl<IAuthenticationConfig>;
 
     // The first entry of `authenticationMethods` (in dict iteration order) starts out selected.
     explicit AuthenticationConfigImpl(const DictPtr<IString, IAuthenticationMethod>& authenticationMethods);
@@ -56,6 +56,12 @@ public:
     // A clone keeps the implementation, so that it is an `IAuthenticationConfig` as well, e.g. when cloned as a part of
     // an add-device/add-streaming config.
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
+
+    // IInspectable
+    ErrCode INTERFACE_FUNC getInterfaceIds(SizeT* idCount, IntfID** ids) override
+    {
+        return Super::getNestableInterfaceIds(idCount, ids);
+    }
 
     // Writes only the id of the selected method, also when it is the default one
     ErrCode INTERFACE_FUNC serializeForUpdate(ISerializer* serializer) override;

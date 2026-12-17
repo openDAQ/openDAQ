@@ -16,6 +16,7 @@
 #pragma once
 #include <coretypes/stringobject.h>
 #include <coretypes/integer.h>
+#include <coreobjects/property_object.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -42,6 +43,11 @@ enum class SecurityMode : EnumType
     Encrypted
 };
 
+/*#
+ * [interfaceLibrary(IPropertyObject, "coreobjects")]
+ * [interfaceSmartPtr(IPropertyObject, GenericPropertyObjectPtr, "<coreobjects/property_object_ptr.h>")]
+ */
+
 /*!
  * @brief Describes one way to connect to a component: a transport, its port and its security mode.
  *
@@ -49,7 +55,7 @@ enum class SecurityMode : EnumType
  * supports, with their default ports; a server capability lists the ones the server serves, with the ports it serves
  * them on.
  */
-DECLARE_OPENDAQ_INTERFACE(ITransportOption, IBaseObject)
+DECLARE_OPENDAQ_INTERFACE(ITransportOption, IPropertyObject)
 {
     /*!
      * @brief Gets the id of the option, unique within a component type (e.g. "plain", "tls").

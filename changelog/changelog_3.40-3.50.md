@@ -105,7 +105,7 @@ Each entry describes what a change brings. The linked pull requests hold the det
 
 ### [#1361](https://github.com/openDAQ/openDAQ/pull/1361) Use `daqref.root://` to set the reference device as the root
 
-The reference device has separate types for the root device and for sub-devices. `setRootDevice("daqref://...")` fails, so use `daqref.root://` in code and in `RootDevice.ConnectionString` of config files. `addDevice("daqref://...")` is unchanged.
+The reference device has separate types for the root device and for sub-devices. `setRootDevice("daqref://...")` fails, so use `daqref.root://` in code and in `RootDevice.ConnectionString` of config files. `addDevice("daqref://...")` is unchanged. `getAvailableDevices` doesn't list devices whose type creates a root device.
 
 ### [#1359](https://github.com/openDAQ/openDAQ/pull/1359) A device gets one streaming source automatically
 
@@ -117,15 +117,19 @@ In 3.40, a device that offers both native and LT streaming was connected over bo
 
 ### [#1327](https://github.com/openDAQ/openDAQ/pull/1327) Don't remove an event handler while holding a lock that it needs
 
-`removeHandler` and `clear` wait until a handler that runs on another thread has finished. If that handler waits for a lock that the caller holds, neither of them continues. This also applies to modules.
+`removeHandler` and `clear` wait until a handler that runs on another thread has finished. If that handler waits for a lock that the caller holds, neither of them continues. `daq::RecursiveMutex` is removed, so use `std::recursive_mutex` or `daq::mutex` instead. This also applies to modules.
+
+### [#1332](https://github.com/openDAQ/openDAQ/pull/1332) Replace `setErrorInfoWithSource` with `makeErrorInfo`
+
+`setErrorInfoWithSource`, deprecated since 3.30, is removed. `makeErrorInfo(errCode, source, message)` sets the same error info and returns the error code. This also applies to modules.
 
 ## Required module changes
 
-All modules must be rebuilt, as for every minor release.
+All modules must be rebuilt, as for every minor release. A module that implements one of the extended interfaces itself, instead of deriving from the core implementation class, must also implement the methods added to it.
 
 ### [#1259](https://github.com/openDAQ/openDAQ/pull/1259) Send the packets of a signal from one thread at a time
 
-In 3.40, a signal locked itself while sending. It no longer does, so `sendPacket`, `setDescriptor` and `setLastValue` of one signal must not run at the same time. Guard them with one lock if several threads call them, such as an acquisition thread that sends packets and a property handler that changes the descriptor.
+In 3.40, a signal locked itself while sending. It no longer does, so `sendPacket`, `setDescriptor` and `setLastValue` of one signal must not run at the same time. Guard them with one lock if several threads call them, such as an acquisition thread that sends packets and a property handler that changes the descriptor. `setLastValue` fails with `OPENDAQ_ERR_INVALIDSTATE` while the signal keeps its last value automatically, so call `enableKeepLastValue(false)` on the signal first.
 
 ### [#1349](https://github.com/openDAQ/openDAQ/pull/1349), [#1367](https://github.com/openDAQ/openDAQ/pull/1367) Don't read properties or attributes under the acquisition lock
 
@@ -138,6 +142,10 @@ Clients could not subscribe to a public signal with a private domain signal over
 ### [#1401](https://github.com/openDAQ/openDAQ/pull/1401) Override the default operation mode to keep starting in `SafeOperation`
 
 A device that lists `Operation` among its modes now starts in it. If it must start in `SafeOperation`, override `onGetDefaultOperationMode`. A device that doesn't override `onGetAvailableOperationModes` now has `Operation` as its only mode instead of `SafeOperation`.
+
+### [#1333](https://github.com/openDAQ/openDAQ/pull/1333) Pass `IComponent` to `GenericSignalContainerImpl` to keep its base class
+
+The default interface of `GenericSignalContainerImpl` is `IFolder` instead of `IComponent`. A class that derives from `GenericSignalContainerImpl<>` without template arguments now derives from `ComponentImpl<IFolder>`, so write `GenericSignalContainerImpl<IComponent>` to keep the old base class.
 
 ## Interface API changes
 
@@ -159,6 +167,8 @@ A device that lists `Operation` among its modes now starts in it. If it must sta
 - IReferenceDomainInfoBuilder::setUsesOffset(UsesOffset usesOffset);
 - IReferenceDomainInfoBuilder::getUsesOffset(UsesOffset* usesOffset);
 ```
+
+`getReferenceDomainIds` lists the reference domains instead ([#1045](https://github.com/openDAQ/openDAQ/pull/1045)).
 
 ### Extended interfaces
 

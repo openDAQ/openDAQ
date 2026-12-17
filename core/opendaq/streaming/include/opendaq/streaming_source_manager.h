@@ -46,8 +46,7 @@ using StreamingSourceManagerPtr = std::shared_ptr<StreamingSourceManager>;
 class StreamingSourceManager
 {
 public:
-    // Uses the add device config attached to `ownerDevice`. `streamingCredentials` - the credential supplied for the
-    // selected Streaming type, which the attached config doesn't contain; can be null.
+    // `streamingCredentials` is the credential for the selected Streaming type, or null. The device's add device config doesn't hold it.
     explicit StreamingSourceManager(const ContextPtr& context,
                                     const DevicePtr& ownerDevice,
                                     const DictPtr<IString, IString>& streamingCredentials);
@@ -60,8 +59,7 @@ public:
     void stop();
 
 private:
-    // Failures are ordered by how far an attempt got, so the furthest of several attempts is the result.
-    // The attached results come last.
+    // Ordered by how far an attempt got: the maximum of several attempts is their result. The attached results must stay last.
     enum class AttachStreamingResult
     {
         NoStreamingAdvertised,
@@ -107,8 +105,7 @@ private:
     std::atomic<bool> stopped{false};
 };
 
-// The attached add device config doesn't contain the credentials supplied for the streaming, so they are set on the
-// device's copy of it.
+// Sets the credential on a copy of the device's streaming config, as the attached config doesn't hold it
 inline AddStreamingConfigPtr StreamingSourceManager::StreamingConfigWithCredentials(const AddDeviceConfigPtr& deviceConfig,
                                                                                     const DictPtr<IString, IString>& streamingCredentials)
 {
@@ -180,7 +177,7 @@ inline void StreamingSourceManager::componentAdded(const ComponentPtr& sender, c
     {
         completeStreamingConnections(topAddedDevice);
 
-        // enable streaming separately for top added and each nested device with its own streaming sources - from bottom to top
+        // enable streaming for the added device and each nested device with its own streaming sources, from bottom to top
         const auto allDevicesInTree = getAllDevicesRecursively(topAddedDevice);
         for (const auto& device : allDevicesInTree)
             if (device == topAddedDevice || device.getStreamingSources().getCount() > 0)
@@ -480,7 +477,7 @@ inline AddressInfoPtr StreamingSourceManager::getDeviceConnectionAddress(const D
 
 inline void StreamingSourceManager::completeStreamingConnections(const MirroredDeviceConfigPtr& topDevice)
 {
-    // An ancestor counts when its state is past result
+    // True when an ancestor device is past `result`
     const auto ancestorPasses = [this](const MirroredDeviceConfigPtr& device, AttachStreamingResult result)
     {
         const auto ownerDevice = ownerDeviceRef.assigned() ? ownerDeviceRef.getRef() : nullptr;
@@ -571,7 +568,7 @@ inline void StreamingSourceManager::completeStreamingConnections(const MirroredD
                 warnNoStreaming(device, result);
         }
     }
-    // slight hack: MinConnections fallback is limited to not break existing setups
+    // Nested devices connect their own streaming only when the parent advertises none, to not break existing setups
     else if (const auto fallbackLimit = AttachStreamingResult::NoStreamingAdvertised; !ancestorPasses(topDevice, fallbackLimit))
     {
         const auto attachWithFallback = [&](const MirroredDeviceConfigPtr& device, const auto& self) -> void
@@ -629,8 +626,7 @@ inline StreamingSourceManager::AttachStreamingResult StreamingSourceManager::att
     if (std::none_of(capabilities.begin(), capabilities.end(), isStreamingCapability))
         return AttachStreamingResult::NoStreamingAdvertised;
 
-    // Without a selected config, the loaded types the device advertises are tried in the order of `orderStreamingTypes`,
-    // each with its default config.
+    // Without a selected config, try each loaded type the device advertises with its default config, in the order of `orderStreamingTypes`
     const auto getConfigsToTry = [this, &device]()
     {
         std::vector<AddStreamingConfigPtr> configs;
@@ -659,7 +655,7 @@ inline StreamingSourceManager::AttachStreamingResult StreamingSourceManager::att
     // Build a map of discovered addresses by protocol ID for quick lookup
     const auto discoveredAddrsByProtocol = buildDiscoveredStreamingAddrsByProtocol(device);
 
-    // add the first streaming that connects as the only streaming source
+    // Connect only one streaming source: the first that succeeds
     auto result = AttachStreamingResult::NotAdvertised;
     for (const auto& config : configsToTry)
     {
@@ -688,7 +684,7 @@ inline std::pair<StreamingSourceManager::AttachStreamingResult, StreamingPtr> St
     const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
     const auto requiredStreamingPrefix = streamingConfig.getStreamingType().getConnectionStringPrefix();
 
-    // connect via all allowed streaming capabilities of the config's type
+    // Try the device's capabilities that match the config's Streaming type
     for (const auto& cap : device.getInfo().getServerCapabilities())
     {
         if (cap.getProtocolType() != ProtocolType::Streaming)

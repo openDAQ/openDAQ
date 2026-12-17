@@ -177,12 +177,12 @@ public:
     }
 
     /*!
-     * @brief Returns the canonical form of `connectionString` - the module's own connection-string prefix
-     * trimmed off, and every connection parameter made explicit, even ones the original string left implicit.
-     * Used by the module manager as a stable identifier for caching authentication credentials against a
-     * specific connection within a credential provider.
+     * @brief Gets the form of a connection string that identifies the connection in credential requests.
      * @param connectionString The connection string to canonicalize.
      * @param[out] canonicalConnectionString The canonical connection string.
+     *
+     * It has no prefix, and every parameter (port, path, etc.) is written out, also when left at its default.
+     * A module that doesn't implement this returns the connection string unchanged.
      */
     ErrCode INTERFACE_FUNC getCanonicalConnectionString(IString* connectionString, IString** canonicalConnectionString) override
     {
@@ -304,9 +304,8 @@ public:
 
     /*!
      * @brief Creates and returns a streaming object using the specified connection string and config object.
-     * Only valid for a streaming type with no supported authentication method - use `createStreaming2`
-     * for one that has at least one.
-     * @param connectionString Typically a connection string usually has a well known prefix, such as `daq.lt//`.
+     * Connects without login parameters and transport option. Use `createStreaming2` for streaming types that need them.
+     * @param connectionString The connection string. It usually has a well-known prefix, such as `daq.lt://`.
      * @param config A config object that contains parameters used to configure a streaming connection.
      * In case of a null value, implementation should use default configuration.
      * @param[out] streaming The created streaming object.
@@ -431,10 +430,8 @@ public:
      * @param params The connection parameters, with the type config merged into the type's defaults
      * @returns The created device
      *
-     * Calls `onCreateDevice` unless overridden.
-     * Throws NotSupportedException when the parameters carry login parameters.
-     * Throws NotSupportedException when they carry a transport option.
-     * A module whose types list transport options must override it.
+     * By default calls `onCreateDevice`, and throws NotSupportedException when given login parameters or a transport option.
+     * Modules whose device types have authentication methods or transport options must override it.
      */
     virtual DevicePtr onCreateDevice2(const ComponentPtr& parent, const ConnectionParamsPtr& params)
     {
@@ -443,16 +440,13 @@ public:
     }
 
     /*!
-     * @brief Returns the canonical form of `connectionString` - the module's own connection-string prefix
-     * trimmed off, and every connection parameter (port, path, etc.) made explicit, even ones the original
-     * string left unspecified and the module fell back to a default for. Meant to be used as a stable
-     * identifier for caching authentication credentials against a specific connection within a credential
-     * provider - two connection strings that differ only in how much they left implicit still resolve
-     * to the exact same canonical string, and so the same cache entry.
+     * @brief Gets the canonical form of a connection string: without its prefix, and with every parameter (port, path, etc.) written out.
      * @param connectionString The connection string to canonicalize.
-     * @returns The canonical connection string. The base implementation performs no canonicalization at
-     * all - it returns `connectionString` unchanged - so a module that doesn't yet support authentication
-     * (and so has no need for a caching identifier) doesn't need to override this.
+     * @returns The canonical connection string.
+     *
+     * Connection strings that differ only in omitted default parameters must have the same canonical form.
+     * A credential provider can use it to recognize a connection it already has credentials for.
+     * The default implementation returns the connection string unchanged. Modules that support authentication should override it.
      */
     virtual StringPtr onGetCanonicalConnectionString(const StringPtr& connectionString)
     {
@@ -501,7 +495,7 @@ public:
 
     /*!
      * @brief Creates and returns a streaming object using the specified connection string and config object.
-     * @param connectionString Typically a connection string usually has a well known prefix, such as `daq.lt//`.
+     * @param connectionString The connection string. It usually has a well-known prefix, such as `daq.lt://`.
      * @param config A config object that contains parameters used to configure a streaming connection.
      * @returns The created streaming object.
      */
@@ -515,10 +509,8 @@ public:
      * @param params The connection parameters, with the type config merged into the type's defaults
      * @returns The created streaming
      *
-     * Calls `onCreateStreaming` unless overridden.
-     * Throws NotSupportedException when the parameters carry login parameters.
-     * Throws NotSupportedException when they carry a transport option.
-     * A module whose types list transport options must override it.
+     * By default calls `onCreateStreaming`, and throws NotSupportedException when given login parameters or a transport option.
+     * Modules whose streaming types have authentication methods or transport options must override it.
      */
     virtual StreamingPtr onCreateStreaming2(const ConnectionParamsPtr& params)
     {

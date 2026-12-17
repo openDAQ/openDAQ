@@ -31,40 +31,30 @@ BEGIN_NAMESPACE_OPENDAQ
  */
 
 /*!
- * @brief Describes one way to authenticate - its id, a human-readable description, and the named credential
- * fields it needs (if any).
+ * @brief Describes one way to authenticate: its ID, a description for the user and the credential fields it needs.
  *
- * The id uniquely identifies the authentication method at least within the module that offers it (e.g.
- * `"UserNamePassword"`, `"Pin"`) - the same id `AuthenticationConfig` keys the resulting config's
- * `"AuthenticationMethod"` candidates by. In practice the id is often unique system-wide, deliberately reused
- * across modules: the `Standard*AuthenticationMethod` factories below key off shared, well-known ids, so any
- * two modules using the same standard id produce identically-shaped authentication methods.
- *
- * `getFields()` carries everything needed to collect a credential for this method: one `ICredentialField` per
- * named value expected (e.g. `{"UserName": Text, "Password": Secret}`), in declaration order. Empty for a
- * method that needs no credentials at all - e.g. anonymous access.
+ * The ID is unique within the module that offers the method.
+ * The standard methods (e.g. `StandardPinAuthenticationMethod`) have the same ID and the same fields in every module.
  */
 DECLARE_OPENDAQ_INTERFACE(IAuthenticationMethod, IPropertyObject)
 {
     /*!
-     * @brief Gets the id that uniquely identifies this authentication method, at least within the module
-     * that offers it.
-     * @param[out] id The authentication method id.
+     * @brief Gets the ID of the authentication method, unique within the module that offers it.
+     * @param[out] id The authentication method ID, e.g. "Pin".
      */
     virtual ErrCode INTERFACE_FUNC getId(IString** id) = 0;
 
     // [elementType(fields, IString, ICredentialField)]
     /*!
-     * @brief Gets the named credential fields this method expects, in declaration order - empty for a method
-     * that needs no credentials at all, e.g. anonymous access.
-     * @param[out] fields The credential fields, keyed by their own name.
+     * @brief Gets the credential fields of the method.
+     * @param[out] fields The credential fields keyed by ID, in declaration order. Empty when the method needs no credentials, e.g. for
+     * anonymous access.
      */
     virtual ErrCode INTERFACE_FUNC getFields(IDict** fields) = 0;
 
     /*!
-     * @brief Gets the description of the authentication method, for the user. States how the module
-     * interpretes it, e.g. "PIN-code", "username and password", "Path to file containing the SSH private key".
-     * @param[out] description The method description.
+     * @brief Gets the description of the authentication method, for the user.
+     * @param[out] description The description, e.g. "PIN code" or "Path to the PEM-encoded private key file".
      */
     virtual ErrCode INTERFACE_FUNC getDescription(IString** description) = 0;
 };

@@ -36,9 +36,8 @@ BEGIN_NAMESPACE_OPENDAQ
  * @param id The unique type ID of the device.
  * @param name The name of the device type.
  * @param description A short description of the device type.
- * @param prefix The prefix of the connection string used when adding the device (the part before  the "://" delimiter in the connection string)
- * @param defaultConfig The property object, to be cloned and returned, each time user creates default
- * configuration object. This way each instance of the device has its own configuration object.
+ * @param prefix The prefix of the connection string used when adding the device (the part before the "://" delimiter).
+ * @param defaultConfig The default config. `createDefaultConfig` returns a clone of it.
  *
  * The created device type supports no authentication methods.
  */
@@ -53,17 +52,14 @@ inline DeviceTypePtr DeviceType(const StringPtr& id,
 }
 
 /*!
- * @brief Creates a DeviceTypePtr pointer, with the id, name, description, prefix, defaultConfig and
- * the supported authentication methods.
+ * @brief Creates a DeviceTypePtr that supports the given authentication methods.
  * @param id The unique type ID of the device.
  * @param name The name of the device type.
  * @param description A short description of the device type.
- * @param prefix The prefix of the connection string used when adding the device (the part before  the "://" delimiter in the connection string)
- * @param supportedAuthenticationMethods The authentication methods this device type supports authenticating
- * with, keyed by their own id. The first entry, in dict iteration order, is the one a built `IAuthenticationConfig` starts out selected on.
- * An empty dict means the device type supports none at all - the openDAQ core treats it as not supporting authentication.
- * @param defaultConfig The property object, to be cloned and returned, each time user creates default
- * configuration object. This way each instance of the device has its own configuration object.
+ * @param prefix The prefix of the connection string used when adding the device (the part before the "://" delimiter).
+ * @param supportedAuthenticationMethods The authentication methods of the device type, keyed by ID. The first one is selected by default.
+ * With an empty dictionary, the device type doesn't support authentication.
+ * @param defaultConfig The default config. `createDefaultConfig` returns a clone of it.
  */
 inline DeviceTypePtr DeviceTypeWithAuthenticationMethods(const StringPtr& id,
                                                          const StringPtr& name,

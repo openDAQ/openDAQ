@@ -66,9 +66,10 @@ DECLARE_OPENDAQ_INTERFACE(IModuleManagerUtils, IBaseObject)
      * @param parent The parent component/device to which the device attaches.
      * @param config A configuration object that contains parameters used to configure a device in the form of key-value pairs.
      * @retval OPENDAQ_ERR_INVALIDPARAMETER when the device type's kind can't be used with the given parent.
-     * @retval OPENDAQ_ERR_INVALIDPARAMETER when a connection string is given with an `IAddDeviceConfig` that has another one.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the connection string differs from the one of the `IAddDeviceConfig`.
      *
-     * Iterates through all loaded modules and creates a device with the first module that accepts the provided connection string.
+     * The Device type is the one of the `IAddDeviceConfig`, else the one that fits the connection string.
+     * The first loaded module that has it creates the device.
      * A device of Root kind can only be created without a parent.
      * A device of Adapter or Mirrored kind can only be created with a parent.
      * The connection string can be empty when the `IAddDeviceConfig` has one.
@@ -102,22 +103,20 @@ DECLARE_OPENDAQ_INTERFACE(IModuleManagerUtils, IBaseObject)
     virtual ErrCode INTERFACE_FUNC createFunctionBlock(IFunctionBlock** functionBlock, IString* id, IComponent* parent, IPropertyObject* config = nullptr, IString* localId = nullptr) = 0;
     
     /*!
-     * @brief Creates a streaming object using the specified connection string and config object, optionally
-     * authenticating the connection by obtaining credentials - as specified by the given authentication
-     * configuration - from a compatible registered credential provider.
+     * @brief Creates a streaming object using the specified connection string and config object.
      * @param[out] streaming The created streaming object.
      * @param connectionString Describes the connection parameters of the streaming.
-     * @param config An add streaming config, or a type config of the Streaming type the prefix names. Null gives the type's defaults.
-     * @param owner The device the streaming connection is being attached to, its own `IDeviceInfo`
-     * (manufacturer, serial number, model) identifies the connection endpoint.
+     * @param config An `IAddStreamingConfig`, or a type config of the Streaming type with the string's prefix. Null gives its defaults.
+     * @param owner The device the streaming is attached to. Credential requests carry its name, manufacturer, serial number and model.
      * @retval OPENDAQ_ERR_INVALIDPARAMETER when an add streaming config's Streaming type has another prefix than the connection string.
-     * @retval OPENDAQ_ERR_INVALIDPARAMETER when a connection string is given with an `IAddStreamingConfig` that has another one.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the connection string differs from the one of the `IAddStreamingConfig`.
      *
      * The connection string can be empty when the `IAddStreamingConfig` has one.
-     * An `IAddStreamingConfig` without one is applied to a copy of the config.
-     * With an add streaming config, the module that has its Streaming type creates the streaming connection.
-     * Otherwise the first module that has a Streaming type with the connection string's prefix creates it.
+     * An `IAddStreamingConfig` without one is not changed: the connection string is set on a copy of it.
      * Streaming connection strings are always protocol-specific, never `daq://`.
+     *
+     * The streaming is created by the first module that has the Streaming type of the config or of the connection string's prefix.
+     * When that type needs credentials that the config doesn't supply, the credential provider is asked for them.
      */
     virtual ErrCode INTERFACE_FUNC createStreaming(IStreaming** streaming,
                                                    IString* connectionString,
@@ -130,7 +129,7 @@ DECLARE_OPENDAQ_INTERFACE(IModuleManagerUtils, IBaseObject)
      * @brief Creates a config object for adding a device, with the default settings of all available Device and Streaming types.
      * @param[out] defaultConfig The default config
      *
-     * TODO: Temporarily not marked as deprecated - mark deprecated again (use createAddDeviceConfig instead) once all callers are migrated.
+     * TODO: Mark as deprecated in favor of `createAddDeviceConfig` once all callers are migrated.
      */
     virtual ErrCode INTERFACE_FUNC createDefaultAddDeviceConfig(IPropertyObject** defaultConfig) = 0;
 
@@ -249,7 +248,7 @@ DECLARE_OPENDAQ_INTERFACE(IModuleManagerUtils, IBaseObject)
 
     /*!
      * @brief Creates an add device config from its saved form, bound to the Device types of the parent device.
-     * @param[out] config The add device config, or null when `saved` is not the save form of an add device config
+     * @param[out] config The add device config, or null when `saved` is not a saved add device config
      * @param saved The config as written by `serializeForUpdate`, as an `ISerializedObject`
      * @param parent The device the config adds a device to
      * @retval OPENDAQ_ERR_INVALIDTYPE when `saved` is not an `ISerializedObject`.

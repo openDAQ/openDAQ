@@ -30,7 +30,7 @@ static TransportOptionPtr findAtPort(const DictPtr<IString, ITransportOption>& o
 }
 
 // The type's options that the capability lists, in its order and at its ports.
-// Empty when the connection string names another server by its port.
+// Empty when the connection string names a port that the capability doesn't list.
 static DictPtr<IString, ITransportOption> advertisedOptions(const DictPtr<IString, ITransportOption>& typeOptions,
                                                             const ServerCapabilityPtr& capability,
                                                             Int addressPort)
@@ -174,7 +174,7 @@ ErrCode AddTransportConfigImpl::resolve(IServerCapability* capability, Int addre
     return daqTry([&]
     {
         auto lock = getRecursiveConfigLock2();
-        // The stored values, as an implicit option or port reads as the one it follows
+        // The stored values, as the getters also return implicit ones
         BaseObjectPtr option;
         checkErrorInfoExcept(readLocalValue(add_transport_config::TransportOption, option), OPENDAQ_ERR_NOTFOUND);
         BaseObjectPtr port;
@@ -187,7 +187,7 @@ ErrCode AddTransportConfigImpl::resolve(IServerCapability* capability, Int addre
             nested_transport_options::get(objPtr), capability, addressPort, explicitOption, explicitPort);
 
         const auto server = ServerCapabilityPtr::Borrow(capability);
-        // An address port of an option other than the capability's first is a choice, so that option is kept
+        // The connection string names the port of a non-default option, so make that option explicit
         if (!explicitOption.assigned() && addressPort != add_transport_config::UnsetPort && server.assigned() &&
             addressPort != static_cast<Int>(server.getPort()))
         {
@@ -210,7 +210,7 @@ ErrCode AddTransportConfigImpl::getPortExplicit(Bool* portExplicit)
         auto lock = getRecursiveConfigLock2();
         BaseObjectPtr port;
         checkErrorInfoExcept(readLocalValue(add_transport_config::Port, port), OPENDAQ_ERR_NOTFOUND);
-        // A port written as -1 through the property is stored, and is as implicit as a cleared one
+        // Writing -1 to the property stores it, but still means an implicit port
         *portExplicit = port.assigned() && static_cast<Int>(port) != add_transport_config::UnsetPort;
     });
 }
@@ -309,7 +309,7 @@ void AddTransportConfigImpl::addEventHandlers()
             args.setValue(sender.asPtr<IAddTransportConfig>().getTransportOption().getPort());
     };
 
-    // An explicit port needs an explicit option that has a port
+    // Setting a port also makes the option explicit. Fails when the option has no port.
     objPtr.getOnPropertyValueWrite(add_transport_config::Port) += [](const PropertyObjectPtr& sender, const PropertyValueEventArgsPtr& args)
     {
         if (args.getValue() == add_transport_config::UnsetPort)

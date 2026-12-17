@@ -53,7 +53,7 @@ ConnectionStringFields ConnectionStringFields::parse(const std::string& connecti
         }
         return static_cast<uint16_t>(port);
     };
-    // Sets the address, port and path, and returns false when the text isn't an address with an optional port and path
+    // Splits the text into address, port and path. Returns false when it can't be split.
     const auto parseAddress = [&parsePort](const std::string& text, ConnectionStringFields& fields)
     {
         if (text.find('#') != std::string::npos)

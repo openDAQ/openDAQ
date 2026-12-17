@@ -163,5 +163,5 @@ void defineIServerCapability(pybind11::module_ m, PyDaqIntf<daq::IServerCapabili
             return objectPtr.getAvailableTransportOptions().detach();
         },
         py::return_value_policy::take_ownership,
-        "Gets the transport options the server accepts connections over, with the port it serves each on.");
+        "Gets the transport options the server accepts connections over, each with the port it is served on.");
 }

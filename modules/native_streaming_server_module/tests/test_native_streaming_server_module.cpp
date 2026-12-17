@@ -60,10 +60,8 @@ static PropertyObjectPtr CreateServerConfig(const InstancePtr& instance)
     return config;
 }
 
-// Holds a port the way another process listening on it would. Both address families are taken, since
-// the server gives up only when it can open neither; the IPv6 one is best effort, as without IPv6 the
-// server cannot open it either. The server binds with reuse_address, which on Windows would let it
-// bind over a holder that did not claim the port exclusively.
+// Occupies a port like another process would, on IPv4 and, where available, IPv6: the server fails only when it can open neither.
+// On Windows the port is claimed exclusively, as the server could otherwise still bind to it with reuse_address.
 class PortHolder
 {
 public:
@@ -284,9 +282,7 @@ TEST_F(NativeStreamingServerModuleTest, PlaintextServerPublishesTwoCapabilities)
     }
 }
 
-// Opening the listener fails after the server has started its threads. The failure has to reach the
-// caller as an exception, rather than end the process on a still joinable thread, and leave nothing
-// published behind.
+// The listener fails after the server has started its threads. The caller must get an exception, and nothing may stay published.
 TEST_F(NativeStreamingServerModuleTest, RefusesPortInUse)
 {
     PortHolder holder;
@@ -298,14 +294,14 @@ TEST_F(NativeStreamingServerModuleTest, RefusesPortInUse)
     ASSERT_THROW(device.addServer("OpenDAQNativeStreaming", config), GeneralErrorException);
     ASSERT_EQ(device.getInfo().getServerCapabilities().getCount(), 0u);
 
-    // nothing of the failed server is left in the way of one on a port which is free
+    // the failed server doesn't prevent adding one on a free port
     ASSERT_NO_THROW(device.addServer("OpenDAQNativeStreaming", CreateServerConfig(device)));
     ASSERT_EQ(device.getInfo().getServerCapabilities().getCount(), 2u);
 }
 
 #if NATIVE_STREAMING_ENABLE_TLS
 
-// a port which was free a moment ago, for a test which needs to name the same one twice
+// a port that was just free, for tests that use the same port twice
 static uint16_t FindFreePort()
 {
     using boost::asio::ip::tcp;
@@ -315,8 +311,7 @@ static uint16_t FindFreePort()
     return acceptor.local_endpoint().port();
 }
 
-// The plaintext channel opens and publishes its capabilities before the secure one fails. Both have
-// to be withdrawn: a server which failed to construct must not keep listening or stay advertised.
+// The TLS channel fails after the plaintext one is open and advertised. The server must close and withdraw the plaintext one.
 TEST_F(NativeStreamingServerModuleTest, WithdrawsPlaintextChannelWhenTlsFails)
 {
     const auto plainPort = FindFreePort();

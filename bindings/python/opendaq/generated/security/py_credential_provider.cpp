@@ -38,7 +38,7 @@ PyDaqIntf<daq::ICredentialProvider, daq::IBaseObject> declareICredentialProvider
 
 void defineICredentialProvider(pybind11::module_ m, PyDaqIntf<daq::ICredentialProvider, daq::IBaseObject> cls)
 {
-    cls.doc() = "Supplies the credentials requested via a `ICredentialRequest` - e.g. by prompting the user, reading from a file, or fetching from a credential store.";
+    cls.doc() = "Supplies credentials on request, e.g. by prompting the user or reading them from a file or a credential store.";
 
     m.def("CmdLineCredentialProvider", &daq::CmdLineCredentialProvider_Create);
     m.def("FunctionCredentialProvider", &daq::FunctionCredentialProvider_Create);
@@ -50,7 +50,7 @@ void defineICredentialProvider(pybind11::module_ m, PyDaqIntf<daq::ICredentialPr
             const auto objectPtr = daq::CredentialProviderPtr::Borrow(object);
             return objectPtr.getDescription().toStdString();
         },
-        "Gets a human-readable description of the credential provider.");
+        "Gets the description of the credential provider, for the user.");
     cls.def("request_credentials",
         [](daq::ICredentialProvider *object, daq::ICredentialRequest* request)
         {
@@ -59,7 +59,7 @@ void defineICredentialProvider(pybind11::module_ m, PyDaqIntf<daq::ICredentialPr
             return objectPtr.requestCredentials(request).detach();
         },
         py::arg("request"),
-        "Requests credentials for the given request, in the shape described by its authentication method's nested credential fields.");
+        "Gets the credential for the authentication method of the request.");
     cls.def_property_readonly("remote_add_supported",
         [](daq::ICredentialProvider *object)
         {
@@ -67,5 +67,5 @@ void defineICredentialProvider(pybind11::module_ m, PyDaqIntf<daq::ICredentialPr
             const auto objectPtr = daq::CredentialProviderPtr::Borrow(object);
             return objectPtr.getRemoteAddSupported();
         },
-        "Gets whether the provider may be asked for credentials while the server handles a call of a remote client, e.g. through the native config protocol.");
+        "Gets whether the provider may be asked for credentials while a server handles a call of a remote client.");
 }

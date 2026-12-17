@@ -60,8 +60,8 @@ public:
 
     ~NativeStreamingClientImpl();
 
-    /// blocks until connected or timed out; throws AuthenticationFailedException when the server
-    /// rejects the credentials, NotFoundException on any other connection failure
+    /// blocks until connected or timed out; throws AuthenticationFailedException when the credentials are rejected,
+    /// SecureConnectionFailedException when the TLS handshake fails or the port serves the other transport, else NotFoundException
     void connect(std::string host,
                  std::string port,
                  std::string path = "/");

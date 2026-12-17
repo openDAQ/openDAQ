@@ -25,10 +25,8 @@
 #include <coretypes/dict_ptr.h>
 
 /*
- * Minimal mirrored device implementation with no signals or channels. Authenticates via the credential
- * framework using a username/password, a PIN code, a private-key challenge, or - trivially - anonymously,
- * the four showcased auth methods; anonymous authentication requires no credentials.
- * A mirrored device, so a real / mock streaming connection can be attached to it automatically or manually.
+ * A minimal device without signals or channels, which checks the given credentials when it is created.
+ * It is a mirrored device, so that a streaming can be attached to it.
  */
 
 BEGIN_NAMESPACE_CREDENTIAL_DEMO_MODULE

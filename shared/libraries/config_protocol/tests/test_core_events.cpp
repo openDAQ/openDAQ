@@ -2027,7 +2027,7 @@ TEST_F(ConfigCoreEventTest, ReconnectComponentUpdateEndDeviceInfo)
     ASSERT_EQ(clientDevice.getInfo().getManufacturer(), "test");
 }
 
-// The client gets the transport options of a server capability as transport option objects, not as remote Property objects
+// The client gets the transport options as transport option objects, not as generic property objects
 TEST_F(ConfigCoreEventTest, ReconnectDeviceInfoWithTransportOptions)
 {
     auto capability = ServerCapability("protocol_id", "Protocol name", ProtocolType::Configuration);

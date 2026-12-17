@@ -40,12 +40,11 @@ inline ModuleManagerPtr ModuleManager(const StringPtr& searchPath)
 }
 
 /*!
- * @brief Creates a ModuleManager that loads modules at a given search path and consults the given credential
- * provider. If the search path is empty, it searches the executable folder and its subfolders. Otherwise, it
- * searches the for the relative directory based on the current working directory.
- * @param searchPath The location of the module libraries.
- * @param credentialProvider The credential provider this manager consults when a module needs to authenticate
- * a connection attempt.
+ * @brief Creates a ModuleManager that loads modules from the given search path and asks the given credential provider
+ * for credentials.
+ * @param searchPath The location of the module libraries. A relative path is resolved against the current working directory.
+ * When empty, the executable folder and its subfolders are searched.
+ * @param credentialProvider The credential provider asked when a connection needs credentials that the user didn't supply.
  */
 inline ModuleManagerPtr ModuleManagerWithCredentialProvider(const StringPtr& searchPath, const CredentialProviderPtr& credentialProvider)
 {
@@ -66,12 +65,11 @@ inline ModuleManagerPtr ModuleManagerMultiplePaths(const ListPtr<IString>& paths
 }
 
 /*!
- * @brief Creates a ModuleManager that loads modules at given search paths and consults the given credential
- * provider. If the search path is empty, it searches the executable folder and its subfolders. Otherwise, it
- * searches the for the relative directory based on the current working directory.
- * @param paths The locations of the module libraries.
- * @param credentialProvider The credential provider this manager consults when a module needs to authenticate
- * a connection attempt.
+ * @brief Creates a ModuleManager that loads modules from the given search paths and asks the given credential provider
+ * for credentials.
+ * @param paths The locations of the module libraries. A relative path is resolved against the current working directory.
+ * When a path is empty, the executable folder and its subfolders are searched.
+ * @param credentialProvider The credential provider asked when a connection needs credentials that the user didn't supply.
  */
 inline ModuleManagerPtr ModuleManagerMultiplePathsWithCredentialProvider(const ListPtr<IString>& paths,
                                                                          const CredentialProviderPtr& credentialProvider)

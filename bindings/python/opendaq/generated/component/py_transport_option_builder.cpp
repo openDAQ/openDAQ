@@ -89,7 +89,7 @@ void defineITransportOptionBuilder(pybind11::module_ m, PyDaqIntf<daq::ITranspor
             const auto objectPtr = daq::TransportOptionBuilderPtr::Borrow(object);
             objectPtr.setSecurityMode(securityMode);
         },
-        "Gets what the option protects the data it carries against. / Sets what the option protects the data it carries against.");
+        "Gets the security mode of the option. / Sets the security mode of the option.");
     cls.def_property("certificate_required",
         [](daq::ITransportOptionBuilder *object)
         {
@@ -103,7 +103,7 @@ void defineITransportOptionBuilder(pybind11::module_ m, PyDaqIntf<daq::ITranspor
             const auto objectPtr = daq::TransportOptionBuilderPtr::Borrow(object);
             objectPtr.setCertificateRequired(required);
         },
-        "Tells whether the connection over this option needs a client certificate. / Sets whether the connection over this option needs a client certificate.");
+        "Gets whether a connection over this option needs a client certificate. / Sets whether a connection over this option needs a client certificate.");
     cls.def_property("description",
         [](daq::ITransportOptionBuilder *object)
         {

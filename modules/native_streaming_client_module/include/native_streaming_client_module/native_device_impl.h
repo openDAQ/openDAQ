@@ -147,7 +147,7 @@ public:
     static StringPtr GetHost(const StringPtr& url);
     static StringPtr GetPort(const StringPtr& url);
     static StringPtr GetPath(const StringPtr& url);
-    // A url that names no port is returned unchanged
+    // Returns a url that names no port unchanged
     static StringPtr ReplacePort(const StringPtr& url, Int port);
 };
 

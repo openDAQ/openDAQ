@@ -137,5 +137,5 @@ void defineIConnectionParamsBuilder(pybind11::module_ m, PyDaqIntf<daq::IConnect
             const auto objectPtr = daq::ConnectionParamsBuilderPtr::Borrow(object);
             objectPtr.setPortExplicit(portExplicit);
         },
-        "Checks whether the port of the transport option is the explicit port of the transport config. / Sets whether the port of the transport option is the explicit port of the transport config.");
+        "Gets whether the user set the port in the transport config. / Sets whether the user set the port in the transport config.");
 }

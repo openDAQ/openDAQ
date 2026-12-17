@@ -14,10 +14,8 @@
  * limitations under the License.
  */
 
-// The TLS channel of the native streaming modules: the client selects it with the wss transport option.
-// The tests call the client module directly, with the transport option to connect over. How the module manager selects
-// the option and the port is covered by the tests of the core; one test here checks that its selection
-// reaches the module.
+// Tests the TLS channel of the native streaming modules, which the client selects with the wss transport option.
+// Most tests pass the option directly to the client module, as the core tests cover how the module manager selects it.
 #if NATIVE_STREAMING_ENABLE_TLS
 
 #include "test_helpers/device_modules.h"
@@ -259,7 +257,7 @@ TEST_F(NativeTlsTest, ConnectPseudoDevice)
     expectConnectedOver(device, WssOption, TlsPort);
 }
 
-// the client accepts whatever certificate the server presents
+// the client accepts any server certificate
 TEST_F(NativeTlsTest, AcceptsServerOfAnyAuthority)
 {
     auto server = Instance("[[none]]");
@@ -267,7 +265,7 @@ TEST_F(NativeTlsTest, AcceptsServerOfAnyAuthority)
     addNativeServerModule(server);
     server.addDevice("daqref://device1");
 
-    // signed by an authority the client has never been told about
+    // signed by an authority that the client doesn't know
     auto serverConfig = secureServerConfig(server);
     serverConfig.setPropertyValue("TlsCertificatePath", OtherCaCert);
     serverConfig.setPropertyValue("TlsPrivateKeyPath", OtherCaKey);
@@ -306,7 +304,7 @@ TEST_F(NativeTlsTest, TlsOnlyServer)
     expectConnectedOver(device, WssOption, TlsPort);
 }
 
-// The module connects at the port of the transport option. Nothing listens on the port the connection string names.
+// The module connects at the port of the transport option. Nothing listens on the port in the connection string.
 TEST_F(NativeTlsTest, ConnectsAtPortOfTransportOption)
 {
     constexpr uint16_t listeningPort = 7500;
@@ -318,7 +316,7 @@ TEST_F(NativeTlsTest, ConnectsAtPortOfTransportOption)
     expectConnectedOver(device, WssOption, listeningPort);
 }
 
-// A changed Port of the type config is the port to connect at, also next to an equal port set in the transport config
+// A changed Port in the type config is used, also when the transport config sets the same port
 TEST_F(NativeTlsTest, ConnectsAtChangedPortOfConfig)
 {
     constexpr uint16_t listeningPort = 7500;
@@ -361,7 +359,7 @@ TEST_F(NativeTlsTest, CapabilitiesRemovedForBothListeners)
     instance.removeServer(server);
     ASSERT_EQ(instance.getInfo().getServerCapabilities().getCount(), 0u);
 
-    // both listeners are free again, which a leaked capability would also prevent
+    // both ports are free again, so the server can be added once more
     ASSERT_NO_THROW(instance.addServer(ServerTypeId, secureServerConfig(instance)));
 }
 
@@ -390,7 +388,7 @@ TEST_F(NativeTlsTest, SubscribeReadUnsubscribeOverTls)
     ASSERT_TRUE(domainAcks.waitForSubscribeAck());
     ASSERT_EQ(domainAcks.subscribeAckStreaming(), streamingSource);
 
-    // the first read only picks up the descriptor changes
+    // the first read returns only the descriptor change
     {
         daq::SizeT count = 0;
         reader.read(nullptr, &count, 1000);
@@ -487,7 +485,7 @@ TEST_F(NativeTlsTest, ConnectThroughInstance)
     expectConnectedOver(device, WssOption, TlsPort);
 }
 
-// A server with only the TLS listener: the device can get back only over TLS
+// With only a TLS listener, the device can reconnect only over TLS
 TEST_F(NativeTlsTest, ReconnectsOverTls)
 {
     SKIP_TEST_MAC_CI;
@@ -589,7 +587,7 @@ TEST_F(NativeTlsTest, DiscoveredServerWithoutIdentityListsBothTransports)
     std::map<std::string, size_t> discoveredCount;
     for (const auto& deviceInfo : instance.getAvailableDevices())
     {
-        // Devices with an identity elsewhere on the network can serve on the same ports
+        // Skip other devices on the network (they have a serial number), as they can use the same ports
         if (deviceInfo.getSerialNumber().getLength() > 0)
             continue;
 

@@ -35,9 +35,7 @@ namespace crypto
         return EvpPkeyPtr(key, &EVP_PKEY_free);
     }
 
-    // Proves that whoever supplied `privateKey` holds the private key matching the module's known
-    // public key: a random challenge is signed with the claimed private key, then the signature is
-    // checked against the known public key.
+    // Checks that the private key matches the public key: signs a random challenge with one and verifies it with the other
     bool VerifyPrivateKeyChallenge(const EvpPkeyPtr& privateKey, const std::string& publicKeyPath)
     {
         if (!privateKey)
@@ -79,8 +77,7 @@ void Authenticate(const ContextPtr& ctx, const DictPtr<IString, IString>& creden
 {
     const std::string authenticationMethodIdStr = authenticationMethodId.toStdString();
 
-    // Anonymous requires no credentials at all - connects the same way the plain, non-authenticated path
-    // does, so there's nothing to check.
+    // Anonymous has no credentials to check
     if (authenticationMethodIdStr == StandardAnonymousId)
     {
         return;

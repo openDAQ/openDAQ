@@ -529,8 +529,7 @@ TEST_F(AddDeviceConfigLegacyTest, AdapterDropsStreamingSection)
     ASSERT_EQ(config.getTypeConfig().getPropertyValue("Port"), 1);
 }
 
-// The Add streaming config translated from a legacy config, a plain type config or null is created for the given
-// Streaming type.
+// Whatever the input - a legacy config, a type config or null - the result has the given Streaming type
 TEST_F(AddDeviceConfigLegacyTest, StreamingConfigIsCreatedForTheStreamingType)
 {
     const auto streamingType = streamingTypes.get(OtherId);
@@ -540,7 +539,7 @@ TEST_F(AddDeviceConfigLegacyTest, StreamingConfigIsCreatedForTheStreamingType)
     ASSERT_EQ(fromLegacyAddStreamingConfig(nullptr, streamingType).getStreamingType(), streamingType);
 }
 
-// A null config translates into an Add streaming config with the default type config of the Streaming type.
+// A null config gives the default type config of the Streaming type
 TEST_F(AddDeviceConfigLegacyTest, StreamingConfigOfNullHasDefaultTypeConfig)
 {
     const auto config = fromLegacyAddStreamingConfig(nullptr, streamingTypes.get(OtherId));
@@ -548,8 +547,7 @@ TEST_F(AddDeviceConfigLegacyTest, StreamingConfigOfNullHasDefaultTypeConfig)
     ASSERT_EQ(serialize(config.getTypeConfig()), serialize(createTypeConfig()));
 }
 
-// A config that isn't a legacy one - missing any of the Device, Streaming or General sections, or a plain type config
-// with changed values and extra properties - becomes the type config of the Add streaming config as it is.
+// A config that lacks one of the legacy sections is used as the type config, unchanged
 TEST_F(AddDeviceConfigLegacyTest, StreamingConfigTakesOtherConfigsAsTypeConfig)
 {
     const auto streamingType = streamingTypes.get(OtherId);
@@ -595,8 +593,7 @@ TEST_F(AddDeviceConfigLegacyTest, StreamingConfigWithoutEntryTakesGeneralCredent
     ASSERT_EQ(serialize(fromLegacyAddStreamingConfig(legacy, streamingTypes.get(LtId)).getTypeConfig()), serialize(expected));
 }
 
-// A Streaming type without authentication methods gives an Add streaming config without an authentication config,
-// even when the legacy config has credential properties.
+// A Streaming type without authentication methods gets no authentication config, even with credentials in the legacy config
 TEST_F(AddDeviceConfigLegacyTest, StreamingConfigWithoutAuthenticationMethodsHasNoAuthenticationConfig)
 {
     const auto legacy = createLegacyConfig();
@@ -607,8 +604,7 @@ TEST_F(AddDeviceConfigLegacyTest, StreamingConfigWithoutAuthenticationMethodsHas
     ASSERT_FALSE(fromLegacyAddStreamingConfig(legacy, streamingTypes.get(OtherId)).getAuthenticationConfig().assigned());
 }
 
-// The General Username/Password of a legacy config are supplied as the UserNamePassword credential of the Add streaming
-// config's authentication config, for a Streaming type with authentication methods.
+// The General Username and Password become the supplied UserNamePassword credential
 TEST_F(AddDeviceConfigLegacyTest, StreamingConfigSuppliesLegacyCredentials)
 {
     const auto legacy = createLegacyConfig();
@@ -621,8 +617,7 @@ TEST_F(AddDeviceConfigLegacyTest, StreamingConfigSuppliesLegacyCredentials)
     assertCredential(config.getAuthenticationConfig(), credential("user", "pw"));
 }
 
-// The Username/Password of the type's Streaming entry (legacy) take precedence over the General ones when translated to the
-// supplied UserNamePassword credential.
+// The Username and Password of the type's Streaming entry take precedence over the General ones
 TEST_F(AddDeviceConfigLegacyTest, StreamingConfigSuppliesEntryCredentials)
 {
     const auto legacy = createLegacyConfig();
@@ -638,7 +633,7 @@ TEST_F(AddDeviceConfigLegacyTest, StreamingConfigSuppliesEntryCredentials)
     assertCredential(config.getAuthenticationConfig(), credential("streaminguser", "streamingpw"));
 }
 
-// The Username/Password properties of a standalone type config are translated as the UserNamePassword method's supplied credentials.
+// The Username and Password of a plain type config become the supplied UserNamePassword credential
 TEST_F(AddDeviceConfigLegacyTest, StreamingConfigSuppliesTypeConfigCredentials)
 {
     const auto typeConfig = createTypeConfig();
@@ -650,8 +645,7 @@ TEST_F(AddDeviceConfigLegacyTest, StreamingConfigSuppliesTypeConfigCredentials)
     assertCredential(config.getAuthenticationConfig(), credential("user", "pw"));
 }
 
-// Without a Username - a password alone, or a null config - no credential is supplied and the default method stays
-// selected.
+// Without a Username, no credential is supplied and the default method stays selected, even when there is a Password
 TEST_F(AddDeviceConfigLegacyTest, StreamingConfigWithoutUsernameSuppliesNoCredentials)
 {
     const auto legacy = createLegacyConfig();
@@ -661,7 +655,7 @@ TEST_F(AddDeviceConfigLegacyTest, StreamingConfigWithoutUsernameSuppliesNoCreden
     assertNoCredential(fromLegacyAddStreamingConfig(nullptr, createAuthenticatedStreamingType(OtherId)).getAuthenticationConfig());
 }
 
-// A Streaming type without the UserNamePassword method supported translates no credential from the legacy Username/Password properties.
+// No credential is supplied when the Streaming type doesn't support the UserNamePassword method
 TEST_F(AddDeviceConfigLegacyTest, StreamingConfigWithoutUserNamePasswordMethodSuppliesNoCredentials)
 {
     const auto legacy = createLegacyConfig();
@@ -674,8 +668,7 @@ TEST_F(AddDeviceConfigLegacyTest, StreamingConfigWithoutUserNamePasswordMethodSu
     assertNoCredential(config.getAuthenticationConfig());
 }
 
-// Legacy device config translation supplies the credentials to the authentication configs of the device and of each
-// streaming type - the Username/Password props of a type entry override the General ones, a type without them takes General.
+// Supplies the credentials of the device and of each streaming. Those of a type entry take precedence over the General ones.
 TEST_F(AddDeviceConfigLegacyTest, DeviceConfigSuppliesLegacyCredentials)
 {
     const auto legacy = createLegacyConfig();
@@ -699,8 +692,7 @@ TEST_F(AddDeviceConfigLegacyTest, DeviceConfigSuppliesLegacyCredentials)
     assertCredential(streamingConfigs.get(OtherId).getAuthenticationConfig(), credential("streaminguser", "streamingpw"));
 }
 
-// Legacy device config translation without a Username - Passwords alone, in General and the type entries - supplies no
-// credential to the device or streaming authentication configs.
+// Without a Username, no credential is supplied to the device or the streamings, even when there are Passwords
 TEST_F(AddDeviceConfigLegacyTest, DeviceConfigWithoutUsernameSuppliesNoCredentials)
 {
     const auto legacy = createLegacyConfig();
@@ -748,9 +740,8 @@ TEST_F(AddDeviceConfigLegacyTest, StreamingTypesTakeEntriesAndCapabilityPrefixes
     ASSERT_EQ(getLegacyStreamingTypes(nullptr, capabilities).getCount(), 0u);
 }
 
-// New -> old translation writes the credential supplied for the selected UserNamePassword method of each authentication
-// config into the deprecated Username/Password of its type entry - the device one into its Device entry, the streaming one
-// into its Streaming entry - while General keeps its empty defaults.
+// The supplied UserNamePassword credentials are written into the Username and Password of their Device and Streaming entries.
+// The General ones stay empty.
 TEST_F(AddDeviceConfigLegacyTest, ToLegacySetsCredentialProperties)
 {
     const auto authenticatedTypes = Dict<IString, IStreamingType>({{OtherId, createAuthenticatedStreamingType(OtherId)}});
@@ -773,8 +764,7 @@ TEST_F(AddDeviceConfigLegacyTest, ToLegacySetsCredentialProperties)
     ASSERT_EQ(section(legacy, "General").getPropertyValue("Password"), "");
 }
 
-// New -> old translation fails for a supplied credential the legacy config has no place for - one of a method other than
-// UserNamePassword, or one for a type config without the deprecated Username/Password
+// Translation fails for a credential the legacy config can't hold: of another method, or for a type without Username and Password
 TEST_F(AddDeviceConfigLegacyTest, ToLegacyThrowsForCredentialWithoutLegacyForm)
 {
     const auto pinDeviceType = DeviceTypeBuilder()
@@ -799,9 +789,7 @@ TEST_F(AddDeviceConfigLegacyTest, ToLegacyThrowsForCredentialWithoutLegacyForm)
     ASSERT_THROW(toLegacyAddDeviceConfig(noUsernameConfig), NotSupportedException);
 }
 
-// Bind drops the credentials supplied on the authentication configs and prunes the deprecated Username/Password properties
-// (typically set by mistake) of the device and streaming type configs whose authentication config has the UserNamePassword
-// method, as their credential is supplied through the authentication config.
+// Bind drops the supplied credentials, and resets the Username and Password of types with the UserNamePassword method
 TEST_F(AddDeviceConfigLegacyTest, BindClearsCredsAndPropsOfAuthenticatedTypes)
 {
     const auto deviceType = createAuthenticatedDeviceType();
@@ -831,8 +819,7 @@ TEST_F(AddDeviceConfigLegacyTest, BindClearsCredsAndPropsOfAuthenticatedTypes)
     ASSERT_EQ(boundStreamingConfig.getAuthenticationConfig().getSuppliedCredential().getCount(), 0u);
 }
 
-// Bind keeps the Username/Password properties of device and streaming types without authentication methods supported via modern API,
-// as corresponding modules still read the credential from the type config properties.
+// Bind keeps the Username and Password of types without authentication methods, as their modules still read them
 TEST_F(AddDeviceConfigLegacyTest, BindKeepsCredPropsOfTypesWithoutModernAuth)
 {
     const auto deviceType = createDeviceType();

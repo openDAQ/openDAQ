@@ -44,7 +44,7 @@ TransportOptionPtr RequiredTransportOption(const ConnectionParamsPtr& params)
     return option;
 }
 
-// A Port changed in the config comes first, and must not differ from a port set in the transport config.
+// A changed "Port" takes precedence, but must not differ from a port set in the transport config
 Int ConnectionPort(const ConnectionParamsPtr& params,
                    const PropertyObjectPtr& config,
                    const TransportOptionPtr& option,
@@ -97,7 +97,7 @@ DictPtr<IString, ITransportOption> SupportedTransportOptions(const DictPtr<IStri
     return supported;
 }
 
-// The service of a device that announces the transport; the legacy service is the ws channel of a server without an ns-ws one
+// Finds the service that announces the transport. The legacy service stands for ws when a server doesn't announce ns-ws.
 const MdnsDiscoveredDevice* FindTransportService(const std::vector<MdnsDiscoveredDevice>& services, const StringPtr& transportId)
 {
     const std::string serviceName = transportId == CONST_NATIVE_TRANSPORT_WSS ? CONST_NATIVE_WSS_SERVICE_NAME : CONST_NATIVE_WS_SERVICE_NAME;
@@ -126,7 +126,7 @@ DictPtr<IString, ITransportOption> DiscoveredTransportOptions(const std::vector<
     return options;
 }
 
-// The service of the default transport with the properties of all services; on a conflict the default service has its way
+// Adds the properties of all services to the default transport's service, which keeps its own value on a conflict
 MdnsDiscoveredDevice CommonService(const MdnsDiscoveredServiceGroup& group, const MdnsDiscoveredDevice& defaultService)
 {
     auto common = defaultService;
@@ -376,8 +376,7 @@ void NativeStreamingClientModule::populateDeviceConfigFromContext(PropertyObject
 daq::native_streaming::ClientTlsConfig NativeStreamingClientModule::parseTlsConfig(const PropertyObjectPtr& config)
 {
     daq::native_streaming::ClientTlsConfig tlsConfig;
-    // The client has no certificate settings. It accepts any server certificate, so the connection
-    // is encrypted, but the server is not authenticated.
+    // The client has no certificate settings: the connection is encrypted, but any server certificate is accepted
     tlsConfig.verifyServer = false;
     return tlsConfig;
 }
@@ -527,7 +526,7 @@ DevicePtr NativeStreamingClientModule::onCreateDevice2(const ComponentPtr& paren
             deviceType
             );
 
-        // Set the connection info for the device, at the port the connection uses, which the device config may have changed
+        // Use the connected port, as the deprecated "Port" can override the one in the connection string
         ServerCapabilityConfigPtr connectionInfo = device.getInfo().getConfigurationConnectionInfo();
         const StringPtr connectedString = ConnectionStringUtils::ReplacePort(connectionString, port);
 
@@ -729,7 +728,7 @@ NativeStreamingClientHandlerPtr NativeStreamingClientModule::createAndConnectTra
 DictPtr<IString, IString> NativeStreamingClientModule::GetLoginCredentials(const LoginParametersPtr& loginParameters)
 {
     const StringPtr methodId = loginParameters.getAuthenticationMethod().getId();
-    // "Anonymous" method - no credentials, connect anonymously
+    // The "Anonymous" method connects without credentials
     if (methodId == StandardAnonymousId)
         return Dict<IString, IString>();
 
@@ -868,8 +867,7 @@ Bool NativeStreamingClientModule::onCompleteServerCapability(const ServerCapabil
         if (auto it = std::find(targetAddress.begin(), targetAddress.end(), address); it != targetAddress.end())
             continue;
 
-        // The connection string of the capability names the port of its default option. The string of the
-        // connection is taken over only if it names that port too: the connection may use another option.
+        // Use the source's connection string only when it names the capability's port, as the connection may use another transport option
         const auto prefix = target.getPrefix();
         const auto sourceConnectionString = addrInfo.getConnectionString();
         StringPtr connectionString;

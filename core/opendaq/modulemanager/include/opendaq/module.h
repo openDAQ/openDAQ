@@ -73,8 +73,7 @@ DECLARE_OPENDAQ_INTERFACE(IModule, IBaseObject)
     /*!
      * @brief Creates a device object that can communicate with the device described in the specified connection string.
      * The device object is not automatically added as a sub-device of the caller, but only returned by reference.
-     * Only valid for a device type with no supported authentication method - use `createDevice2` for one
-     * that has at least one.
+     * Connects without login parameters and transport option. Use `createDevice2` for device types that need them.
      * @param[out] device The device object created to communicate with and control the device.
      * @param connectionString Describes the connection info of the device to connect to.
      * @param parent The parent component/device to which the device attaches.
@@ -119,9 +118,8 @@ DECLARE_OPENDAQ_INTERFACE(IModule, IBaseObject)
 
     /*!
      * @brief Creates and returns a streaming object using the specified connection string and config object.
-     * Only valid for a streaming type with no supported authentication method - use `createStreaming2`
-     * for one that has at least one.
-     * @param connectionString Typically a connection string usually has a well known prefix, such as `daq.lt//`.
+     * Connects without login parameters and transport option. Use `createStreaming2` for streaming types that need them.
+     * @param connectionString The connection string. It usually has a well-known prefix, such as `daq.lt://`.
      * @param config A config object that contains parameters used to configure a streaming connection.
      * In case of a null value, implementation should use default configuration.
      * @param[out] streaming The created streaming object.
@@ -162,16 +160,12 @@ DECLARE_OPENDAQ_INTERFACE(IModule, IBaseObject)
     virtual ErrCode INTERFACE_FUNC licenseLoaded(Bool* loaded) = 0;
 
     /*!
-     * @brief Returns the canonical form of `connectionString` - the module's own connection-string prefix
-     * trimmed off, and every connection parameter (port, path, etc.) made explicit, even ones the original
-     * string left unspecified and the module fell back to a default for. Used by the module manager as a
-     * stable identifier for caching authentication credentials against a specific connection within a
-     * credential provider - two connection strings that differ only in how much they left implicit still
-     * resolve to the exact same canonical string, and so the same cache entry.
+     * @brief Gets the form of a connection string that identifies the connection in credential requests.
      * @param connectionString The connection string to canonicalize.
-     * @param[out] canonicalConnectionString The canonical connection string. The base implementation performs
-     * no canonicalization at all - it returns `connectionString` unchanged - so a module that doesn't yet
-     * support authentication (and so has no need for a caching identifier) doesn't need to override it.
+     * @param[out] canonicalConnectionString The canonical connection string.
+     *
+     * It has no prefix, and every parameter (port, path, etc.) is written out, also when left at its default.
+     * A module that doesn't implement this returns the connection string unchanged.
      */
     virtual ErrCode INTERFACE_FUNC getCanonicalConnectionString(IString* connectionString, IString** canonicalConnectionString) = 0;
 

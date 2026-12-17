@@ -295,7 +295,7 @@ ComponentHolderPtr ConfigProtocolClientComm::addDevice(const std::string& global
                                                        const ComponentPtr& parentComponent)
 {
     auto params = Dict<IString, IBaseObject>({{"ConnectionString", connectionString}, {"Config", config}});
-    // A server below 27 takes the config in the legacy form, which holds the supplied user name and password itself
+    // A server below protocol 27 takes the legacy form, which holds the supplied user name and password
     if (getProtocolVersion() >= 27)
     {
         if (const auto credentials = add_device_utils::getSuppliedCredentials(config); credentials.assigned())
@@ -313,7 +313,7 @@ DictPtr<IString, IComponentHolder> ConfigProtocolClientComm::addDevices(const st
     auto params = Dict<IString, IBaseObject>({{"ConnectionArgs", connectionArgs},
                                               {"DoGetErrCodes", Boolean(doGetErrCodes)},
                                               {"DoGetErrorInfos", Boolean(doGetErrorInfos)}});
-    // A server below 27 takes the configs in the legacy form, which holds the supplied user name and password itself
+    // A server below protocol 27 takes the legacy form, which holds the supplied user names and passwords
     if (getProtocolVersion() >= 27)
     {
         auto credentials = Dict<IString, IBaseObject>();

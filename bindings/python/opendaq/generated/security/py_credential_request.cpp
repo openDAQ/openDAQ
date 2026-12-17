@@ -38,7 +38,7 @@ PyDaqIntf<daq::ICredentialRequest, daq::IBaseObject> declareICredentialRequest(p
 
 void defineICredentialRequest(pybind11::module_ m, PyDaqIntf<daq::ICredentialRequest, daq::IBaseObject> cls)
 {
-    cls.doc() = "Carries the details of a credential request handed to `ICredentialProvider::requestCredentials` when authentication is required for a connection attempt.";
+    cls.doc() = "Describes what a credential is needed for: the connection and its authentication method.";
 
     cls.def_property_readonly("component_type",
         [](daq::ICredentialRequest *object)
@@ -48,7 +48,7 @@ void defineICredentialRequest(pybind11::module_ m, PyDaqIntf<daq::ICredentialReq
             return objectPtr.getComponentType().detach();
         },
         py::return_value_policy::take_ownership,
-        "Gets the type of the component the request is for.");
+        "Gets the type of the device or streaming to connect.");
     cls.def_property_readonly("connection_string",
         [](daq::ICredentialRequest *object)
         {
@@ -56,7 +56,7 @@ void defineICredentialRequest(pybind11::module_ m, PyDaqIntf<daq::ICredentialReq
             const auto objectPtr = daq::CredentialRequestPtr::Borrow(object);
             return objectPtr.getConnectionString().toStdString();
         },
-        "Gets the canonical connection string of the connection attempt this request was formed for - already resolved via the owning module's own `onGetCanonicalConnectionString` (routing prefix trimmed, every parameter made explicit), not necessarily the raw string the caller originally supplied.");
+        "Gets the canonical connection string of the connection (see `IModule::getCanonicalConnectionString`).");
     cls.def_property_readonly("display_name",
         [](daq::ICredentialRequest *object)
         {
@@ -64,7 +64,7 @@ void defineICredentialRequest(pybind11::module_ m, PyDaqIntf<daq::ICredentialReq
             const auto objectPtr = daq::CredentialRequestPtr::Borrow(object);
             return objectPtr.getDisplayName().toStdString();
         },
-        "Gets the device's name (e.g. obtained from its info or the add config), is a context for the provider, to show the user. Optional - unassigned when unknown.");
+        "Gets the name of the device, to show to the user.");
     cls.def_property_readonly("manufacturer",
         [](daq::ICredentialRequest *object)
         {
@@ -72,7 +72,7 @@ void defineICredentialRequest(pybind11::module_ m, PyDaqIntf<daq::ICredentialReq
             const auto objectPtr = daq::CredentialRequestPtr::Borrow(object);
             return objectPtr.getManufacturer().toStdString();
         },
-        "Gets the manufacturer of the device the connection is being established to or for - a request can be for a direct connection to that device, or for a streaming connection attached to it. Optional - unassigned if the manufacturer isn't known for this connection.");
+        "Gets the manufacturer of the device to connect to, or of the device that the streaming belongs to.");
     cls.def_property_readonly("serial_number",
         [](daq::ICredentialRequest *object)
         {
@@ -80,7 +80,7 @@ void defineICredentialRequest(pybind11::module_ m, PyDaqIntf<daq::ICredentialReq
             const auto objectPtr = daq::CredentialRequestPtr::Borrow(object);
             return objectPtr.getSerialNumber().toStdString();
         },
-        "Gets the serial number of the device the connection is being established to or for - a request can be for a direct connection to that device, or for a streaming connection attached to it. Optional - unassigned if the serial number isn't known for this connection.");
+        "Gets the serial number of the device to connect to, or of the device that the streaming belongs to.");
     cls.def_property_readonly("model",
         [](daq::ICredentialRequest *object)
         {
@@ -88,7 +88,7 @@ void defineICredentialRequest(pybind11::module_ m, PyDaqIntf<daq::ICredentialReq
             const auto objectPtr = daq::CredentialRequestPtr::Borrow(object);
             return objectPtr.getModel().toStdString();
         },
-        "Gets the model of the device the connection is being established to or for - a request can be for a direct connection to that device, or for a streaming connection attached to it. Optional - unassigned if the model isn't known for this connection.");
+        "Gets the model of the device to connect to, or of the device that the streaming belongs to.");
     cls.def_property_readonly("authentication_method",
         [](daq::ICredentialRequest *object)
         {
@@ -97,5 +97,5 @@ void defineICredentialRequest(pybind11::module_ m, PyDaqIntf<daq::ICredentialReq
             return objectPtr.getAuthenticationMethod().detach();
         },
         py::return_value_policy::take_ownership,
-        "Gets the authentication method the provider must provide a credential for, read from `IAuthenticationConfig` when the request was built.");
+        "Gets the authentication method that the credential is needed for.");
 }

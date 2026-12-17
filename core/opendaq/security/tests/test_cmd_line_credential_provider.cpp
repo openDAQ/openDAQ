@@ -10,12 +10,7 @@
 #include <cstdio>
 #include <fstream>
 
-// `CmdLineCredentialProviderImpl` prompts via `std::cin`/`std::cout` for `Text`/`FilePath` fields using plain
-// `std::getline`, so redirecting `std::cin`'s buffer to a canned input stream exercises the real interactive
-// code path deterministically, no actual terminal needed. `Secret` fields, however, go through a raw,
-// per-character read that (on POSIX) manipulates `STDIN_FILENO` directly via `tcgetattr`/`tcsetattr`, so `Secret`-kind
-// fields are deliberately not covered here; `StandardPin`/`StandardUserNamePassword` (both carry a `Secret`
-// field) are out of scope for this reason. Every method built below uses `Text`/`FilePath` fields only.
+// Redirects `std::cin` to enter the values. Only `Text` and `FilePath` fields are tested, as `Secret` fields need a real terminal.
 
 using CmdLineCredentialProviderTest = testing::Test;
 
@@ -59,8 +54,7 @@ private:
     std::streambuf* oldBuf;
 };
 
-// A temporary file that exists for the lifetime of the object - used to supply a `FilePath` field with a
-// path `CmdLineCredentialProviderImpl::isFileAccessible` accepts.
+// A file that exists as long as the object, to enter its path for a `FilePath` field
 class CmdLineTestTempFile
 {
 public:
@@ -166,7 +160,7 @@ TEST_F(CmdLineCredentialProviderTest, RequestCredentialsThrowsProviderCancelledO
     const auto provider = CmdLineCredentialProvider();
 
     CmdLineTestStdoutSuppress noOutput;
-    CmdLineTestStdinRedirect input(""); // Already at EOF - simulates Ctrl+D/Ctrl+Z being pressed immediately.
+    CmdLineTestStdinRedirect input(""); // Already at EOF, as after Ctrl+D or Ctrl+Z
 
     ASSERT_THROW(provider.requestCredentials(CmdLineTestCredentialRequest(method)), ProviderCancelledException);
 }

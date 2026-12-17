@@ -59,8 +59,7 @@ AuthenticationMethodImpl::AuthenticationMethodImpl(Partial)
     initProperties();
 }
 
-// "Fields" defaults to an empty object - the fields are its value, so that the constructor and the deserialization
-// create the same object
+// The default of "Fields" is empty and the fields are set as its value, so that created and deserialized objects are the same
 void AuthenticationMethodImpl::initProperties()
 {
     Super::addProperty(StringPropertyBuilder(authentication_method::Id, "").setReadOnly(true).build());

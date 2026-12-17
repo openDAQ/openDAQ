@@ -77,7 +77,7 @@ static constexpr char getCoreVersionMetadataFunc[] = "getCoreVersionMetadata";
 static void GetModulesPath(std::vector<fs::path>& modulesPath, const LoggerComponentPtr& loggerComponent, std::string searchFolder);
 static ModuleLibrary loadModuleInternal(const LoggerComponentPtr& loggerComponent, const fs::path& path, IContext* context, Bool safeLoadingMode);
 
-// The credential supplied on the authentication config of an add-device/add-streaming config - nullptr if none.
+// Returns null when the config supplies no credential
 template <typename ConfigPtr>
 DictPtr<IString, IString> GetSuppliedCredential(const ConfigPtr& addConfig)
 {
@@ -89,7 +89,7 @@ DictPtr<IString, IString> GetSuppliedCredential(const ConfigPtr& addConfig)
     return credential.getCount() > 0 ? credential : nullptr;
 }
 
-// Only Root devices are created as the root. Unspecified devices can be created either way.
+// Root types are only created as the root, Adapter and Mirrored ones only as a child
 inline bool IsKindAllowed(DeviceKind kind, bool asChild)
 {
     return kind == DeviceKind::Unspecified || (kind == DeviceKind::Root) != asChild;
@@ -111,7 +111,7 @@ inline ErrCode CheckKindAllowed(const DeviceTypePtr& deviceType, bool asChild)
         fmt::format(R"(Device type "{}" is not of Root kind and cannot be set as the root device)", deviceType.getId()));
 }
 
-// A connection string the parser rejects, such as a prefix alone, gives the text before "://"
+// Returns the text before "://" when the string doesn't parse, e.g. for a prefix alone
 inline std::string GetConnectionStringPrefix(const std::string& connectionString)
 {
     if (const auto fields = utils::ConnectionStringFields::tryParse(connectionString))
@@ -134,7 +134,7 @@ StringPtr SelectConnectionString(const StringPtr& connectionString, const AddCon
     return selectAddConnectionString(connectionString, addConfig.assigned() ? addConfig.getConnectionString() : StringPtr(""));
 }
 
-// An add config without a connection string is a template, applied to a clone with the connection string
+// An add config without a connection string can be reused, so the connection string is set on a clone
 template <typename PrivateInterface, typename AddConfigPtr>
 AddConfigPtr WithConnectionString(const AddConfigPtr& addConfig, const StringPtr& connectionString)
 {
@@ -165,9 +165,8 @@ inline bool IsPortExplicit(const AddTransportConfigPtr& transportConfig)
     return transportConfig.assigned() && transportConfig.asPtr<IAddTransportConfigPrivate>().getPortExplicit();
 }
 
-// The transport option has the port to connect at, and is null when the type has no options.
-// The connection string names that port, unless it names none and the port is the one of the type's first option.
-// It names no port when the option has none. An Unknown address is passed unchanged.
+// Writes the port of the transport option into the connection string, or removes the port when the option has none.
+// The string stays without a port when the option has the type's default port, and an Unknown address is not changed.
 inline ConnectionParamsBuilderPtr CreateConnectionParams(const StringPtr& connectionString,
                                                          const ComponentTypePtr& type,
                                                          const PropertyObjectPtr& typeConfig,
@@ -843,8 +842,7 @@ DictPtr<IString, IString> ModuleManagerImpl::resolveCredentials(const Authentica
                                                                 const CredentialRequestPtr& credentialRequest,
                                                                 const DictPtr<IString, IString>& userCredentials) const
 {
-    // A field-less method (e.g. "Anonymous") needs no credentials at all - no provider consultation, no
-    // supplied-credential check, regardless of whether one is registered.
+    // A method without fields (e.g. "Anonymous") needs no credentials, so the provider isn't asked
     if (authenticationConfig.getAuthenticationMethod().getFields().getCount() == 0)
         return Dict<IString, IString>();
 
@@ -853,8 +851,7 @@ DictPtr<IString, IString> ModuleManagerImpl::resolveCredentials(const Authentica
 
     if (suppliedCredential.assigned() && suppliedCredential.getCount() > 0)
     {
-        // Already has a non-empty value for every field the method requires (filled in by the caller), so it
-        // is used directly as the credential, no provider asked to obtain anything.
+        // The authentication config has already checked that all required fields have a value
         return suppliedCredential;
     }
 
@@ -1054,8 +1051,7 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
 
     const AddDeviceConfigPtr unboundAddDeviceConfig = toAddDeviceConfig();
 
-    // Binding drops the supplied credentials, so they are taken before. The device credentials are used to connect,
-    // the streaming ones are given to the streaming manager of the created device.
+    // Binding drops the supplied credentials, so take them first: the device's to connect, the streaming's for the streaming manager
     const DictPtr<IString, IString> deviceCredentials = GetSuppliedCredential(unboundAddDeviceConfig);
     DictPtr<IString, IString> streamingCredentials;
     if (const auto options = unboundAddDeviceConfig.getStreamingOptions(); options.assigned() && options.getStreamingConfig().assigned())
@@ -1172,8 +1168,7 @@ DevicePtr ModuleManagerImpl::connectDevice(const ConnectionParamsBuilderPtr& par
                     deviceInfoType.asPtr<IComponentTypePrivate>().setModuleInfo(moduleInfo);
             }
 
-            // TODO: cache `credentials` with the device's own resolved manufacturer/serial number/model here when a caching
-            // mechanism (e.g. a vault) is ready.
+            // TODO: Cache `credentials` with the device's manufacturer, serial number and model once there is a cache (e.g. a vault)
         }
 
         return device;
@@ -1886,7 +1881,7 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
         DAQ_THROW_EXCEPTION(InvalidParameterException, R"(A streaming connection string needs an address: "{}")", inputConnectionString);
     }
 
-    // Binding drops the supplied credentials, so they are taken before.
+    // Binding drops the supplied credentials, so take them first
     const DictPtr<IString, IString> userCredentials = GetSuppliedCredential(unboundAddStreamingConfig);
     const AddStreamingConfigPtr addStreamingConfig = unboundAddStreamingConfig.asPtr<IAddStreamingConfigPrivate>().bind(streamingTypes);
     const PropertyObjectPtr streamingTypeConfig = addStreamingConfig.getTypeConfig();
@@ -1945,7 +1940,7 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
                                                      .setCredentials(credentials)
                                                      .build());
 
-                // TODO: cache `credentials` keyed by `credentialRequest` here when a caching mechanism (e.g. a vault) is ready.
+                // TODO: Cache `credentials` with the `credentialRequest` once there is a cache (e.g. a vault)
             }
 
             streaming = module.createStreaming2(paramsBuilder.build());

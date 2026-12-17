@@ -45,12 +45,12 @@
 
 using NativeDeviceModulesTest = testing::Test;
 
-// The param - whether the legacy add-device config is used to supply the credentials (see test_helpers::configModeName)
+// The parameter is true when the credentials are supplied through the legacy config (see test_helpers::configModeName)
 class NativeDeviceModulesCredentialsTest : public testing::TestWithParam<bool>
 {
 };
 
-// The param - whether the legacy add-device config is used to set the client type (see test_helpers::configModeName)
+// The parameter is true when the client type is set through the legacy config (see test_helpers::configModeName)
 class NativeDeviceModulesConfigTest : public testing::TestWithParam<bool>
 {
 };
@@ -3258,9 +3258,8 @@ struct StreamingEndpoint
     std::string connectionHost;
 };
 
-// Replaces the streaming capability of the device behind the gateway with the given endpoints when it is added.
-// Each endpoint's connection string names its connection host at the native streaming port.
-// The handler is registered on the core event of the client, so it runs before the one of the streaming manager.
+// When the device behind the gateway is added, replaces its streaming capability with one that has the given endpoints.
+// The handler is registered before that of the streaming manager, so it runs first.
 static void replaceNestedStreamingCapability(const InstancePtr& client, const std::vector<StreamingEndpoint>& endpoints)
 {
     client.getContext().getOnCoreEvent() += [endpoints](const ComponentPtr& comp, const CoreEventArgsPtr& args)
@@ -3338,9 +3337,8 @@ TEST_F(NativeDeviceModulesTest, TestLeafDeviceUnreachableIPv4Streaming)
     auto client = test_helpers::createInstance("[[none]]");
     addNativeClientModule(client);
 
-    // The IPv4 connection string names a host that never answers (TEST-NET-1, RFC 5737), so the streaming connection
-    // fails. A wrong port would not do: the streaming of a type with transport options connects every address of a
-    // capability at one port.
+    // 192.0.2.1 never answers (TEST-NET-1, RFC 5737), so the IPv4 connection fails.
+    // A wrong port can't be used for this, as all addresses of a capability are connected at the same port.
     replaceNestedStreamingCapability(client, {{"IPv4", "127.0.0.1", "192.0.2.1"}, {"IPv6", "[::1]", "[::1]"}});
 
     auto config = client.createDefaultAddDeviceConfig();
@@ -3390,9 +3388,8 @@ TEST_F(NativeDeviceModulesTest, TestLeafDeviceUnreachableIPv6Streaming)
     auto client = test_helpers::createInstance("[[none]]");
     addNativeClientModule(client);
 
-    // The IPv6 connection string names a host that never answers (discard prefix, RFC 6666), so the streaming
-    // connection fails. A wrong port would not do: the streaming of a type with transport options connects every
-    // address of a capability at one port.
+    // 100::1 never answers (discard prefix, RFC 6666), so the IPv6 connection fails.
+    // A wrong port can't be used for this, as all addresses of a capability are connected at the same port.
     replaceNestedStreamingCapability(client, {{"IPv6", "[::1]", "[100::1]"}, {"IPv4", "127.0.0.1", "127.0.0.1"}});
 
     auto config = client.createDefaultAddDeviceConfig();
@@ -5650,8 +5647,7 @@ TEST_F(NativeDeviceModulesTest, GatewayAddsDiscoveredDeviceWithAddDeviceConfigAt
     ASSERT_EQ(gatewayLeafInfo.getConnectionString().toStdString().rfind("daq.nd://", 0), 0u);
 }
 
-// The supplied credentials are never serialized, so a remote add device sends them next to the add device config.
-// The credential demo device mocks a device that takes credentials; the server has no credential provider for it.
+// A demo device that takes credentials. The server has no credential provider, so only the client can supply them.
 static constexpr const char* CredentialDemoConnectionString = "daq.credential_demo://credential_demo_device";
 
 static DictPtr<IString, IString> CredentialDemoUserCredentials()
@@ -5719,7 +5715,7 @@ TEST_F(NativeDeviceModulesTest, RemoteAddDeviceWithWrongSuppliedCredentialsThrow
     ASSERT_EQ(server.getDevices().getCount(), 0u);
 }
 
-// No user is at the server's command line for an add a remote client made - its provider doesn't support it, so it isn't asked
+// The server doesn't ask its command line provider for a remote add, as no user may be there to answer
 TEST_F(NativeDeviceModulesTest, RemoteAddDeviceWithoutCredentialsIsDeclinedByCmdLineProvider)
 {
     const auto server = test_helpers::instanceBuilder().setModulePath("[[none]]").setCredentialProvider(CmdLineCredentialProvider()).build();
@@ -5784,7 +5780,7 @@ public:
     }
 };
 
-// The server's provider has the credentials, and counts the requests for them
+// The server's credential provider has the credentials and counts the requests
 class NativeDeviceModulesRemoteAddTest : public testing::Test
 {
 protected:
@@ -5883,7 +5879,7 @@ TEST_F(NativeDeviceModulesRemoteAddTest, AddDevicesWithoutConfig)
 {
     connect();
     const auto connectionArgs = Dict<IString, IPropertyObject>({{PasswordDevice::ConnectionString, nullptr}});
-    // addDevices fails as a whole with a general error - the device's own code is in its error codes
+    // addDevices fails with a general error. Each device's own error is in the error codes output.
     testAddAsksOnlySupportingProvider<GeneralException>([&] { serverDevice.addDevices(connectionArgs); });
 }
 
@@ -5914,7 +5910,7 @@ TEST_F(NativeDeviceModulesRemoteAddTest, Streaming)
     ASSERT_EQ(streamingSourceCount(), 1u);
 }
 
-// The server's own load retries the streaming of a device a remote client added, on a thread that isn't marked
+// The streaming of a remotely added device counts as remote, also when the server itself loads a setup
 TEST_F(NativeDeviceModulesRemoteAddTest, StreamingOfRemotelyAddedDeviceOnServerLoad)
 {
     connect();
@@ -5966,7 +5962,7 @@ TEST_F(NativeDeviceModulesRemoteAddTest, Load)
 
     testLoadAsksOnlySupportingProvider(setup);
 
-    // The server's own load is not a remote one
+    // The server's own load isn't remote
     remoteAddSupported = false;
     server.removeDevice(server.getDevices()[0]);
     server.loadConfiguration(serverSetup);
@@ -5994,7 +5990,7 @@ TEST_F(NativeDeviceModulesRemoteAddTest, LoadOf340Setup)
     testLoadAsksOnlySupportingProvider(setup);
 }
 
-// The legacy form of a server below protocol 27 has no place for a supplied PIN, so the add fails instead of connecting anonymously
+// The legacy config for servers below protocol 27 can't hold a PIN, so the add fails instead of connecting anonymously
 TEST_F(NativeDeviceModulesTest, RemoteAddDeviceWithSuppliedPinAtProtocol26Throws)
 {
     const auto server = test_helpers::createInstance("[[none]]");
@@ -6011,8 +6007,8 @@ TEST_F(NativeDeviceModulesTest, RemoteAddDeviceWithSuppliedPinAtProtocol26Throws
     ASSERT_EQ(server.getDevices().getCount(), 0u);
 }
 
-// A server below protocol 27 takes the config in the legacy form, with the user name and password in the type config
-// of a device type that has them - the native one here, adding a native device that takes no anonymous user
+// Servers below protocol 27 get the user name and password in the device type config of the legacy config.
+// The added device doesn't allow anonymous users, so the add succeeds only with the credentials.
 TEST_F(NativeDeviceModulesTest, RemoteAddDeviceAtProtocol26SendsSuppliedCredentialsInLegacyForm)
 {
     const auto device = test_helpers::instanceBuilder()
@@ -6353,8 +6349,8 @@ TEST_F(NativeDeviceModulesTest, RemoveDeviceWhileItsCoreEventHandlerWaitsForTheD
     }
 }
 
-// Serves a reference device behind a native gateway on port 7421.
-// The client adds the gateway under the given topology, then the reference device through it.
+// A reference device behind a native gateway on port 7421.
+// The client adds the gateway with the given topology, and the reference device through the gateway.
 struct NestedDeviceSetup
 {
     InstancePtr server;
@@ -6415,7 +6411,7 @@ TEST_F(NativeDeviceModulesTest, NestedDeviceFallsBackToParentStreaming)
     const auto client = test_helpers::createInstance("[[none]]");
     addNativeClientModule(client);
 
-    // the connection string names a host that never answers (TEST-NET-1, RFC 5737), so the connection fails
+    // 192.0.2.1 never answers (TEST-NET-1, RFC 5737), so the connection fails
     replaceNestedStreamingCapability(client, {{"IPv4", "127.0.0.1", "192.0.2.1"}});
 
     const NestedDeviceSetup setup(client);

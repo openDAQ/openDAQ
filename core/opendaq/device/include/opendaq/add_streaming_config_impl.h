@@ -62,8 +62,7 @@ public:
 
     ErrCode INTERFACE_FUNC getSerializeId(ConstCharPtr* id) const override;
 
-    // Resets the deprecated `Username` and `Password` of a type config whose authentication config has the
-    // `UserNamePassword` method, as the credential of such a type is supplied through the authentication config.
+    // Resets the deprecated `Username` and `Password` if the authentication config has the `UserNamePassword` method
     static void ClearLegacyCredentials(const PropertyObjectPtr& typeConfig, const AuthenticationConfigPtr& authenticationConfig);
 
     static ConstCharPtr SerializeId();

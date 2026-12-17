@@ -32,7 +32,7 @@ namespace test_helpers::native_tls
 
     inline constexpr const char* ServerTypeId = CONST_NATIVE_SERVER_TYPE_ID;
 
-    // the pseudo-device and the streaming share their protocol id
+    // the streaming and the pseudo-device share a protocol ID
     inline constexpr const char* PlainStreamingId = CONST_NATIVE_STREAMING_ID;
     inline constexpr const char* PlainConfigId = CONST_NATIVE_CONFIG_ID;
 
@@ -42,7 +42,7 @@ namespace test_helpers::native_tls
     inline constexpr uint16_t PlainPort = DEFAULT_PORT;
     inline constexpr uint16_t TlsPort = DEFAULT_TLS_PORT;
 
-    // kept apart from the LT fixtures: the file names coincide, the authorities do not
+    // separate from the LT fixtures, which have the same file names
     inline constexpr const char* OtherCaCert = "native_secrets/other-ca.crt";
     inline constexpr const char* OtherCaKey = "native_secrets/other-ca.key";
     inline constexpr const char* ServerCert = "native_secrets/server.crt";

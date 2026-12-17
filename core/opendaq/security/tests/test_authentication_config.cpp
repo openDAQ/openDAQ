@@ -145,7 +145,7 @@ TEST_F(AuthenticationConfigTest, GenericPropertyObjectAccess)
 
     ASSERT_THROW(configObject.setPropertyValue("SuppliedCredential", Dict<IString, IString>({{"UserName", "john"}})), InvalidParameterException);
 
-    // A write of "AuthenticationMethod" resets the supplied credential, as the typed setter does
+    // Writing the property clears the supplied credential, as the typed setter does
     configObject.setPropertyValue("AuthenticationMethod", StandardAnonymousId);
     ASSERT_EQ(config.getSuppliedCredential().getCount(), 0u);
 }
@@ -164,7 +164,7 @@ TEST_F(AuthenticationConfigTest, Clone)
     ASSERT_EQ(cloned.getAuthenticationMethod().getId(), StandardUserNamePasswordId);
     ASSERT_EQ(cloned.getSuppliedCredential(), credentials);
 
-    // The clone validates and resets the supplied credential as the original does
+    // The clone validates and clears the supplied credential as the original does
     ASSERT_THROW(cloned.setSuppliedCredential(Dict<IString, IString>({{"UserName", "john"}})), InvalidParameterException);
     cloned.setAuthenticationMethod(StandardAnonymousId);
     ASSERT_EQ(cloned.getSuppliedCredential().getCount(), 0u);
@@ -206,8 +206,7 @@ TEST_F(AuthenticationConfigTest, SerializeDeserialize)
     const auto emptyCredentials = Dict<IString, IString>();
     ASSERT_EQ(newConfig.getSuppliedCredential(), emptyCredentials);
 
-    // Deserialization rebuilds fresh `IAuthenticationMethod` instances rather than reusing the originals, and
-    // `AuthenticationMethodImpl` has no value-based equality - compare each entry's own content instead.
+    // Methods have no value-based equality, so compare their content
     const auto deserializedMethods = newConfig.getAvailableAuthenticationMethods();
     const auto emptyFields = Dict<IString, ICredentialField>();
     ASSERT_EQ(deserializedMethods.getKeyList(), methods.getKeyList());

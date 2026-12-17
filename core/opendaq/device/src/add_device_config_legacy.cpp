@@ -126,7 +126,7 @@ static PropertyObjectPtr toLegacyTypeConfig(const PropertyObjectPtr& typeConfig,
     if (credential.getCount() == 0)
         return legacyTypeConfig;
 
-    // The legacy form holds a supplied credential only as the user name and password of the type config
+    // The legacy config can hold a credential only as the user name and password of the type config
     if (authenticationConfig.getAuthenticationMethod().getId() != StandardUserNamePasswordId ||
         !legacyTypeConfig.hasProperty(LegacyAddDeviceConfig::Username) || !legacyTypeConfig.hasProperty(LegacyAddDeviceConfig::Password))
     {
@@ -247,7 +247,7 @@ AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectPtr& input,
         applyLegacyCredentials(streamingConfig.getAuthenticationConfig(), streamingConfig.getTypeConfig());
     }
 
-    // Applied again, as the translated legacy values replaced the options the Add device config was created with
+    // Set again, as the copied legacy values replaced those of the connection string's options
     const StringPtr connectionString = AddDeviceConfigImpl::selectConnectionString(deviceType, deviceInfo);
     if (connectionString.assigned() && connectionString.getLength() > 0 && !utils::isPrefix(connectionString))
         config.asPtr<IAddDeviceConfigPrivate>().setConnectionString(connectionString);

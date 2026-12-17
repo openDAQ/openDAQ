@@ -349,8 +349,7 @@ void NativeStreamingClientImpl::tryReconnect()
         }
     }
 
-    // An exception escaping this timer handler leaves the attempt without a result,
-    // and the reconnection would then wait for it forever.
+    // An exception that leaves this timer handler would leave the attempt without a result, and the reconnection would wait forever
     try
     {
         if (clientWasReinitialized)
@@ -720,7 +719,7 @@ void NativeStreamingClientImpl::initClient(std::string host,
     {
         if (const auto thisPtr = thisWeakPtr.lock())
         {
-            // server declined the upgrade with an HTTP reply - 401 means the credentials were rejected
+            // the server declined the upgrade with an HTTP reply; 401 means rejected credentials
             if (response && response->result() == boost::beast::http::status::unauthorized)
                 thisPtr->onConnectionFailed(fmt::format("Handshake failed (authentication rejected by the server): {} {}",
                                                         response->result_int(),
@@ -761,7 +760,7 @@ void NativeStreamingClientImpl::initClient(std::string host,
 #if NATIVE_STREAMING_ENABLE_TLS
     if (tlsConfig.has_value())
     {
-        // the connection is not retried against the alternative addresses the way an unreachable server is
+        // Alternative addresses are not tried after a failed handshake
         OnCompleteCallback onTlsHandshakeFailCallback =
             [thisWeakPtr = this->weak_from_this()](const boost::system::error_code& ec)
         {

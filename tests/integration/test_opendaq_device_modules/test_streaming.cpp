@@ -930,7 +930,7 @@ TEST_F(NativeDeviceStreamingTest, ChangedDataDescriptorBeforeSubscribeNativeDevi
 }
 
 
-// The param - whether the legacy add-device config is used to supply the credentials (see test_helpers::configModeName)
+// The parameter is true when the credentials are supplied through the legacy config (see test_helpers::configModeName)
 class ConfigDeviceWithStreamingCredentialsTest : public testing::TestWithParam<bool>
 {
 protected:
@@ -942,7 +942,7 @@ protected:
     }
 };
 
-// The OPC UA device and its auto-attached native streaming connect with credentials of different users
+// The OPC UA device and its native streaming connect as different users
 TEST_P(ConfigDeviceWithStreamingCredentialsTest, SeparateDeviceAndStreamingCredentials)
 {
     const auto users = List<IUser>(User("opcuaUser", "opcuaPass"), User("streamingUser", "streamingPass"));
@@ -958,7 +958,7 @@ TEST_P(ConfigDeviceWithStreamingCredentialsTest, SeparateDeviceAndStreamingCrede
         addNativeServerModule(serverInstance);
         addOpcuaServerModule(serverInstance);
         test_helpers::addServer(serverInstance, "OpenDAQNativeStreaming");
-        // streaming server added first, so its capability is published over opcua
+        // added first, so that the OPC UA server publishes its capability
         test_helpers::addServer(serverInstance, "OpenDAQOPCUA");
     }
 
@@ -968,7 +968,7 @@ TEST_P(ConfigDeviceWithStreamingCredentialsTest, SeparateDeviceAndStreamingCrede
 
     const auto connectionString = test_helpers::withPort("daq.opcua://127.0.0.1");
 
-    // The device credentials are valid, so the rejected streaming shows it uses its own ones
+    // Only the streaming is rejected, so it uses its own credentials
     {
         const auto config = test_helpers::createAddDeviceConfig(clientInstance, connectionString, GetParam());
         test_helpers::setDeviceCredentials(config, "OpenDAQOPCUAConfiguration", "opcuaUser", "opcuaPass", GetParam());

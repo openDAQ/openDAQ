@@ -57,15 +57,10 @@ enum class ComponentTypeSort
  *
  * Depending on the set "Type" builder parameter, a different Component type is created - eg. Streaming type,
  * Device type, Function block type, or Server type.
- * `addAuthenticationMethod` only applies to a "Device" or "Streaming" sort - fails with
- * `OPENDAQ_ERR_NOT_SUPPORTED` for any other sort. If never called, the built type ends up with no supported
- * authentication methods - so the core treats it as not supporting authentication, calling the module's
- * `createDevice2`/`createStreaming2` without login parameters.
- * `setLinkedDeviceType` only applies to a "Streaming" sort - fails with `OPENDAQ_ERR_NOT_SUPPORTED` for any
- * other sort, "Device" included. It is also mutually exclusive with `setDefaultConfig`/`addAuthenticationMethod`
- * - whichever is called second fails with `OPENDAQ_ERR_INVALID_OPERATION` - since a linked device type
- * redirects the built Streaming type's default config and supported authentication methods to that device
- * type's own instead.
+ *
+ * Without authentication methods, the built type doesn't support authentication.
+ * A Streaming type with a linked device type uses the default config and the authentication methods of that device type.
+ * `setLinkedDeviceType` therefore can't be combined with `setDefaultConfig` or `addAuthenticationMethod`.
  */
 DECLARE_OPENDAQ_INTERFACE(IComponentTypeBuilder, IBaseObject)
 {
@@ -145,12 +140,11 @@ DECLARE_OPENDAQ_INTERFACE(IComponentTypeBuilder, IBaseObject)
     virtual ErrCode INTERFACE_FUNC getDescription(IString** description) = 0;
 
     // [returnSelf]
-    /*
-     * @brief Sets the prefix found in connection strings used to establish a streaming connection of
-     * this type.
-     * @param[out] prefix The connection string prefix.
+    /*!
+     * @brief Sets the prefix of the connection strings that components of this type are connected with.
+     * @param prefix The connection string prefix.
      *
-     * The prefix is always found at the start of the connection string, before the "://" delimiter.
+     * The prefix is the part of the connection string before the "://" delimiter.
      * Applies to the Device and Streaming sorts only; other sorts ignore it.
      */
     virtual ErrCode INTERFACE_FUNC setConnectionStringPrefix(IString* prefix) = 0;
@@ -169,12 +163,10 @@ DECLARE_OPENDAQ_INTERFACE(IComponentTypeBuilder, IBaseObject)
      * @brief Sets the default configuration object that will be cloned and passed to users
      * by the built Component type when requested.
      * @param defaultConfig The default configuration object.
+     * @retval OPENDAQ_ERR_INVALID_OPERATION when a device type is linked, as the default config is then taken from that device type.
      *
-     * Configuration objects are property object with user-defined key-value pairs.
+     * Configuration objects are property objects with user-defined key-value pairs.
      * For example: Port=1000, OutputRate=5000, ...
-     * @retval OPENDAQ_ERR_INVALID_OPERATION if a device type was already linked via `setLinkedDeviceType` - the
-     * built Streaming type's default config is redirected to that device type's own instead, so the two are
-     * mutually exclusive.
      */
     virtual ErrCode INTERFACE_FUNC setDefaultConfig(IPropertyObject* defaultConfig) = 0;
 
@@ -224,56 +216,46 @@ DECLARE_OPENDAQ_INTERFACE(IComponentTypeBuilder, IBaseObject)
 
     // [returnSelf]
     /*!
-     * @brief Adds an authentication method the built Component type will support authenticating with,
-     * appended after any already added. Kept in the order added, which a default selection follows -
-     * selecting the first one added. Only valid when the "Type" builder parameter is "Device" or
-     * "Streaming".
+     * @brief Adds an authentication method that the built type supports.
      * @param method The authentication method to add.
-     * @retval OPENDAQ_ERR_ALREADYEXISTS for a second method with the same id.
-     * @retval OPENDAQ_ERR_NOT_SUPPORTED for a Server or Function block sort.
-     * @retval OPENDAQ_ERR_INVALID_OPERATION if a device type was already linked via `setLinkedDeviceType` - the
-     * built Streaming type's supported authentication methods are redirected to that device type's own instead,
-     * so the two are mutually exclusive.
+     * @retval OPENDAQ_ERR_ALREADYEXISTS when a method with the same ID was already added.
+     * @retval OPENDAQ_ERR_NOT_SUPPORTED for sorts other than Device and Streaming.
+     * @retval OPENDAQ_ERR_INVALID_OPERATION when a device type is linked, as the methods are then taken from that device type.
+     *
+     * The methods are listed in the order they were added, and the first one is selected by default.
      */
     virtual ErrCode INTERFACE_FUNC addAuthenticationMethod(IAuthenticationMethod* method) = 0;
 
     /*!
-     * @brief Gets the authentication methods currently added to the builder - see `addAuthenticationMethod`
-     * for when they take effect on the built Component type.
-     * @param[out] authenticationMethods The supported authentication methods, keyed by their own id.
+     * @brief Gets the authentication methods added to the builder.
+     * @param[out] authenticationMethods The authentication methods, keyed by ID.
      */
     // [templateType(authenticationMethods, IString, IAuthenticationMethod)]
     virtual ErrCode INTERFACE_FUNC getSupportedAuthenticationMethods(IDict** authenticationMethods) = 0;
 
     // [returnSelf]
     /*!
-     * @brief Sets the device type the built Streaming type shares its connection parameters with (including
-     * supported authentication methods). Only valid when the "Type" builder parameter is "Streaming".
+     * @brief Links a device type whose default config and authentication methods the built Streaming type uses.
      * @param deviceType The device type to link.
-     * @retval OPENDAQ_ERR_NOT_SUPPORTED for any sort other than "Streaming".
-     * @retval OPENDAQ_ERR_INVALID_OPERATION if a default config was already set via `setDefaultConfig`, or an
-     * authentication method was already added via `addAuthenticationMethod` - a linked device type redirects
-     * both instead, so it is mutually exclusive with either already being set.
+     * @retval OPENDAQ_ERR_NOT_SUPPORTED for sorts other than Streaming.
+     * @retval OPENDAQ_ERR_INVALID_OPERATION when a default config or an authentication method was already set on the builder.
      */
     virtual ErrCode INTERFACE_FUNC setLinkedDeviceType(IDeviceType* deviceType) = 0;
 
     /*!
-     * @brief Gets the device type currently set on the builder - see `setLinkedDeviceType` for when it takes
-     * effect on the built Streaming type.
-     * @param[out] deviceType The linked device type, or unassigned if none was set.
-     * @retval OPENDAQ_ERR_NOT_SUPPORTED for any sort other than "Streaming".
+     * @brief Gets the linked device type of the built Streaming type.
+     * @param[out] deviceType The linked device type, or null when none is set.
+     * @retval OPENDAQ_ERR_NOT_SUPPORTED for sorts other than Streaming.
      */
     virtual ErrCode INTERFACE_FUNC getLinkedDeviceType(IDeviceType** deviceType) = 0;
 
     // [templateType(transportOptions, IString, ITransportOption), returnSelf]
     /*!
-     * @brief Sets the ways a component of the built type can be connected to, with the default port of each.
-     * Only valid when the "Type" builder parameter is "Device", "Streaming" or "Server".
-     * @param[in] transportOptions The transport options the module supports, keyed by their own ids, the default
-     * first in dict iteration order.
-     * @retval OPENDAQ_ERR_NOT_SUPPORTED for a Function block sort.
-     * @retval OPENDAQ_ERR_INVALIDTYPE if a key is not a string or a value is not a transport option.
-     * @retval OPENDAQ_ERR_INVALIDPARAMETER if a key is not the id of its option.
+     * @brief Sets the transport options a component of the built type can be connected over, each with its default port.
+     * @param[in] transportOptions The transport options keyed by ID, the default one first.
+     * @retval OPENDAQ_ERR_NOT_SUPPORTED for sorts other than Device, Streaming and Server.
+     * @retval OPENDAQ_ERR_INVALIDTYPE when a key is not a string or a value is not a transport option.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when a key is not the ID of its option.
      *
      * Replaces any previously set options.
      */
@@ -281,9 +263,8 @@ DECLARE_OPENDAQ_INTERFACE(IComponentTypeBuilder, IBaseObject)
 
     // [templateType(transportOptions, IString, ITransportOption)]
     /*!
-     * @brief Gets the ways a component of the built type can be connected to, with the default port of each.
-     * @param[out] transportOptions The transport options, keyed by their own ids, the default first in dict
-     * iteration order. Empty if none were set.
+     * @brief Gets the transport options a component of the built type can be connected over, each with its default port.
+     * @param[out] transportOptions The transport options keyed by ID, the default one first. Empty when none were set.
      */
     virtual ErrCode INTERFACE_FUNC getAvailableTransportOptions(IDict** transportOptions) = 0;
 };

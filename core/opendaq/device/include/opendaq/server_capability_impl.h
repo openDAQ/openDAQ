@@ -547,7 +547,7 @@ inline bool ServerCapabilityConfigImpl::hasTransportOptions()
     return options.getCount() > 0;
 }
 
-// A capability gives its port either by itself or by its transport options, never both
+// True when the port was set by setPort and not by transport options
 inline bool ServerCapabilityConfigImpl::hasPortWithoutTransportOptions()
 {
     const IntegerPtr port = objPtr.getPropertyValue(Port);
@@ -619,7 +619,7 @@ inline ErrCode ServerCapabilityConfigImpl::setAvailableTransportOptions(IDict* t
         }
         const bool hadTransportOptions = hasTransportOptions();
 
-        // Filled before it replaces the old one, so that an option that fails leaves the old options in place
+        // Created before the old options are replaced, so that a failure leaves them in place
         const auto container = nested_transport_options::create(options);
         objPtr.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue(String(AvailableTransportOptions), container);
 

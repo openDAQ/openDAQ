@@ -245,9 +245,7 @@ void DiscoveryUtils::populateConnectedClientsInfo(PropertyObjectPtr& deviceInfo,
     setProtectedPropertyValue(deviceInfo, "activeClientConnections", clientsInfo);
 }
 
-// Joins `authenticationMethods` (e.g. `IServerCapability::getAuthenticationMethods()`, or an
-// "AuthenticationMethods" list property of the same shape) into a single comma-separated value suitable
-// for one TXT record - server side. Empty if `authenticationMethods` is unassigned or empty.
+// Joins the authentication method IDs into one comma-separated TXT value. Empty when there are none.
 std::string DiscoveryUtils::authenticationMethodsToTxt(const ListPtr<IString>& authenticationMethodsIds)
 {
     if (!authenticationMethodsIds.assigned())
@@ -263,8 +261,7 @@ std::string DiscoveryUtils::authenticationMethodsToTxt(const ListPtr<IString>& a
     return result;
 }
 
-// Splits a comma-separated "authMethods" TXT value back into a list of authentication method ids - client
-// side. Empty for an empty `txtValue`.
+// Splits the comma-separated "authMethods" TXT value into authentication method IDs
 ListPtr<IString> DiscoveryUtils::populateAuthenticationMethods(const std::string& txtValue)
 {
     auto methods = List<IString>();

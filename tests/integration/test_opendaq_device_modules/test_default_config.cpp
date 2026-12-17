@@ -26,7 +26,7 @@ public:
         test_helpers::testPropObjsEquality(bound(instance, translated), stored);
     }
 
-    // The stored config is bound, so the expected one is bound the same way.
+    // The device keeps a bound config, so bind the expected one too
     static AddDeviceConfigPtr bound(const InstancePtr& instance, const AddDeviceConfigPtr& config)
     {
         return config.asPtr<IAddDeviceConfigPrivate>().bind(

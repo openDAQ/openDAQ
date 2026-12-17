@@ -246,7 +246,7 @@ ErrCode ComponentTypeBuilderImpl::setAvailableTransportOptions(IDict* transportO
     {
         checkKeyedByIds<ITransportOption>(transportOptions);
 
-        // A copy, so that the options checked here cannot change afterwards
+        // A copy, so that the checked options can't be changed afterwards
         BaseObjectPtr copy;
         OPENDAQ_RETURN_IF_FAILED(BaseObjectPtr::Borrow(transportOptions).asPtr<ICloneable>()->clone(&copy));
         this->transportOptions = copy.asPtr<IDict>();

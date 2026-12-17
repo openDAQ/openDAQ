@@ -59,29 +59,29 @@ PUBLIC_EXPORT PropertyObjectPtr createLegacyAddDeviceConfig(const DictPtr<IStrin
  * @throws NotFoundException when a `General` selection value is not in its selection.
  * @throws ConversionFailedException when a `General` value can't be converted to its property's type.
  *
- * The legacy config has `Device`, `Streaming` and `General` sections, holds the type config and `General` keys itself, or is null.
- * A null legacy config is read as an empty one.
- * Values are copied only for properties that both the legacy section and the type config have.
- * The options of the device info's connection string override the copied values.
- * A missing `General` or `Device.<id>` section is read from the legacy config itself.
- * A missing `Streaming` section lists every loaded Streaming type the Device type can take.
- * A present `Streaming` section lists only those that have an entry in it.
- * With server capabilities in the device info, only the Streaming types they advertise are listed.
- * A Streaming type with a reserved ID is not listed, and a warning is logged.
- * A missing `General` key takes the default of the legacy `General` section.
- * The `General` keys `Username`, `Password`, `ClientType` and `ExclusiveControlDropOthers` go into the type configs.
- * They replace only values that equal the `General` default.
- * A non-empty `Username` of a type config selects the `UserNamePassword` method of its authentication config, if it has one.
- * The `Username` and `Password` are then supplied as the credential of that method.
- * `PrimaryAddressType` `IPv4` or `IPv6` selects that type, and any other value keeps the Add device config's default.
- * A `PrimaryAddressType` other than `IPv4`, `IPv6` or blank logs a warning.
+ * A legacy config has `Device`, `Streaming` and `General` sections, or holds the type config and `General` keys directly.
+ * Null is read as an empty config.
  *
- * Adapter and Root Device types get no streaming options, and the streaming keys of `General` are ignored.
- * The streaming topology is MinHops for the `MinHops` heuristic, and MinConnections otherwise.
- * The selected Streaming type is the first prioritized protocol among the listed types that `AllowedStreamingProtocols` allows.
- * Without one, it is chosen from those types by `selectStreamingType`.
- * An empty allowed list allows every type.
- * `NotConnected` and `AutomaticallyConnectStreaming` false give no selection.
+ * Type configs:
+ * - Only properties that the type config has are copied.
+ * - A missing `General` or `Device.<id>` section is read from the legacy config itself.
+ * - A missing `General` key takes its legacy default.
+ * - `Username`, `Password`, `ClientType` and `ExclusiveControlDropOthers` of `General` replace only values that equal
+ *   the `General` default.
+ * - The options of the device info's connection string override the copied values.
+ *
+ * Credentials and address type:
+ * - A non-empty `Username` selects the `UserNamePassword` method, if available, and supplies the `Username` and `Password` to it.
+ * - A `PrimaryAddressType` other than `IPv4` and `IPv6` keeps the default, and logs a warning unless it is blank.
+ *
+ * Streaming options, only for Mirrored and Unspecified Device types:
+ * - Lists the loaded Streaming types with an entry in the `Streaming` section, or all of them without the section.
+ * - Lists only the types that the device info's server capabilities advertise, if it has any.
+ * - Leaves out a type with a reserved ID, and logs a warning.
+ * - The topology is MinHops for the `MinHops` heuristic, and MinConnections otherwise.
+ * - `NotConnected` or a false `AutomaticallyConnectStreaming` selects no type.
+ * - Otherwise the first listed type in `PrioritizedStreamingProtocols` is selected, or the one `selectStreamingType` gives.
+ * - Only types in `AllowedStreamingProtocols` are selected. An empty list allows all.
  */
 PUBLIC_EXPORT AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectPtr& legacyConfig,
                                                            const DeviceTypePtr& deviceType,
@@ -123,13 +123,13 @@ PUBLIC_EXPORT DictPtr<IString, IStreamingType> getLegacyStreamingTypes(const Pro
  * @throws NotFoundException when a `General` selection value is not in its selection.
  * @throws ConversionFailedException when a `General` value can't be converted to its property's type.
  *
- * A legacy config has `Device`, `Streaming` and `General` sections.
- * The type config of a legacy config is the default config of the Streaming type.
- * It takes the values of the type's entry in the `Streaming` section, copied as `fromLegacyAddDeviceConfig` copies them.
- * The `General` keys `Username`, `Password`, `ClientType` and `ExclusiveControlDropOthers` go into it as in `fromLegacyAddDeviceConfig`.
- * Without an entry for the type, the type config takes only the `General` keys.
- * Any other config is taken as the type config, copied, and null gives the default config of the Streaming type.
- * The `Username` and `Password` of the type config go into the authentication config as in `fromLegacyAddDeviceConfig`.
+ * The type config depends on the given config:
+ * - For a legacy config with `Device`, `Streaming` and `General` sections, it is the default config of the Streaming type. The
+ *   values of the type's `Streaming` entry and the `General` keys are copied into it as `fromLegacyAddDeviceConfig` does.
+ * - Any other config is copied and used as the type config.
+ * - For null, it is the default config of the Streaming type.
+ *
+ * The `Username` and `Password` of the type config are supplied as a credential as in `fromLegacyAddDeviceConfig`.
  */
 PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyObjectPtr& config, const StreamingTypePtr& streamingType);
 
@@ -137,26 +137,23 @@ PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyO
  * @brief Translates an Add device config into a legacy config with `Device`, `Streaming` and `General` sections.
  * @param config The Add device config
  * @returns The legacy config
- * @throws NotSupportedException when a credential is supplied for another method, or the type config lacks `Username`
- * or `Password` - the legacy config has no other place for it.
+ * @throws NotSupportedException when a credential is supplied that the legacy config can't hold: one for a method other than
+ * `UserNamePassword`, or for a type config that lacks `Username` or `Password`.
  *
- * The `Device` section holds a copy of the type config, keyed by the Device type ID.
- * The `Streaming` section holds a copy of each listed streaming config.
- * The copies hold the values of their type configs.
- * The transport options are left out, as the legacy config has no place for them.
- * The deprecated `Username` and `Password` of a copy instead hold the credential supplied for the selected `UserNamePassword`
- * method of its authentication config, when there is one.
- * The `General` section holds every legacy key.
- * Its `Username`, `Password`, `ClientType` and `ExclusiveControlDropOthers` hold their defaults.
- * `PrimaryAddressType` is `IPv4` or `IPv6`, never blank.
- * `AllowedStreamingProtocols` is empty.
- * A selected Streaming type gives a `PrioritizedStreamingProtocols` list with only its ID.
- * No selection turns `AutomaticallyConnectStreaming` off.
- * `Auto` gives a `PrioritizedStreamingProtocols` list of the listed types in the order of `orderStreamingTypes`,
- * followed by `OpenDAQNativeStreaming` and `OpenDAQLTStreaming` when they are not listed.
- * `AutomaticallyConnectStreaming` stays on for `Auto`.
- * The streaming topology gives the `StreamingConnectionHeuristic` of the same name.
- * A Mirrored or Unspecified Device type without streaming options turns `AutomaticallyConnectStreaming` off.
+ * - `Device` holds a copy of the type config, keyed by the Device type ID.
+ * - `Streaming` holds a copy of the type config of each listed streaming config.
+ * - Supplied user names and passwords are written into the `Username` and `Password` of these copies.
+ * - `General` holds every legacy key. `ScanOnAdd` and `PrimaryAddressType` are those of the config. Keys not mentioned here have
+ *   their default values.
+ * - The transport options are left out.
+ *
+ * The streaming options set the `General` keys:
+ * - `StreamingConnectionHeuristic` is the topology of the same name.
+ * - `PrioritizedStreamingProtocols` holds the selected Streaming type. For `Auto`, it holds the listed types in the order of
+ *   `orderStreamingTypes`, followed by `OpenDAQNativeStreaming` and `OpenDAQLTStreaming` when they are not listed.
+ * - `AllowedStreamingProtocols` is empty.
+ * - `AutomaticallyConnectStreaming` is off when `None` is selected, or when a Mirrored or Unspecified Device type has
+ *   no streaming options.
  */
 PUBLIC_EXPORT PropertyObjectPtr toLegacyAddDeviceConfig(const AddDeviceConfigPtr& config);
 
@@ -187,7 +184,7 @@ PUBLIC_EXPORT StringPtr toLegacyConnectionString(const AddDeviceConfigPtr& confi
  * @param authenticationConfig The authentication config
  * @param typeConfig The type config
  *
- * The `UserNamePassword` method is then selected.
+ * Also selects the `UserNamePassword` method.
  * Nothing changes when the `Username` is empty or the authentication config has no `UserNamePassword` method.
  */
 PUBLIC_EXPORT void applyLegacyCredentials(const AuthenticationConfigPtr& authenticationConfig, const PropertyObjectPtr& typeConfig);

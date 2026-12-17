@@ -49,15 +49,15 @@ enum class StreamingTopology : EnumType
  * @brief The streaming options of an add device config.
  *
  * Lists one streaming config per offered Streaming type as a child object named by the Streaming type ID.
- * Only the selected config is visible.
- * `StreamingTopology` is visible only while `None` is not selected.
- * The `StreamingType` selection holds `None` and `Auto` followed by the IDs of the listed Streaming types.
- * `Auto` is selected by default, and selects the Streaming type automatically at connection time.
- * A device is added without streaming while `None` is selected.
- * No config is visible while `Auto` is selected.
- * `getStreamingType` returns null instead of `None`.
- * The listed configs are created with the options and never removed or replaced.
+ * The configs are created with the options and never removed or replaced.
  * A Streaming type with a reserved ID can't be listed (see `isStreamingTypeIdReserved`).
+ *
+ * The `StreamingType` selection holds `None`, `Auto` and the IDs of the listed Streaming types:
+ * - `Auto` is the default, and chooses the Streaming type at connection time.
+ * - `None` adds the device without streaming. `getStreamingType` then returns null.
+ * - An ID connects with that Streaming type and its config.
+ *
+ * Only the selected config is visible. `StreamingTopology` is visible unless `None` is selected.
  */
 DECLARE_OPENDAQ_INTERFACE(IAddStreamingOptions, IPropertyObject)
 {

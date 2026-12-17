@@ -34,10 +34,9 @@ BEGIN_NAMESPACE_OPENDAQ
  * @brief Creates a StreamingType pointer, with the id, name, description and optional defaultConfig.
  * @param id The unique type ID of the Streaming.
  * @param name The name of the Streaming. Eg. OpenDAQNativeStreaming.
- * @param description A short description of the function block and its behaviour.
+ * @param description A short description of the Streaming and its behaviour.
  * @param prefix The prefix of the connection string used to add this streaming connection to a device.
- * @param defaultConfig The property object, to be cloned and returned, each time user creates default
- * configuration object. This way each instance of the Streaming has its own configuration object.
+ * @param defaultConfig The default config. `createDefaultConfig` returns a clone of it.
  *
  * The created streaming type supports no authentication methods and is not linked to any device type.
  */
@@ -58,12 +57,9 @@ inline StreamingTypePtr StreamingType(const StringPtr& id,
  * @param name The name of the Streaming. Eg. OpenDAQNativeStreaming.
  * @param description A short description of the Streaming and its behaviour.
  * @param prefix The prefix of the connection string used to add this streaming connection to a device.
- * @param supportedAuthenticationMethods The authentication methods this streaming type supports authenticating
- * with, keyed by their own id. The first entry, in dict iteration order, is the one a built
- * `IAuthenticationConfig` starts out selected on. An empty dict means the streaming type supports none - the core
- * treats it as not supporting authentication.
- * @param defaultConfig The property object, to be cloned and returned, each time user creates default
- * configuration object. This way each instance of the Streaming has its own configuration object.
+ * @param supportedAuthenticationMethods The authentication methods of the streaming type, keyed by ID. The first one is selected
+ * by default. With an empty dictionary, the streaming type doesn't support authentication.
+ * @param defaultConfig The default config. `createDefaultConfig` returns a clone of it.
  *
  * A linked device type can be set only through the streaming type builder (`setLinkedDeviceType`).
  */

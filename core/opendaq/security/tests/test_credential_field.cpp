@@ -105,7 +105,7 @@ INSTANTIATE_TEST_SUITE_P(
     )
 );
 
-// The metadata is copied, so the dictionary given to the factory is not frozen.
+// The field copies the given metadata, so the original dictionary is not frozen
 TEST_F(CredentialFieldTest, GivenMetadataStaysUnfrozen)
 {
     auto metadata = Dict<IString, IString>({{"Extensions", "pem"}});
@@ -115,7 +115,7 @@ TEST_F(CredentialFieldTest, GivenMetadataStaysUnfrozen)
     ASSERT_EQ(field.getMetadata().get("Extensions"), "pem");
 }
 
-// The kind is saved as its name.
+// The kind is saved as its name
 TEST_F(CredentialFieldTest, KindIsSavedAsName)
 {
     const CredentialFieldPtr field = CredentialField("TestFieldId", CredentialFieldKind::Secret, "Test field name");
@@ -123,7 +123,7 @@ TEST_F(CredentialFieldTest, KindIsSavedAsName)
     ASSERT_EQ(field.getPropertyValue("Kind"), "Secret");
 }
 
-// A kind unknown to this version fails the deserialization.
+// Deserialization fails for a kind unknown to this version
 TEST_F(CredentialFieldTest, UnknownKindFailsDeserialization)
 {
     const CredentialFieldPtr field = CredentialField("TestFieldId", CredentialFieldKind::Secret, "Test field name");
@@ -137,12 +137,11 @@ TEST_F(CredentialFieldTest, UnknownKindFailsDeserialization)
     ASSERT_THROW(JsonDeserializer().deserialize(String(serialized), nullptr, nullptr), InvalidParameterException);
 }
 
-// A credential field is an immutable property object - frozen, with all its properties read-only, the metadata included.
-// The same holds for a created, a cloned and a deserialized field.
+// A field and its metadata are frozen and read-only, whether the field is created, cloned or deserialized
 class CredentialFieldImmutabilityTest : public testing::TestWithParam<test_helpers::ObjectOrigin>
 {
 protected:
-    // Test values only, with the kind, "required" and the metadata all non-default
+    // The kind, "required" and the metadata differ from their defaults
     static CredentialFieldPtr createField()
     {
         return CredentialField("TestFieldId",

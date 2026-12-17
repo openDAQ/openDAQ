@@ -29,21 +29,19 @@ BEGIN_NAMESPACE_OPENDAQ
  */
 
 /*!
- * @brief Builds `ICredentialRequest` objects - used by a device/module to form the request it hands to
- * `ICredentialProvider::requestCredentials` when authentication is required for a connection attempt.
+ * @brief Builds credential requests. The module manager builds one for each connection of a type with authentication methods.
  */
 DECLARE_OPENDAQ_INTERFACE(ICredentialRequestBuilder, IBaseObject)
 {
 /*!
- * @brief Builds and returns a `CredentialRequest` using the currently configured values. Fails if
- * `componentType`, `connectionString`, or `authenticationMethod` was never set.
- * @param[out] request The built credential request.
+ * @brief Builds a credential request from the set values.
+ * @param[out] request The credential request.
+ * @retval OPENDAQ_ERR_INVALIDPARAMETER when the component type, connection string or authentication method is missing or empty.
  */
 virtual ErrCode INTERFACE_FUNC build(ICredentialRequest** request) = 0;
 
 /*!
- * @brief Sets the type of the component the request is being built for. Required - `build()` fails if
- * never set.
+ * @brief Sets the type of the device or streaming to connect. Required.
  * @param componentType The component type.
  */
 // [returnSelf]
@@ -51,103 +49,93 @@ virtual ErrCode INTERFACE_FUNC build(ICredentialRequest** request) = 0;
 virtual ErrCode INTERFACE_FUNC setComponentType(IComponentType* componentType) = 0;
 
 /*!
- * @brief Gets the type of the component the request is being built for.
+ * @brief Gets the type of the device or streaming to connect.
  * @param[out] componentType The component type.
  */
 // [templateType(componentType, IComponentType)]
 virtual ErrCode INTERFACE_FUNC getComponentType(IComponentType** componentType) = 0;
 
 /*!
- * @brief Sets the canonical connection string of the connection attempt the request is being built for -
- * expected to already be resolved via the owning module's `onGetCanonicalConnectionString` (routing prefix
- * trimmed, every parameter made explicit), not the raw string the caller originally supplied. Required -
- * `build()` fails if never set.
- * @param connectionString The canonical connection string.
+ * @brief Sets the canonical connection string of the connection. Required.
+ * @param connectionString The connection string, as returned by `IModule::getCanonicalConnectionString`.
  */
 // [returnSelf]
 virtual ErrCode INTERFACE_FUNC setConnectionString(IString* connectionString) = 0;
 
 /*!
- * @brief Gets the canonical connection string currently set on the builder.
+ * @brief Gets the canonical connection string of the connection.
  * @param[out] connectionString The canonical connection string.
  */
 virtual ErrCode INTERFACE_FUNC getConnectionString(IString** connectionString) = 0;
 
 /*!
- * @brief Sets the manufacturer of the device the connection is being established to or for - a request
- * can be for a direct connection to that device, or for a streaming connection attached to it. Optional -
- * leave unset if the manufacturer isn't known for this connection.
- * @param manufacturer The device manufacturer.
+ * @brief Sets the manufacturer of the device to connect to, or of the device that the streaming belongs to. Optional.
+ * @param manufacturer The manufacturer of the device.
  */
 // [returnSelf]
 virtual ErrCode INTERFACE_FUNC setManufacturer(IString* manufacturer) = 0;
 
 /*!
- * @brief Gets the manufacturer currently set on the builder.
- * @param[out] manufacturer The device manufacturer.
+ * @brief Gets the manufacturer of the device.
+ * @param[out] manufacturer The manufacturer of the device.
  */
 virtual ErrCode INTERFACE_FUNC getManufacturer(IString** manufacturer) = 0;
 
 /*!
- * @brief Sets the serial number of the device the connection is being established to or for - a request
- * can be for a direct connection to that device, or for a streaming connection attached to it. Optional -
- * leave unset if the serial number isn't known for this connection.
- * @param serialNumber The device serial number.
+ * @brief Sets the serial number of the device to connect to, or of the device that the streaming belongs to. Optional.
+ * @param serialNumber The serial number of the device.
  */
 // [returnSelf]
 virtual ErrCode INTERFACE_FUNC setSerialNumber(IString* serialNumber) = 0;
 
 /*!
- * @brief Gets the serial number currently set on the builder.
- * @param[out] serialNumber The device serial number.
+ * @brief Gets the serial number of the device.
+ * @param[out] serialNumber The serial number of the device.
  */
 virtual ErrCode INTERFACE_FUNC getSerialNumber(IString** serialNumber) = 0;
 
 /*!
- * @brief Sets the model of the device the connection is being established to or for - a request can be
- * for a direct connection to that device, or for a streaming connection attached to it. Optional - leave
- * unset if the model isn't known for this connection.
- * @param model The device model.
+ * @brief Sets the model of the device to connect to, or of the device that the streaming belongs to. Optional.
+ * @param model The model of the device.
  */
 // [returnSelf]
 virtual ErrCode INTERFACE_FUNC setModel(IString* model) = 0;
 
 /*!
- * @brief Gets the model currently set on the builder.
- * @param[out] model The device model.
+ * @brief Gets the model of the device.
+ * @param[out] model The model of the device.
  */
 virtual ErrCode INTERFACE_FUNC getModel(IString** model) = 0;
 
 /*!
- * @brief Sets the device's name to show the user. Optional - leave unset when unknown.
- * @param displayName The device's display name.
+ * @brief Sets the name of the device, to show to the user. Optional.
+ * @param displayName The name of the device.
  */
 // [returnSelf]
 virtual ErrCode INTERFACE_FUNC setDisplayName(IString* displayName) = 0;
 
 /*!
- * @brief Gets the display name currently set on the builder.
- * @param[out] displayName The device's display name.
+ * @brief Gets the name of the device.
+ * @param[out] displayName The name of the device.
  */
 virtual ErrCode INTERFACE_FUNC getDisplayName(IString** displayName) = 0;
 
 /*!
- * @brief Sets the authentication method the provider must provide a credential for - typically read from
- * `IAuthenticationConfig` when the request is being built. Required - `build()` fails if never set.
- * @param authenticationMethod The authentication method.
+ * @brief Sets the authentication method that the credential is needed for. Required.
+ * @param authenticationMethod The authentication method, as selected in the `IAuthenticationConfig`.
  */
 // [returnSelf]
 virtual ErrCode INTERFACE_FUNC setAuthenticationMethod(IAuthenticationMethod* authenticationMethod) = 0;
 
 /*!
- * @brief Gets the authentication method currently set on the builder.
+ * @brief Gets the authentication method set on the builder.
  * @param[out] authenticationMethod The authentication method.
  */
 virtual ErrCode INTERFACE_FUNC getAuthenticationMethod(IAuthenticationMethod** authenticationMethod) = 0;
 };
 
 /*!
- * @brief Creates a `CredentialRequestBuilder` with no values set.
+ * @brief Creates a credential request builder with no values set.
  */
 OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(
     LIBRARY_FACTORY, CredentialRequestBuilder, ICredentialRequestBuilder

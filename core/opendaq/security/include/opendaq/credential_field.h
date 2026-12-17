@@ -23,13 +23,13 @@
 BEGIN_NAMESPACE_OPENDAQ
 
 /*!
- * @brief How a single credential field's value should be collected/presented.
+ * @brief How the value of a credential field is entered and shown.
  */
 enum class CredentialFieldKind : EnumType
 {
-    Text = 0,   ///< Shown as typed - e.g. a username.
-    Secret,     ///< Masked as typed - e.g. a password or PIN.
-    FilePath    ///< A path to a file - e.g. a private key file.
+    Text = 0,   ///< Shown while typed, e.g. a user name.
+    Secret,     ///< Hidden while typed, e.g. a password.
+    FilePath    ///< A path to a file, e.g. a private key.
 };
 
 /*#
@@ -38,41 +38,41 @@ enum class CredentialFieldKind : EnumType
  */
 
 /*!
- * @brief Describes a single named credential field of an `IAuthenticationMethod`.
+ * @brief Describes one credential field of an `IAuthenticationMethod`.
  */
 DECLARE_OPENDAQ_INTERFACE(ICredentialField, IPropertyObject)
 {
     /*!
-     * @brief Gets the key this field is stored under in the credential - e.g. "Username", "Password",
-     * "PrivateKeyFilePath".
-     * @param[out] id The field id.
+     * @brief Gets the ID of the field, its key in the credential dictionary.
+     * @param[out] id The field ID, e.g. "UserName" or "PrivateKeyFilePath".
      */
     virtual ErrCode INTERFACE_FUNC getId(IString** id) = 0;
 
     /*!
-     * @brief Gets how this field's value should be collected/presented.
+     * @brief Gets how the value of the field is entered and shown.
      * @param[out] kind The field kind.
      */
     virtual ErrCode INTERFACE_FUNC getKind(CredentialFieldKind* kind) = 0;
 
     /*!
-     * @brief Gets a human-readable name for this field, for the user - e.g. "User name", "Private key file".
-     * @param[out] name The field name.
+     * @brief Gets the name of the field to show to the user.
+     * @param[out] name The field name, e.g. "User name" or "Private key file".
      */
     virtual ErrCode INTERFACE_FUNC getName(IString** name) = 0;
 
     // [elementType(metadata, IString, IString)]
     /*!
-     * @brief Gets hints for whoever collects this field's value. Well-known key `"Extensions"` for `FilePath`:
-     * comma-separated, without the dot (e.g. `"pem,key"`); absent or empty means any file.
-     * @param[out] metadata The field's metadata.
+     * @brief Gets hints for entering the value of the field.
+     * @param[out] metadata The hints, keyed by name.
+     *
+     * `"Extensions"` lists the file extensions a `FilePath` field accepts, comma-separated and without the dot (e.g. `"pem,key"`).
+     * When missing or empty, any file is accepted.
      */
     virtual ErrCode INTERFACE_FUNC getMetadata(IDict** metadata) = 0;
 
     /*!
-     * @brief Gets whether this field cannot be left unset or empty - e.g. a password might be optional but not
-     * the username within the same authentication method.
-     * @param[out] required `True` if the field is required.
+     * @brief Gets whether the field must have a non-empty value.
+     * @param[out] required True when the field is required.
      */
     virtual ErrCode INTERFACE_FUNC isRequired(Bool* required) = 0;
 };

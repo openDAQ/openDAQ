@@ -108,8 +108,7 @@ private:
     static StringPtr ConvertIfOldIdFB(const StringPtr& id);
     static StringPtr ConvertIfOldIdProtocol(const StringPtr& id);
 
-    // Checks every streaming type of the module that links to a device type: the device type must be one of the
-    // same module's device types. Returns a description of the first violation, or an empty string if the module passes.
+    // Checks that the module's streaming types link only to its own device types. Returns the first violation, or an empty string.
     static std::string CheckLinkedStreamingTypes(const ModulePtr& module);
     void logUnspecifiedDeviceKinds(const ModulePtr& module) const;
 
@@ -124,12 +123,8 @@ private:
                                    const PropertyObjectPtr& config,
                                    const DevicePtr& owner);
 
-    // Resolves the credentials for `credentialRequest` - for auth method with at least one field. Consumes
-    // whichever single credential provider this manager was constructed with. If `userCredentials` (the ones
-    // supplied in the user's config, taken before binding) or else `authenticationConfig.getSuppliedCredential()`
-    // returns one, it is used directly instead of asking the provider to obtain one. In a `RemoteOperationScope`,
-    // a provider that doesn't support a remote add isn't asked. Throws CredentialsRequiredException when the
-    // provider isn't asked or returns no credentials.
+    // Returns the user's credentials, else those of the credential provider. Empty for a method without fields.
+    // Throws CredentialsRequiredException when there are no complete credentials, or the provider may not be asked for a remote client.
     DictPtr<IString, IString> resolveCredentials(const AuthenticationConfigPtr& authenticationConfig,
                                                  const CredentialRequestPtr& credentialRequest,
                                                  const DictPtr<IString, IString>& userCredentials) const;

@@ -38,7 +38,7 @@ PyDaqIntf<daq::ILoginParameters, daq::IBaseObject> declareILoginParameters(pybin
 
 void defineILoginParameters(pybind11::module_ m, PyDaqIntf<daq::ILoginParameters, daq::IBaseObject> cls)
 {
-    cls.doc() = "Carries the parameters needed to authenticate a connection attempt - such as the selected authentication method and the resolved credentials. Built via `ILoginParametersBuilder`, created by core and read by the module implementation. Immutable.";
+    cls.doc() = "Holds the authentication method and the credentials that a module connects with.";
 
     cls.def_property_readonly("authentication_method",
         [](daq::ILoginParameters *object)
@@ -48,7 +48,7 @@ void defineILoginParameters(pybind11::module_ m, PyDaqIntf<daq::ILoginParameters
             return objectPtr.getAuthenticationMethod().detach();
         },
         py::return_value_policy::take_ownership,
-        "Gets the authentication method the credentials are shaped for - the one selected by `IAuthenticationConfig` among the component type's own supported methods.");
+        "Gets the authentication method selected in the `IAuthenticationConfig`.");
     cls.def_property_readonly("credentials",
         [](daq::ILoginParameters *object)
         {
@@ -57,5 +57,5 @@ void defineILoginParameters(pybind11::module_ m, PyDaqIntf<daq::ILoginParameters
             return objectPtr.getCredentials().detach();
         },
         py::return_value_policy::take_ownership,
-        "Gets the resolved credentials - a value for each of the authentication method's mandatory fields. Always assigned - empty for a method with none (e.g. \"Anonymous\").");
+        "Gets the credentials for the authentication method.");
 }

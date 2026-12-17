@@ -3,8 +3,6 @@
 #include <opendaq/authentication_method_factory.h>
 #include <opendaq/security_exceptions.h>
 #include <opendaq/module_manager_utils_ptr.h>
-#include <opendaq/device_update_options_factory.h>
-#include <opendaq/update_parameters_factory.h>
 
 using namespace daq;
 
@@ -68,6 +66,7 @@ public:
     static constexpr const char* DeviceConnectionString = "daq.credential_demo://credential_demo_device";
     static constexpr const char* StreamingConnectionString = "daq.credential_demo_streaming://credential_demo_device";
     static constexpr const char* StreamingTypeId = "CredentialDemoStreaming";
+    static constexpr const char* SavedDeviceName = "Saved device";
 
     InstancePtr createClientInstance(const CredentialProviderPtr& credentialProvider = nullptr)
     {
@@ -88,6 +87,25 @@ public:
         const auto config = instance.createAddDeviceConfig(DeviceInfo(DeviceConnectionString));
         config.getStreamingOptions().setStreamingType(nullptr);
         return instance.addDevice(DeviceConnectionString, config);
+    }
+
+    static DevicePtr addDeviceWithMethod(const InstancePtr& instance,
+                                         const StringPtr& methodId,
+                                         const DictPtr<IString, IString>& credential)
+    {
+        const auto config = instance.createAddDeviceConfig(DeviceInfo(DeviceConnectionString));
+        const auto authenticationConfig = config.getAuthenticationConfig();
+        authenticationConfig.setAuthenticationMethod(methodId);
+        authenticationConfig.setSuppliedCredential(credential);
+        return instance.addDevice(DeviceConnectionString, config);
+    }
+
+    std::string saveDevice()
+    {
+        const auto instance = createClientInstance();
+        const auto credential = Dict<IString, IString>({{"UserName", "user"}, {"Password", "pass"}});
+        addDeviceWithMethod(instance, "UserNamePassword", credential).setName(SavedDeviceName);
+        return instance.saveConfiguration();
     }
 };
 
@@ -262,67 +280,65 @@ TEST_F(CredentialDemoModuleIntegrationTest, AddStreamingThrowsWhenProviderSuppli
     ASSERT_THROW(device.addStreaming(StreamingConnectionString, streamingConfig), AuthenticationFailedException);
 }
 
-TEST_F(CredentialDemoModuleIntegrationTest, AuthenticationSettingsViaUpdateOptionsSucceeds)
+TEST_F(CredentialDemoModuleIntegrationTest, LoadAsksProviderForCredentials)
 {
-    auto instance = createClientInstance(); // No credential provider registered.
+    const auto saved = saveDevice();
 
-    // Saved authenticated with UserNamePassword.
-    const auto config = instance.createAddDeviceConfig(DeviceInfo(DeviceConnectionString));
-    auto authConfig = config.getAuthenticationConfig();
-    authConfig.asPtr<IPropertyObject>().setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
-    authConfig.setSuppliedCredential(Dict<IString, IString>({{"UserName", "user"}, {"Password", "pass"}}));
+    const auto isLoaded = [&](const CredentialProviderPtr& provider)
+    {
+        const auto instance = createClientInstance(provider);
+        instance.loadConfiguration(saved);
+        return instance.getDevices().getCount() == 1;
+    };
 
-    auto device = instance.addDevice(DeviceConnectionString, config);
-    ASSERT_TRUE(device.assigned());
-    const auto localId = device.getLocalId();
-
-    const auto str = instance.saveConfiguration();
-    instance.removeDevice(device);
-    ASSERT_EQ(instance.getDevices().getCount(), 0u);
-
-    const auto options = DeviceUpdateOptions(str);
-    const auto savedAuthConfig = options.getChildDeviceOptions()[0].getAuthenticationConfig();
-    ASSERT_TRUE(savedAuthConfig.assigned());
-    ASSERT_EQ(savedAuthConfig.getAuthenticationMethod().getId(), "UserNamePassword");
-
-    savedAuthConfig.setAuthenticationMethod("Pin");
-    savedAuthConfig.setSuppliedCredential(Dict<IString, IString>({{"Pin", "1234"}}));
-
-    auto params = UpdateParameters();
-    params.setDeviceUpdateOptions(options);
-
-    ASSERT_NO_THROW(instance.loadConfiguration(str, params));
-    ASSERT_EQ(instance.getDevices().getCount(), 1u);
-    ASSERT_EQ(instance.getDevices()[0].getLocalId(), localId);
+    ASSERT_TRUE(isLoaded(TestCredentialProvider(Dict<IString, IString>({{"UserName", "user"}, {"Password", "pass"}}))));
+    ASSERT_FALSE(isLoaded(TestCredentialProvider(Dict<IString, IString>({{"UserName", "user"}, {"Password", "wrong"}}))));
+    ASSERT_FALSE(isLoaded(nullptr));
 }
 
-TEST_F(CredentialDemoModuleIntegrationTest, AuthenticationSettingsViaUpdateOptionsWithWrongCredentialFails)
+TEST_F(CredentialDemoModuleIntegrationTest, LoadSkipsDeviceWithoutSavedMethodId)
 {
-    auto instance = createClientInstance(); // No credential provider registered.
+    auto saved = saveDevice();
+    const std::string savedMethod = R"("AuthenticationMethod":"UserNamePassword")";
+    const auto position = saved.find(savedMethod);
+    ASSERT_NE(position, std::string::npos);
+    saved.erase(position, savedMethod.size());
 
-    const auto config = instance.createAddDeviceConfig(DeviceInfo(DeviceConnectionString));
-    auto authConfig = config.getAuthenticationConfig();
-    authConfig.asPtr<IPropertyObject>().setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
-    authConfig.setSuppliedCredential(Dict<IString, IString>({{"UserName", "user"}, {"Password", "pass"}}));
-
-    auto device = instance.addDevice(DeviceConnectionString, config);
-    ASSERT_TRUE(device.assigned());
-
-    const auto str = instance.saveConfiguration();
-    instance.removeDevice(device);
-
-    const auto options = DeviceUpdateOptions(str);
-    const auto savedAuthConfig = options.getChildDeviceOptions()[0].getAuthenticationConfig();
-    savedAuthConfig.setAuthenticationMethod("Pin");
-    savedAuthConfig.setSuppliedCredential(Dict<IString, IString>({{"Pin", "0000"}})); // Wrong PIN.
-
-    auto params = UpdateParameters();
-    params.setDeviceUpdateOptions(options);
-
-    // A per-device reload failure (AuthenticationFailedException here, from the module's own PIN check) is
-    // caught and logged - loadConfiguration itself does not throw, the device is simply absent afterward.
-    ASSERT_NO_THROW(instance.loadConfiguration(str, params));
+    const auto instance = createClientInstance();
+    instance.loadConfiguration(saved);
     ASSERT_EQ(instance.getDevices().getCount(), 0u);
+}
+
+TEST_F(CredentialDemoModuleIntegrationTest, LoadKeepsDeviceAddedWithAnotherMethod)
+{
+    const auto instance = createClientInstance(); // No credential provider registered - must not be needed.
+    const auto device = addDeviceWithMethod(instance, "Pin", Dict<IString, IString>({{"Pin", "1234"}}));
+
+    instance.loadConfiguration(saveDevice());
+
+    ASSERT_EQ(instance.getDevices().getCount(), 1u);
+    ASSERT_EQ(instance.getDevices()[0], device);
+    ASSERT_EQ(device.getName(), SavedDeviceName);
+    ASSERT_EQ(device.getAddDeviceConfig().getAuthenticationConfig().getAuthenticationMethod().getId(), "Pin");
+}
+
+TEST_F(CredentialDemoModuleIntegrationTest, LoadKeepsAddedDeviceWhenSavedMethodIsUnsupported)
+{
+    auto saved = saveDevice();
+    const std::string savedMethod = R"("AuthenticationMethod":"UserNamePassword")";
+    const auto position = saved.find(savedMethod);
+    ASSERT_NE(position, std::string::npos);
+    saved.replace(position, savedMethod.size(), R"("AuthenticationMethod":"Removed")");
+
+    const auto instance = createClientInstance();
+    instance.loadConfiguration(saved);
+    ASSERT_EQ(instance.getDevices().getCount(), 0u);
+
+    const auto device = addDeviceWithMethod(instance, "Pin", Dict<IString, IString>({{"Pin", "1234"}}));
+    instance.loadConfiguration(saved);
+    ASSERT_EQ(instance.getDevices().getCount(), 1u);
+    ASSERT_EQ(instance.getDevices()[0], device);
+    ASSERT_EQ(device.getName(), SavedDeviceName);
 }
 
 // The supplied credentials stay out of the add-device config attached to the device; its streaming connects with them

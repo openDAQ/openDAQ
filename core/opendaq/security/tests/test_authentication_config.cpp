@@ -237,23 +237,69 @@ TEST_F(AuthenticationConfigTest, SerializeNeverWritesSuppliedCredential)
     ASSERT_EQ(newConfig.getSuppliedCredential(), emptyCredentials);
 }
 
-// The update form is the full form - a saved device's authentication config is deserialized from it on its own.
-// It never holds the supplied credential either.
-TEST_F(AuthenticationConfigTest, UpdateFormIsDeserializable)
+static std::string SaveForUpdate(const AuthenticationConfigPtr& config)
+{
+    const auto serializer = JsonSerializer();
+    config.asPtr<IUpdatable>().serializeForUpdate(serializer);
+    return serializer.getOutput();
+}
+
+static void UpdateFromSaved(const AuthenticationConfigPtr& config, const std::string& saved)
+{
+    const auto update = [&config](const SerializedObjectPtr& serialized)
+    {
+        checkErrorInfo(config.asPtr<IUpdatable>()->updateInternal(serialized, nullptr));
+    };
+    JsonDeserializer().callCustomProc(update, String(saved));
+}
+
+TEST_F(AuthenticationConfigTest, UpdateFormHoldsOnlySelectedMethodId)
+{
+    const AuthenticationConfigPtr config = MakeAuthenticationConfig(AnonymousAndUserNamePasswordMethods());
+    ASSERT_EQ(SaveForUpdate(config), R"({"__type":"AuthenticationConfig","propValues":{"AuthenticationMethod":"Anonymous"}})");
+
+    config.setAuthenticationMethod(StandardUserNamePasswordId);
+    config.setSuppliedCredential(Dict<IString, IString>({{"UserName", "john"}, {"Password", "secret"}}));
+    ASSERT_EQ(SaveForUpdate(config), R"({"__type":"AuthenticationConfig","propValues":{"AuthenticationMethod":"UserNamePassword"}})");
+}
+
+TEST_F(AuthenticationConfigTest, UpdateSelectsSavedMethod)
+{
+    const AuthenticationConfigPtr source = MakeAuthenticationConfig(AnonymousAndUserNamePasswordMethods());
+    const AuthenticationConfigPtr target = MakeAuthenticationConfig(Dict<IString, IAuthenticationMethod>(
+        {{StandardUserNamePasswordId, StandardUserNamePasswordAuthenticationMethod()},
+         {StandardAnonymousId, StandardAnonymousAuthenticationMethod()}}));
+    ASSERT_EQ(target.getAuthenticationMethod().getId(), StandardUserNamePasswordId);
+
+    UpdateFromSaved(target, SaveForUpdate(source));
+    ASSERT_EQ(target.getAuthenticationMethod().getId(), StandardAnonymousId);
+    ASSERT_EQ(target.getAvailableAuthenticationMethods().getCount(), 2u);
+}
+
+TEST_F(AuthenticationConfigTest, UpdateWithoutMethodIdThrows)
 {
     const AuthenticationConfigPtr config = MakeAuthenticationConfig(AnonymousAndUserNamePasswordMethods());
     config.setAuthenticationMethod(StandardUserNamePasswordId);
-    config.setSuppliedCredential(Dict<IString, IString>({{"UserName", "john"}, {"Password", "secret"}}));
 
-    const auto serializer = JsonSerializer();
-    config.asPtr<IUpdatable>().serializeForUpdate(serializer);
-    const std::string saved = serializer.getOutput();
-    ASSERT_EQ(saved.find("secret"), std::string::npos) << saved;
+    ASSERT_THROW(UpdateFromSaved(config, R"({"__type":"AuthenticationConfig"})"), DeserializeException);
+    ASSERT_THROW(UpdateFromSaved(config, R"({"__type":"AuthenticationConfig","propValues":{}})"), DeserializeException);
+    ASSERT_EQ(config.getAuthenticationMethod().getId(), StandardUserNamePasswordId);
+}
 
-    const AuthenticationConfigPtr deserialized = JsonDeserializer().deserialize(String(saved), nullptr, nullptr);
-    ASSERT_EQ(deserialized.getAvailableAuthenticationMethods().getKeyList(), List<IString>(StandardAnonymousId, StandardUserNamePasswordId));
-    ASSERT_EQ(deserialized.getAuthenticationMethod().getId(), StandardUserNamePasswordId);
-    ASSERT_EQ(deserialized.getSuppliedCredential().getCount(), 0u);
+TEST_F(AuthenticationConfigTest, UpdateWithUnsupportedMethodThrows)
+{
+    const AuthenticationConfigPtr source = MakeAuthenticationConfig(AnonymousAndUserNamePasswordMethods());
+    source.setAuthenticationMethod(StandardUserNamePasswordId);
+
+    const AuthenticationConfigPtr target =
+        MakeAuthenticationConfig(Dict<IString, IAuthenticationMethod>({{StandardPinId, StandardPinAuthenticationMethod()}}));
+    ASSERT_THROW(UpdateFromSaved(target, SaveForUpdate(source)), NotFoundException);
+}
+
+TEST_F(AuthenticationConfigTest, UpdateFormDoesNotDeserialize)
+{
+    const auto saved = SaveForUpdate(MakeAuthenticationConfig(AnonymousAndUserNamePasswordMethods()));
+    ASSERT_THROW(JsonDeserializer().deserialize(String(saved), nullptr, nullptr), DeserializeException);
 }
 
 TEST_F(AuthenticationConfigTest, MethodsAreReadOnlyPropertiesVisibleWhenSelected)

@@ -9,6 +9,7 @@
 #include <coretypes/cloneable.h>
 #include <config_protocol/config_server_access_control.h>
 #include <opendaq/custom_log.h>
+#include <opendaq/remote_operation_scope.h>
 #include <config_protocol/config_server_recorder.h>
 #include <config_protocol/config_mirrored_ext_sig_impl.h>
 #include <config_protocol/config_server_server.h>
@@ -397,6 +398,7 @@ BaseObjectPtr ConfigProtocolServer::callRpc(const StringPtr& name, const ParamsD
     if (it == rpcDispatch.end())
         throw ConfigProtocolException(fmt::format("Invalid function call: {}", name));
 
+    const RemoteOperationScope remoteOperationScope;
     if (protocolVersion < 20)
         return it->second(params);
 

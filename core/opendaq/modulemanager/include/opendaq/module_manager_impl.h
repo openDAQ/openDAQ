@@ -86,8 +86,7 @@ private:
                             const ComponentPtr& parent,
                             const DeviceTypePtr& deviceType,
                             const AuthenticationConfigPtr& authenticationConfig,
-                            const DictPtr<IString, IString>& userCredentials,
-                            Bool remote);
+                            const DictPtr<IString, IString>& userCredentials);
 
     std::string getPrefixFromConnectionString(std::string connectionString) const;
     static std::pair<std::string, tsl::ordered_map<std::string, BaseObjectPtr>> SplitConnectionStringAndOptions(const std::string& connectionString);
@@ -129,13 +128,12 @@ private:
     // Resolves the credentials for `credentialRequest` - for auth method with at least one field. Consumes
     // whichever single credential provider this manager was constructed with. If `userCredentials` (the ones
     // supplied in the user's config, taken before binding) or else `authenticationConfig.getSuppliedCredential()`
-    // returns one, it is used directly instead of asking the provider to obtain one. For a `remote` add (one a remote
-    // client made), a provider that doesn't support it isn't asked. Throws CredentialsRequiredException when the
+    // returns one, it is used directly instead of asking the provider to obtain one. In a `RemoteOperationScope`,
+    // a provider that doesn't support a remote add isn't asked. Throws CredentialsRequiredException when the
     // provider isn't asked or returns no credentials.
     DictPtr<IString, IString> resolveCredentials(const AuthenticationConfigPtr& authenticationConfig,
                                                  const CredentialRequestPtr& credentialRequest,
-                                                 const DictPtr<IString, IString>& userCredentials,
-                                                 Bool remote) const;
+                                                 const DictPtr<IString, IString>& userCredentials) const;
 
     DictPtr<IString, IDeviceInfo> discoverDevicesWithIpModification();
     std::pair<StringPtr, DeviceInfoPtr> populateDiscoveredDevice(const discovery::MdnsDiscoveredDevice& discoveredDevice);

@@ -205,6 +205,9 @@ TEST_P(AddDeviceConfigLegacyIdentityTest, NewToOldToNew)
     {
         options.setStreamingType(param.selected.empty() ? nullptr : String(param.selected));
         options.setStreamingTopology(param.mode);
+        options.setNestedStreamingReuse(NestedStreamingReuse::SettingsAndAuthentication);
+        // A selected type becomes the only prioritized protocol, which allows no fallback
+        options.setNestedStreamingFallback(param.selected.empty());
         options.getAvailableStreamingConfigs().get(LtId).getTypeConfig().setPropertyValue("Port", param.port);
     }
 
@@ -288,6 +291,17 @@ TEST_F(AddDeviceConfigLegacyTest, OldToNewToOldIsStableAfterOnePass)
     const auto twice = toLegacyAddDeviceConfig(fromLegacy(once));
 
     ASSERT_EQ(serialize(twice), serialize(once));
+}
+
+TEST_F(AddDeviceConfigLegacyTest, NestedFallbackNeedsMoreThanOneAllowedProtocol)
+{
+    const auto legacy = createLegacyConfig();
+    const auto general = section(legacy, "General");
+    general.setPropertyValue("PrioritizedStreamingProtocols", List<IString>(NativeId, LtId));
+    ASSERT_TRUE(fromLegacy(legacy).getStreamingOptions().getNestedStreamingFallback());
+
+    general.setPropertyValue("AllowedStreamingProtocols", List<IString>(NativeId));
+    ASSERT_FALSE(fromLegacy(legacy).getStreamingOptions().getNestedStreamingFallback());
 }
 
 struct StreamingCase

@@ -78,6 +78,8 @@ PUBLIC_EXPORT PropertyObjectPtr createLegacyAddDeviceConfig(const DictPtr<IStrin
  *
  * Adapter and Root Device types get no streaming options, and the streaming keys of `General` are ignored.
  * The streaming topology is MinHops for the `MinHops` heuristic, and MinConnections otherwise.
+ * `NestedStreamingReuse` is SettingsAndAuthentication: nested devices use the legacy config with its credentials.
+ * `NestedStreamingFallback` is true if more than one prioritized protocol is listed and allowed.
  * The selected Streaming type is the first prioritized protocol among the listed types that `AllowedStreamingProtocols` allows.
  * Without one, it is chosen from those types by `selectStreamingType`.
  * An empty allowed list allows every type.
@@ -158,6 +160,7 @@ PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyO
  * `Inherit` gives the same list as `Auto`.
  * The copy of the linked Streaming type then holds the type config values and the credential of the device.
  * The streaming topology gives the `StreamingConnectionHeuristic` of the same name.
+ * `NestedStreamingReuse` and `NestedStreamingFallback` have no legacy form. A legacy config applies to nested devices in full.
  * A Mirrored or Unspecified Device type without streaming options turns `AutomaticallyConnectStreaming` off.
  */
 PUBLIC_EXPORT PropertyObjectPtr toLegacyAddDeviceConfig(const AddDeviceConfigPtr& config);

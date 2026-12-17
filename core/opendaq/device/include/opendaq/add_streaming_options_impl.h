@@ -49,6 +49,10 @@ public:
     ErrCode INTERFACE_FUNC getStreamingConfig(IAddStreamingConfig** config) override;
     ErrCode INTERFACE_FUNC getStreamingTopology(StreamingTopology* topology) override;
     ErrCode INTERFACE_FUNC setStreamingTopology(StreamingTopology topology) override;
+    ErrCode INTERFACE_FUNC getNestedStreamingReuse(NestedStreamingReuse* reuse) override;
+    ErrCode INTERFACE_FUNC setNestedStreamingReuse(NestedStreamingReuse reuse) override;
+    ErrCode INTERFACE_FUNC getNestedStreamingFallback(Bool* fallback) override;
+    ErrCode INTERFACE_FUNC setNestedStreamingFallback(Bool fallback) override;
 
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
 

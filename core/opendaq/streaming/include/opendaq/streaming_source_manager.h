@@ -20,6 +20,7 @@
 #include <opendaq/address_info_utils.h>
 #include <opendaq/add_component_config_factory.h>
 #include <opendaq/add_streaming_config_ptr.h>
+#include <opendaq/add_transport_config_private_ptr.h>
 #include <coreobjects/property_object_internal_ptr.h>
 #include <opendaq/mirrored_device_config_ptr.h>
 #include <opendaq/streaming_type_utils.h>
@@ -95,12 +96,17 @@ private:
     std::unordered_map<std::string, ListPtr<IAddressInfo>> buildDiscoveredStreamingAddrsByProtocol(const MirroredDeviceConfigPtr& device);
     static AddStreamingConfigPtr StreamingConfigWithCredentials(const AddDeviceConfigPtr& deviceConfig,
                                                                 const DictPtr<IString, IString>& streamingCredentials);
+    bool isOwnerDevice(const MirroredDeviceConfigPtr& device);
+    bool hasRequiredStreaming(const MirroredDeviceConfigPtr& device);
+    AddStreamingConfigPtr createNestedStreamingConfig(const MirroredDeviceConfigPtr& device, const StreamingTypePtr& streamingType);
 
     ContextPtr context;
     WeakRefPtr<IDevice> ownerDeviceRef;
     AddStreamingConfigPtr streamingConfig;
-    // With Inherit, only the owner device connects with streamingConfig
+    // With Inherit, the owner device also tries the other advertised types
     const bool inherit;
+    const NestedStreamingReuse nestedStreamingReuse;
+    const bool nestedStreamingFallback;
     LoggerComponentPtr loggerComponent;
 
     StreamingTopology streamingTopology;
@@ -127,6 +133,8 @@ inline StreamingSourceManager::StreamingSourceManager(const ContextPtr& context,
     , ownerDeviceRef(ownerDevice)
     , streamingConfig(StreamingConfigWithCredentials(ownerDevice.getAddDeviceConfig(), streamingCredentials))
     , inherit(isInheritSelected(ownerDevice.getAddDeviceConfig()))
+    , nestedStreamingReuse(ownerDevice.getAddDeviceConfig().getStreamingOptions().getNestedStreamingReuse())
+    , nestedStreamingFallback(ownerDevice.getAddDeviceConfig().getStreamingOptions().getNestedStreamingFallback())
     , loggerComponent(context.getLogger().getOrAddComponent(fmt::format("StreamingSourceManager({})", ownerDevice.getGlobalId())))
     , streamingTopology(ownerDevice.getAddDeviceConfig().getStreamingOptions().getStreamingTopology())
     , primaryAddressType(ownerDevice.getAddDeviceConfig().getPrimaryAddressType())
@@ -492,7 +500,7 @@ inline void StreamingSourceManager::completeStreamingConnections(const MirroredD
 
         const auto state = [this](const MirroredDeviceConfigPtr& parentDevice)
         {
-            if (hasStreaming(parentDevice, inherit ? nullptr : streamingConfig))
+            if (hasRequiredStreaming(parentDevice))
                 return AttachStreamingResult::AlreadyAttached;
             const auto capabilities = parentDevice.getInfo().getServerCapabilities();
             return std::any_of(capabilities.begin(), capabilities.end(), isStreamingCapability)
@@ -623,34 +631,86 @@ inline bool StreamingSourceManager::hasStreaming(const MirroredDeviceConfigPtr& 
     return false;
 }
 
+inline bool StreamingSourceManager::isOwnerDevice(const MirroredDeviceConfigPtr& device)
+{
+    const auto ownerDevice = ownerDeviceRef.assigned() ? ownerDeviceRef.getRef() : nullptr;
+    return ownerDevice.assigned() && device.getGlobalId() == ownerDevice.getGlobalId();
+}
+
+// The owner device needs a source of the selected type. For a nested device, and with Inherit, any source counts.
+inline bool StreamingSourceManager::hasRequiredStreaming(const MirroredDeviceConfigPtr& device)
+{
+    return hasStreaming(device, (inherit || !isOwnerDevice(device)) ? nullptr : streamingConfig);
+}
+
+// The config of a nested device for the selected type: its default config with the reused parts of streamingConfig
+inline AddStreamingConfigPtr StreamingSourceManager::createNestedStreamingConfig(const MirroredDeviceConfigPtr& device,
+                                                                                 const StreamingTypePtr& streamingType)
+{
+    const auto nestedConfig = AddStreamingConfig(streamingType);
+    if (nestedStreamingReuse == NestedStreamingReuse::Defaults)
+        return nestedConfig;
+
+    const bool withAuthentication = nestedStreamingReuse == NestedStreamingReuse::SettingsAndAuthentication;
+    const auto ownerDevice = ownerDeviceRef.assigned() ? ownerDeviceRef.getRef() : nullptr;
+    const auto transportConfig = streamingConfig.getTransportConfig();
+    const auto prefix = streamingType.getConnectionStringPrefix();
+    TransportOptionPtr transportOption;
+    // Nested devices connect over the transport option that streamingConfig resolves to for the owner device
+    if (transportConfig.assigned() && ownerDevice.assigned())
+    {
+        const auto capability = findCapabilityWithPrefix(ownerDevice.getInfo().getServerCapabilities(), prefix);
+        transportOption = transportConfig.template asPtr<IAddTransportConfigPrivate>().resolve(capability, -1);
+    }
+
+    // Credentials are sent over that option only. Without them, a nested device that does not offer it uses its own.
+    const auto nestedCapability = findCapabilityWithPrefix(device.getInfo().getServerCapabilities(), prefix);
+    const bool offered = transportOption.assigned() && nestedCapability.assigned() &&
+                         nestedCapability.getAvailableTransportOptions().hasKey(transportOption.getId());
+    if (!withAuthentication && !offered)
+        transportOption = nullptr;
+
+    const auto authenticationConfig = withAuthentication ? streamingConfig.getAuthenticationConfig() : nullptr;
+    applyStreamingSettings(nestedConfig, streamingConfig.getTypeConfig(), transportOption, authenticationConfig);
+    if (authenticationConfig.assigned() && authenticationConfig.getSuppliedCredential().assigned())
+        nestedConfig.getAuthenticationConfig().setSuppliedCredential(authenticationConfig.getSuppliedCredential());
+
+    return nestedConfig;
+}
+
 inline StreamingSourceManager::AttachStreamingResult StreamingSourceManager::attachStreamingToDevice(const MirroredDeviceConfigPtr& device)
 {
-    if (hasStreaming(device, inherit ? nullptr : streamingConfig))
+    if (hasRequiredStreaming(device))
         return AttachStreamingResult::AlreadyAttached;
 
     const auto capabilities = device.getInfo().getServerCapabilities();
     if (std::none_of(capabilities.begin(), capabilities.end(), isStreamingCapability))
         return AttachStreamingResult::NoStreamingAdvertised;
 
-    // Without a selected config, the loaded types the device advertises are tried in the order of `orderStreamingTypes`,
-    // each with its default config. With Inherit, the owner device uses streamingConfig for its type.
+    // Owner device: streamingConfig, alone unless Inherit. Nested device: the selected type with the reused parts.
     const auto getConfigsToTry = [this, &device]()
     {
+        const bool owner = isOwnerDevice(device);
         std::vector<AddStreamingConfigPtr> configs;
-        if (streamingConfig.assigned() && !inherit)
+        if (owner && streamingConfig.assigned() && !inherit)
         {
             configs.push_back(streamingConfig);
             return configs;
         }
 
-        const auto ownerDevice = ownerDeviceRef.assigned() ? ownerDeviceRef.getRef() : nullptr;
-        const bool useInherited = streamingConfig.assigned() && ownerDevice.assigned() && device.getGlobalId() == ownerDevice.getGlobalId();
-        const StringPtr inheritedTypeId = useInherited ? streamingConfig.getStreamingType().getId() : nullptr;
+        const StringPtr selectedTypeId = streamingConfig.assigned() ? streamingConfig.getStreamingType().getId() : nullptr;
+        // A nested device tries other types than the selected one only if it may fall back
+        const bool otherTypes = owner || nestedStreamingFallback || !selectedTypeId.assigned();
         const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
         const auto loadedTypes = getListableStreamingTypes(managerUtils.getAvailableStreamingTypes(), loggerComponent);
         const auto advertisedTypes = getAdvertisedStreamingTypes(device.getInfo().getServerCapabilities(), loadedTypes);
         for (const auto& streamingType : orderStreamingTypes(advertisedTypes, device.getMirroredDeviceType()))
-            configs.push_back((streamingType.getId() == inheritedTypeId) ? streamingConfig : AddStreamingConfig(streamingType));
+        {
+            if (streamingType.getId() == selectedTypeId)
+                configs.insert(configs.begin(), owner ? streamingConfig : createNestedStreamingConfig(device, streamingType));
+            else if (otherTypes)
+                configs.push_back(AddStreamingConfig(streamingType));
+        }
 
         return configs;
     };

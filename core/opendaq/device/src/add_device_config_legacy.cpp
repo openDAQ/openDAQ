@@ -269,6 +269,8 @@ AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectPtr& input,
     options.setStreamingTopology((heuristic == LegacyAddDeviceConfig::MinHops) ? StreamingTopology::MinHops
                                                                                : StreamingTopology::MinConnections);
     options.setStreamingType(nullptr);
+    // Nested devices use a legacy config with its credentials
+    options.setNestedStreamingReuse(NestedStreamingReuse::SettingsAndAuthentication);
     if (heuristic == LegacyAddDeviceConfig::NotConnected ||
         !static_cast<Bool>(general.getPropertyValue(LegacyAddDeviceConfig::AutomaticallyConnectStreaming)))
         return config;
@@ -288,6 +290,8 @@ AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectPtr& input,
     const auto selected = (preferred != prioritized.end()) ? selectable.get(*preferred) : selectStreamingType(selectable, deviceType);
     if (selected.assigned())
         options.setStreamingType(selected.getId());
+    // A legacy config lets nested devices connect every prioritized protocol that is allowed
+    options.setNestedStreamingFallback(std::count_if(prioritized.begin(), prioritized.end(), isSelectable) > 1);
 
     return config;
 }

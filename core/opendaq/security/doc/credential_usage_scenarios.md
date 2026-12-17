@@ -215,8 +215,14 @@ selected with `config.getStreamingOptions().setStreamingType(...)`: the selectio
 none. With `Auto`, the type chosen once the device is connected uses its default config and is on the
 streaming type's *default* (first-added) method. `Inherit` is selected for a device type with a linked
 Streaming type, also when no add-device config is passed at all: the linked streaming of the added device
-connects with the device's method and the credentials the device logged in with. Nested devices and the other
-Streaming types use their default configs.
+connects with the device's method and the credentials the device logged in with. The other Streaming types use
+their default configs.
+
+A nested device that connects its own streaming reuses the type config values of the selected or inherited config,
+and its transport option if the nested device offers it. It gets the method and the credentials only with
+`config.getStreamingOptions().setNestedStreamingReuse(NestedStreamingReuse::SettingsAndAuthentication)`, and then
+connects over that transport option only. With `setNestedStreamingFallback(false)` a nested device connects no other
+Streaming type than the selected one.
 
 - **Given** a device added with auto-attach streaming config enabled, to a streaming type whose *default*
   method is field-less (e.g. `credential_demo_module`'s `"CredentialDemoStreaming"`, which adds Anonymous

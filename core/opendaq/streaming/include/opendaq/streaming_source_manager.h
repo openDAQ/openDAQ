@@ -99,6 +99,8 @@ private:
     ContextPtr context;
     WeakRefPtr<IDevice> ownerDeviceRef;
     AddStreamingConfigPtr streamingConfig;
+    // With Inherit, only the owner device connects with streamingConfig
+    const bool inherit;
     LoggerComponentPtr loggerComponent;
 
     StreamingTopology streamingTopology;
@@ -112,7 +114,7 @@ private:
 inline AddStreamingConfigPtr StreamingSourceManager::StreamingConfigWithCredentials(const AddDeviceConfigPtr& deviceConfig,
                                                                                     const DictPtr<IString, IString>& streamingCredentials)
 {
-    const AddStreamingConfigPtr streamingConfig = deviceConfig.getStreamingOptions().getStreamingConfig();
+    const AddStreamingConfigPtr streamingConfig = getSelectedStreamingConfig(deviceConfig);
     if (streamingConfig.assigned() && streamingCredentials.assigned())
         streamingConfig.getAuthenticationConfig().setSuppliedCredential(streamingCredentials);
     return streamingConfig;
@@ -124,6 +126,7 @@ inline StreamingSourceManager::StreamingSourceManager(const ContextPtr& context,
     : context(context)
     , ownerDeviceRef(ownerDevice)
     , streamingConfig(StreamingConfigWithCredentials(ownerDevice.getAddDeviceConfig(), streamingCredentials))
+    , inherit(isInheritSelected(ownerDevice.getAddDeviceConfig()))
     , loggerComponent(context.getLogger().getOrAddComponent(fmt::format("StreamingSourceManager({})", ownerDevice.getGlobalId())))
     , streamingTopology(ownerDevice.getAddDeviceConfig().getStreamingOptions().getStreamingTopology())
     , primaryAddressType(ownerDevice.getAddDeviceConfig().getPrimaryAddressType())
@@ -489,7 +492,7 @@ inline void StreamingSourceManager::completeStreamingConnections(const MirroredD
 
         const auto state = [this](const MirroredDeviceConfigPtr& parentDevice)
         {
-            if (hasStreaming(parentDevice, streamingConfig))
+            if (hasStreaming(parentDevice, inherit ? nullptr : streamingConfig))
                 return AttachStreamingResult::AlreadyAttached;
             const auto capabilities = parentDevice.getInfo().getServerCapabilities();
             return std::any_of(capabilities.begin(), capabilities.end(), isStreamingCapability)
@@ -622,7 +625,7 @@ inline bool StreamingSourceManager::hasStreaming(const MirroredDeviceConfigPtr& 
 
 inline StreamingSourceManager::AttachStreamingResult StreamingSourceManager::attachStreamingToDevice(const MirroredDeviceConfigPtr& device)
 {
-    if (hasStreaming(device, streamingConfig))
+    if (hasStreaming(device, inherit ? nullptr : streamingConfig))
         return AttachStreamingResult::AlreadyAttached;
 
     const auto capabilities = device.getInfo().getServerCapabilities();
@@ -630,21 +633,24 @@ inline StreamingSourceManager::AttachStreamingResult StreamingSourceManager::att
         return AttachStreamingResult::NoStreamingAdvertised;
 
     // Without a selected config, the loaded types the device advertises are tried in the order of `orderStreamingTypes`,
-    // each with its default config.
+    // each with its default config. With Inherit, the owner device uses streamingConfig for its type.
     const auto getConfigsToTry = [this, &device]()
     {
         std::vector<AddStreamingConfigPtr> configs;
-        if (streamingConfig.assigned())
+        if (streamingConfig.assigned() && !inherit)
         {
             configs.push_back(streamingConfig);
             return configs;
         }
 
+        const auto ownerDevice = ownerDeviceRef.assigned() ? ownerDeviceRef.getRef() : nullptr;
+        const bool useInherited = streamingConfig.assigned() && ownerDevice.assigned() && device.getGlobalId() == ownerDevice.getGlobalId();
+        const StringPtr inheritedTypeId = useInherited ? streamingConfig.getStreamingType().getId() : nullptr;
         const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
         const auto loadedTypes = getListableStreamingTypes(managerUtils.getAvailableStreamingTypes(), loggerComponent);
         const auto advertisedTypes = getAdvertisedStreamingTypes(device.getInfo().getServerCapabilities(), loadedTypes);
         for (const auto& streamingType : orderStreamingTypes(advertisedTypes, device.getMirroredDeviceType()))
-            configs.push_back(AddStreamingConfig(streamingType));
+            configs.push_back((streamingType.getId() == inheritedTypeId) ? streamingConfig : AddStreamingConfig(streamingType));
 
         return configs;
     };

@@ -51,10 +51,14 @@ enum class StreamingTopology : EnumType
  * Lists one streaming config per offered Streaming type as a child object named by the Streaming type ID.
  * Only the selected config is visible.
  * `StreamingTopology` is visible only while `None` is not selected.
- * The `StreamingType` selection holds `None` and `Auto` followed by the IDs of the listed Streaming types.
- * `Auto` is selected by default, and selects the Streaming type automatically at connection time.
+ * The `StreamingType` selection holds `None`, `Auto` and `Inherit`, followed by the IDs of the listed Streaming types.
+ * `Inherit` is offered only if a listed Streaming type is linked to the Device type. It is then the default.
+ * `Inherit` connects the linked Streaming type with the type config, transport option, authentication and credentials of the device.
+ * If that fails, the other advertised Streaming types are tried with their default configs.
+ * Nested devices connect as with `Auto`.
+ * `Auto` is the default otherwise. It tries the advertised Streaming types with their default configs.
  * A device is added without streaming while `None` is selected.
- * No config is visible while `Auto` is selected.
+ * No config is visible while `Auto` or `Inherit` is selected.
  * `getStreamingType` returns null instead of `None`.
  * The listed configs are created with the options and never removed or replaced.
  * A Streaming type with a reserved ID can't be listed (see `isStreamingTypeIdReserved`).
@@ -66,15 +70,15 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingOptions, IPropertyObject)
      * @brief Gets the listed streaming configs.
      * @param[out] configs The streaming configs keyed by Streaming type ID
      *
-     * `None` and `Auto` are not included.
+     * `None`, `Auto` and `Inherit` are not included.
      * A Streaming type offered without a config maps to null.
-     * The configs are ignored while `Auto` is selected.
+     * The configs are ignored while `Auto` or `Inherit` is selected.
      */
     virtual ErrCode INTERFACE_FUNC getAvailableStreamingConfigs(IDict** configs) = 0;
 
     /*!
      * @brief Gets the ID of the selected Streaming type.
-     * @param[out] typeId The Streaming type ID, `Auto`, or null when none is selected
+     * @param[out] typeId The Streaming type ID, `Auto`, `Inherit`, or null when none is selected
      */
     virtual ErrCode INTERFACE_FUNC getStreamingType(IString** typeId) = 0;
 
@@ -90,7 +94,7 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingOptions, IPropertyObject)
 
     /*!
      * @brief Gets the selected streaming config.
-     * @param[out] config The streaming config, or null when none or `Auto` is selected or the selection has no config
+     * @param[out] config The streaming config, or null when none, `Auto` or `Inherit` is selected or the selection has no config
      */
     virtual ErrCode INTERFACE_FUNC getStreamingConfig(IAddStreamingConfig** config) = 0;
 

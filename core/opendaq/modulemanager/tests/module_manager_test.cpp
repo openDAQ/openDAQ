@@ -1356,7 +1356,7 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceResolvesSmartForConfigType)
     daqClearErrorInfo();
 }
 
-TEST_F(ModuleManagerAddConfigTest, CreateDeviceStoresAuto)
+TEST_F(ModuleManagerAddConfigTest, CreateDeviceStoresTheSelection)
 {
     module->returnDevices = true;
 
@@ -1368,7 +1368,7 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceStoresAuto)
         return device.asPtr<IComponentPrivate>(true).getComponentConfig().asPtr<IAddDeviceConfig>();
     };
 
-    ASSERT_EQ(storedConfig().getStreamingOptions().getStreamingType(), streaming_selection::Auto);
+    ASSERT_EQ(storedConfig().getStreamingOptions().getStreamingType(), streaming_selection::Inherit);
 
     const AddDeviceConfigPtr config = utils.createAddDeviceConfig(deviceInfo("x://discovered", {{"mockdev", cfg}, {"free", streaming}}));
     ASSERT_EQ(config.getStreamingOptions().getStreamingType(), streaming_selection::Auto);

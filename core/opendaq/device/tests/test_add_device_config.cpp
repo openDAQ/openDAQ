@@ -578,6 +578,23 @@ TEST_F(AddDeviceConfigTest, Clone)
     ASSERT_EQ(config.getStreamingOptions().getStreamingConfig().getTypeConfig().getPropertyValue("Id"), "other");
 }
 
+TEST_F(AddDeviceConfigTest, InheritIsSelectedWithLinkedStreamingType)
+{
+    const auto config = createLinkedConfig();
+    const auto options = config.getStreamingOptions();
+    ASSERT_EQ(options.getStreamingType(), "Inherit");
+    ASSERT_FALSE(options.getStreamingConfig().assigned());
+    ASSERT_EQ(getSelectedStreamingConfig(config).getStreamingType().getId(), "linked");
+    ASSERT_THROW(createMirroredConfig().getStreamingOptions().setStreamingType("Inherit"), NotFoundException);
+
+    const auto deviceTypes = Dict<IString, IDeviceType>({{"dev", config.getDeviceType()}});
+    const auto streamingTypes =
+        Dict<IString, IStreamingType>({{"a", createStreamingType("a")}, {"linked", createStreamingType("linked", "dev")}});
+    const auto boundOptions = bindSaved(serializeForUpdate(config), deviceTypes, streamingTypes).getStreamingOptions();
+    ASSERT_EQ(boundOptions.getStreamingType(), "Inherit");
+    ASSERT_EQ(boundOptions.getAvailableStreamingConfigs().getKeyList(), List<IString>("linked"));
+}
+
 TEST_F(AddDeviceConfigTest, LinkedStreamingConfigHoldsWholeDefaultConfig)
 {
     const auto config = createLinkedConfig();

@@ -14,6 +14,7 @@
 #include <opendaq/component_private_ptr.h>
 #include <opendaq/component_type_builder_factory.h>
 #include <opendaq/add_streaming_options_ptr.h>
+#include <opendaq/authentication_method_factory.h>
 #include <testutils/testutils.h>
 #include <testutils/transport_options.h>
 
@@ -435,18 +436,29 @@ public:
 };
 
 // Creates a device with a nested device. Records the streamings it is asked to create and fails them.
+// When linked, the streaming type is linked to the device type, which has a config, transport options and a login.
 class StreamingTransportModule final : public Module
 {
 public:
-    explicit StreamingTransportModule(ContextPtr ctx)
+    explicit StreamingTransportModule(ContextPtr ctx, bool linked = false)
         : Module("Streaming transport", VersionInfo(1, 0, 0), std::move(ctx), "StreamingTransport")
-        , deviceType(DeviceTypeBuilder()
-                         .setId("transport_dev")
-                         .setName("transport_dev")
-                         .setConnectionStringPrefix("daqtransport")
-                         .setDeviceKind(DeviceKind::Mirrored)
-                         .build())
+        , linked(linked)
     {
+        auto builder = DeviceTypeBuilder()
+                           .setId("transport_dev")
+                           .setName("transport_dev")
+                           .setConnectionStringPrefix("daqtransport")
+                           .setDeviceKind(DeviceKind::Mirrored);
+        if (linked)
+        {
+            auto defaultConfig = PropertyObject();
+            defaultConfig.addProperty(IntProperty("Setting", 0));
+            builder.setDefaultConfig(defaultConfig)
+                .setAvailableTransportOptions(createOptions(7500, 7502))
+                .addAuthenticationMethod(StandardAnonymousAuthenticationMethod())
+                .addAuthenticationMethod(StandardUserNamePasswordAuthenticationMethod());
+        }
+        deviceType = builder.build();
     }
 
     DictPtr<IString, IDeviceType> onGetAvailableDeviceTypes() override
@@ -456,13 +468,14 @@ public:
 
     DictPtr<IString, IStreamingType> onGetAvailableStreamingTypes() override
     {
-        const auto streamingType = StreamingTypeBuilder()
-                                       .setId("transport_streaming")
-                                       .setName("transport_streaming")
-                                       .setConnectionStringPrefix("daqstr")
-                                       .setAvailableTransportOptions(createOptions(7500, 7502))
-                                       .build();
-        return Dict<IString, IStreamingType>({{"transport_streaming", streamingType}});
+        auto builder = StreamingTypeBuilder()
+                           .setId("transport_streaming")
+                           .setName("transport_streaming")
+                           .setConnectionStringPrefix("daqstr")
+                           .setAvailableTransportOptions(createOptions(7500, 7502));
+        if (linked)
+            builder.setLinkedDeviceType(deviceType);
+        return Dict<IString, IStreamingType>({{"transport_streaming", builder.build()}});
     }
 
     DevicePtr onCreateDevice2(const ComponentPtr& parent, const ConnectionParamsPtr& params) override
@@ -495,8 +508,35 @@ private:
             .setAvailableTransportOptions(createOptions(wsPort, wssPort));
     }
 
+    const bool linked;
     DeviceTypePtr deviceType;
 };
+
+TEST_F(InstanceTest, InheritConnectsStreamingAsTheDevice)
+{
+    const auto instance = test_helpers::setupInstance();
+    const ModulePtr modulePtr = createWithImplementation<IModule, StreamingTransportModule>(instance.getContext(), true);
+    const auto module = dynamic_cast<StreamingTransportModule*>(modulePtr.getObject());
+    instance.getModuleManager().addModule(modulePtr);
+
+    const auto config = instance.createAddDeviceConfig(DeviceInfo("daqtransport://host"));
+    ASSERT_EQ(config.getStreamingOptions().getStreamingType(), "Inherit");
+    ASSERT_FALSE(config.getStreamingOptions().getStreamingConfig().assigned());
+    config.getTypeConfig().setPropertyValue("Setting", 5);
+    config.getTransportConfig().setTransportOption("wss");
+    config.getAuthenticationConfig().setAuthenticationMethod(StandardUserNamePasswordId);
+    config.getAuthenticationConfig().setSuppliedCredential(Dict<IString, IString>({{"UserName", "user"}, {"Password", "pass"}}));
+    const auto device = instance.addDevice("", config);
+
+    const auto params = module->streamingParams;
+    ASSERT_EQ(params.getCount(), 1u);
+    ASSERT_EQ(params[0].getConnectionString(), "daqstr://host:7512");
+    ASSERT_EQ(params[0].getTransportOption().getId(), "wss");
+    ASSERT_EQ(params[0].getConfig().getPropertyValue("Setting"), 5);
+    ASSERT_EQ(params[0].getLoginParameters().getAuthenticationMethod().getId(), StandardUserNamePasswordId);
+    ASSERT_EQ(params[0].getLoginParameters().getCredentials().get("UserName"), "user");
+    ASSERT_EQ(device.getAddDeviceConfig().getStreamingOptions().getStreamingType(), "Inherit");
+}
 
 TEST_F(InstanceTest, AutomaticStreamingUsesOptionPortOfEachDevice)
 {

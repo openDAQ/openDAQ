@@ -37,11 +37,15 @@ DictPtr<Int, IString> streamingTopologyNames()
 }
 
 AddStreamingOptionsImpl::AddStreamingOptionsImpl(const DictPtr<IString, IStreamingType>& streamingTypes,
-                                                 const ListPtr<IServerCapability>& capabilities)
+                                                 const ListPtr<IServerCapability>& capabilities,
+                                                 const DeviceTypePtr& deviceType)
     : Super()
 {
     const auto listedTypes = streamingTypes.assigned() ? streamingTypes : Dict<IString, IStreamingType>();
+    const bool inheritOffered = findLinkedStreamingType(listedTypes, deviceType).assigned();
     auto selectionValues = List<IString>(streaming_selection::None, streaming_selection::Auto);
+    if (inheritOffered)
+        selectionValues.pushBack(streaming_selection::Inherit);
     for (const auto& [typeId, streamingType] : listedTypes)
     {
         if (isStreamingTypeIdReserved(typeId))
@@ -69,6 +73,10 @@ AddStreamingOptionsImpl::AddStreamingOptionsImpl(const DictPtr<IString, IStreami
         const auto visible = EvalValue(fmt::format("${} == '{}'", add_streaming_options::StreamingType, typeId));
         Super::addProperty(ObjectPropertyBuilder(typeId, config).setVisible(visible).build());
     }
+
+    // Auto stays the property default, so a saved config without a selection loads as Auto
+    if (inheritOffered)
+        checkErrorInfo(setStreamingType(String(streaming_selection::Inherit)));
 }
 
 AddStreamingOptionsImpl::AddStreamingOptionsImpl(Partial)
@@ -170,7 +178,10 @@ ErrCode AddStreamingOptionsImpl::updateInternal(ISerializedObject* obj, IBaseObj
 
         const auto values = saved.readSerializedObject(add_streaming_options::PropValuesKey);
 
-        const auto selected = SavedStreamingType(saved);
+        // A saved Inherit that isn't offered here loads as Auto
+        auto selected = SavedStreamingType(saved);
+        if (selected == streaming_selection::Inherit && !isSelectable(selected))
+            selected = streaming_selection::Auto;
         checkErrorInfo(setStreamingType(isSelectable(selected) ? selected : nullptr));
 
         if (values.hasKey(add_streaming_options::StreamingTopology))

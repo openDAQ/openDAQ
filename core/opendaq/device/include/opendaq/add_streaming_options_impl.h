@@ -39,7 +39,8 @@ public:
     static constexpr StreamingTopology DefaultStreamingTopology = StreamingTopology::MinConnections;
 
     explicit AddStreamingOptionsImpl(const DictPtr<IString, IStreamingType>& streamingTypes,
-                                     const ListPtr<IServerCapability>& capabilities = nullptr);
+                                     const ListPtr<IServerCapability>& capabilities = nullptr,
+                                     const DeviceTypePtr& deviceType = nullptr);
     explicit AddStreamingOptionsImpl(Partial);
 
     ErrCode INTERFACE_FUNC getAvailableStreamingConfigs(IDict** configs) override;

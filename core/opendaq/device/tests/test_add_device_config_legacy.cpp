@@ -231,11 +231,25 @@ TEST_F(AddDeviceConfigLegacyTest, AutoPrioritizesListedTypes)
                                                                {NativeId, createStreamingType(NativeId)},
                                                                {"linked", createLinkedStreamingType("linked")}});
     const auto config = AddDeviceConfig(createDeviceType(), streamingTypes, True);
+    config.getStreamingOptions().setStreamingType("Auto");
 
     const auto general = section(toLegacyAddDeviceConfig(config), "General");
     ASSERT_EQ(general.getPropertyValue("PrioritizedStreamingProtocols"), toList({"linked", NativeId, OtherId, LtId}));
     ASSERT_EQ(general.getPropertyValue("AutomaticallyConnectStreaming"), True);
     ASSERT_EQ(general.getPropertyValue("AllowedStreamingProtocols"), toList({}));
+}
+
+TEST_F(AddDeviceConfigLegacyTest, InheritGivesTheLinkedTypeTheDeviceConfig)
+{
+    const auto streamingTypes =
+        Dict<IString, IStreamingType>({{NativeId, createStreamingType(NativeId)}, {"linked", createLinkedStreamingType("linked")}});
+    const auto config = AddDeviceConfig(createDeviceType(), streamingTypes, True);
+    ASSERT_EQ(config.getStreamingOptions().getStreamingType(), "Inherit");
+    config.getTypeConfig().setPropertyValue("Port", 1);
+
+    const auto legacyConfig = toLegacyAddDeviceConfig(config);
+    ASSERT_EQ(section(legacyConfig, "General").getPropertyValue("PrioritizedStreamingProtocols"), toList({"linked", NativeId, LtId}));
+    ASSERT_EQ(section(section(legacyConfig, "Streaming"), "linked").getPropertyValue("Port"), 1);
 }
 
 TEST_F(AddDeviceConfigLegacyTest, AutoComesBackAsTheFirstPrioritizedType)
@@ -244,7 +258,7 @@ TEST_F(AddDeviceConfigLegacyTest, AutoComesBackAsTheFirstPrioritizedType)
                                                                {NativeId, createStreamingType(NativeId)},
                                                                {"linked", createLinkedStreamingType("linked")}});
     const auto config = AddDeviceConfig(createDeviceType(), streamingTypes, True);
-    ASSERT_EQ(config.getStreamingOptions().getStreamingType(), "Auto");
+    config.getStreamingOptions().setStreamingType("Auto");
 
     const auto roundTrip =
         fromLegacyAddDeviceConfig(toLegacyAddDeviceConfig(config), createDeviceType(), streamingTypes, True, loggerComponent);

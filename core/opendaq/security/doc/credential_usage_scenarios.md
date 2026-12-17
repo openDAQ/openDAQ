@@ -211,10 +211,12 @@ needing a registered provider behind my back, and how to control its authenticat
 streaming options - its authentication config is
 `config.getStreamingOptions().getStreamingConfig().getAuthenticationConfig()`, set up the same way as the
 device's own (method selection, supplied credential). That config exists only once a Streaming type is
-selected with `config.getStreamingOptions().setStreamingType(...)`: the default selection `Auto` has none, and
-the type it chooses once the device is connected uses its default config. Left untouched, it is on the
-streaming type's *default* (first-added) method, and a device added with `Auto` or with no add-device config
-at all gets that default as well.
+selected with `config.getStreamingOptions().setStreamingType(...)`: the selections `Auto` and `Inherit` have
+none. With `Auto`, the type chosen once the device is connected uses its default config and is on the
+streaming type's *default* (first-added) method. `Inherit` is selected for a device type with a linked
+Streaming type, also when no add-device config is passed at all: the linked streaming of the added device
+connects with the device's method and the credentials the device logged in with. Nested devices and the other
+Streaming types use their default configs.
 
 - **Given** a device added with auto-attach streaming config enabled, to a streaming type whose *default*
   method is field-less (e.g. `credential_demo_module`'s `"CredentialDemoStreaming"`, which adds Anonymous

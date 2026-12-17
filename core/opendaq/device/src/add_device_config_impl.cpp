@@ -61,7 +61,8 @@ AddDeviceConfigImpl::AddDeviceConfigImpl(const DeviceTypePtr& deviceType,
         const auto listedTypes = (streamingTypes.assigned() && capabilities.assigned() && capabilities.getCount() > 0)
                                      ? getAdvertisedStreamingTypes(capabilities, streamingTypes)
                                      : streamingTypes;
-        const auto options = createWithImplementation<IAddStreamingOptions, AddStreamingOptionsImpl>(listedTypes, capabilities);
+        const auto options =
+            createWithImplementation<IAddStreamingOptions, AddStreamingOptionsImpl>(listedTypes, capabilities, deviceType);
         Super::addProperty(ObjectProperty(add_device_config::Streaming, options));
     }
 
@@ -282,7 +283,13 @@ AddDeviceConfigPtr AddDeviceConfigImpl::Bind(const SerializedObjectPtr& saved,
         {
             const auto savedOptions = savedValues.readSerializedObject(add_device_config::Streaming);
             const auto typeId = AddStreamingOptionsImpl::SavedStreamingType(savedOptions);
-            if (!isStreamingTypeIdReserved(typeId) && givenStreamingTypes.hasKey(typeId))
+            // Inherit uses the config of the linked streaming type, so that type is listed
+            if (typeId == streaming_selection::Inherit)
+            {
+                if (const auto linkedType = findLinkedStreamingType(givenStreamingTypes, deviceType); linkedType.assigned())
+                    selectedStreamingType.set(linkedType.getId(), linkedType);
+            }
+            else if (!isStreamingTypeIdReserved(typeId) && givenStreamingTypes.hasKey(typeId))
                 selectedStreamingType.set(typeId, givenStreamingTypes.get(typeId));
         }
 

@@ -287,8 +287,9 @@ config.getStreamingOptions().getStreamingConfig().getAuthenticationConfig().setA
 auto device = instance.addDevice("daq://openDAQ_1234", config);
 ```
 
-The default selection is `Auto`, which has no streaming config: select a Streaming type before setting up its authentication. With `Auto`, the Streaming type chosen once the device is connected uses its default config.
-Left untouched - with `Auto` selected, or with no add-device config passed at all - it is on the streaming type's own default method. A method with fields still needs a supplied credential or a registered, compatible credential provider - failing (`CredentialsRequiredException`) for just that one source if neither is available, caught locally and only logged, never failing the surrounding `addDevice` call.
+A device type with a linked Streaming type, such as the native one, has `Inherit` selected: the linked streaming connects with the type config values, transport option, authentication method and credentials of the device, with no streaming config to set up.
+Any other device type has `Auto` selected. `Auto` and `Inherit` have no streaming config: select a Streaming type before setting up its authentication. With `Auto`, the Streaming type chosen once the device is connected uses its default config.
+Left untouched with `Auto` selected, it is on the streaming type's own default method. A method with fields still needs a supplied credential or a registered, compatible credential provider - failing (`CredentialsRequiredException`) for just that one source if neither is available, caught locally and only logged, never failing the surrounding `addDevice` call.
 
 ---
 

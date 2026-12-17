@@ -946,31 +946,29 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     // Find the discovered device and its capabilities. A capability with transport options is also found at the port of each option.
     const auto listsConnectionString = [](const ServerCapabilityPtr& capability, const StringPtr& connectionString)
     {
-        // Discovered connection strings end with the path "/", typed ones usually have none
-        const auto normalizeAddress = [](const StringPtr& str, Int port = -1)
+        const auto withPort = [](const std::string& str, Int port)
         {
-            auto fields = utils::ConnectionStringFields::tryParse(str.toStdString());
-            if (!fields.has_value())
-                return str.toStdString();
+            auto fields = utils::ConnectionStringFields::tryParse(str);
+            if (port < 0 || !fields.has_value() || fields->isSmart() || fields->addressKind == utils::AddressKind::Unknown)
+                return str;
 
-            if (fields->path == "/")
-                fields->path.clear();
-            if (port >= 0 && !fields->isSmart() && fields->addressKind != utils::AddressKind::Unknown)
-                fields->port = static_cast<uint16_t>(port);
+            fields->port = static_cast<uint16_t>(port);
             return fields->toString();
         };
 
+        // Discovered connection strings end with the path "/", typed ones usually have none
+        const std::string address = utils::normalizeConnectionString(connectionString);
         const DictPtr<IString, ITransportOption> options = capability.getAvailableTransportOptions();
-        const std::string address = normalizeAddress(connectionString);
-        const auto isConnectionString = [&normalizeAddress, &address, &options](const StringPtr& str)
+        const auto isConnectionString = [&withPort, &address, &options](const StringPtr& str)
         {
-            if (normalizeAddress(str) == address)
+            const std::string listed = utils::normalizeConnectionString(str);
+            if (listed == address)
                 return true;
             if (!options.assigned())
                 return false;
 
             for (const auto& [_, option] : options)
-                if (normalizeAddress(str, option.getPort()) == address)
+                if (withPort(listed, option.getPort()) == address)
                     return true;
             return false;
         };

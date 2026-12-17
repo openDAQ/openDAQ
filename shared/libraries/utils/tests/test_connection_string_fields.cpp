@@ -156,6 +156,14 @@ TEST_F(ConnectionStringFieldsTest, IsPrefix)
     EXPECT_FALSE(isPrefix("daq.nd"));
 }
 
+TEST_F(ConnectionStringFieldsTest, NormalizeConnectionString)
+{
+    EXPECT_EQ(normalizeConnectionString("daq.nd://device.local/"), "daq.nd://device.local");
+    EXPECT_EQ(normalizeConnectionString("daq.nd://device.local:7420/?a=1"), "daq.nd://device.local:7420?a=1");
+    EXPECT_EQ(normalizeConnectionString("daq.nd://device.local/path"), "daq.nd://device.local/path");
+    EXPECT_EQ(normalizeConnectionString("daq.nd://"), "daq.nd://");
+}
+
 TEST_F(ConnectionStringFieldsTest, ClassifyAddress)
 {
     EXPECT_EQ(classifyAddress("192.168.1.10"), AddressKind::IPv4);

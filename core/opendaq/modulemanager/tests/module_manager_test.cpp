@@ -421,6 +421,15 @@ TEST_F(ModuleManagerTest, CreateDeviceTakesConnectionStringOfAddDeviceConfig)
     ASSERT_EQ(impl->lastConnectionString, "daqmock://device/path");
 
     ASSERT_THROW(utils.createDevice("daqmock://device", nullptr, config), InvalidParameterException);
+    ASSERT_THROW(utils.createDevice("daqmock://device/path?Option=1", nullptr, config), InvalidParameterException);
+
+    const PropertyObjectPtr withRootPath = utils.createAddDeviceConfig(DeviceInfo("daqmock://device/"));
+    utils.createDevice("daqmock://device", nullptr, withRootPath);
+    ASSERT_EQ(impl->lastConnectionString, "daqmock://device/");
+
+    const PropertyObjectPtr withoutPath = utils.createAddDeviceConfig(DeviceInfo("daqmock://device"));
+    utils.createDevice("daqmock://device/", nullptr, withoutPath);
+    ASSERT_EQ(impl->lastConnectionString, "daqmock://device");
 
     const PropertyObjectPtr withoutConnectionString = utils.createAddDeviceConfig(DeviceInfo("daqmock://"));
     ASSERT_THROW(utils.createDevice("", nullptr, withoutConnectionString), ArgumentNullException);

@@ -331,6 +331,17 @@ bool isPrefix(const std::string& connectionString)
     return (separator != std::string::npos) && (separator > 0) && (separator + 3 == connectionString.size());
 }
 
+std::string normalizeConnectionString(const std::string& connectionString)
+{
+    auto fields = ConnectionStringFields::tryParse(connectionString);
+    if (!fields)
+        return connectionString;
+
+    if (fields->path == "/")
+        fields->path.clear();
+    return fields->toString();
+}
+
 AddressKind classifyAddress(const std::string& address)
 {
     if (address.find(':') != std::string::npos)

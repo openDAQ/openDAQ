@@ -91,7 +91,7 @@ StringPtr selectAddConnectionString(const StringPtr& connectionString, const Str
     if (connectionString.getLength() == 0)
         return configConnectionString;
 
-    if (connectionString != configConnectionString)
+    if (utils::normalizeConnectionString(connectionString) != utils::normalizeConnectionString(configConnectionString))
     {
         DAQ_THROW_EXCEPTION(InvalidParameterException,
                             R"(Connection string "{}" differs from the connection string "{}" of the add config)",

@@ -76,6 +76,10 @@ std::ostream& operator<<(std::ostream& stream, const ConnectionStringFields& fie
 // A prefix alone is a non-empty prefix followed by "://" and nothing else
 bool isPrefix(const std::string& connectionString);
 
+// The connection string without a path of "/", for comparing the addresses of connection strings.
+// A string that doesn't parse is returned unchanged.
+std::string normalizeConnectionString(const std::string& connectionString);
+
 // An address with a colon is IPv6, four dot-separated numbers from 0 to 255 are IPv4, anything else is a Hostname.
 // It never returns Smart or Unknown.
 AddressKind classifyAddress(const std::string& address);

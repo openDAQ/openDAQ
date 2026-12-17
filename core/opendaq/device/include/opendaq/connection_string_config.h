@@ -67,7 +67,7 @@ PUBLIC_EXPORT Int getAddressPort(const StringPtr& connectionString);
  * @param connectionString The connection string given with the add config
  * @param configConnectionString The connection string of the add config, or an empty string when there is none
  * @returns The add config's connection string when it has one, else the given one.
- * @throws InvalidParameterException when both are given and they differ.
+ * @throws InvalidParameterException when both are given and their normalized forms differ.
  */
 PUBLIC_EXPORT StringPtr selectAddConnectionString(const StringPtr& connectionString, const StringPtr& configConnectionString);
 

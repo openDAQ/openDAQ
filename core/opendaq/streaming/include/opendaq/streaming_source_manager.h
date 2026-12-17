@@ -18,7 +18,6 @@
 
 #include <opendaq/add_device_config_ptr.h>
 #include <opendaq/address_info_utils.h>
-#include <opendaq/add_component_config_factory.h>
 #include <opendaq/add_streaming_config_ptr.h>
 #include <coreobjects/property_object_internal_ptr.h>
 #include <opendaq/mirrored_device_config_ptr.h>
@@ -65,6 +64,7 @@ private:
     {
         NoStreamingAdvertised,
         NotAdvertised,
+        ConfigFailed,
         ConnectionFailed,
         Attached,
         AlreadyAttached
@@ -533,6 +533,8 @@ inline void StreamingSourceManager::completeStreamingConnections(const MirroredD
                 case AttachStreamingResult::NotAdvertised:
                     return streamingConfig.assigned() ? "the device does not advertise it"
                                                       : "the device advertises no loaded streaming protocol";
+                case AttachStreamingResult::ConfigFailed:
+                    return "no streaming config could be created";
                 case AttachStreamingResult::ConnectionFailed:
                     return "no advertised address connected";
                 case AttachStreamingResult::Attached:
@@ -626,9 +628,11 @@ inline StreamingSourceManager::AttachStreamingResult StreamingSourceManager::att
     if (std::none_of(capabilities.begin(), capabilities.end(), isStreamingCapability))
         return AttachStreamingResult::NoStreamingAdvertised;
 
+    auto result = AttachStreamingResult::NotAdvertised;
+
     // Without a selected config, the loaded types the device advertises are tried in the order of `orderStreamingTypes`,
-    // each with its default config.
-    const auto getConfigsToTry = [this, &device]()
+    // each with the config the device creates for it.
+    const auto getConfigsToTry = [this, &device, &result]()
     {
         std::vector<AddStreamingConfigPtr> configs;
         if (streamingConfig.assigned())
@@ -641,14 +645,21 @@ inline StreamingSourceManager::AttachStreamingResult StreamingSourceManager::att
         const auto loadedTypes = getListableStreamingTypes(managerUtils.getAvailableStreamingTypes(), loggerComponent);
         const auto advertisedTypes = getAdvertisedStreamingTypes(device.getInfo().getServerCapabilities(), loadedTypes);
         for (const auto& streamingType : orderStreamingTypes(advertisedTypes, device.getMirroredDeviceType()))
-            configs.push_back(AddStreamingConfig(streamingType));
+            try
+            {
+                configs.push_back(device.createAddStreamingConfig(streamingType.getConnectionStringPrefix() + "://"));
+            }
+            catch (const DaqException&)
+            {
+                result = AttachStreamingResult::ConfigFailed;
+            }
 
         return configs;
     };
 
     const auto configsToTry = getConfigsToTry();
     if (configsToTry.empty())
-        return AttachStreamingResult::NotAdvertised;
+        return result;
 
     // Get the full address information used for device configuration connection
     const auto deviceConnectionAddress = getDeviceConnectionAddress(device);
@@ -657,7 +668,6 @@ inline StreamingSourceManager::AttachStreamingResult StreamingSourceManager::att
     const auto discoveredAddrsByProtocol = buildDiscoveredStreamingAddrsByProtocol(device);
 
     // add the first streaming that connects as the only streaming source
-    auto result = AttachStreamingResult::NotAdvertised;
     for (const auto& config : configsToTry)
     {
         const auto [configResult, streaming] = connectStreaming(device, config, deviceConnectionAddress, discoveredAddrsByProtocol);

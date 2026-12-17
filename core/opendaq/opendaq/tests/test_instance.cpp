@@ -412,7 +412,7 @@ TEST_F(InstanceTest, GetAddDeviceConfigOfRootDeviceIsNull)
     ASSERT_FALSE(instance.getAddDeviceConfig().assigned());
 }
 
-// A mirrored device with the given server capabilities
+// A mirrored device with the given server capability. It also advertises a streaming type that it can't create a config for.
 class StreamingTransportDevice final : public MockMirroredDeviceImpl
 {
 public:
@@ -424,13 +424,27 @@ public:
                              const ServerCapabilityPtr& capability)
         : MockMirroredDeviceImpl(ctx, parent, localId, type, connectionString)
     {
-        info.asPtr<IDeviceInfoInternal>().addServerCapability(capability);
+        const auto infoInternal = info.asPtr<IDeviceInfoInternal>();
+        infoInternal.addServerCapability(ServerCapability("daqnoconfig", "daqnoconfig", ProtocolType::Streaming)
+                                             .setPrefix("daqnoconfig")
+                                             .setConnectionString("daqnoconfig://host"));
+        infoInternal.addServerCapability(capability);
     }
 
     void addNestedDevice(const DeviceTypePtr& type, const ServerCapabilityPtr& capability)
     {
         addSubDevice(createWithImplementation<IDevice, StreamingTransportDevice>(
             this->context, this->devices, "nested", type, "daqtransport://nested", capability));
+    }
+
+protected:
+    AddStreamingConfigPtr onCreateAddStreamingConfig(const StringPtr& connectionString) override
+    {
+        if (connectionString == "daqnoconfig://")
+        {
+            DAQ_THROW_EXCEPTION(GeneralErrorException, "No streaming config in the transport tests");
+        }
+        return MockMirroredDeviceImpl::onCreateAddStreamingConfig(connectionString);
     }
 };
 
@@ -462,7 +476,12 @@ public:
                                        .setConnectionStringPrefix("daqstr")
                                        .setAvailableTransportOptions(createOptions(7500, 7502))
                                        .build();
-        return Dict<IString, IStreamingType>({{"transport_streaming", streamingType}});
+        const auto noConfigType = StreamingTypeBuilder()
+                                      .setId("no_config_streaming")
+                                      .setName("no_config_streaming")
+                                      .setConnectionStringPrefix("daqnoconfig")
+                                      .build();
+        return Dict<IString, IStreamingType>({{"transport_streaming", streamingType}, {"no_config_streaming", noConfigType}});
     }
 
     DevicePtr onCreateDevice2(const ComponentPtr& parent, const ConnectionParamsPtr& params) override
@@ -520,6 +539,20 @@ TEST_F(InstanceTest, AutomaticStreamingUsesOptionPortOfEachDevice)
     ASSERT_EQ(params[1].getConnectionString(), "daqstr://host:7512");
     ASSERT_EQ(params[1].getTransportOption().getId(), "wss");
     ASSERT_EQ(params[1].getTransportOption().getPort(), 7512);
+}
+
+TEST_F(InstanceTest, AutomaticStreamingSkipsTypeWithoutConfig)
+{
+    const auto instance = test_helpers::setupInstance();
+    const ModulePtr modulePtr = createWithImplementation<IModule, StreamingTransportModule>(instance.getContext());
+    const auto module = dynamic_cast<StreamingTransportModule*>(modulePtr.getObject());
+    instance.getModuleManager().addModule(modulePtr);
+
+    instance.addDevice("daqtransport://host");
+
+    const auto params = module->streamingParams;
+    ASSERT_EQ(params.getCount(), 1u);
+    ASSERT_EQ(params[0].getConnectionString(), "daqstr://host:7510");
 }
 
 TEST_F(InstanceTest, EnumerateDeviceTypes)

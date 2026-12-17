@@ -76,14 +76,15 @@ TEST_F(NativeStreamingClientModuleTest, EnumerateDevices)
     ASSERT_NO_THROW(deviceInfo = module.getAvailableDevices());
 }
 
-static ConnectionParamsPtr anonymousParams(const ComponentTypePtr& type, const StringPtr& connectionString)
+static ConnectionParamsBuilderPtr anonymousParamsBuilder(const ComponentTypePtr& type, const StringPtr& connectionString)
 {
     const auto loginParameters = LoginParametersBuilder().setAuthenticationMethod(StandardAnonymousAuthenticationMethod()).build();
-    return ConnectionParamsBuilder()
-        .setComponentType(type)
-        .setConnectionString(connectionString)
-        .setLoginParameters(loginParameters)
-        .build();
+    return ConnectionParamsBuilder().setComponentType(type).setConnectionString(connectionString).setLoginParameters(loginParameters);
+}
+
+static ConnectionParamsPtr anonymousParams(const ComponentTypePtr& type, const StringPtr& connectionString)
+{
+    return anonymousParamsBuilder(type, connectionString).setTransportOption(TestTransportOption("ws", 7420)).build();
 }
 
 TEST_F(NativeStreamingClientModuleTest, CreateDeviceConnectionStringNull)
@@ -299,19 +300,30 @@ TEST_F(NativeStreamingClientModuleTest, TypesListTransportOptions)
 #endif
     }
 
-    // The default config selects the first option, at its port, and takes only the options the type lists
+    // The type config has no TransportOption
     for (const auto& type : types)
     {
         const auto config = type.createDefaultConfig();
-        ASSERT_EQ(config.getPropertyValue("TransportOption"), "ws") << type.getId();
-        const ListPtr<IString> selectableIds = config.getProperty("TransportOption").getSelectionValues();
-        ASSERT_EQ(selectableIds, expectedIds) << type.getId();
+        ASSERT_FALSE(config.hasProperty("TransportOption")) << type.getId();
         ASSERT_EQ(config.getPropertyValue("Port"), 7420) << type.getId();
 
         const auto port = config.getProperty("Port");
         ASSERT_EQ(port.getMinValue(), 1) << type.getId();
         ASSERT_EQ(port.getMaxValue(), 65535) << type.getId();
     }
+}
+
+// The module manager always passes the transport option, so parameters without one are refused before connecting
+TEST_F(NativeStreamingClientModuleTest, ConnectionParamsWithoutTransportOptionAreRejected)
+{
+    auto module = CreateModule();
+    const auto deviceType = module.getAvailableDeviceTypes().get("OpenDAQNativeConfiguration");
+    const auto streamingType = module.getAvailableStreamingTypes().get("OpenDAQNativeStreaming");
+
+    const auto deviceParams = anonymousParamsBuilder(deviceType, "daq.nd://127.0.0.1").build();
+    const auto streamingParams = anonymousParamsBuilder(streamingType, "daq.ns://127.0.0.1").build();
+    ASSERT_THROW(module.createDevice2(nullptr, deviceParams), InvalidParameterException);
+    ASSERT_THROW(module.createStreaming2(streamingParams), InvalidParameterException);
 }
 
 // the capability of another protocol of the same server, which gives the native capabilities their address

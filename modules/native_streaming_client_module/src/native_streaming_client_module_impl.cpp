@@ -28,17 +28,20 @@ using namespace config_protocol;
 namespace
 {
 
-constexpr const char* TransportOptionConfigProperty = "TransportOption";
 constexpr const char* PortConfigProperty = "Port";
 
-TransportOptionPtr SelectedTransportOption(const PropertyObjectPtr& config)
+// The module manager always passes the transport option it resolved
+TransportOptionPtr RequiredTransportOption(const ConnectionParamsPtr& params)
 {
-    const auto options = DefaultNativeTransportOptions();
-    const StringPtr id = config.getPropertyValue(TransportOptionConfigProperty);
-    if (!options.hasKey(id))
-        DAQ_THROW_EXCEPTION(NotFoundException, "The native client has no transport option \"{}\"", id);
+    const TransportOptionPtr option = params.getTransportOption();
+    if (!option.assigned())
+    {
+        DAQ_THROW_EXCEPTION(InvalidParameterException,
+                            R"(Connection parameters of "{}" have no transport option, set one with IConnectionParamsBuilder)",
+                            params.getConnectionString());
+    }
 
-    return options.get(id);
+    return option;
 }
 
 // A Port changed in the config comes first.
@@ -474,8 +477,7 @@ DevicePtr NativeStreamingClientModule::onCreateDevice2(const ComponentPtr& paren
     if (!context.assigned())
         DAQ_THROW_EXCEPTION(InvalidParameterException, "Context is not available.");
 
-    const TransportOptionPtr passedOption = params.getTransportOption();
-    const TransportOptionPtr transportOption = passedOption.assigned() ? passedOption : SelectedTransportOption(deviceConfig);
+    const TransportOptionPtr transportOption = RequiredTransportOption(params);
     const Int port = ConnectionPort(connectionString, deviceConfig, transportOption);
 
     const auto host = ConnectionStringUtils::GetHost(connectionString);
@@ -574,9 +576,6 @@ PropertyObjectPtr NativeStreamingClientModule::createConnectionDefaultConfig(Nat
     auto defaultConfig = PropertyObject();
 
     defaultConfig.addProperty(ObjectProperty("TransportLayerConfig", createTransportLayerDefaultConfig()));
-    defaultConfig.addProperty(StringPropertyBuilder(TransportOptionConfigProperty, CONST_NATIVE_TRANSPORT_WS)
-                                  .setSelectionValues(DefaultNativeTransportOptions().getKeyList())
-                                  .build());
     defaultConfig.addProperty(IntPropertyBuilder(PortConfigProperty, DEFAULT_PORT).setMinValue(1).setMaxValue(65535).build());
     defaultConfig.addProperty(StringPropertyBuilder("Username", "")
                                   .setDescription("Deprecated: supply the credential through the authentication config instead")
@@ -781,8 +780,7 @@ StreamingPtr NativeStreamingClientModule::onCreateStreaming2(const ConnectionPar
 
     PropertyObjectPtr parsedConfig = config.assigned() ? populateDefaultConfig(config, NativeType::streaming) : createConnectionDefaultConfig(NativeType::streaming);
 
-    const TransportOptionPtr passedOption = params.getTransportOption();
-    const TransportOptionPtr transportOption = passedOption.assigned() ? passedOption : SelectedTransportOption(parsedConfig);
+    const TransportOptionPtr transportOption = RequiredTransportOption(params);
     const Int port = ConnectionPort(connectionString, parsedConfig, transportOption);
 
     StringPtr host = ConnectionStringUtils::GetHost(connectionString);

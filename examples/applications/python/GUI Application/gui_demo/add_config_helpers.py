@@ -453,6 +453,12 @@ def add_error(code):
     return ADD_ERRORS.get(code, f'Error 0x{code:08X}')
 
 
+def add_failure(p, code):
+    if int(code) & 0xFFFFFFFF == 0x80000006:
+        return f'Nothing answered at {connects_to(p)}'
+    return add_error(code)
+
+
 def add_all(parent, pendings):
     added, errors, args, by_string = {}, {}, {}, {}
     for p in pendings:
@@ -476,12 +482,12 @@ def add_all(parent, pendings):
     except Exception as e:
         devices = {}
         for string, p in by_string.items():
-            errors[p.name] = add_error(codes[string]) if string in codes else str(e)
+            errors[p.name] = add_failure(p, codes[string]) if string in codes else str(e)
         return added, errors
     for string, p in by_string.items():
         device = devices[string] if string in devices else None
         if device is not None:
             added[p.name] = device
         else:
-            errors[p.name] = add_error(codes[string]) if string in codes else 'Not added'
+            errors[p.name] = add_failure(p, codes[string]) if string in codes else 'Not added'
     return added, errors

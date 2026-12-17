@@ -510,15 +510,23 @@ class AddDeviceDialog(Dialog):
         if open_config_dialog:
             self.configure(cursor='')
             parent_top.configure(cursor='')
-            rest = self.options_without_own()
-            if not rest:
+            originals = self.options_without_own()
+            if not originals:
                 return
+            rest = []
+            for o in originals:
+                copy = helpers.pending(o.parent, o.info, o.typed)
+                helpers.copy_choices(o, copy)
+                rest.append(copy)
             dialog = AddConfigDialog(self, self.context, rest)
             dialog.show()
             if not dialog.confirmed:
                 return
             for other in rest[1:]:
                 helpers.copy_choices(rest[0], other)
+            copies = {id(o): c for o, c in zip(originals, rest)}
+            options = [copies.get(id(o), o) for o in options]
+            self.options = options
         self.add_devices(options)
         for o in options:
             if o.info is not None:

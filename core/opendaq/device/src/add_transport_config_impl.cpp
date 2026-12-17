@@ -201,6 +201,28 @@ ErrCode AddTransportConfigImpl::resolve(IServerCapability* capability, Int addre
     });
 }
 
+ErrCode AddTransportConfigImpl::getExplicitSettings(ExplicitTransportSettings* settings)
+{
+    OPENDAQ_PARAM_NOT_NULL(settings);
+
+    return daqTry([&]
+    {
+        auto lock = getRecursiveConfigLock2();
+        // The stored values, as an implicit option or port reads as the one it follows
+        BaseObjectPtr option;
+        checkErrorInfoExcept(readLocalValue(add_transport_config::TransportOption, option), OPENDAQ_ERR_NOTFOUND);
+        BaseObjectPtr port;
+        checkErrorInfoExcept(readLocalValue(add_transport_config::Port, port), OPENDAQ_ERR_NOTFOUND);
+
+        if (port.assigned() && static_cast<Int>(port) != add_transport_config::UnsetPort)
+            *settings = ExplicitTransportSettings::OptionAndPort;
+        else if (option.assigned())
+            *settings = ExplicitTransportSettings::Option;
+        else
+            *settings = ExplicitTransportSettings::None;
+    });
+}
+
 ErrCode AddTransportConfigImpl::clone(IPropertyObject** cloned)
 {
     OPENDAQ_PARAM_NOT_NULL(cloned);

@@ -50,11 +50,13 @@ protected:
     static void expectPortSet(const AddTransportConfigPtr& config, bool portSet)
     {
         ASSERT_EQ(IsExplicit(config, "Port"), portSet);
+        ASSERT_EQ(config.asPtr<IAddTransportConfigPrivate>().getExplicitSettings() == ExplicitTransportSettings::OptionAndPort, portSet);
     }
 
     static void expectTransportOptionSet(const AddTransportConfigPtr& config, bool optionSet)
     {
         ASSERT_EQ(IsExplicit(config, "TransportOption"), optionSet);
+        ASSERT_EQ(config.asPtr<IAddTransportConfigPrivate>().getExplicitSettings() != ExplicitTransportSettings::None, optionSet);
     }
 
     static void expectPortVisible(const AddTransportConfigPtr& config, bool visible)

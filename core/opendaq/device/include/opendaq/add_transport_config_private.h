@@ -31,7 +31,19 @@ BEGIN_NAMESPACE_OPENDAQ
  */
 
 /*!
- * @brief Resolves the transport option to connect over.
+ * @brief The settings of an add transport config that are explicit.
+ *
+ * An explicit port always has an explicit option.
+ */
+enum class ExplicitTransportSettings : EnumType
+{
+    None = 0,      ///< Neither the option nor the port
+    Option,        ///< Only the option
+    OptionAndPort  ///< The option and the port
+};
+
+/*!
+ * @brief Resolves the transport option to connect over and tells which settings are explicit.
  */
 DECLARE_OPENDAQ_INTERFACE(IAddTransportConfigPrivate, IBaseObject)
 {
@@ -47,6 +59,12 @@ DECLARE_OPENDAQ_INTERFACE(IAddTransportConfigPrivate, IBaseObject)
      * The config has to list all options of the type at the type's ports, or be created with the same capability and address port.
      */
     virtual ErrCode INTERFACE_FUNC resolve(IServerCapability* capability, Int addressPort, ITransportOption** resolved) = 0;
+
+    /*!
+     * @brief Gets the settings that are explicit.
+     * @param[out] settings The explicit settings
+     */
+    virtual ErrCode INTERFACE_FUNC getExplicitSettings(ExplicitTransportSettings* settings) = 0;
 };
 
 /*!@}*/

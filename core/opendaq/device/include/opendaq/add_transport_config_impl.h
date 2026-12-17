@@ -22,6 +22,13 @@
 
 BEGIN_NAMESPACE_OPENDAQ
 
+#ifdef _MSC_VER
+    #pragma warning(push)
+    // The base classes and their members have no dll-interface, but nothing outside of this DLL accesses them directly
+    #pragma warning(disable : 4251)
+    #pragma warning(disable : 4275)
+#endif
+
 class PUBLIC_EXPORT AddTransportConfigImpl : public GenericPropertyObjectImpl<IPropertyObject, IAddTransportConfig, IAddTransportConfigPrivate>
 {
     class Partial
@@ -76,6 +83,10 @@ protected:
 private:
     void addEventHandlers();
 };
+
+#ifdef _MSC_VER
+    #pragma warning(pop)
+#endif
 
 namespace nested_transport_config
 {

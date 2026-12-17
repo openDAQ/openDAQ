@@ -61,7 +61,7 @@ DECLARE_OPENDAQ_INTERFACE(ICredentialProvider, IBaseObject)
      *
      * The module manager doesn't ask a provider that doesn't support it. Unless the credentials were supplied in the
      * config object:
-     *   - an add fails with `OPENDAQ_ERR_CREDENTIALS_REQUIRED`,
+     *   - `addDevice` fails with `OPENDAQ_ERR_CREDENTIALS_REQUIRED`, and `addDevices` reports that code for the device,
      *   - a load skips the device and logs a warning,
      *   - a device whose streaming needs the credentials is added without that streaming.
      */

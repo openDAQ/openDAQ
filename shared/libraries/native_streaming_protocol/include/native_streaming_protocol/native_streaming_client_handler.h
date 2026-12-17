@@ -30,7 +30,11 @@
 #include <packet_streaming/packet_streaming_client.h>
 #include <packet_streaming/packet_streaming_server.h>
 
+#include <atomic>
+#include <chrono>
 #include <future>
+#include <memory>
+#include <mutex>
 #include <optional>
 
 BEGIN_NAMESPACE_OPENDAQ_NATIVE_STREAMING_PROTOCOL
@@ -98,6 +102,10 @@ public:
                                       const OnSignalUnsubscribedCallback& signalUnsubscribedHandler);
 
     void setAlternativeAddresses(const ListPtr<IString>& alternativeAddresses);
+    std::string getHost() const;
+
+    // Closes the connection and stops reconnecting, so that the transport thread runs out of work.
+    void shutdown();
 
 protected:
     void manageTransportLayerProps();
@@ -113,6 +121,7 @@ protected:
                       bool available);
 
     void checkReconnectionResult(const boost::system::error_code& ec);
+    void armReconnectionTimer();
     void tryReconnect();
     void connectionStatusChanged(const EnumerationPtr& status, const StringPtr& statusMessage);
     bool handleSignalSubscription(const SignalNumericIdType& signalNumericId,
@@ -170,6 +179,7 @@ protected:
     OnSignalUnsubscribedCallback signalUnsubscribedHandler;
 
     std::shared_ptr<boost::asio::steady_timer> reconnectionTimer;
+    std::atomic<bool> shuttingDown{false};
 
     std::shared_ptr<daq::native_streaming::Client> client;
     std::shared_ptr<ClientSessionHandler> sessionHandler;
@@ -200,6 +210,9 @@ protected:
     std::string primaryPath;
     ListPtr<IString> alternativeAddresses;
     size_t currentAddressIndex{0};
+    // Host of the latest connection attempt, an alternative address after such a reconnect; guarded by currentHostSync
+    std::string currentHost;
+    mutable std::mutex currentHostSync;
 
     struct ClientSignal
     {
@@ -274,12 +287,21 @@ public:
     bool supportsToDeviceStreaming();
 
     void setAlternativeAddresses(const ListPtr<IString>& alternativeAddresses);
+    // The host the client is connected to, without brackets; after a reconnect possibly one of the alternative addresses
+    std::string getHost() const;
 
 protected:
     void startTransportOperations();
     void stopTransportOperations();
 
+    using TransportWorkGuard = boost::asio::executor_work_guard<boost::asio::io_context::executor_type>;
+    static constexpr std::chrono::milliseconds transportStopTimeout{5000};
+
     std::shared_ptr<boost::asio::io_context> ioContextPtr;
+    // Keeps the IO thread's run() alive while the handler exists; released to drain the thread on stop.
+    std::unique_ptr<TransportWorkGuard> transportWorkGuard;
+    std::promise<void> ioThreadFinishedPromise;
+    std::future<void> ioThreadFinished;
     std::thread ioThread;
     LoggerComponentPtr loggerComponent;
     std::shared_ptr<NativeStreamingClientImpl> clientHandlerPtr;

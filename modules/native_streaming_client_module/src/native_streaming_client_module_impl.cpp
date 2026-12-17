@@ -306,6 +306,8 @@ DevicePtr NativeStreamingClientModule::createNativeDevice(const ContextPtr& cont
         auto device = deviceHelper->connectAndGetDevice(parent, protocolVersion);
         device.asPtr<INativeDevicePrivate>(true)->completeInitialization(std::move(deviceHelper), connectionString);
 
+        // Devices are created on several threads at once (IDevice::addDevices), and all of them append to the pool.
+        std::scoped_lock lock(sync);
         processingContextPool.emplace_back("Device " + device.getGlobalId() + " config protocol processing",
                                                         std::move(processingThread),
                                                         processingIOContextPtr);
@@ -498,6 +500,7 @@ DevicePtr NativeStreamingClientModule::onCreateDevice2(const ComponentPtr& paren
 
         auto deviceType = createPseudoDeviceType();
         checkErrorInfo(deviceType.asPtr<IComponentTypePrivate>()->setModuleInfo(moduleInfo));
+        const auto callbacksHoldDevice = std::make_shared<std::atomic<bool>>(false);
         device = createWithImplementation<IDevice, NativeStreamingDeviceImpl>(
             context,
             parent,
@@ -506,33 +509,13 @@ DevicePtr NativeStreamingClientModule::onCreateDevice2(const ComponentPtr& paren
             transportClient,
             addStreamingProcessingContext(connectionString),
             initTimeout,
-            deviceType
+            deviceType,
+            callbacksHoldDevice
             );
+        // The device is referenced from here on, so a streaming callback that cannot hold it belongs to a released device
+        *callbacksHoldDevice = true;
 
-        // Set the connection info for the device, at the port the connection uses, which the device config may have changed
-        ServerCapabilityConfigPtr connectionInfo = device.getInfo().getConfigurationConnectionInfo();
-        const StringPtr connectedString = ConnectionStringUtils::ReplacePort(connectionString, port);
-
-        const auto addressInfo = AddressInfoBuilder().setAddress(host)
-                                     .setReachabilityStatus(AddressReachabilityStatus::Reachable)
-                                     .setType(ConnectionStringUtils::GetHostType(connectionString))
-                                     .setConnectionString(connectedString)
-                                     .build();
-
-        connectionInfo.setProtocolId(CONST_NATIVE_STREAMING_ID)
-            .setProtocolName(CONST_NATIVE_STREAMING_ID)
-            .setProtocolType(ProtocolType::Streaming)
-            .setConnectionType("TCP/IP")
-            .addAddress(host)
-            .setPrefix(CONST_NATIVE_STREAMING_PREFIX)
-            .setConnectionString(connectedString)
-            .addAddressInfo(addressInfo);
-
-        // The connection info lists only the option the connection uses, at the port it is connected to
-        const auto connectedOption = ConnectedTransportOption(transportOption, port);
-        auto connectedOptions = Dict<IString, ITransportOption>();
-        connectedOptions.set(connectedOption.getId(), connectedOption);
-        connectionInfo.setAvailableTransportOptions(connectedOptions).freeze();
+        NativeStreamingDeviceImpl::SetConnectionInfo(device.getInfo(), connectionString, ConnectedTransportOption(transportOption, port));
     }
     else if (nativeType == NativeType::config)
     {
@@ -660,6 +643,7 @@ std::shared_ptr<boost::asio::io_context> NativeStreamingClientModule::addStreami
             LOG_I("Streaming {}: processing thread finished", connectionString);
         }
     );
+    std::scoped_lock lock(sync);
     processingContextPool.emplace_back("Streaming " + connectionString + " processing",
                                        std::move(processingThread),
                                        processingIOContextPtr);

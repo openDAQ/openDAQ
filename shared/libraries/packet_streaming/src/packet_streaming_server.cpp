@@ -60,6 +60,11 @@ void PacketStreamingServer::addDaqPacket(const uint32_t signalId, PacketPtr&& pa
     checkAndSendReleasePacket(false);
 }
 
+void PacketStreamingServer::removeSignal(const uint32_t signalId)
+{
+    signalsWithKnownDescriptor.erase(signalId);
+}
+
 PacketBufferPtr PacketStreamingServer::getNextPacketBuffer()
 {
     if (!queue.empty())
@@ -172,12 +177,11 @@ void PacketStreamingServer::addEventPacket(const uint32_t signalId, const EventP
     if (packet.getEventId() == event_packet_id::DATA_DESCRIPTOR_CHANGED)
     {
         bool valueDescriptorChanged;
-        DataDescriptorPtr newValueDescriptor;
-        std::tie(valueDescriptorChanged, std::ignore, newValueDescriptor, std::ignore) =
+        std::tie(valueDescriptorChanged, std::ignore, std::ignore, std::ignore) =
             parseDataDescriptorEventPacket(packet);
 
         if (valueDescriptorChanged)
-            dataDescriptors.insert_or_assign(signalId, newValueDescriptor);
+            signalsWithKnownDescriptor.insert(signalId);
     }
 
     queuePacketBuffer(packetBuffer);
@@ -327,7 +331,7 @@ void PacketStreamingServer::linearCachingAssertion(const std::string& condition,
 template <class DataPacket>
 void PacketStreamingServer::addDataPacket(const uint32_t signalId, DataPacket&& packet)
 {
-    if (dataDescriptors.find(signalId) == dataDescriptors.end())
+    if (signalsWithKnownDescriptor.find(signalId) == signalsWithKnownDescriptor.end())
         throw PacketStreamingException("No signal descriptor event received");
 
     constexpr bool isPacketRValue = std::is_rvalue_reference_v<DataPacket&&>;

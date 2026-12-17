@@ -69,6 +69,10 @@ namespace core_event_args_impl
                 return "DeviceOperationModeChanged";
             case CoreEventId::PropertyOrderChanged:
                 return "PropertyOrderChanged";
+            case CoreEventId::StatusRemoved:
+                return "StatusRemoved";
+            case CoreEventId::StatusAdded:
+                return "StatusAdded";
             default:
                 break;
         }
@@ -241,6 +245,10 @@ inline bool CoreEventArgsImpl::validateParameters() const
             return parameters.hasKey("OperationMode");
         case CoreEventId::PropertyOrderChanged:
             return parameters.hasKey("PropertyOrder") && parameters.hasKey("Path");
+        case CoreEventId::StatusRemoved:
+            return parameters.hasKey("StatusName");
+        case CoreEventId::StatusAdded:
+            return parameters.hasKey("StatusName") && parameters.hasKey("StatusValue") && parameters.hasKey("Message");
         default:
             break;
     }

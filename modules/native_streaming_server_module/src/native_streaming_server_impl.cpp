@@ -373,7 +373,7 @@ void NativeStreamingServerImpl::prepareServerHandler()
     if (const DevicePtr rootDevice = this->rootDeviceRef.assigned() ? this->rootDeviceRef.getRef() : nullptr; rootDevice.assigned())
         rootDeviceSignals = rootDevice.getSignals(search::Recursive(search::Any()));
 
-    auto clientConnectedHandler = [this](const std::string& clientId, const std::string& address, bool isStreamingConnection, ClientType clientType, const std::string& hostName)
+    auto registerClient = [this](const std::string& clientId, const std::string& address, bool isStreamingConnection, ClientType clientType, const std::string& hostName)
     {
         SizeT clientNumber = 0;
         Bool reconnected = False;
@@ -396,7 +396,7 @@ void NativeStreamingServerImpl::prepareServerHandler()
         registeredClientIds.insert({clientId, clientNumber});
     };
 
-    auto clientDisconnectedHandler = [this](const std::string& clientId)
+    auto unregisterClient = [this](const std::string& clientId)
     {
         if (auto it = registeredClientIds.find(clientId); it != registeredClientIds.end())
         {
@@ -408,6 +408,33 @@ void NativeStreamingServerImpl::prepareServerHandler()
             disconnectedClientIds.emplace(clientId, it->second);
             registeredClientIds.erase(it);
         }
+    };
+
+    // Clients are registered and unregistered on the processing strand, so the transport IO thread never waits for the root device's lock
+    auto clientConnectedHandler = [this, registerClient](const std::string& clientId, const std::string& address, bool isStreamingConnection, ClientType clientType, const std::string& hostName)
+    {
+        boost::asio::post(
+            *processingIOContextPtr,
+            processingStrand.wrap(
+                [registerClient, clientId, address, isStreamingConnection, clientType, hostName]()
+                {
+                    registerClient(clientId, address, isStreamingConnection, clientType, hostName);
+                }
+            )
+        );
+    };
+
+    auto clientDisconnectedHandler = [this, unregisterClient](const std::string& clientId)
+    {
+        boost::asio::post(
+            *processingIOContextPtr,
+            processingStrand.wrap(
+                [unregisterClient, clientId]()
+                {
+                    unregisterClient(clientId);
+                }
+            )
+        );
     };
 
     serverHandler = std::make_shared<NativeStreamingServerHandler>(context,

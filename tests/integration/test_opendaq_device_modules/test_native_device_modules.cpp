@@ -5912,6 +5912,25 @@ TEST_F(NativeDeviceModulesRemoteAddTest, Streaming)
     ASSERT_EQ(streamingSourceCount(), 1u);
 }
 
+// The server's own load retries the streaming of a device a remote client added, on a thread that isn't marked
+TEST_F(NativeDeviceModulesRemoteAddTest, StreamingOfRemotelyAddedDeviceOnServerLoad)
+{
+    connect();
+    serverDevice.addDevice(CredentialDemoConnectionString, createStreamingConfig());
+    ASSERT_EQ(requestCount, 0);
+    ASSERT_EQ(streamingSourceCount(), 0u);
+
+    const auto serverSetup = server.saveConfiguration();
+    server.loadConfiguration(serverSetup);
+    ASSERT_EQ(requestCount, 0);
+    ASSERT_EQ(streamingSourceCount(), 0u);
+
+    remoteAddSupported = true;
+    server.loadConfiguration(serverSetup);
+    ASSERT_EQ(requestCount, 1);
+    ASSERT_EQ(streamingSourceCount(), 1u);
+}
+
 TEST_F(NativeDeviceModulesRemoteAddTest, StreamingOfLoadedDevice)
 {
     connect();

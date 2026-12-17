@@ -50,20 +50,28 @@ DECLARE_OPENDAQ_INTERFACE(ICredentialProvider, IBaseObject)
     virtual ErrCode INTERFACE_FUNC requestCredentials(ICredentialRequest* request, IDict** credentials) = 0;
 
     /*!
-     * @brief Gets whether the provider may be asked for the credentials of an add that a remote client made, e.g.
-     * through the native config protocol.
+     * @brief Gets whether the provider may be asked for credentials while the server handles a call of a remote
+     * client, e.g. through the native config protocol.
      * @param[out] supported True if the provider may be asked for them.
      *
-     * No user is usually present to answer a prompt for such an add, so an interactive provider doesn't support it.
-     * The module manager doesn't ask a provider that doesn't support it - the add then fails with
-     * `OPENDAQ_ERR_CREDENTIALS_REQUIRED` unless the credentials were supplied with it in config object.
+     * No user is usually present to answer a prompt during such a call, so an interactive provider doesn't support it.
+     * It covers everything the call does: adding a device, loading a setup, connecting a streaming, and a function
+     * or property callback of the server that does one of these. A streaming of a device that a remote client added
+     * counts as well when it connects later.
+     *
+     * The module manager doesn't ask a provider that doesn't support it. Unless the credentials were supplied in the
+     * config object:
+     *   - an add fails with `OPENDAQ_ERR_CREDENTIALS_REQUIRED`,
+     *   - a load skips the device and logs a warning,
+     *   - a device whose streaming needs the credentials is added without that streaming.
      */
     virtual ErrCode INTERFACE_FUNC getRemoteAddSupported(Bool* supported) = 0;
 };
 
 /*!
  * @brief Creates a `ICredentialProvider` that prompts the user for credentials via the command line -
- * supporting every `CredentialFieldKind`. Doesn't support a remote add (see `ICredentialProvider::getRemoteAddSupported`).
+ * supporting every `CredentialFieldKind`. Isn't asked during a call of a remote client (see
+ * `ICredentialProvider::getRemoteAddSupported`).
  */
 OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(LIBRARY_FACTORY, CmdLineCredentialProvider, ICredentialProvider)
 

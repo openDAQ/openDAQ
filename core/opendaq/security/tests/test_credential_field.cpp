@@ -120,7 +120,7 @@ TEST_F(CredentialFieldTest, KindIsSavedAsName)
 {
     const CredentialFieldPtr field = CredentialField("TestFieldId", CredentialFieldKind::Secret, "Test field name");
 
-    ASSERT_EQ(field.asPtr<IPropertyObject>().getPropertyValue("Kind"), "Secret");
+    ASSERT_EQ(field.getPropertyValue("Kind"), "Secret");
 }
 
 // A kind unknown to this version fails the deserialization.
@@ -172,7 +172,7 @@ TEST_P(CredentialFieldImmutabilityTest, KeepsValues)
 
 TEST_P(CredentialFieldImmutabilityTest, IsFrozenWithReadOnlyProperties)
 {
-    const PropertyObjectPtr fieldObject = obtainField().asPtr<IPropertyObject>();
+    const PropertyObjectPtr fieldObject = obtainField();
 
     ASSERT_TRUE(fieldObject.isFrozen());
     for (const auto& property : fieldObject.getAllProperties())
@@ -181,7 +181,7 @@ TEST_P(CredentialFieldImmutabilityTest, IsFrozenWithReadOnlyProperties)
 
 TEST_P(CredentialFieldImmutabilityTest, SettersThrow)
 {
-    const PropertyObjectPtr fieldObject = obtainField().asPtr<IPropertyObject>();
+    const PropertyObjectPtr fieldObject = obtainField();
 
     ASSERT_THROW(fieldObject.setPropertyValue("Name", "OtherTestFieldName"), FrozenException);
     ASSERT_THROW(fieldObject.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue("Name", "OtherTestFieldName"), FrozenException);

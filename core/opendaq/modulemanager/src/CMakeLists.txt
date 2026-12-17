@@ -74,7 +74,9 @@ function(create_component_source_groups_${BASE_NAME})
         ${SDK_HEADERS_DIR}/module_manager_utils.h
         ${SDK_HEADERS_DIR}/module_manager_factory.h
         ${SDK_HEADERS_DIR}/module_manager_check_dependencies.h
+        ${SDK_HEADERS_DIR}/remote_operation_scope.h
         ${SDK_SRC_DIR}/module_manager_impl.cpp
+        ${SDK_SRC_DIR}/remote_operation_scope.cpp
     )
 
     source_group("module_manager//errors" FILES
@@ -128,6 +130,7 @@ set(SRC_PublicHeaders_Component
     connection_params.h
     connection_params_factory.h
     connection_params_builder.h
+    remote_operation_scope.h
     PARENT_SCOPE
 )
 
@@ -149,6 +152,7 @@ set(SRC_Cpp_Component
     module_manager_init.cpp
     context_impl.cpp
     orphaned_modules.cpp
+    remote_operation_scope.cpp
     icmp_ping.cpp
     mdns_discovery_server_impl.cpp
     module_info_impl.cpp

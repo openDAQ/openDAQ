@@ -199,7 +199,7 @@ DECLARE_OPENDAQ_INTERFACE(IDevice, IFolder)
      * @retval OPENDAQ_ERR_INVALIDPARAMETER when a connection string is given with an `IAddDeviceConfig` that has another one.
      * @retval OPENDAQ_ERR_INVALIDVALUE when the values of an add device config don't fit the loaded types.
      *
-     * An `IAddDeviceConfig` is created by `createAddDeviceConfig`. It must be cast to `IPropertyObject`.
+     * An `IAddDeviceConfig` is created by `createAddDeviceConfig`.
      * The connection string can be empty when the `IAddDeviceConfig` has one.
      * A legacy add device config is created by `createDefaultAddDeviceConfig` (deprecated).
      * Without a config, the device is added with the config `createAddDeviceConfig` creates for the connection string.

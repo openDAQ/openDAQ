@@ -23,7 +23,7 @@
 
 BEGIN_NAMESPACE_OPENDAQ
 
-class AddStreamingOptionsImpl : public GenericPropertyObjectImpl<IPropertyObject, IAddStreamingOptions>
+class AddStreamingOptionsImpl : public GenericPropertyObjectImpl<IAddStreamingOptions>
 {
     class Partial
     {
@@ -34,7 +34,7 @@ class AddStreamingOptionsImpl : public GenericPropertyObjectImpl<IPropertyObject
     };
 
 public:
-    using Super = GenericPropertyObjectImpl<IPropertyObject, IAddStreamingOptions>;
+    using Super = GenericPropertyObjectImpl<IAddStreamingOptions>;
 
     static constexpr StreamingTopology DefaultStreamingTopology = StreamingTopology::MinConnections;
 
@@ -50,6 +50,12 @@ public:
     ErrCode INTERFACE_FUNC setStreamingTopology(StreamingTopology topology) override;
 
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
+
+    // IInspectable
+    ErrCode INTERFACE_FUNC getInterfaceIds(SizeT* idCount, IntfID** ids) override
+    {
+        return Super::getNestableInterfaceIds(idCount, ids);
+    }
 
     // The base update fails on a saved streaming type that is not selectable and skips the values after it.
     // This one selects no streaming type instead and applies the rest.

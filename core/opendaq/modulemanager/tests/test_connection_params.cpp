@@ -27,6 +27,7 @@ TEST_F(ConnectionParamsTest, Build)
                             .setConfig(config)
                             .setTransportOption(option)
                             .setLoginParameters(loginParameters)
+                            .setPortExplicit(True)
                             .build();
 
     ASSERT_EQ(params.getComponentType(), type);
@@ -34,6 +35,7 @@ TEST_F(ConnectionParamsTest, Build)
     ASSERT_EQ(params.getConfig(), config);
     ASSERT_EQ(params.getTransportOption(), option);
     ASSERT_EQ(params.getLoginParameters(), loginParameters);
+    ASSERT_TRUE(params.getPortExplicit());
 }
 
 TEST_F(ConnectionParamsTest, Defaults)
@@ -44,6 +46,7 @@ TEST_F(ConnectionParamsTest, Defaults)
     ASSERT_EQ(params.getConfig().getAllProperties().getCount(), 0u);
     ASSERT_FALSE(params.getTransportOption().assigned());
     ASSERT_FALSE(params.getLoginParameters().assigned());
+    ASSERT_FALSE(params.getPortExplicit());
 }
 
 TEST_F(ConnectionParamsTest, BuildWithoutComponentTypeOrConnectionStringFails)

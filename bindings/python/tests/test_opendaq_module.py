@@ -20,6 +20,7 @@ class TestConnectionParams(opendaq_test.TestCase):
         builder.config = config
         builder.transport_option = opendaq.TransportOptionBuilder('tls').build()
         builder.login_parameters = login_builder.build()
+        builder.port_explicit = True
         # A getter leaks a reference to an object Python still holds
         del config, login_builder
 
@@ -28,6 +29,7 @@ class TestConnectionParams(opendaq_test.TestCase):
         self.assertTrue(builder.config.has_property('Name'))
         self.assertEqual(builder.transport_option.id, 'tls')
         self.assertEqual(builder.login_parameters.authentication_method.id, 'Anonymous')
+        self.assertTrue(builder.port_explicit)
 
         params = builder.build()
         self.assertEqual(params.component_type.id, 'OpenDAQNativeConfiguration')
@@ -35,6 +37,7 @@ class TestConnectionParams(opendaq_test.TestCase):
         self.assertTrue(params.config.has_property('Name'))
         self.assertEqual(params.transport_option.id, 'tls')
         self.assertEqual(params.login_parameters.authentication_method.id, 'Anonymous')
+        self.assertTrue(params.port_explicit)
 
 class TestModule(opendaq_test.TestCase):
 

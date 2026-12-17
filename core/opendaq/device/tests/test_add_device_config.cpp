@@ -161,17 +161,17 @@ TEST_F(AddDeviceConfigTest, Defaults)
     const auto config = AddDeviceConfig(deviceType, streamingTypes, false);
 
     ASSERT_EQ(config.getDeviceType(), deviceType);
-    ASSERT_EQ(config.asPtr<IPropertyObject>().getPropertyValue("DeviceType"), "dev");
-    ASSERT_TRUE(config.asPtr<IPropertyObject>().getProperty("DeviceType").getReadOnly());
+    ASSERT_EQ(config.getPropertyValue("DeviceType"), "dev");
+    ASSERT_TRUE(config.getProperty("DeviceType").getReadOnly());
     ASSERT_EQ(config.getConnectionString(), "");
     ASSERT_EQ(config.getTypeConfig().getPropertyValue("Port"), 7420);
     ASSERT_EQ(config.getPrimaryAddressType(), AddressType::IPv4);
     ASSERT_FALSE(config.getScanOnAdd());
-    ASSERT_EQ(config.asPtr<IPropertyObject>().getProperty("ScanOnAdd").getDefaultValue(), false);
+    ASSERT_EQ(config.getProperty("ScanOnAdd").getDefaultValue(), false);
 
-    ASSERT_FALSE(config.asPtr<IPropertyObject>().hasProperty("Streaming"));
+    ASSERT_FALSE(config.hasProperty("Streaming"));
     ASSERT_FALSE(config.getStreamingOptions().assigned());
-    ASSERT_FALSE(config.asPtr<IPropertyObject>().hasProperty("TransportConfig"));
+    ASSERT_FALSE(config.hasProperty("TransportConfig"));
     ASSERT_FALSE(config.getTransportConfig().assigned());
 }
 
@@ -225,10 +225,10 @@ TEST_F(AddDeviceConfigTest, ConnectionStringIsReadOnlyAndNotSaved)
     const auto config = AddDeviceConfig(deviceTypes.get("dev"), nullptr, true);
     config.asPtr<IAddDeviceConfigPrivate>().setConnectionString("dev://host/path");
 
-    const auto property = config.asPtr<IPropertyObject>().getAllProperties().getItemAt(1);
+    const auto property = config.getAllProperties().getItemAt(1);
     ASSERT_EQ(property.getName(), "ConnectionString");
     ASSERT_TRUE(property.getReadOnly());
-    ASSERT_EQ(config.asPtr<IPropertyObject>().getPropertyValue("ConnectionString"), "dev://host/path");
+    ASSERT_EQ(config.getPropertyValue("ConnectionString"), "dev://host/path");
 
     const AddDeviceConfigPtr cloned = config.asPtr<IPropertyObjectInternal>().clone().asPtr<IAddDeviceConfig>();
     ASSERT_EQ(cloned.getConnectionString(), "dev://host/path");
@@ -393,23 +393,6 @@ TEST_F(AddDeviceConfigTest, ConnectionStringOfInfoWithOtherPrefixIsThatOfTypeCap
               "daq://Vendor_00:11:22:33:44:55");
 }
 
-// The remote mark of an add made by a remote client is kept only by the config it was set on
-TEST_F(AddDeviceConfigTest, RemoteMarkIsKeptByCloneButNotByBind)
-{
-    const auto deviceType = createDeviceType(DeviceKind::Mirrored);
-    const auto config = AddDeviceConfig(deviceType, nullptr, true);
-    const auto configPrivate = config.asPtr<IAddDeviceConfigPrivate>();
-    ASSERT_FALSE(configPrivate.getRemote());
-
-    configPrivate.setRemote(true);
-    ASSERT_TRUE(configPrivate.getRemote());
-
-    const AddDeviceConfigPtr cloned = config.asPtr<IPropertyObjectInternal>().clone();
-    ASSERT_TRUE(cloned.asPtr<IAddDeviceConfigPrivate>().getRemote());
-    const auto bound = configPrivate.bind(Dict<IString, IDeviceType>({{"dev", deviceType}}), Dict<IString, IStreamingType>());
-    ASSERT_FALSE(bound.asPtr<IAddDeviceConfigPrivate>().getRemote());
-}
-
 TEST_F(AddDeviceConfigTest, StreamingDefaults)
 {
     const auto config = createMirroredConfig();
@@ -417,8 +400,8 @@ TEST_F(AddDeviceConfigTest, StreamingDefaults)
 
     ASSERT_EQ(options.getStreamingTopology(), StreamingTopology::MinConnections);
     ASSERT_FALSE(options.getStreamingConfig().assigned());
-    ASSERT_EQ(options.asPtr<IPropertyObject>().getPropertyValue("StreamingType"), "Auto");
-    ASSERT_EQ(options.asPtr<IPropertyObject>().getProperty("StreamingType").getSelectionValues(), List<IString>("None", "Auto", "b", "a"));
+    ASSERT_EQ(options.getPropertyValue("StreamingType"), "Auto");
+    ASSERT_EQ(options.getProperty("StreamingType").getSelectionValues(), List<IString>("None", "Auto", "b", "a"));
 
     const auto configs = options.getAvailableStreamingConfigs();
     ASSERT_EQ(configs.getKeyList(), List<IString>("b", "a"));
@@ -443,7 +426,7 @@ TEST_F(AddDeviceConfigTest, MirroredWithoutStreamingTypesHasStreamingOptions)
 {
     const auto assertEmpty = [](const AddStreamingOptionsPtr& options)
     {
-        ASSERT_EQ(options.asPtr<IPropertyObject>().getProperty("StreamingType").getSelectionValues(), List<IString>("None", "Auto"));
+        ASSERT_EQ(options.getProperty("StreamingType").getSelectionValues(), List<IString>("None", "Auto"));
         ASSERT_EQ(options.getAvailableStreamingConfigs().getCount(), 0u);
     };
 
@@ -464,13 +447,13 @@ TEST_F(AddDeviceConfigTest, PropertyViewMatchesTypedGetters)
     const auto config = createMirroredConfig();
     const auto options = config.getStreamingOptions();
     const auto streamingConfig = options.getAvailableStreamingConfigs().get("a");
-    const auto configObject = config.asPtr<IPropertyObject>();
-    const auto optionsObject = options.asPtr<IPropertyObject>();
+    const PropertyObjectPtr configObject = config;
+    const PropertyObjectPtr optionsObject = options;
 
     ASSERT_EQ(configObject.getPropertyValue("TypeConfig").getObject(), config.getTypeConfig().getObject());
     ASSERT_EQ(configObject.getPropertyValue("Streaming").getObject(), optionsObject.getObject());
-    ASSERT_EQ(optionsObject.getPropertyValue("a").getObject(), streamingConfig.asPtr<IPropertyObject>().getObject());
-    ASSERT_EQ(streamingConfig.asPtr<IPropertyObject>().getPropertyValue("TypeConfig").getObject(),
+    ASSERT_EQ(optionsObject.getPropertyValue("a").getObject(), streamingConfig.getObject());
+    ASSERT_EQ(streamingConfig.getPropertyValue("TypeConfig").getObject(),
               streamingConfig.getTypeConfig().getObject());
 
     config.setPrimaryAddressType(AddressType::IPv6);
@@ -485,10 +468,10 @@ TEST_F(AddDeviceConfigTest, EnumSelectionValues)
 {
     const auto config = createMirroredConfig();
     const auto options = config.getStreamingOptions();
-    const DictPtr<Int, IString> addressTypes = config.asPtr<IPropertyObject>().getProperty("PrimaryAddressType").getSelectionValues();
+    const DictPtr<Int, IString> addressTypes = config.getProperty("PrimaryAddressType").getSelectionValues();
     ASSERT_EQ(addressTypes.getKeyList(), List<Int>(0, 1));
     ASSERT_EQ(addressTypes.getValueList(), List<IString>("IPv4", "IPv6"));
-    const DictPtr<Int, IString> modes = options.asPtr<IPropertyObject>().getProperty("StreamingTopology").getSelectionValues();
+    const DictPtr<Int, IString> modes = options.getProperty("StreamingTopology").getSelectionValues();
     ASSERT_EQ(modes.getKeyList(), List<Int>(0, 1));
     ASSERT_EQ(modes.getValueList(), List<IString>("MinHops", "MinConnections"));
 
@@ -517,7 +500,7 @@ TEST_F(AddDeviceConfigTest, ReservedStreamingTypeIdRejected)
 TEST_F(AddDeviceConfigTest, StreamingOptionsVisibleOnlyForSelectedType)
 {
     const auto options = createMirroredConfig().getStreamingOptions();
-    const auto optionsObject = options.asPtr<IPropertyObject>();
+    const PropertyObjectPtr optionsObject = options;
     const auto visibleNames = [&]
     {
         std::vector<std::string> names;
@@ -547,9 +530,9 @@ TEST_F(AddDeviceConfigTest, StreamingSelection)
     options.setStreamingType("a");
     ASSERT_EQ(options.getStreamingType(), "a");
     ASSERT_EQ(options.getStreamingConfig().getObject(), configs.get("a").getObject());
-    ASSERT_EQ(options.asPtr<IPropertyObject>().getPropertyValue("StreamingType"), "a");
+    ASSERT_EQ(options.getPropertyValue("StreamingType"), "a");
 
-    options.asPtr<IPropertyObject>().setPropertyValue("StreamingType", "b");
+    options.setPropertyValue("StreamingType", "b");
     ASSERT_EQ(options.getStreamingType(), "b");
     ASSERT_EQ(options.getStreamingConfig().getObject(), configs.get("b").getObject());
 
@@ -558,7 +541,7 @@ TEST_F(AddDeviceConfigTest, StreamingSelection)
     ASSERT_FALSE(options.getStreamingConfig().assigned());
 
     ASSERT_THROW(options.setStreamingType("unknown"), NotFoundException);
-    ASSERT_EQ(options.asPtr<IPropertyObject>().getPropertyValue("StreamingType"), "Auto");
+    ASSERT_EQ(options.getPropertyValue("StreamingType"), "Auto");
 
     for (const auto& none : {StringPtr(), String(""), String("None")})
     {
@@ -566,7 +549,7 @@ TEST_F(AddDeviceConfigTest, StreamingSelection)
         options.setStreamingType(none);
         ASSERT_FALSE(options.getStreamingType().assigned());
         ASSERT_FALSE(options.getStreamingConfig().assigned());
-        ASSERT_EQ(options.asPtr<IPropertyObject>().getPropertyValue("StreamingType"), "None");
+        ASSERT_EQ(options.getPropertyValue("StreamingType"), "None");
     }
 }
 
@@ -623,8 +606,8 @@ TEST_F(AddDeviceConfigTest, WireFormRoundTrip)
     ASSERT_EQ(deserializedOptions.getAvailableStreamingConfigs().getKeyList(), options.getAvailableStreamingConfigs().getKeyList());
     ASSERT_EQ(deserializedOptions.getStreamingConfig().getTypeConfig().getPropertyValue("Id"), "changed");
 
-    deserialized.asPtr<IPropertyObject>().clearPropertyValue("TypeConfig");
-    deserialized.asPtr<IPropertyObject>().clearPropertyValue("ScanOnAdd");
+    deserialized.clearPropertyValue("TypeConfig");
+    deserialized.clearPropertyValue("ScanOnAdd");
     ASSERT_EQ(deserialized.getTypeConfig().getPropertyValue("Port"), 7420);
     ASSERT_TRUE(deserialized.getScanOnAdd());
 }
@@ -681,7 +664,7 @@ TEST_F(AddDeviceConfigTest, StreamingConfigConnectionStringIsReadOnlyAndNotSaved
     const auto config = AddStreamingConfig(createStreamingType("a"));
     config.asPtr<IAddStreamingConfigPrivate>().setConnectionString("a://host");
     ASSERT_EQ(config.getConnectionString(), "a://host");
-    ASSERT_TRUE(config.asPtr<IPropertyObject>().getProperty("ConnectionString").getReadOnly());
+    ASSERT_TRUE(config.getProperty("ConnectionString").getReadOnly());
     ASSERT_EQ(serializeForUpdate(config).find("ConnectionString"), std::string::npos);
 
     const auto deviceConfig = createMirroredConfig();
@@ -840,7 +823,7 @@ TEST_F(AddDeviceConfigTest, BindSaveForm)
     ASSERT_EQ(bound.getTypeConfig().getPropertyValue("Port"), 7000);
     ASSERT_EQ(bound.getPrimaryAddressType(), AddressType::IPv6);
     ASSERT_FALSE(bound.getScanOnAdd());
-    ASSERT_EQ(bound.asPtr<IPropertyObject>().getProperty("ScanOnAdd").getDefaultValue(), true);
+    ASSERT_EQ(bound.getProperty("ScanOnAdd").getDefaultValue(), true);
 
     const auto boundOptions = bound.getStreamingOptions();
     ASSERT_EQ(boundOptions.getStreamingTopology(), NonDefaultTopology);
@@ -1153,9 +1136,9 @@ TEST_F(AddDeviceConfigTest, BindDropsUndefinedSavedValues)
 
     const auto boundOptions = bound.getStreamingOptions();
     ASSERT_EQ(boundOptions.getStreamingType(), "a");
-    ASSERT_FALSE(bound.asPtr<IPropertyObject>().hasProperty("Dropped"));
-    ASSERT_FALSE(boundOptions.asPtr<IPropertyObject>().hasProperty("Dropped"));
-    ASSERT_FALSE(boundOptions.getStreamingConfig().asPtr<IPropertyObject>().hasProperty("Dropped"));
+    ASSERT_FALSE(bound.hasProperty("Dropped"));
+    ASSERT_FALSE(boundOptions.hasProperty("Dropped"));
+    ASSERT_FALSE(boundOptions.getStreamingConfig().hasProperty("Dropped"));
 }
 
 static StreamingTypePtr createCredentialStreamingType(const StringPtr& id, bool userNamePassword)

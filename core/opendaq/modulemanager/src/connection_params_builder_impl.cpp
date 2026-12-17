@@ -86,6 +86,20 @@ ErrCode ConnectionParamsBuilderImpl::getLoginParameters(ILoginParameters** login
     return OPENDAQ_SUCCESS;
 }
 
+ErrCode ConnectionParamsBuilderImpl::setPortExplicit(Bool portExplicit)
+{
+    this->portExplicit = portExplicit;
+    return OPENDAQ_SUCCESS;
+}
+
+ErrCode ConnectionParamsBuilderImpl::getPortExplicit(Bool* portExplicit)
+{
+    OPENDAQ_PARAM_NOT_NULL(portExplicit);
+
+    *portExplicit = this->portExplicit;
+    return OPENDAQ_SUCCESS;
+}
+
 OPENDAQ_DEFINE_CLASS_FACTORY_WITH_INTERFACE(LIBRARY_FACTORY, ConnectionParamsBuilder, IConnectionParamsBuilder)
 
 END_NAMESPACE_OPENDAQ

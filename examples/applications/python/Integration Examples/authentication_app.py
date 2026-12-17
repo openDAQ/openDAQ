@@ -104,8 +104,7 @@ def process_authentication(instance, device_info, add_device_config):
 
     device = None
     try:
-        # The binding doesn't expose IAddDeviceConfig as an IPropertyObject - "add_device" needs it cast
-        device = instance.add_device("", daq.IPropertyObject.cast_from(add_device_config))
+        device = instance.add_device("", add_device_config)
     except RuntimeError:
         pass
 

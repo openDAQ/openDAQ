@@ -31,12 +31,12 @@
 #include "py_core_types/py_converter.h"
 
 
-PyDaqIntf<daq::IAddStreamingConfig, daq::IBaseObject> declareIAddStreamingConfig(pybind11::module_ m)
+PyDaqIntf<daq::IAddStreamingConfig, daq::IPropertyObject> declareIAddStreamingConfig(pybind11::module_ m)
 {
-    return wrapInterface<daq::IAddStreamingConfig, daq::IBaseObject>(m, "IAddStreamingConfig");
+    return wrapInterface<daq::IAddStreamingConfig, daq::IPropertyObject>(m, "IAddStreamingConfig");
 }
 
-void defineIAddStreamingConfig(pybind11::module_ m, PyDaqIntf<daq::IAddStreamingConfig, daq::IBaseObject> cls)
+void defineIAddStreamingConfig(pybind11::module_ m, PyDaqIntf<daq::IAddStreamingConfig, daq::IPropertyObject> cls)
 {
     cls.doc() = "The configuration of a streaming connection of a Streaming type.";
 

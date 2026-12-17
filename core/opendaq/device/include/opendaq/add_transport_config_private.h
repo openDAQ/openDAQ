@@ -31,7 +31,7 @@ BEGIN_NAMESPACE_OPENDAQ
  */
 
 /*!
- * @brief Resolves the transport option to connect over.
+ * @brief Resolves the transport option to connect over and tells whether its port is explicit.
  */
 DECLARE_OPENDAQ_INTERFACE(IAddTransportConfigPrivate, IBaseObject)
 {
@@ -47,6 +47,12 @@ DECLARE_OPENDAQ_INTERFACE(IAddTransportConfigPrivate, IBaseObject)
      * The config has to list all options of the type at the type's ports, or be created with the same capability and address port.
      */
     virtual ErrCode INTERFACE_FUNC resolve(IServerCapability* capability, Int addressPort, ITransportOption** resolved) = 0;
+
+    /*!
+     * @brief Checks whether the port is explicit.
+     * @param[out] portExplicit True when the port was written and not made implicit again
+     */
+    virtual ErrCode INTERFACE_FUNC getPortExplicit(Bool* portExplicit) = 0;
 };
 
 /*!@}*/

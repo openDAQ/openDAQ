@@ -124,4 +124,18 @@ void defineIConnectionParamsBuilder(pybind11::module_ m, PyDaqIntf<daq::IConnect
         },
         py::return_value_policy::take_ownership,
         "Gets the authentication method and the resolved credentials. / Sets the authentication method and the resolved credentials.");
+    cls.def_property("port_explicit",
+        [](daq::IConnectionParamsBuilder *object)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::ConnectionParamsBuilderPtr::Borrow(object);
+            return objectPtr.getPortExplicit();
+        },
+        [](daq::IConnectionParamsBuilder *object, const bool portExplicit)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::ConnectionParamsBuilderPtr::Borrow(object);
+            objectPtr.setPortExplicit(portExplicit);
+        },
+        "Checks whether the port of the transport option is the explicit port of the transport config. / Sets whether the port of the transport option is the explicit port of the transport config.");
 }

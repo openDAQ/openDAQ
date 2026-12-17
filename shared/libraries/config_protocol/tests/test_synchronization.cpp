@@ -326,7 +326,7 @@ TEST_F(ConfigSynchronizationTest, SyncInterfacePropertyAccess)
 {
     auto clientSync = getClientSyncComponent();
     auto clientSource = clientSync.getSource();
-    auto propObj = clientSource.asPtr<IPropertyObject>(true);
+    const PropertyObjectPtr propObj = clientSource;
 
     // Test reading properties via property object interface
     ASSERT_EQ(propObj.getPropertyValue("Id"), "InternalClock");

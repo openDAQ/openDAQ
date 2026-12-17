@@ -46,3 +46,8 @@ daqErrCode daqConnectionParams_getLoginParameters(daqConnectionParams* self, daq
 {
     return reinterpret_cast<daq::IConnectionParams*>(self)->getLoginParameters(reinterpret_cast<daq::ILoginParameters**>(loginParameters));
 }
+
+daqErrCode daqConnectionParams_getPortExplicit(daqConnectionParams* self, daqBool* portExplicit)
+{
+    return reinterpret_cast<daq::IConnectionParams*>(self)->getPortExplicit(portExplicit);
+}

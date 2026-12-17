@@ -7,6 +7,7 @@
 #include <opendaq/module_library.h>
 #include <boost/dll/runtime_symbol_info.hpp>
 #include <opendaq/orphaned_modules.h>
+#include <opendaq/remote_operation_scope.h>
 #include <opendaq/device_info_config_ptr.h>
 #include <opendaq/device_info_internal_ptr.h>
 #include <coretypes/ctutils.h>
@@ -156,6 +157,12 @@ inline TransportOptionPtr ResolveTransportOption(const AddTransportConfigPtr& tr
 
     return transportConfig.asPtr<IAddTransportConfigPrivate>().resolve(
         findCapabilityWithPrefix(capabilities, typePrefix), getAddressPort(connectionString));
+}
+
+// False when the type has no transport options
+inline bool IsPortExplicit(const AddTransportConfigPtr& transportConfig)
+{
+    return transportConfig.assigned() && transportConfig.asPtr<IAddTransportConfigPrivate>().getPortExplicit();
 }
 
 // The transport option has the port to connect at, and is null when the type has no options.
@@ -837,8 +844,7 @@ ErrCode ModuleManagerImpl::getAvailableDeviceTypes(IDict** deviceTypes)
 
 DictPtr<IString, IString> ModuleManagerImpl::resolveCredentials(const AuthenticationConfigPtr& authenticationConfig,
                                                                 const CredentialRequestPtr& credentialRequest,
-                                                                const DictPtr<IString, IString>& userCredentials,
-                                                                Bool remote) const
+                                                                const DictPtr<IString, IString>& userCredentials) const
 {
     // A field-less method (e.g. "Anonymous") needs no credentials at all - no provider consultation, no
     // supplied-credential check, regardless of whether one is registered.
@@ -860,10 +866,10 @@ DictPtr<IString, IString> ModuleManagerImpl::resolveCredentials(const Authentica
         DAQ_THROW_EXCEPTION(CredentialsRequiredException, "Authentication credentials are required but no credential provider is registered");
     }
 
-    if (remote && !credentialProvider.getRemoteAddSupported())
+    if (RemoteOperationScope::IsRemote() && !credentialProvider.getRemoteAddSupported())
     {
         DAQ_THROW_EXCEPTION(CredentialsRequiredException,
-                            "Authentication credentials are required but the credential provider doesn't support an add a remote client made");
+                            "Authentication credentials are required but the credential provider isn't asked during a call of a remote client");
     }
 
     const DictPtr<IString, IString> credentials = credentialProvider.requestCredentials(credentialRequest);
@@ -1054,7 +1060,6 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     // Binding drops the supplied credentials, so they are taken before. The device credentials are used to connect,
     // the streaming ones are given to the streaming manager of the created device.
     const DictPtr<IString, IString> deviceCredentials = GetSuppliedCredential(unboundAddDeviceConfig);
-    const Bool remote = unboundAddDeviceConfig.asPtr<IAddDeviceConfigPrivate>().getRemote();
     DictPtr<IString, IString> streamingCredentials;
     if (const auto options = unboundAddDeviceConfig.getStreamingOptions(); options.assigned() && options.getStreamingConfig().assigned())
         streamingCredentials = GetSuppliedCredential(options.getStreamingConfig());
@@ -1100,9 +1105,10 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
                                                         deviceType.getConnectionStringPrefix(),
                                                         capabilities,
                                                         deviceInfo.getConnectionString());
-    const auto paramsBuilder = CreateConnectionParams(connectionStringPtr, deviceType, deviceTypeConfig, transportOption);
+    const auto paramsBuilder = CreateConnectionParams(connectionStringPtr, deviceType, deviceTypeConfig, transportOption)
+                                   .setPortExplicit(IsPortExplicit(addDeviceConfig.getTransportConfig()));
 
-    const DevicePtr device = connectDevice(paramsBuilder, parent, deviceType, authenticationConfig, deviceCredentials, remote);
+    const DevicePtr device = connectDevice(paramsBuilder, parent, deviceType, authenticationConfig, deviceCredentials);
     if (device.assigned())
     {
         onCompleteCapabilities(device, discoveredDeviceInfo);
@@ -1118,8 +1124,7 @@ DevicePtr ModuleManagerImpl::connectDevice(const ConnectionParamsBuilderPtr& par
                                            const ComponentPtr& parent,
                                            const DeviceTypePtr& deviceType,
                                            const AuthenticationConfigPtr& authenticationConfig,
-                                           const DictPtr<IString, IString>& userCredentials,
-                                           Bool remote)
+                                           const DictPtr<IString, IString>& userCredentials)
 {
     const StringPtr connectionString = paramsBuilder.getConnectionString();
     const auto hasDeviceType = [&deviceType](const ModulePtr& module)
@@ -1147,7 +1152,7 @@ DevicePtr ModuleManagerImpl::connectDevice(const ConnectionParamsBuilderPtr& par
                                                .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
                                                .setComponentType(deviceType)
                                                .build();
-            credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials, remote);
+            credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials);
 
             paramsBuilder.setLoginParameters(LoginParametersBuilder()
                                                  .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
@@ -1231,8 +1236,9 @@ ErrCode ModuleManagerImpl::createDevices(IDict** devices, IDict* connectionArgs,
         {
             // Parallelize the process of each device creation as it may be time-consuming
             AsyncDeviceCreationResult deviceObjFuture =
-                std::async([&, this, connectionString = connectionString, config = config]()
+                std::async([&, this, connectionString = connectionString, config = config, remote = RemoteOperationScope::IsRemote()]()
                            {
+                               const RemoteOperationScope remoteOperationScope(remote);
                                DevicePtr device;
                                LOG_D("Run create device \"{}\" asynchronously", connectionString)
                                ErrCode errCode = this->createDevice(&device, connectionString, parent, config);
@@ -1909,7 +1915,8 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
         try
         {
             const auto paramsBuilder =
-                CreateConnectionParams(streamingConnectionString, streamingType, streamingTypeConfig, transportOption);
+                CreateConnectionParams(streamingConnectionString, streamingType, streamingTypeConfig, transportOption)
+                    .setPortExplicit(IsPortExplicit(addStreamingConfig.getTransportConfig()));
             if (authenticationConfig.assigned())
             {
                 StringPtr manufacturer, serialNumber, model, displayName;
@@ -1934,7 +1941,7 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
                                                    .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
                                                    .setComponentType(streamingType)
                                                    .build();
-                const DictPtr<IString, IString> credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials, False);
+                const DictPtr<IString, IString> credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials);
 
                 paramsBuilder.setLoginParameters(LoginParametersBuilder()
                                                      .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())

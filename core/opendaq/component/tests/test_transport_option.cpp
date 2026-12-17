@@ -74,8 +74,7 @@ TEST_F(TransportOptionTest, ReadOnlyPropertyObject)
                             .setPort(7422)
                             .setSecurityMode(SecurityMode::Encrypted)
                             .setDescription("TLS")
-                            .build()
-                            .asPtr<IPropertyObject>();
+                            .build();
 
     ASSERT_EQ(option.getPropertySelectionValue("SecurityMode"), "Encrypted");
 

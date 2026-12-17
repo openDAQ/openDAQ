@@ -24,6 +24,7 @@ BEGIN_NAMESPACE_OPENDAQ
  * [templated(defaultAliasName: AddTransportConfigPtr)]
  * [interfaceSmartPtr(IAddTransportConfig, GenericAddTransportConfigPtr)]
  * [interfaceLibrary(IPropertyObject, "coreobjects")]
+ * [interfaceSmartPtr(IPropertyObject, GenericPropertyObjectPtr, "<coreobjects/property_object_ptr.h>")]
  * [interfaceSmartPtr(ITransportOption, TransportOptionPtr, "<opendaq/transport_option_ptr.h>")]
  */
 
@@ -80,7 +81,7 @@ BEGIN_NAMESPACE_OPENDAQ
  * The saved form of a config holds only the explicit option and the explicit port.
  * Loading a saved option that the config doesn't list fails with `OPENDAQ_ERR_NOTFOUND` and leaves the config unchanged.
  */
-DECLARE_OPENDAQ_INTERFACE(IAddTransportConfig, IBaseObject)
+DECLARE_OPENDAQ_INTERFACE(IAddTransportConfig, IPropertyObject)
 {
     // [templateType(transportOptions, IString, ITransportOption)]
     /*!

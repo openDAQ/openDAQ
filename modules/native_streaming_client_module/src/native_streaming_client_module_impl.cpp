@@ -28,28 +28,47 @@ using namespace config_protocol;
 namespace
 {
 
-constexpr const char* TransportOptionConfigProperty = "TransportOption";
 constexpr const char* PortConfigProperty = "Port";
 
-TransportOptionPtr SelectedTransportOption(const PropertyObjectPtr& config)
+// The module manager always passes the transport option it resolved
+TransportOptionPtr RequiredTransportOption(const ConnectionParamsPtr& params)
 {
-    const auto options = DefaultNativeTransportOptions();
-    const StringPtr id = config.getPropertyValue(TransportOptionConfigProperty);
-    if (!options.hasKey(id))
-        DAQ_THROW_EXCEPTION(NotFoundException, "The native client has no transport option \"{}\"", id);
+    const TransportOptionPtr option = params.getTransportOption();
+    if (!option.assigned())
+    {
+        DAQ_THROW_EXCEPTION(InvalidParameterException,
+                            R"(Connection parameters of "{}" have no transport option, set one with IConnectionParamsBuilder)",
+                            params.getConnectionString());
+    }
 
-    return options.get(id);
+    return option;
 }
 
-// A Port changed in the config comes first.
-// The port of the connection string counts only for the default option, whose port the string names.
-Int ConnectionPort(const StringPtr& connectionString, const PropertyObjectPtr& config, const TransportOptionPtr& option)
+// A Port changed in the config comes first, and must not differ from a port set in the transport config.
+Int ConnectionPort(const ConnectionParamsPtr& params,
+                   const PropertyObjectPtr& config,
+                   const TransportOptionPtr& option,
+                   [[maybe_unused]] const LoggerComponentPtr& loggerComponent)
 {
     const Int configPort = config.getPropertyValue(PortConfigProperty);
     if (configPort != DEFAULT_PORT)
+    {
+        const StringPtr connectionString = params.getConnectionString();
+        if (params.getPortExplicit() && configPort != option.getPort())
+        {
+            DAQ_THROW_EXCEPTION(InvalidParameterException,
+                                R"(Config property "Port" of "{}" is {}, but the transport config sets port {}, set only the latter)",
+                                connectionString,
+                                configPort,
+                                option.getPort());
+        }
+
+        LOG_D(R"(Connecting to "{}" at port {} set by the deprecated "Port" config property (port of the transport option: {}))",
+              connectionString,
+              configPort,
+              option.getPort());
         return configPort;
-    if (option.getId() == CONST_NATIVE_TRANSPORT_WS)
-        return std::stoi(ConnectionStringUtils::GetPort(connectionString).toStdString());
+    }
     return option.getPort();
 }
 
@@ -476,9 +495,8 @@ DevicePtr NativeStreamingClientModule::onCreateDevice2(const ComponentPtr& paren
     if (!context.assigned())
         DAQ_THROW_EXCEPTION(InvalidParameterException, "Context is not available.");
 
-    const TransportOptionPtr passedOption = params.getTransportOption();
-    const TransportOptionPtr transportOption = passedOption.assigned() ? passedOption : SelectedTransportOption(deviceConfig);
-    const Int port = ConnectionPort(connectionString, deviceConfig, transportOption);
+    const TransportOptionPtr transportOption = RequiredTransportOption(params);
+    const Int port = ConnectionPort(params, deviceConfig, transportOption, loggerComponent);
 
     const auto host = ConnectionStringUtils::GetHost(connectionString);
     const auto path = ConnectionStringUtils::GetPath(connectionString);
@@ -557,10 +575,12 @@ PropertyObjectPtr NativeStreamingClientModule::createConnectionDefaultConfig(Nat
     auto defaultConfig = PropertyObject();
 
     defaultConfig.addProperty(ObjectProperty("TransportLayerConfig", createTransportLayerDefaultConfig()));
-    defaultConfig.addProperty(StringPropertyBuilder(TransportOptionConfigProperty, CONST_NATIVE_TRANSPORT_WS)
-                                  .setSelectionValues(DefaultNativeTransportOptions().getKeyList())
+    defaultConfig.addProperty(IntPropertyBuilder(PortConfigProperty, DEFAULT_PORT)
+                                  .setMinValue(1)
+                                  .setMaxValue(65535)
+                                  .setDescription("Deprecated: set the port through the transport config instead. A changed value is the "
+                                                  "port to connect at, and the add fails when the transport config sets another port")
                                   .build());
-    defaultConfig.addProperty(IntPropertyBuilder(PortConfigProperty, DEFAULT_PORT).setMinValue(1).setMaxValue(65535).build());
     defaultConfig.addProperty(StringPropertyBuilder("Username", "")
                                   .setDescription("Deprecated: supply the credential through the authentication config instead")
                                   .build());
@@ -765,9 +785,8 @@ StreamingPtr NativeStreamingClientModule::onCreateStreaming2(const ConnectionPar
 
     PropertyObjectPtr parsedConfig = config.assigned() ? populateDefaultConfig(config, NativeType::streaming) : createConnectionDefaultConfig(NativeType::streaming);
 
-    const TransportOptionPtr passedOption = params.getTransportOption();
-    const TransportOptionPtr transportOption = passedOption.assigned() ? passedOption : SelectedTransportOption(parsedConfig);
-    const Int port = ConnectionPort(connectionString, parsedConfig, transportOption);
+    const TransportOptionPtr transportOption = RequiredTransportOption(params);
+    const Int port = ConnectionPort(params, parsedConfig, transportOption, loggerComponent);
 
     StringPtr host = ConnectionStringUtils::GetHost(connectionString);
     StringPtr path = ConnectionStringUtils::GetPath(connectionString);

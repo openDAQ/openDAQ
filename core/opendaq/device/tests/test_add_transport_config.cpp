@@ -50,6 +50,7 @@ protected:
     static void expectPortSet(const AddTransportConfigPtr& config, bool portSet)
     {
         ASSERT_EQ(IsExplicit(config, "Port"), portSet);
+        ASSERT_EQ(static_cast<bool>(config.asPtr<IAddTransportConfigPrivate>().getPortExplicit()), portSet);
     }
 
     static void expectTransportOptionSet(const AddTransportConfigPtr& config, bool optionSet)
@@ -59,12 +60,12 @@ protected:
 
     static void expectPortVisible(const AddTransportConfigPtr& config, bool visible)
     {
-        ASSERT_EQ(config.asPtr<IPropertyObject>().getProperty("Port").getVisible(), visible);
+        ASSERT_EQ(config.getProperty("Port").getVisible(), visible);
     }
 
     static void expectOptionsFrozen(const AddTransportConfigPtr& config)
     {
-        const PropertyObjectPtr container = config.asPtr<IPropertyObject>().getPropertyValue("AvailableTransportOptions");
+        const PropertyObjectPtr container = config.getPropertyValue("AvailableTransportOptions");
         ASSERT_THROW(container.addProperty(IntProperty("Other", 0)), FrozenException);
         ASSERT_TRUE(container.getPropertyValue("plain").isFrozen());
     }
@@ -115,10 +116,10 @@ TEST_F(AddTransportConfigTest, TransportOptionWrittenWithItsCurrentValueIsSet)
     expectSelection(config, "plain", 7420);
     expectTransportOptionSet(config, false);
 
-    config.asPtr<IPropertyObject>().setPropertyValue("TransportOption", "ws-tls");
+    config.setPropertyValue("TransportOption", "ws-tls");
     expectTransportOptionSet(config, true);
 
-    config.asPtr<IPropertyObject>().clearPropertyValue("TransportOption");
+    config.clearPropertyValue("TransportOption");
     expectSelection(config, "plain", 7420);
     expectTransportOptionSet(config, false);
 }
@@ -141,7 +142,7 @@ TEST_F(AddTransportConfigTest, SetPortMakesShownTransportOptionExplicit)
     config.setPort(-1);
     expectTransportOptionSet(config, false);
 
-    const auto obj = config.asPtr<IPropertyObject>();
+    const PropertyObjectPtr obj = config;
     obj.setPropertyValue("Port", 7420);
     expectPortSet(config, true);
     expectTransportOptionSet(config, true);
@@ -162,7 +163,7 @@ TEST_F(AddTransportConfigTest, ClearTransportOptionClearsPort)
 
 TEST_F(AddTransportConfigTest, PortAndTransportOptionWrittenInOneUpdate)
 {
-    const auto obj = config.asPtr<IPropertyObject>();
+    const PropertyObjectPtr obj = config;
     obj.beginUpdate();
     config.setPort(9000);
     config.setTransportOption("ws-tls");
@@ -206,7 +207,7 @@ TEST_F(AddTransportConfigTest, PortFollowsSelectedOption)
     expectPortSet(config, false);
 
     config.setPort(9000);
-    config.asPtr<IPropertyObject>().clearPropertyValue("Port");
+    config.clearPropertyValue("Port");
     expectSelection(config, "plain", 7420);
     expectPortSet(config, false);
 }
@@ -227,7 +228,7 @@ TEST_F(AddTransportConfigTest, PortIsVisibleOnlyForOptionWithPort)
 
     serialConfig.setTransportOption("serial");
     expectPortVisible(serialConfig, false);
-    for (const auto& prop : serialConfig.asPtr<IPropertyObject>().getVisibleProperties())
+    for (const auto& prop : serialConfig.getVisibleProperties())
         ASSERT_NE(prop.getName(), "Port");
 
     const AddTransportConfigPtr cloned = serialConfig.asPtr<IPropertyObjectInternal>().clone().asPtr<IAddTransportConfig>();
@@ -244,7 +245,7 @@ TEST_F(AddTransportConfigTest, OptionWithoutPortRejectsPort)
 {
     const auto serialConfig = createConfig(createOptions({{"serial", -1}, {"plain", 7420}}));
     ASSERT_THROW(serialConfig.setPort(9000), InvalidStateException);
-    ASSERT_THROW(serialConfig.asPtr<IPropertyObject>().setPropertyValue("Port", 9000), InvalidStateException);
+    ASSERT_THROW(serialConfig.setPropertyValue("Port", 9000), InvalidStateException);
     expectSelection(serialConfig, "serial", -1);
     expectPortSet(serialConfig, false);
     expectTransportOptionSet(serialConfig, false);
@@ -266,7 +267,7 @@ TEST_F(AddTransportConfigTest, SelectingOptionWithoutPortClearsPort)
     serialConfig.setTransportOption("plain");
     expectSelection(serialConfig, "plain", 7420);
 
-    const auto obj = serialConfig.asPtr<IPropertyObject>();
+    const PropertyObjectPtr obj = serialConfig;
     obj.beginUpdate();
     serialConfig.setPort(9000);
     serialConfig.setTransportOption("serial");
@@ -277,7 +278,7 @@ TEST_F(AddTransportConfigTest, SelectingOptionWithoutPortClearsPort)
 
 TEST_F(AddTransportConfigTest, PropertyViewMatchesTypedGetters)
 {
-    const auto obj = config.asPtr<IPropertyObject>();
+    const PropertyObjectPtr obj = config;
     obj.setPropertyValue("TransportOption", "ws-tls");
     obj.setPropertyValue("Port", 7420);
     expectSelection(config, "ws-tls", 7420);
@@ -456,14 +457,14 @@ TEST_F(AddTransportConfigTest, SavedFormHoldsOnlyExplicitSelectionOnceAndLeavesO
     expectSaved("ws-tls");
 
     config.setPort(9000);
-    config.asPtr<IPropertyObject>().setPropertyValue("Port", -1);
+    config.setPropertyValue("Port", -1);
     expectSaved("ws-tls");
 }
 
 TEST_F(AddTransportConfigTest, ClearRestoresDefaultSelection)
 {
     config.setTransportOption("ws-tls");
-    config.asPtr<IPropertyObject>().clearPropertyValue("TransportOption");
+    config.clearPropertyValue("TransportOption");
 
     expectSelection(config, "plain", 7420);
     ASSERT_EQ(save(config).find("TransportOption"), std::string::npos);

@@ -27,6 +27,7 @@
 #include <opendaq/device_type_factory.h>
 #include <opendaq/add_component_config_factory.h>
 #include <opendaq/add_device_config_private_ptr.h>
+#include <opendaq/remote_operation_scope.h>
 #include <opendaq/authentication_method_factory.h>
 #include <opendaq/component_type_builder_factory.h>
 #include <opendaq/streaming_type_factory.h>
@@ -1550,7 +1551,7 @@ TEST_F(ConfigProtocolIntegrationTest, AddDeviceConfigOfNewerServerSurvivesRoundT
 
     const auto config = clientNewer.createAddDeviceConfig(createMirroredDeviceInfo(), "daqmirrored");
     const auto options = config.getStreamingOptions();
-    ASSERT_EQ(options.asPtr<IPropertyObject>().getProperty("StreamingType").getSelectionValues(),
+    ASSERT_EQ(options.getProperty("StreamingType").getSelectionValues(),
               List<IString>("None", "mock_streaming_c", "mock_streaming_b", "new_streaming"));
     ASSERT_EQ(options.getStreamingType(), "new_streaming");
     ASSERT_FALSE(options.getStreamingConfig().assigned());
@@ -1637,14 +1638,17 @@ TEST_F(ConfigProtocolIntegrationTest, AddDeviceSendsSuppliedCredentials)
               streamingCredential());
 }
 
-TEST_F(ConfigProtocolIntegrationTest, AddDeviceMarksConfigRemote)
+TEST_F(ConfigProtocolIntegrationTest, RemoteCallIsMarkedRemote)
 {
-    const auto mock = dynamic_cast<test_utils::MockDevice2Impl*>(serverDevice.getObject());
+    std::vector<bool> remoteWrites;
+    serverDevice.addProperty(IntProperty("Written", 0));
+    serverDevice.getOnPropertyValueWrite("Written") +=
+        [&remoteWrites](PropertyObjectPtr&, PropertyValueEventArgsPtr&) { remoteWrites.push_back(RemoteOperationScope::IsRemote()); };
 
-    clientDevice.addDevice("mock://test", createUserNamePasswordConfig());
+    clientDevice.setPropertyValue("Written", 1);
+    serverDevice.setPropertyValue("Written", 2);
 
-    const AddDeviceConfigPtr uploadedConfig = mock->lastAddDeviceConfig;
-    ASSERT_TRUE(uploadedConfig.asPtr<IAddDeviceConfigPrivate>().getRemote());
+    ASSERT_EQ(remoteWrites, (std::vector<bool>{true, false}));
 }
 
 // The server rejects a credential with a file path

@@ -24,7 +24,7 @@
 
 BEGIN_NAMESPACE_OPENDAQ
 
-class AddDeviceConfigImpl : public GenericPropertyObjectImpl<IPropertyObject, IAddDeviceConfig, IAddDeviceConfigPrivate>
+class AddDeviceConfigImpl : public GenericPropertyObjectImpl<IAddDeviceConfig, IAddDeviceConfigPrivate>
 {
     class Partial
     {
@@ -35,7 +35,7 @@ class AddDeviceConfigImpl : public GenericPropertyObjectImpl<IPropertyObject, IA
     };
 
 public:
-    using Super = GenericPropertyObjectImpl<IPropertyObject, IAddDeviceConfig, IAddDeviceConfigPrivate>;
+    using Super = GenericPropertyObjectImpl<IAddDeviceConfig, IAddDeviceConfigPrivate>;
 
     AddDeviceConfigImpl(const DeviceTypePtr& deviceType,
                         const DictPtr<IString, IStreamingType>& streamingTypes,
@@ -57,12 +57,16 @@ public:
 
     // IAddDeviceConfigPrivate
     ErrCode INTERFACE_FUNC bind(IDict* deviceTypes, IDict* streamingTypes, IAddDeviceConfig** bound) override;
-    ErrCode INTERFACE_FUNC setRemote(Bool remote) override;
-    ErrCode INTERFACE_FUNC getRemote(Bool* remote) override;
     ErrCode INTERFACE_FUNC setConnectionString(IString* connectionString) override;
 
     // IPropertyObject
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
+
+    // IInspectable
+    ErrCode INTERFACE_FUNC getInterfaceIds(SizeT* idCount, IntfID** ids) override
+    {
+        return Super::getNestableInterfaceIds(idCount, ids);
+    }
 
     ErrCode INTERFACE_FUNC updateInternal(ISerializedObject* obj, IBaseObject* context) override;
 
@@ -87,8 +91,6 @@ protected:
 private:
     static bool takesStreamings(const DeviceTypePtr& deviceType);
     DeviceTypePtr deviceType;
-    // Marked by the server that receives the config - not a property, so it's never serialized nor compared
-    Bool remote = False;
 };
 
 END_NAMESPACE_OPENDAQ

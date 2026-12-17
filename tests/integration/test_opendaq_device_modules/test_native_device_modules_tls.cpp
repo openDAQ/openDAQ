@@ -15,7 +15,7 @@
  */
 
 // The TLS channel of the native streaming modules: the client selects it with the wss transport option.
-// The tests call the client module directly, with the config of its types. How the module manager selects
+// The tests call the client module directly, with the transport option to connect over. How the module manager selects
 // the option and the port is covered by the tests of the core; one test here checks that its selection
 // reaches the module.
 #if NATIVE_STREAMING_ENABLE_TLS
@@ -170,28 +170,24 @@ std::map<std::string, ServerCapabilityPtr> discoverNativeCapabilities(const Modu
 class NativeTlsTest : public testing::Test
 {
 protected:
-    PropertyObjectPtr deviceConfig(const char* typeId) const
+    ConnectionParamsBuilderPtr deviceParams(const char* typeId,
+                                            const std::string& connectionString,
+                                            const TransportOptionPtr& transportOption,
+                                            const LoginParametersPtr& login = anonymousLogin()) const
     {
-        return module.getAvailableDeviceTypes().get(typeId).createDefaultConfig();
-    }
-
-    PropertyObjectPtr streamingConfig() const
-    {
-        return module.getAvailableStreamingTypes().get(PlainStreamingId).createDefaultConfig();
+        return ConnectionParamsBuilder()
+            .setComponentType(module.getAvailableDeviceTypes().get(typeId))
+            .setConnectionString(connectionString)
+            .setTransportOption(transportOption)
+            .setLoginParameters(login);
     }
 
     DevicePtr createDevice(const char* typeId,
                            const std::string& connectionString,
-                           const PropertyObjectPtr& config,
+                           const TransportOptionPtr& transportOption,
                            const LoginParametersPtr& login = anonymousLogin()) const
     {
-        const auto params = ConnectionParamsBuilder()
-                                .setComponentType(module.getAvailableDeviceTypes().get(typeId))
-                                .setConnectionString(connectionString)
-                                .setConfig(config)
-                                .setLoginParameters(login)
-                                .build();
-        return module.createDevice2(nullptr, params);
+        return module.createDevice2(nullptr, deviceParams(typeId, connectionString, transportOption, login).build());
     }
 
     InstancePtr client = Instance("[[none]]");
@@ -219,7 +215,7 @@ TEST_F(NativeTlsTest, ConnectDevice)
 {
     auto server = createServerInstance();
 
-    auto device = createDevice(PlainConfigId, connectionString("daq.nd", TlsPort), selectTls(deviceConfig(PlainConfigId)));
+    auto device = createDevice(PlainConfigId, connectionString("daq.nd", TlsPort), tlsOption());
 
     ASSERT_GT(device.getSignalsRecursive().getCount(), 0u);
 
@@ -245,12 +241,11 @@ TEST_F(NativeTlsTest, ConnectWithCredentials)
     server.addServer(ServerTypeId, secureServerConfig(server));
 
     const auto deviceConnectionString = connectionString("daq.nd", TlsPort);
-    const auto config = selectTls(deviceConfig(PlainConfigId));
 
-    ASSERT_THROW(createDevice(PlainConfigId, deviceConnectionString, config, userLogin("jure", "wrongPass")),
+    ASSERT_THROW(createDevice(PlainConfigId, deviceConnectionString, tlsOption(), userLogin("jure", "wrongPass")),
                  AuthenticationFailedException);
 
-    auto device = createDevice(PlainConfigId, deviceConnectionString, config, userLogin("jure", "jure123"));
+    auto device = createDevice(PlainConfigId, deviceConnectionString, tlsOption(), userLogin("jure", "jure123"));
     expectConnectedOver(device, WssOption, TlsPort);
 }
 
@@ -258,7 +253,7 @@ TEST_F(NativeTlsTest, ConnectPseudoDevice)
 {
     auto server = createServerInstance();
 
-    auto device = createDevice(PlainStreamingId, connectionString("daq.ns", TlsPort), selectTls(deviceConfig(PlainStreamingId)));
+    auto device = createDevice(PlainStreamingId, connectionString("daq.ns", TlsPort), tlsOption());
 
     ASSERT_GT(device.getSignals(search::Recursive(search::Any())).getCount(), 0u);
     expectConnectedOver(device, WssOption, TlsPort);
@@ -278,17 +273,17 @@ TEST_F(NativeTlsTest, AcceptsServerOfAnyAuthority)
     serverConfig.setPropertyValue("TlsPrivateKeyPath", OtherCaKey);
     server.addServer(ServerTypeId, serverConfig);
 
-    auto device = createDevice(PlainConfigId, connectionString("daq.nd", TlsPort), selectTls(deviceConfig(PlainConfigId)));
+    auto device = createDevice(PlainConfigId, connectionString("daq.nd", TlsPort), tlsOption());
     ASSERT_GT(device.getSignalsRecursive().getCount(), 0u);
 }
 
-// Both listeners serve at once. Without a config the client connects over ws at its default port.
+// Both listeners serve at once
 TEST_F(NativeTlsTest, PlaintextChannelStillWorksAlongside)
 {
     auto server = createServerInstance();
 
-    auto secureDevice = createDevice(PlainConfigId, connectionString("daq.nd", TlsPort), selectTls(deviceConfig(PlainConfigId)));
-    auto plainDevice = createDevice(PlainConfigId, connectionString("daq.nd", PlainPort), nullptr);
+    auto secureDevice = createDevice(PlainConfigId, connectionString("daq.nd", TlsPort), tlsOption());
+    auto plainDevice = createDevice(PlainConfigId, connectionString("daq.nd", PlainPort), NativeTransportOption(WsOption, PlainPort));
 
     expectConnectedOver(secureDevice, WssOption, TlsPort);
     expectConnectedOver(plainDevice, WsOption, PlainPort);
@@ -307,20 +302,41 @@ TEST_F(NativeTlsTest, TlsOnlyServer)
     }
     ASSERT_EQ(ids, (std::set<std::string>{PlainStreamingId, PlainConfigId}));
 
-    auto device = createDevice(PlainConfigId, connectionString("daq.nd", TlsPort), selectTls(deviceConfig(PlainConfigId)));
+    auto device = createDevice(PlainConfigId, connectionString("daq.nd", TlsPort), tlsOption());
     expectConnectedOver(device, WssOption, TlsPort);
 }
 
-// The module connects at the port of its config. Nothing listens on the port the connection string names.
-TEST_F(NativeTlsTest, ConnectsAtPortOfConfig)
+// The module connects at the port of the transport option. Nothing listens on the port the connection string names.
+TEST_F(NativeTlsTest, ConnectsAtPortOfTransportOption)
 {
     constexpr uint16_t listeningPort = 7500;
     auto server = createServerInstance(/*plainPortEnabled*/ false, listeningPort);
 
-    auto device = createDevice(PlainConfigId, connectionString("daq.nd", TlsPort), selectTls(deviceConfig(PlainConfigId), listeningPort));
+    auto device = createDevice(PlainConfigId, connectionString("daq.nd", TlsPort), tlsOption(listeningPort));
 
     ASSERT_GT(device.getSignalsRecursive().getCount(), 0u);
     expectConnectedOver(device, WssOption, listeningPort);
+}
+
+// A changed Port of the type config is the port to connect at, also next to an equal port set in the transport config
+TEST_F(NativeTlsTest, ConnectsAtChangedPortOfConfig)
+{
+    constexpr uint16_t listeningPort = 7500;
+    auto server = createServerInstance(/*plainPortEnabled*/ false, listeningPort);
+
+    const PropertyObjectPtr config = module.getAvailableDeviceTypes().get(PlainConfigId).createDefaultConfig();
+    config.setPropertyValue("Port", Int{listeningPort});
+
+    {
+        const auto params = deviceParams(PlainConfigId, connectionString("daq.nd", TlsPort), tlsOption()).setConfig(config).build();
+        expectConnectedOver(module.createDevice2(nullptr, params), WssOption, listeningPort);
+    }
+
+    const auto params = deviceParams(PlainConfigId, connectionString("daq.nd", listeningPort), tlsOption(listeningPort))
+                            .setConfig(config)
+                            .setPortExplicit(True)
+                            .build();
+    expectConnectedOver(module.createDevice2(nullptr, params), WssOption, listeningPort);
 }
 
 TEST_F(NativeTlsTest, ServerRefusesTlsWithoutSecrets)
@@ -354,7 +370,7 @@ TEST_F(NativeTlsTest, SubscribeReadUnsubscribeOverTls)
     SKIP_TEST_MAC_CI;
     auto server = createServerInstance();
 
-    auto device = createDevice(PlainStreamingId, connectionString("daq.ns", TlsPort), selectTls(deviceConfig(PlainStreamingId)));
+    auto device = createDevice(PlainStreamingId, connectionString("daq.ns", TlsPort), tlsOption());
 
     auto signal = device.getSignalsRecursive()[0].template asPtr<IMirroredSignalConfig>();
     auto domainSignal = signal.getDomainSignal().template asPtr<IMirroredSignalConfig>();
@@ -404,7 +420,7 @@ TEST_F(NativeTlsTest, StreamingOverTls)
     const auto params = ConnectionParamsBuilder()
                             .setComponentType(module.getAvailableStreamingTypes().get(PlainStreamingId))
                             .setConnectionString(streamingConnectionString)
-                            .setConfig(selectTls(streamingConfig()))
+                            .setTransportOption(tlsOption())
                             .setLoginParameters(anonymousLogin())
                             .build();
     const auto streaming = module.createStreaming2(params);
@@ -477,7 +493,7 @@ TEST_F(NativeTlsTest, ReconnectsOverTls)
     SKIP_TEST_MAC_CI;
     auto server = createServerInstance(/*plainPortEnabled*/ false);
 
-    auto device = createDevice(PlainConfigId, connectionString("daq.nd", TlsPort), selectTls(deviceConfig(PlainConfigId)));
+    auto device = createDevice(PlainConfigId, connectionString("daq.nd", TlsPort), tlsOption());
 
     server.release();
     ASSERT_TRUE(waitForConnectionStatus(device, "ConfigurationStatus", "Reconnecting"));

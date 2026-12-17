@@ -24,7 +24,7 @@
 BEGIN_NAMESPACE_OPENDAQ
 
 // An immutable property object: its properties are read-only and the object is frozen once created.
-class CredentialFieldImpl final : public GenericPropertyObjectImpl<IPropertyObject, ICredentialField>
+class CredentialFieldImpl final : public GenericPropertyObjectImpl<ICredentialField>
 {
     class Partial
     {
@@ -35,7 +35,7 @@ class CredentialFieldImpl final : public GenericPropertyObjectImpl<IPropertyObje
     };
 
 public:
-    using Super = GenericPropertyObjectImpl<IPropertyObject, ICredentialField>;
+    using Super = GenericPropertyObjectImpl<ICredentialField>;
 
     CredentialFieldImpl(IString* id, CredentialFieldKind kind, IString* name, Bool required, IDict* metadata);
     // Creates the properties only, with no values set and not frozen - for deserialization
@@ -48,6 +48,12 @@ public:
     ErrCode INTERFACE_FUNC isRequired(Bool* required) override;
 
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
+
+    // IInspectable
+    ErrCode INTERFACE_FUNC getInterfaceIds(SizeT* idCount, IntfID** ids) override
+    {
+        return Super::getNestableInterfaceIds(idCount, ids);
+    }
 
     // Rejects an unknown kind - the deserialization writes the saved values through it
     ErrCode INTERFACE_FUNC setProtectedPropertyValue(IString* propertyName, IBaseObject* value) override;

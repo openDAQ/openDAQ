@@ -216,6 +216,9 @@ public:
     friend class config_protocol::ConfigClientPropertyObjectBaseImpl;
 
 protected:
+    // Lists IPropertyObject first, which checkIsChildObjectProperty requires of an object-type property value
+    static ErrCode getNestableInterfaceIds(SizeT* idCount, IntfID** ids);
+
     struct UpdatingAction
     {
         bool setValue;
@@ -1465,6 +1468,22 @@ PropertyObjectPtr GenericPropertyObjectImpl<PropObjInterface, Interfaces...>::cl
         return nullptr;
 
     return cloneable.clone();
+}
+
+template <typename PropObjInterface, typename... Interfaces>
+ErrCode GenericPropertyObjectImpl<PropObjInterface, Interfaces...>::getNestableInterfaceIds(SizeT* idCount, IntfID** ids)
+{
+    OPENDAQ_PARAM_NOT_NULL(idCount);
+
+    using Ids = typename GenericPropertyObjectImpl::InterfaceIds;
+    *idCount = Ids::Count() + 1;
+    if (ids == nullptr)
+        return OPENDAQ_SUCCESS;
+
+    **ids = IPropertyObject::Id;
+    (*ids)++;
+    Ids::AddInterfaceIds(*ids);
+    return OPENDAQ_SUCCESS;
 }
 
 template <typename PropObjInterface, typename ... Interfaces>

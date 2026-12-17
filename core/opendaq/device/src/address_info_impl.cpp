@@ -99,19 +99,7 @@ ErrCode AddressInfoImpl::setReachabilityStatusPrivate(AddressReachabilityStatus 
 
 ErrCode AddressInfoImpl::getInterfaceIds(SizeT* idCount, IntfID** ids)
 {
-    OPENDAQ_PARAM_NOT_NULL(idCount);
-
-    *idCount = InterfaceIds::Count() + 1;
-    if (ids == nullptr)
-    {
-        return OPENDAQ_SUCCESS;
-    }
-
-    **ids = IPropertyObject::Id;
-    (*ids)++;
-
-    InterfaceIds::AddInterfaceIds(*ids);
-    return OPENDAQ_SUCCESS;
+    return Super::getNestableInterfaceIds(idCount, ids);
 }
 
 ErrCode AddressInfoImpl::getSerializeId(ConstCharPtr* id) const

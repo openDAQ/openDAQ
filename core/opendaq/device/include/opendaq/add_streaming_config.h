@@ -24,6 +24,7 @@ BEGIN_NAMESPACE_OPENDAQ
  * [templated(defaultAliasName: AddStreamingConfigPtr)]
  * [interfaceSmartPtr(IAddStreamingConfig, GenericAddStreamingConfigPtr)]
  * [interfaceLibrary(IPropertyObject, "coreobjects")]
+ * [interfaceSmartPtr(IPropertyObject, GenericPropertyObjectPtr, "<coreobjects/property_object_ptr.h>", true)]
  * [interfaceSmartPtr(IStreamingType, StreamingTypePtr, "<opendaq/streaming_type_ptr.h>")]
  * [interfaceSmartPtr(IAddTransportConfig, AddTransportConfigPtr, "<opendaq/add_transport_config_ptr.h>")]
  */
@@ -44,7 +45,7 @@ BEGIN_NAMESPACE_OPENDAQ
  * The `TransportConfig` child object selects the transport option and the port to connect at.
  * It exists only when the type has transport options.
  */
-DECLARE_OPENDAQ_INTERFACE(IAddStreamingConfig, IBaseObject)
+DECLARE_OPENDAQ_INTERFACE(IAddStreamingConfig, IPropertyObject)
 {
     /*!
      * @brief Gets the Streaming type the config is created for.

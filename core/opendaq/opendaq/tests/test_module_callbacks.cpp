@@ -221,7 +221,8 @@ TEST_F(ModuleCallbacksTest, CreateDevice2AndCreateStreaming2PassParams)
                                    .setConnectionString("daqtest://dev:7443")
                                    .setConfig(TestModuleImpl::CreatePartialConfigObject())
                                    .setTransportOption(option)
-                                   .setLoginParameters(loginParameters);
+                                   .setLoginParameters(loginParameters)
+                                   .setPortExplicit(True);
     const ComponentTypePtr deviceType = _module.getAvailableDeviceTypes().get("id");
     const ComponentTypePtr streamingType = _module.getAvailableStreamingTypes().get("id");
 
@@ -236,6 +237,7 @@ TEST_F(ModuleCallbacksTest, CreateDevice2AndCreateStreaming2PassParams)
         impl->configValid(passed.getConfig(), impl->obj);
         ASSERT_EQ(passed.getTransportOption(), option);
         ASSERT_EQ(passed.getLoginParameters(), loginParameters);
+        ASSERT_TRUE(passed.getPortExplicit());
     }
 }
 

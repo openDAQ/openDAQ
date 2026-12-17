@@ -56,6 +56,8 @@ extern "C"
     daqErrCode EXPORTED daqConnectionParamsBuilder_getTransportOption(daqConnectionParamsBuilder* self, daqTransportOption** transportOption);
     daqErrCode EXPORTED daqConnectionParamsBuilder_setLoginParameters(daqConnectionParamsBuilder* self, daqLoginParameters* loginParameters);
     daqErrCode EXPORTED daqConnectionParamsBuilder_getLoginParameters(daqConnectionParamsBuilder* self, daqLoginParameters** loginParameters);
+    daqErrCode EXPORTED daqConnectionParamsBuilder_setPortExplicit(daqConnectionParamsBuilder* self, daqBool portExplicit);
+    daqErrCode EXPORTED daqConnectionParamsBuilder_getPortExplicit(daqConnectionParamsBuilder* self, daqBool* portExplicit);
     daqErrCode EXPORTED daqConnectionParamsBuilder_createConnectionParamsBuilder(daqConnectionParamsBuilder** obj);
 
 #ifdef __cplusplus

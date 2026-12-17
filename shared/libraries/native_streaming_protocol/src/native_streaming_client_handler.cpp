@@ -681,6 +681,11 @@ void NativeStreamingClientImpl::setAlternativeAddresses(const ListPtr<IString>& 
     this->alternativeAddresses = alternativeAddresses;
 }
 
+DictPtr<IString, IString> NativeStreamingClientImpl::getCredentials() const
+{
+    return credentials;
+}
+
 void NativeStreamingClientImpl::initClient(std::string host,
                                            std::string port,
                                            std::string path)
@@ -972,6 +977,11 @@ bool NativeStreamingClientHandler::supportsToDeviceStreaming()
 void NativeStreamingClientHandler::setAlternativeAddresses(const ListPtr<IString>& alternativeAddresses)
 {
     clientHandlerPtr->setAlternativeAddresses(alternativeAddresses);
+}
+
+DictPtr<IString, IString> NativeStreamingClientHandler::getCredentials() const
+{
+    return clientHandlerPtr->getCredentials();
 }
 
 void NativeStreamingClientHandler::startTransportOperations()

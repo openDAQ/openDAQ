@@ -99,6 +99,9 @@ public:
 
     void setAlternativeAddresses(const ListPtr<IString>& alternativeAddresses);
 
+    /// empty or null for an anonymous connection
+    DictPtr<IString, IString> getCredentials() const;
+
 protected:
     void manageTransportLayerProps();
     void initClientSessionHandler(SessionPtr session);
@@ -274,6 +277,8 @@ public:
     bool supportsToDeviceStreaming();
 
     void setAlternativeAddresses(const ListPtr<IString>& alternativeAddresses);
+
+    DictPtr<IString, IString> getCredentials() const;
 
 protected:
     void startTransportOperations();

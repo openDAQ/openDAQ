@@ -224,7 +224,7 @@ ErrCode AddDeviceConfigImpl::serialize(ISerializer* serializer)
 
     Int version;
     OPENDAQ_RETURN_IF_FAILED(serializer->getVersion(&version));
-    if (version < 4)
+    if (version < 5)
         return daqTry([&] { toLegacyAddDeviceConfig(objPtr.asPtr<IAddDeviceConfig>()).serialize(serializer); });
     return Super::serialize(serializer);
 }

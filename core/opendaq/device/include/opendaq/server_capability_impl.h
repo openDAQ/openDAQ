@@ -351,7 +351,7 @@ inline ErrCode ServerCapabilityConfigImpl::getSerializeId(ConstCharPtr* id) cons
 inline Int ServerCapabilityConfigImpl::getMinSerializerVersion(const StringPtr& propertyName)
 {
     if (propertyName == AvailableTransportOptions)
-        return 4;
+        return 5;
     return Super::getMinSerializerVersion(propertyName);
 }
 

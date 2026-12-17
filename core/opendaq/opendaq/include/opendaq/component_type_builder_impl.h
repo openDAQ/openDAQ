@@ -56,6 +56,15 @@ public:
     ErrCode INTERFACE_FUNC setServerKind(ServerKind kind) override;
     ErrCode INTERFACE_FUNC getServerKind(ServerKind* kind) override;
 
+    ErrCode INTERFACE_FUNC setInputPolicy(FunctionBlockInputPolicy policy) override;
+    ErrCode INTERFACE_FUNC getInputPolicy(FunctionBlockInputPolicy* policy) override;
+
+    ErrCode INTERFACE_FUNC setSingleton(Bool singleton) override;
+    ErrCode INTERFACE_FUNC getSingleton(Bool* singleton) override;
+
+    ErrCode INTERFACE_FUNC setCommonSettingsTypeId(IString* typeId) override;
+    ErrCode INTERFACE_FUNC getCommonSettingsTypeId(IString** typeId) override;
+
     ErrCode INTERFACE_FUNC setDeviceKind(DeviceKind kind) override;
     ErrCode INTERFACE_FUNC getDeviceKind(DeviceKind* kind) override;
 
@@ -77,6 +86,9 @@ private:
     PropertyObjectPtr defaultConfig;
     ModuleInfoPtr moduleInfo;
     ServerKind serverKind;
+    FunctionBlockInputPolicy inputPolicy = FunctionBlockInputPolicy::Unspecified;
+    Bool isSingleton = False;
+    StringPtr commonSettingsTypeId = nullptr;
     DeviceKind deviceKind;
     DictPtr<IString, IAuthenticationMethod> supportedAuthenticationMethods;
     DeviceTypePtr linkedDeviceType;

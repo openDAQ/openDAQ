@@ -24,6 +24,8 @@
 #include "test_helpers/native_tls.h"
 #include "test_helpers/test_helpers.h"
 
+#include <native_streaming_protocol/native_streaming_transport_options.h>
+#include <opendaq/device_info_internal_ptr.h>
 #include <opendaq/utils/connection_string_fields.h>
 
 #include <algorithm>
@@ -457,7 +459,7 @@ TEST_F(NativeTlsTest, SavedWssSelectionConnectsAfterBindAndUpdate)
     expectConnectedOver(device, WssOption, TlsPort);
 }
 
-// Through the module manager: the add device config selects wss
+// Through the module manager: the add device config selects wss, also for the automatic streaming
 TEST_F(NativeTlsTest, ConnectThroughInstance)
 {
     auto server = createServerInstance();
@@ -469,6 +471,45 @@ TEST_F(NativeTlsTest, ConnectThroughInstance)
 
     auto device = client.addDevice("", config);
     expectConnectedOver(device, WssOption, TlsPort);
+
+    const auto sources = device.asPtr<IMirroredDevice>().getStreamingSources();
+    ASSERT_EQ(sources.getCount(), 1u);
+    ASSERT_EQ(utils::ConnectionStringFields::parse(sources[0].getConnectionString()).port.value_or(PlainPort), TlsPort);
+}
+
+TEST_F(NativeTlsTest, StreamingConfigOfDeviceTakesOptionAtPortOfConnectionString)
+{
+    constexpr uint16_t listeningPort = 7500;
+    auto server = createServerInstance(/*plainPortEnabled*/ true, listeningPort);
+    client.getModuleManager().addModule(module);
+
+    const auto device = client.addDevice("daq.nd://127.0.0.1");
+    expectConnectedOver(device, WsOption, PlainPort);
+
+    const auto transportConfig = device.createAddStreamingConfig(connectionString("daq.ns", listeningPort)).getTransportConfig();
+    ASSERT_EQ(transportConfig.getTransportOption().getId(), WssOption);
+    ASSERT_EQ(transportConfig.getPort(), listeningPort);
+}
+
+TEST_F(NativeTlsTest, AutoStreamingUsesUnadvertisedExplicitOptionOfDevice)
+{
+    auto server = createServerInstance();
+    const auto serverInfo = server.getInfo().asPtr<IDeviceInfoInternal>(true);
+    serverInfo.removeServerCapability(PlainStreamingId);
+    serverInfo.addServerCapability(
+        ServerCapability(PlainStreamingId, PlainStreamingId, ProtocolType::Streaming)
+            .setPrefix("daq.ns")
+            .setConnectionType("TCP/IP")
+            .setAvailableTransportOptions(Dict<IString, ITransportOption>({{WsOption, NativeTransportOption(WsOption, PlainPort)}})));
+    client.getModuleManager().addModule(module);
+
+    const auto config = client.createAddDeviceConfig(DeviceInfo("daq.nd://127.0.0.1/"));
+    config.getTransportConfig().setTransportOption(WssOption);
+    const auto device = client.addDevice("", config);
+
+    const auto sources = device.asPtr<IMirroredDevice>().getStreamingSources();
+    ASSERT_EQ(sources.getCount(), 1u);
+    ASSERT_EQ(utils::ConnectionStringFields::parse(sources[0].getConnectionString()).port.value_or(PlainPort), TlsPort);
 }
 
 // A server with only the TLS listener: the device can get back only over TLS

@@ -131,6 +131,7 @@ protected:
     void removed() override;
     bool isAddedToLocalComponentTree() override;
     void onRemoteUpdate(const SerializedObjectPtr& serialized) override;
+    AddStreamingConfigPtr onCreateAddStreamingConfig(const StringPtr& connectionString) override;
 
 private:
     void attachDeviceHelper(std::shared_ptr<NativeDeviceHelper> deviceHelper);

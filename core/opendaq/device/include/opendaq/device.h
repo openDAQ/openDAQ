@@ -273,7 +273,8 @@ DECLARE_OPENDAQ_INTERFACE(IDevice, IFolder)
      * @param connectionString The connection string containing the address of the streaming. In example an
      * IPv4/IPv6 address. The connection string can be found in the Server Capability objects returned by
      * `getInfo().getServerCapabilities()`.
-     * @param config An add streaming config, or a type config of the Streaming type the prefix names. Null gives the type's defaults.
+     * @param config An add streaming config, or a type config of the Streaming type the prefix names.
+     * Null uses the config `createAddStreamingConfig` creates for the connection string.
      * @retval OPENDAQ_ERR_INVALIDPARAMETER when an add streaming config's Streaming type has another prefix than the connection string.
      * @retval OPENDAQ_ERR_INVALIDPARAMETER when a connection string is given with an `IAddStreamingConfig` that has another one.
      *
@@ -458,7 +459,9 @@ DECLARE_OPENDAQ_INTERFACE(IDevice, IFolder)
      * @retval OPENDAQ_ERR_NOTFOUND when no loaded Streaming type has the prefix, or the device has no available or linked streaming type.
      * @retval OPENDAQ_ERR_NOT_SUPPORTED when the device can't add streamings.
      *
-     * The config is created by `IModuleManagerUtils::createAddStreamingConfig` with the device as owner.
+     * By default, the config is created by `IModuleManagerUtils::createAddStreamingConfig` with the device as owner.
+     * A device can give the config the settings of its own connection, as a native device does for native streaming.
+     * The config can then contain the credential of the device in readable form.
      */
     virtual ErrCode INTERFACE_FUNC createAddStreamingConfig(IAddStreamingConfig** config, IString* connectionString = nullptr) = 0;
 

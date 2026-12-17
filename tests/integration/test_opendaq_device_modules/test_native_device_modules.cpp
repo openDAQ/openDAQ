@@ -440,6 +440,123 @@ TEST_P(NativeDeviceModulesCredentialsTest, ConnectUsernameDeviceAndStreamingConf
     ASSERT_TRUE(device.assigned());
 }
 
+// The server requires a login and listens on a port other than the default one.
+class NativeLinkedStreamingTest : public testing::Test
+{
+protected:
+    static constexpr Int ServerPort = 7421;
+
+    void SetUp() override
+    {
+        SKIP_TEST_MAC_CI;
+
+        server = test_helpers::instanceBuilder()
+                     .setModulePath("[[none]]")
+                     .setAuthenticationProvider(StaticAuthenticationProvider(false, List<IUser>(User("jure", "jure123"))))
+                     .build();
+        addNativeServerModule(server);
+        const auto serverConfig = server.getAvailableServerTypes().get("OpenDAQNativeStreaming").createDefaultConfig();
+        serverConfig.setPropertyValue("NativeStreamingPort", ServerPort);
+        server.addServer("OpenDAQNativeStreaming", serverConfig);
+    }
+
+    static DictPtr<IString, IString> credential()
+    {
+        return Dict<IString, IString>({{"UserName", "jure"}, {"Password", "jure123"}});
+    }
+
+    static InstancePtr createClient(const CredentialProviderPtr& credentialProvider = nullptr)
+    {
+        const auto client = test_helpers::instanceBuilder().setModulePath("[[none]]").setCredentialProvider(credentialProvider).build();
+        addNativeClientModule(client);
+        addLtClientModule(client);
+        return client;
+    }
+
+    static AddDeviceConfigPtr createDeviceConfig(const InstancePtr& client)
+    {
+        const auto config = client.createAddDeviceConfig(DeviceInfo("daq.nd://127.0.0.1"));
+        config.getTransportConfig().setPort(ServerPort);
+        config.getAuthenticationConfig().setAuthenticationMethod("UserNamePassword");
+        return config;
+    }
+
+    static MirroredDeviceConfigPtr addDeviceWithoutStreaming(const InstancePtr& client)
+    {
+        const auto config = createDeviceConfig(client);
+        config.getAuthenticationConfig().setSuppliedCredential(credential());
+        config.getTypeConfig().setPropertyValue("TransportLayerConfig.HeartbeatPeriod", 1500);
+        config.getStreamingOptions().setStreamingType(nullptr);
+        return client.addDevice("", config);
+    }
+
+    InstancePtr server;
+};
+
+TEST_F(NativeLinkedStreamingTest, AutoStreamingUsesSuppliedCredential)
+{
+    const auto client = createClient();
+    const auto config = createDeviceConfig(client);
+    config.getAuthenticationConfig().setSuppliedCredential(credential());
+
+    const MirroredDeviceConfigPtr device = client.addDevice("", config);
+    ASSERT_EQ(device.getStreamingSources().getCount(), 1u);
+}
+
+TEST_F(NativeLinkedStreamingTest, AutoStreamingAsksCredentialProviderOnce)
+{
+    SizeT requestCount = 0;
+    const auto provideCredential = [&requestCount](const StringPtr& methodName, const DictPtr<IString, IBaseObject>&)
+    {
+        if (methodName == "requestCredentials")
+            ++requestCount;
+        return Dict<IString, IBaseObject>({{"Credentials", credential()}});
+    };
+    const auto client = createClient(FunctionCredentialProvider(Function(provideCredential)));
+
+    const MirroredDeviceConfigPtr device = client.addDevice("", createDeviceConfig(client));
+    ASSERT_EQ(device.getStreamingSources().getCount(), 1u);
+    ASSERT_EQ(requestCount, 1u);
+}
+
+TEST_F(NativeLinkedStreamingTest, StreamingConfigHasSettingsOfDevice)
+{
+    // With the capability, the config would have the port of the server without the settings of the device
+    server.getInfo().asPtr<IDeviceInfoInternal>(true).removeServerCapability("OpenDAQNativeStreaming");
+    const auto client = createClient();
+    const auto device = addDeviceWithoutStreaming(client);
+
+    const auto config = device.createAddStreamingConfig("daq.ns://127.0.0.1");
+    ASSERT_EQ(config.getTypeConfig().getPropertyValue("TransportLayerConfig.HeartbeatPeriod"), 1500);
+    ASSERT_EQ(config.getAuthenticationConfig().getAuthenticationMethod().getId(), "UserNamePassword");
+    ASSERT_EQ(config.getAuthenticationConfig().getSuppliedCredential(), credential());
+    ASSERT_EQ(config.getTransportConfig().getPort(), ServerPort);
+
+    const auto ltConfig = device.createAddStreamingConfig("daq.lt://127.0.0.1");
+    ASSERT_FALSE(ltConfig.getTypeConfig().hasProperty("TransportLayerConfig"));
+}
+
+TEST_F(NativeLinkedStreamingTest, ConnectionStringIsAppliedAsToTemplate)
+{
+    const auto client = createClient();
+    const auto device = addDeviceWithoutStreaming(client);
+
+    const auto config = device.createAddStreamingConfig("daq.ns://127.0.0.1:7420?TransportLayerConfig.HeartbeatPeriod=700");
+    ASSERT_EQ(config.getTypeConfig().getPropertyValue("TransportLayerConfig.HeartbeatPeriod"), 700);
+    ASSERT_EQ(config.getTransportConfig().getPort(), ServerPort);
+}
+
+TEST_F(NativeLinkedStreamingTest, AddStreamingWithoutConfigConnectsWithSettingsOfDevice)
+{
+    const auto client = createClient();
+    const auto device = addDeviceWithoutStreaming(client);
+
+    const auto streaming = device.addStreaming("daq.ns://127.0.0.1");
+    ASSERT_EQ(streaming.getConnectionString(), "daq.ns://127.0.0.1:7421");
+    ASSERT_EQ(device.getStreamingSources().getCount(), 1u);
+    ASSERT_EQ(device.getStreamingSources()[0], streaming);
+}
+
 TEST_F(NativeDeviceModulesTest, GetConnectedClientsInfo)
 {
     auto server = CreateServerInstance();

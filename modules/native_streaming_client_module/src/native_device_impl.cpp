@@ -9,6 +9,8 @@
 #include <cassert>
 #include <regex>
 
+#include <opendaq/add_streaming_config_private_ptr.h>
+#include <opendaq/add_transport_config_private_ptr.h>
 #include <opendaq/mirrored_device_ptr.h>
 #include <opendaq/component_exceptions.h>
 #include <opendaq/exceptions.h>
@@ -521,6 +523,57 @@ void NativeDeviceImpl::onRemoteUpdate(const SerializedObjectPtr& serialized)
     // A remote update replaces the device info with the server's; restore this client's connection to it.
     if (connectionString.assigned())
         updateDeviceInfo(connectionString);
+}
+
+AddStreamingConfigPtr NativeDeviceImpl::onCreateAddStreamingConfig(const StringPtr& connectionString)
+{
+    const auto config = Super::onCreateAddStreamingConfig(connectionString);
+    const auto deviceConfig = componentConfig.asPtrOrNull<IAddDeviceConfig>();
+    if (config.getStreamingType().getId() != CONST_NATIVE_STREAMING_ID || !deviceConfig.assigned())
+        return config;
+
+    const auto copyValues = [](const PropertyObjectPtr& target, const PropertyObjectPtr& source, const auto& self) -> void
+    {
+        for (const auto& prop : target.getAllProperties())
+        {
+            const auto name = prop.getName();
+            if (!source.hasProperty(name))
+                continue;
+
+            if (prop.getValueType() == ctObject)
+                self(target.getPropertyValue(name), source.getPropertyValue(name), self);
+            else
+                target.setPropertyValue(name, source.getPropertyValue(name));
+        }
+    };
+    copyValues(config.getTypeConfig(), deviceConfig.getTypeConfig(), copyValues);
+
+    const auto authenticationConfig = config.getAuthenticationConfig();
+    const auto authenticationMethod = deviceConfig.getAuthenticationConfig().getAuthenticationMethod();
+    authenticationConfig.setAuthenticationMethod(authenticationMethod.getId());
+    if (authenticationMethod.getFields().getCount() > 0)
+    {
+        const auto transportClient = deviceHelper->getTransportClientHandler();
+        // Null when the device is removed at the same time
+        if (!transportClient)
+        {
+            DAQ_THROW_EXCEPTION(ComponentRemovedException);
+        }
+        // The device config doesn't keep the supplied credential
+        authenticationConfig.setSuppliedCredential(transportClient->getCredentials());
+    }
+
+    // The clone lists all options of the type, so also an explicit one that the server doesn't advertise
+    const auto deviceTransportConfig = deviceConfig.getTransportConfig();
+    if (deviceTransportConfig.asPtr<IAddTransportConfigPrivate>().getExplicitSettings() != ExplicitTransportSettings::None)
+        config.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue(
+            "TransportConfig", deviceTransportConfig.asPtr<IPropertyObjectInternal>().clone());
+
+    // The connection string is applied as to a template with the settings of the device
+    if (config.getConnectionString().getLength() > 0)
+        config.asPtr<IAddStreamingConfigPrivate>().setConnectionString(connectionString);
+
+    return config;
 }
 
 void NativeDeviceImpl::attachDeviceHelper(std::shared_ptr<NativeDeviceHelper> deviceHelper)

@@ -5,7 +5,7 @@ import tkinter.font as tkfont
 import opendaq as daq
 
 from .. import add_config_helpers as helpers
-from ..add_config_helpers import ADDRESS_TYPES, STREAMING_MODES, HIDDEN_SETTINGS, AUTO_STREAMING
+from ..add_config_helpers import AUTO_STREAMING
 from ..app_context import AppContext
 from .dialog import Dialog
 from .generic_properties_treeview import PropertiesTreeview
@@ -378,7 +378,7 @@ class AddConfigDialog(Dialog):
             return
 
         has_addresses = self.p.row.capability is not None and len(self.p.row.capability.address_info) > 0
-        card.combo('Address', ADDRESS_TYPES, cfg.primary_address_type.name, self.address_changed,
+        card.combo('Address', list(daq.AddressType.__members__), cfg.primary_address_type.name, self.address_changed,
                    'readonly' if has_addresses else 'disabled')
         self.transport_draw(card, 'device', cfg)
         card.check('Scan the network before connecting', cfg.scan_on_add, self.scan_changed)
@@ -569,7 +569,7 @@ class AddConfigDialog(Dialog):
             return
 
         if type_id is not None:
-            card.combo('Streaming topology', STREAMING_MODES, options.streaming_topology.name,
+            card.combo('Streaming topology', list(daq.StreamingTopology.__members__), options.streaming_topology.name,
                        self.streaming_topology_changed)
         labels = [AUTO_STREAMING] + list(helpers.streaming_configs(cfg)) + [NONE_SELECTED]
         card.combo('Streaming', labels, label, self.streaming_changed)
@@ -606,11 +606,12 @@ class AddConfigDialog(Dialog):
         tk.Frame(card, height=1, background=Color.CARD_BORDER).pack(fill=tk.X)
         frame = ttk.Frame(card, style='AddConfigCard.TFrame', padding=(8, 0, 0, 0))
         frame.pack(fill=tk.BOTH, expand=True)
-        shown = [] if config is None else [p for p in config.visible_properties if p.name not in HIDDEN_SETTINGS]
+        hidden = ['TransportOption', 'Port', 'Username', 'Password']
+        shown = [] if config is None else [p for p in config.visible_properties if p.name not in hidden]
         if not shown:
             ttk.Label(frame, text='No settings', style='AddConfigMuted.TLabel').pack(anchor=tk.W, pady=6)
         else:
-            PropertiesTreeview(frame, config, self.context, hidden=HIDDEN_SETTINGS,
+            PropertiesTreeview(frame, config, self.context, hidden=hidden,
                                style='AddConfigSettings.Treeview').pack(fill=tk.BOTH, expand=True)
         return card
 

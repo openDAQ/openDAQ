@@ -2,10 +2,6 @@ from dataclasses import dataclass, field
 
 import opendaq as daq
 
-ADDRESS_TYPES = ['IPv4', 'IPv6']
-STREAMING_MODES = ['MinHops', 'MinConnections']
-NATIVE_TYPE = 'OpenDAQNativeConfiguration'
-HIDDEN_SETTINGS = ['TransportOption', 'Port', 'Username', 'Password']
 AUTO_STREAMING = 'Auto'
 
 
@@ -39,7 +35,7 @@ def reachable(capability):
 
 def address_of(capability, address_type):
     infos = list(capability.address_info)
-    for wanted in (address_type, *[t for t in ADDRESS_TYPES if t != address_type]):
+    for wanted in (address_type, *[t for t in daq.AddressType.__members__ if t != address_type]):
         match = next((a for a in infos if a.type == wanted and a.connection_string), None)
         if match is not None:
             return match.connection_string
@@ -112,7 +108,7 @@ def connect_rows(parent, info, typed=None):
         if capability.protocol_type == daq.ProtocolType.Streaming and not row.adapter:
             continue
         rows.append(row)
-    rows.sort(key=lambda r: (r.type_id != NATIVE_TYPE, r.adapter))
+    rows.sort(key=lambda r: (r.type_id != 'OpenDAQNativeConfiguration', r.adapter))
 
     if not rows and info.connection_string:
         device_type = by_prefix(info.connection_string.split('://')[0])

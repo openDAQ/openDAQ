@@ -272,7 +272,7 @@ device.addStreaming("daq.credential_demo_streaming://credential_demo_device");
 // Authenticated streaming attach, with its own independent authentication config:
 auto streamingConfig = device.createAddStreamingConfig("daq.credential_demo_streaming://credential_demo_device");
 streamingConfig.getAuthenticationConfig().setAuthenticationMethod("PrivateKeyFile");
-device.addStreaming("daq.credential_demo_streaming://credential_demo_device", streamingConfig);
+device.addStreaming("", streamingConfig);
 ```
 
 ### Auto-attach

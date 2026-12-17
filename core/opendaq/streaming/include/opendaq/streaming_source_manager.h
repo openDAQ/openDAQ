@@ -37,9 +37,6 @@
 #include <opendaq/remote_operation_scope.h>
 
 #include <opendaq/mirrored_input_port_config_ptr.h>
-#include <opendaq/connection_string_utils.h>
-#include <opendaq/transport_selection_utils.h>
-#include <coreobjects/property_object_internal_ptr.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -69,7 +66,6 @@ private:
     {
         NoStreamingAdvertised,
         NotAdvertised,
-        NoTransportOption,
         ConnectionFailed,
         Attached,
         AlreadyAttached
@@ -540,8 +536,6 @@ inline void StreamingSourceManager::completeStreamingConnections(const MirroredD
                 case AttachStreamingResult::NotAdvertised:
                     return streamingConfig.assigned() ? "the device does not advertise it"
                                                       : "the device advertises no loaded streaming protocol";
-                case AttachStreamingResult::NoTransportOption:
-                    return "no capability announces the selected transport option";
                 case AttachStreamingResult::ConnectionFailed:
                     return "no advertised address connected";
                 case AttachStreamingResult::Attached:
@@ -711,29 +705,6 @@ inline std::pair<StreamingSourceManager::AttachStreamingResult, StreamingPtr> St
         if (getServerCapabilityPrefix(cap) != requiredStreamingPrefix)
             continue;
 
-        const TransportOptionPtr selected = streamingConfig.getTransportOption();
-        if (selected.assigned() && !transport_selection::AnnouncesTransportOption(cap, selected.getId()))
-        {
-            LOG_D("Device {}: capability {} does not announce the selected transport option", device.getGlobalId(), capabilityProtocolId);
-            result = std::max(result, AttachStreamingResult::NoTransportOption);
-            continue;
-        }
-
-        // The streaming connects with a copy of the config that has the port of this capability.
-        // onCreateStreaming does not know the capability.
-        const auto port = transport_selection::GetConnectionPort(streamingConfig, cap.getConnectionString(), cap);
-        AddStreamingConfigPtr capabilityConfig = streamingConfig;
-        if (port.has_value() && transport_selection::HasPortProperty(streamingConfig.getTypeConfig()))
-        {
-            capabilityConfig = streamingConfig.asPtr<IPropertyObjectInternal>().clone().asPtr<IAddStreamingConfig, AddStreamingConfigPtr>();
-            capabilityConfig.setPort(port.value());
-        }
-
-        const auto withStreamingPort = [&port](const StringPtr& connectionString) -> StringPtr
-        {
-            return port.has_value() ? transport_selection::WithConnectionPort(connectionString, port.value()) : connectionString;
-        };
-
         // Prioritize discovery addresses if available for this protocol
         ListPtr<IAddressInfo> addressesToUse =
             (discoveredAddrsByProtocol.count(capabilityProtocolId) > 0) ? discoveredAddrsByProtocol.at(capabilityProtocolId) : cap.getAddressInfo();
@@ -742,9 +713,9 @@ inline std::pair<StreamingSourceManager::AttachStreamingResult, StreamingPtr> St
 
         auto streamingConnectionStrings = List<IString>();
         for (const auto& addressInfo : suitableAddressesInfo)
-            streamingConnectionStrings.pushBack(withStreamingPort(addressInfo.getConnectionString()));
+            streamingConnectionStrings.pushBack(addressInfo.getConnectionString());
         if (streamingConnectionStrings.empty())
-            streamingConnectionStrings.pushBack(withStreamingPort(cap.getConnectionString()));
+            streamingConnectionStrings.pushBack(cap.getConnectionString());
 
         // try all suitable addresses until the first successful streaming connection
         result = AttachStreamingResult::ConnectionFailed;
@@ -758,7 +729,7 @@ inline std::pair<StreamingSourceManager::AttachStreamingResult, StreamingPtr> St
                 [&]()
                 {
                     const RemoteOperationScope remoteOperationScope(remoteAdd);
-                    streaming = managerUtils.createStreaming(connectionString, capabilityConfig, device);
+                    streaming = managerUtils.createStreaming(connectionString, streamingConfig, device);
                     return OPENDAQ_SUCCESS;
                 });
             if (OPENDAQ_FAILED(errCode))

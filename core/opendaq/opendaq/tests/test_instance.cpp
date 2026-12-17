@@ -14,7 +14,6 @@
 #include <opendaq/component_private_ptr.h>
 #include <opendaq/component_type_builder_factory.h>
 #include <opendaq/add_streaming_options_ptr.h>
-#include <opendaq/transport_selection_properties.h>
 #include <testutils/testutils.h>
 #include <testutils/transport_options.h>
 
@@ -408,7 +407,7 @@ TEST_F(InstanceTest, GetAddDeviceConfigOfRootDeviceIsNull)
     auto instance = test_helpers::setupInstance();
     const auto deviceType = DeviceType("mock_dev", "Mock device", "", "daqmockdev");
     instance.getRootDevice().asPtr<IComponentPrivate>().setComponentConfig(
-        AddDeviceConfig(deviceType, Dict<IString, IStreamingType>(), nullptr, False));
+        AddDeviceConfig(deviceType, Dict<IString, IStreamingType>(), False));
 
     ASSERT_FALSE(instance.getAddDeviceConfig().assigned());
 }
@@ -422,30 +421,20 @@ public:
                              const StringPtr& localId,
                              const DeviceTypePtr& type,
                              const StringPtr& connectionString,
-                             const ListPtr<IServerCapability>& capabilities)
+                             const ServerCapabilityPtr& capability)
         : MockMirroredDeviceImpl(ctx, parent, localId, type, connectionString)
     {
-        for (const auto& capability : capabilities)
-            info.asPtr<IDeviceInfoInternal>().addServerCapability(capability);
+        info.asPtr<IDeviceInfoInternal>().addServerCapability(capability);
     }
 
-    void addNestedDevice(const DeviceTypePtr& type, const ListPtr<IServerCapability>& capabilities)
+    void addNestedDevice(const DeviceTypePtr& type, const ServerCapabilityPtr& capability)
     {
         addSubDevice(createWithImplementation<IDevice, StreamingTransportDevice>(
-            this->context, this->devices, "nested", type, "daqtransport://nested", capabilities));
+            this->context, this->devices, "nested", type, "daqtransport://nested", capability));
     }
 };
 
-// The default config of a module that declares the selection: the default option and its port
-static PropertyObjectPtr SelectionConfig(const StringPtr& option, Int port)
-{
-    auto config = PropertyObject();
-    config.addProperty(StringProperty(TransportOptionConfigProperty, option));
-    config.addProperty(IntProperty(PortConfigProperty, port));
-    return config;
-}
-
-// Lists a Streaming type with transport options. Records the streaming it is asked to create and fails it.
+// Creates a device with a nested device. Records the streamings it is asked to create and fails them.
 class StreamingTransportModule final : public Module
 {
 public:
@@ -456,9 +445,6 @@ public:
                          .setName("transport_dev")
                          .setConnectionStringPrefix("daqtransport")
                          .setDeviceKind(DeviceKind::Mirrored)
-                         .setDefaultConfig(SelectionConfig("ws", 7420))
-                         .setAvailableTransportOptions(TransportOptionsById(
-                             {TestTransportOption("ws", 7420), TestTransportOption("wss", 7422, SecurityMode::Encrypted)}))
                          .build())
     {
     }
@@ -474,166 +460,66 @@ public:
                                        .setId("transport_streaming")
                                        .setName("transport_streaming")
                                        .setConnectionStringPrefix("daqstr")
-                                       .setDefaultConfig(SelectionConfig("ws", 7500))
-                                       .setAvailableTransportOptions(TransportOptionsById(
-                                           {TestTransportOption("ws", 7500), TestTransportOption("wss", 7502, SecurityMode::Encrypted)}))
+                                       .setAvailableTransportOptions(createOptions(7500, 7502))
                                        .build();
         return Dict<IString, IStreamingType>({{"transport_streaming", streamingType}});
     }
 
-    DevicePtr onCreateDevice(const StringPtr& connectionString, const ComponentPtr& parent, const PropertyObjectPtr& config) override
+    DevicePtr onCreateDevice2(const ComponentPtr& parent, const ConnectionParamsPtr& params) override
     {
-        deviceConfigs.pushBack(config);
         const DevicePtr device = createWithImplementation<IDevice, StreamingTransportDevice>(
-            context, parent, "transport", deviceType, connectionString, capabilities);
-
-        if (nestedCapabilities.assigned())
-            dynamic_cast<StreamingTransportDevice*>(device.getObject())->addNestedDevice(deviceType, nestedCapabilities);
-
+            context, parent, "transport", deviceType, params.getConnectionString(), createCapability("host", 7510, 7512));
+        dynamic_cast<StreamingTransportDevice*>(device.getObject())->addNestedDevice(deviceType, createCapability("nested", 7530, 7532));
         return device;
     }
 
-    StreamingPtr onCreateStreaming(const StringPtr& connectionString, const PropertyObjectPtr& config) override
+    StreamingPtr onCreateStreaming2(const ConnectionParamsPtr& params) override
     {
-        streamingConnectionStrings.pushBack(connectionString);
-        streamingConfigs.pushBack(config);
+        streamingParams.pushBack(params);
         DAQ_THROW_EXCEPTION(GeneralErrorException, "No streaming in the transport tests");
     }
 
-    DeviceTypePtr deviceType;
-    ListPtr<IServerCapability> capabilities = List<IServerCapability>();
-    ListPtr<IServerCapability> nestedCapabilities;
-    ListPtr<IPropertyObject> deviceConfigs = List<IPropertyObject>();
-    ListPtr<IString> streamingConnectionStrings = List<IString>();
-    ListPtr<IPropertyObject> streamingConfigs = List<IPropertyObject>();
-};
+    ListPtr<IConnectionParams> streamingParams = List<IConnectionParams>();
 
-class StreamingTransportTest : public testing::Test
-{
-protected:
-    StreamingTransportTest()
-        : instance(test_helpers::setupInstance())
-        , modulePtr(createWithImplementation<IModule, StreamingTransportModule>(instance.getContext()))
-        , module(dynamic_cast<StreamingTransportModule*>(modulePtr.getObject()))
-    {
-        instance.getModuleManager().addModule(modulePtr);
-    }
-
-    static ServerCapabilityConfigPtr Capability(const std::string& prefix,
-                                                const std::string& host,
-                                                Int port,
-                                                const DictPtr<IString, ITransportOption>& options = nullptr)
-    {
-        auto capability = ServerCapability(prefix, prefix, ProtocolType::Streaming).setPrefix(prefix);
-        capability.setConnectionString(prefix + "://" + host + ":" + std::to_string(port));
-        if (options.assigned())
-            capability.setAvailableTransportOptions(options);
-        return capability;
-    }
-
-    static DictPtr<IString, ITransportOption> ServerOptions(Int wsPort, Int wssPort)
+private:
+    static DictPtr<IString, ITransportOption> createOptions(Int wsPort, Int wssPort)
     {
         return TransportOptionsById({TestTransportOption("ws", wsPort), TestTransportOption("wss", wssPort, SecurityMode::Encrypted)});
     }
 
-    AddDeviceConfigPtr createConfig() const
+    static ServerCapabilityPtr createCapability(const std::string& host, Int wsPort, Int wssPort)
     {
-        const auto config = instance.createAddDeviceConfig(DeviceInfo("daqtransport://host"));
-        config.getStreamingOptions().setStreamingType("transport_streaming");
-        return config;
+        return ServerCapability("daqstr", "daqstr", ProtocolType::Streaming)
+            .setPrefix("daqstr")
+            .setConnectionString("daqstr://" + host + ":" + std::to_string(wsPort))
+            .setAvailableTransportOptions(createOptions(wsPort, wssPort));
     }
 
-    void add(const AddDeviceConfigPtr& config) const
-    {
-        instance.addDevice("daqtransport://host", config);
-    }
-
-    void expectStreaming(SizeT index, const StringPtr& connectionString, const StringPtr& option, Int port) const
-    {
-        ASSERT_GT(module->streamingConnectionStrings.getCount(), index);
-        ASSERT_EQ(module->streamingConnectionStrings[index], connectionString);
-        const PropertyObjectPtr config = module->streamingConfigs[index];
-        ASSERT_EQ(config.getPropertyValue(TransportOptionConfigProperty), option);
-        ASSERT_EQ(config.getPropertyValue(PortConfigProperty), port);
-    }
-
-    InstancePtr instance;
-    ModulePtr modulePtr;
-    StreamingTransportModule* module;
+    DeviceTypePtr deviceType;
 };
 
-TEST_F(StreamingTransportTest, ModuleGetsSelectedOptionAndPort)
+TEST_F(InstanceTest, AutomaticStreamingUsesOptionPortOfEachDevice)
 {
-    module->capabilities.pushBack(Capability("daqstr", "host", 7510, ServerOptions(7510, 7512)));
-    const auto config = createConfig();
-    config.setTransportOption("wss");
-    config.getStreamingOptions().getStreamingConfig().setTransportOption("wss");
+    const auto instance = test_helpers::setupInstance();
+    const ModulePtr modulePtr = createWithImplementation<IModule, StreamingTransportModule>(instance.getContext());
+    const auto module = dynamic_cast<StreamingTransportModule*>(modulePtr.getObject());
+    instance.getModuleManager().addModule(modulePtr);
 
-    add(config);
+    const auto config = instance.createAddDeviceConfig(DeviceInfo("daqtransport://host"));
+    const auto streamingOptions = config.getStreamingOptions();
+    streamingOptions.setStreamingType("transport_streaming");
+    streamingOptions.setStreamingTopology(StreamingTopology::MinHops);
+    streamingOptions.getStreamingConfig().getTransportConfig().setTransportOption("wss");
+    instance.addDevice("", config);
 
-    ASSERT_EQ(module->deviceConfigs.getCount(), 1u);
-    const PropertyObjectPtr deviceConfig = module->deviceConfigs[0];
-    ASSERT_EQ(deviceConfig.getPropertyValue(TransportOptionConfigProperty), "wss");
-    ASSERT_EQ(deviceConfig.getPropertyValue(PortConfigProperty), 7422);
-
-    // The streaming connects at the port the server announces for the option
-    ASSERT_EQ(module->streamingConnectionStrings.getCount(), 1u);
-    expectStreaming(0, "daqstr://host:7512", "wss", 7512);
-}
-
-TEST_F(StreamingTransportTest, StreamingUsesPortSet)
-{
-    module->capabilities.pushBack(Capability("daqstr", "host", 7510, ServerOptions(7510, 7512)));
-    const auto config = createConfig();
-    const auto streaming = config.getStreamingOptions().getStreamingConfig();
-    streaming.setTransportOption("wss");
-    streaming.setPort(7700);
-
-    add(config);
-
-    expectStreaming(0, "daqstr://host:7700", "wss", 7700);
-}
-
-// The streaming does not move to the open channel when the server does not announce the selected option, also with a port set
-TEST_F(StreamingTransportTest, CapabilityWithoutSelectedOptionIsSkipped)
-{
-    module->capabilities.pushBack(Capability("daqstr", "host", 7510, TransportOptionsById({TestTransportOption("ws", 7510)})));
-    const auto config = createConfig();
-    const auto streaming = config.getStreamingOptions().getStreamingConfig();
-    streaming.setTransportOption("wss");
-    streaming.setPort(7700);
-
-    add(config);
-
-    ASSERT_EQ(module->streamingConnectionStrings.getCount(), 0u);
-}
-
-// The port of a capability without options is the port of its first option
-TEST_F(StreamingTransportTest, CapabilityWithoutOptionsUsesOptionPortForOtherOption)
-{
-    module->capabilities.pushBack(Capability("daqstr", "host", 7510));
-    const auto config = createConfig();
-    config.getStreamingOptions().getStreamingConfig().setTransportOption("wss");
-
-    add(config);
-
-    expectStreaming(0, "daqstr://host:7502", "wss", 7502);
-}
-
-// Each device is reached at the port its own capability announces
-TEST_F(StreamingTransportTest, NestedDeviceUsesPortOfItsCapability)
-{
-    module->capabilities.pushBack(Capability("daqstr", "host", 7510, ServerOptions(7510, 7512)));
-    module->nestedCapabilities = List<IServerCapability>(Capability("daqstr", "nested", 7530, ServerOptions(7530, 7532)));
-    const auto config = createConfig();
-    config.getStreamingOptions().getStreamingConfig().setTransportOption("wss");
-    config.getStreamingOptions().setStreamingTopology(StreamingTopology::MinHops);
-
-    add(config);
-
-    ASSERT_EQ(module->streamingConnectionStrings.getCount(), 2u);
-    expectStreaming(0, "daqstr://nested:7532", "wss", 7532);
-    expectStreaming(1, "daqstr://host:7512", "wss", 7512);
+    const auto params = module->streamingParams;
+    ASSERT_EQ(params.getCount(), 2u);
+    ASSERT_EQ(params[0].getConnectionString(), "daqstr://nested:7532");
+    ASSERT_EQ(params[0].getTransportOption().getId(), "wss");
+    ASSERT_EQ(params[0].getTransportOption().getPort(), 7532);
+    ASSERT_EQ(params[1].getConnectionString(), "daqstr://host:7512");
+    ASSERT_EQ(params[1].getTransportOption().getId(), "wss");
+    ASSERT_EQ(params[1].getTransportOption().getPort(), 7512);
 }
 
 TEST_F(InstanceTest, EnumerateDeviceTypes)
@@ -1660,7 +1546,7 @@ TEST_F(InstanceTest, SaveLoadDeviceConfig)
         auto deviceConfig = instance.createAddDeviceConfig(DeviceInfo("daqmock://phys_device"));
         deviceConfig.setPrimaryAddressType(AddressType::IPv6);
 
-        instance.addDevice("daqmock://phys_device", deviceConfig);
+        instance.addDevice("", deviceConfig);
         config = instance.saveConfiguration();
     }
 
@@ -1691,7 +1577,7 @@ static ListPtr<IPropertyObject> LoadRemovedAdapterChild(const AddDeviceConfigPtr
 
 TEST_F(InstanceTest, LoadBindsSavedAddDeviceConfig)
 {
-    const auto savedConfig = AddDeviceConfig(KindDeviceModule::createType("daqadapter", DeviceKind::Adapter), nullptr, nullptr, True);
+    const auto savedConfig = AddDeviceConfig(KindDeviceModule::createType("daqadapter", DeviceKind::Adapter), nullptr, True);
     savedConfig.setPrimaryAddressType(AddressType::IPv6);
     savedConfig.setScanOnAdd(False);
 
@@ -1708,7 +1594,7 @@ TEST_F(InstanceTest, LoadSkipsSavedAddDeviceConfigOfUnloadedType)
 {
     const auto unloadedType = KindDeviceModule::createType("daqunloaded", DeviceKind::Adapter);
 
-    ASSERT_EQ(LoadRemovedAdapterChild(AddDeviceConfig(unloadedType, nullptr, nullptr, False)).getCount(), 0u);
+    ASSERT_EQ(LoadRemovedAdapterChild(AddDeviceConfig(unloadedType, nullptr, False)).getCount(), 0u);
 }
 
 TEST_F(InstanceTest, SaveLoadFunctionBlockConfig)

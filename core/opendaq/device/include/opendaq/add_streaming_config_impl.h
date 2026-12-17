@@ -18,8 +18,7 @@
 #include <opendaq/add_streaming_config_private.h>
 #include <opendaq/authentication_config_ptr.h>
 #include <opendaq/streaming_type_ptr.h>
-#include <opendaq/transport_option_ptr.h>
-#include <opendaq/transport_option_impl.h>
+#include <opendaq/server_capability_ptr.h>
 #include <coreobjects/property_object_impl.h>
 
 BEGIN_NAMESPACE_OPENDAQ
@@ -37,25 +36,23 @@ class AddStreamingConfigImpl : public GenericPropertyObjectImpl<IPropertyObject,
 public:
     using Super = GenericPropertyObjectImpl<IPropertyObject, IAddStreamingConfig, IAddStreamingConfigPrivate>;
 
-    explicit AddStreamingConfigImpl(const StreamingTypePtr& streamingType);
-
-    // Lists the transport options the server of a device announces instead of the ones of the type, unless they are
-    // not assigned
-    AddStreamingConfigImpl(const StreamingTypePtr& streamingType, const DictPtr<IString, ITransportOption>& transportOptions);
+    explicit AddStreamingConfigImpl(const StreamingTypePtr& streamingType,
+                                    const ListPtr<IServerCapability>& capabilities = nullptr,
+                                    const StringPtr& connectionString = nullptr);
     AddStreamingConfigImpl(const StreamingTypePtr& streamingType, Partial);
 
     ErrCode INTERFACE_FUNC getStreamingType(IStreamingType** type) override;
+    ErrCode INTERFACE_FUNC getConnectionString(IString** connectionString) override;
     ErrCode INTERFACE_FUNC getTypeConfig(IPropertyObject** config) override;
     ErrCode INTERFACE_FUNC getAuthenticationConfig(IAuthenticationConfig** config) override;
-    ErrCode INTERFACE_FUNC getAvailableTransportOptions(IDict** transportOptions) override;
-    ErrCode INTERFACE_FUNC setTransportOption(IString* id) override;
-    ErrCode INTERFACE_FUNC getTransportOption(ITransportOption** transportOption) override;
-    ErrCode INTERFACE_FUNC setPort(Int port) override;
-    ErrCode INTERFACE_FUNC getPort(Int* port) override;
+    ErrCode INTERFACE_FUNC getTransportConfig(IAddTransportConfig** config) override;
 
     ErrCode INTERFACE_FUNC bind(IDict* streamingTypes, IAddStreamingConfig** bound) override;
+    ErrCode INTERFACE_FUNC setConnectionString(IString* connectionString) override;
 
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
+
+    ErrCode INTERFACE_FUNC updateInternal(ISerializedObject* obj, IBaseObject* context) override;
 
     ErrCode INTERFACE_FUNC getSerializeId(ConstCharPtr* id) const override;
 

@@ -273,7 +273,7 @@ DECLARE_OPENDAQ_INTERFACE(IComponentTypeBuilder, IBaseObject)
      * first in dict iteration order.
      * @retval OPENDAQ_ERR_NOT_SUPPORTED for a Function block sort.
      * @retval OPENDAQ_ERR_INVALIDTYPE if a key is not a string or a value is not a transport option.
-     * @retval OPENDAQ_ERR_INVALIDVALUE if a key is not the id of its option.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER if a key is not the id of its option.
      *
      * Replaces any previously set options.
      */

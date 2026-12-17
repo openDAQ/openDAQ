@@ -206,6 +206,10 @@ TEST_F(COpendaqDeviceTest, AddDeviceConfig)
     daqAddDeviceConfig_getDeviceType(config, &type);
     ASSERT_EQ(daq::DeviceTypePtr::Adopt((daq::IDeviceType*) type), configPtr.getDeviceType());
 
+    daqString* connectionString = nullptr;
+    daqAddDeviceConfig_getConnectionString(config, &connectionString);
+    ASSERT_EQ(daq::StringPtr::Adopt((daq::IString*) connectionString), configPtr.getConnectionString());
+
     daqPropertyObject* typeConfig = nullptr;
     daqAddDeviceConfig_getTypeConfig(config, &typeConfig);
     ASSERT_EQ(daq::PropertyObjectPtr::Adopt((daq::IPropertyObject*) typeConfig), configPtr.getTypeConfig());
@@ -257,6 +261,72 @@ TEST_F(COpendaqDeviceTest, AddDeviceConfig)
     daqStreamingTopology mode = daqStreamingTopologyMinConnections;
     daqAddStreamingOptions_getStreamingTopology(options, &mode);
     ASSERT_EQ(mode, daqStreamingTopologyMinHops);
+}
+
+TEST_F(COpendaqDeviceTest, AddDeviceConfigTransportConfig)
+{
+    const auto options =
+        daq::Dict<daq::IString, daq::ITransportOption>({{"tls", daq::TransportOptionBuilder("tls").setPort(7422).build()}});
+    const auto deviceType =
+        daq::DeviceTypeBuilder().setId("dev").setConnectionStringPrefix("dev").setAvailableTransportOptions(options).build();
+    const auto configPtr = daq::AddDeviceConfig(deviceType, nullptr, true);
+
+    daqAddTransportConfig* transportConfig = nullptr;
+    daqAddDeviceConfig_getTransportConfig((daqAddDeviceConfig*) configPtr.getObject(), &transportConfig);
+    ASSERT_EQ(daq::AddTransportConfigPtr::Adopt((daq::IAddTransportConfig*) transportConfig), configPtr.getTransportConfig());
+}
+
+TEST_F(COpendaqDeviceTest, AddTransportConfig)
+{
+    const auto options =
+        daq::Dict<daq::IString, daq::ITransportOption>({{"ws", daq::TransportOptionBuilder("ws").setPort(7420).build()},
+                                                        {"tls", daq::TransportOptionBuilder("tls").setPort(7422).build()}});
+    const auto deviceType =
+        daq::DeviceTypeBuilder().setId("dev").setConnectionStringPrefix("dev").setAvailableTransportOptions(options).build();
+    const auto transportConfigPtr = daq::AddDeviceConfig(deviceType, nullptr, true).getTransportConfig();
+    auto* transportConfig = (daqAddTransportConfig*) transportConfigPtr.getObject();
+
+    daqDict* availableOptions = nullptr;
+    daqAddTransportConfig_getAvailableTransportOptions(transportConfig, &availableOptions);
+    const auto availableOptionsPtr = daq::DictPtr<daq::IString, daq::ITransportOption>::Adopt((daq::IDict*) availableOptions);
+    ASSERT_EQ(availableOptionsPtr, transportConfigPtr.getAvailableTransportOptions());
+
+    const daq::StringPtr optionId = "tls";
+    ASSERT_EQ(daqAddTransportConfig_setTransportOption(transportConfig, (daqString*) optionId.getObject()), DAQ_SUCCESS);
+    daqTransportOption* option = nullptr;
+    daqAddTransportConfig_getTransportOption(transportConfig, &option);
+    const auto optionPtr = daq::TransportOptionPtr::Adopt((daq::ITransportOption*) option);
+    ASSERT_EQ(optionPtr.getId(), optionId);
+    ASSERT_EQ(optionPtr, transportConfigPtr.getTransportOption());
+
+    ASSERT_EQ(daqAddTransportConfig_setPort(transportConfig, 7500), DAQ_SUCCESS);
+    daqInt port = 0;
+    daqAddTransportConfig_getPort(transportConfig, &port);
+    ASSERT_EQ(port, 7500);
+    ASSERT_EQ(port, transportConfigPtr.getPort());
+}
+
+TEST_F(COpendaqDeviceTest, AddStreamingConfigTransportConfig)
+{
+    const auto options =
+        daq::Dict<daq::IString, daq::ITransportOption>({{"tls", daq::TransportOptionBuilder("tls").setPort(7422).build()}});
+    const auto streamingType =
+        daq::StreamingTypeBuilder().setId("str").setConnectionStringPrefix("str").setAvailableTransportOptions(options).build();
+    const auto configPtr = daq::AddStreamingConfig(streamingType);
+
+    daqAddTransportConfig* transportConfig = nullptr;
+    daqAddStreamingConfig_getTransportConfig((daqAddStreamingConfig*) configPtr.getObject(), &transportConfig);
+    ASSERT_EQ(daq::AddTransportConfigPtr::Adopt((daq::IAddTransportConfig*) transportConfig), configPtr.getTransportConfig());
+}
+
+TEST_F(COpendaqDeviceTest, AddStreamingConfigConnectionString)
+{
+    const auto streamingType = daq::StreamingTypeBuilder().setId("str").setConnectionStringPrefix("str").build();
+    const auto configPtr = daq::AddStreamingConfig(streamingType, nullptr, "str://host");
+
+    daqString* connectionString = nullptr;
+    daqAddStreamingConfig_getConnectionString((daqAddStreamingConfig*) configPtr.getObject(), &connectionString);
+    ASSERT_EQ(daq::StringPtr::Adopt((daq::IString*) connectionString), configPtr.getConnectionString());
 }
 
 TEST_F(COpendaqDeviceTest, CreateAddDeviceConfig)
@@ -403,57 +473,4 @@ TEST_F(COpendaqDeviceTest, ServerCapabilityTransportOptions)
     daqServerCapability_getAvailableTransportOptions(readable, &capabilityOptions);
     ASSERT_EQ(TransportOptionsPtr::Adopt((daq::IDict*) capabilityOptions).getKeyList(),
               daq::List<daq::IString>("tls", "plain"));
-}
-
-TEST_F(COpendaqDeviceTest, AddConfigTransportOption)
-{
-    const auto options = daq::Dict<daq::IString, daq::ITransportOption>(
-        {{"tls", daq::TransportOptionBuilder("tls").setPort(7422).build()}, {"plain", daq::TransportOptionBuilder("plain").setPort(7420).build()}});
-    // The module declares the selection in the type config
-    auto typeConfig = daq::PropertyObject();
-    typeConfig.addProperty(daq::StringProperty(daq::TransportOptionConfigProperty, "tls"));
-    typeConfig.addProperty(daq::IntProperty(daq::PortConfigProperty, 7422));
-    const auto deviceType = daq::DeviceTypeBuilder()
-                                .setId("dev")
-                                .setConnectionStringPrefix("dev")
-                                .setDeviceKind(daq::DeviceKind::Mirrored)
-                                .setDefaultConfig(typeConfig)
-                                .setAvailableTransportOptions(options)
-                                .build();
-    const auto streamingType = daq::StreamingTypeBuilder()
-                                   .setId("str")
-                                   .setConnectionStringPrefix("str")
-                                   .setDefaultConfig(typeConfig)
-                                   .setAvailableTransportOptions(options)
-                                   .build();
-    const auto configPtr =
-        daq::AddDeviceConfig(deviceType, daq::Dict<daq::IString, daq::IStreamingType>({{"str", streamingType}}), nullptr, True);
-    auto* config = (daqAddDeviceConfig*) configPtr.getObject();
-
-    daqDict* configOptions = nullptr;
-    daqAddDeviceConfig_getAvailableTransportOptions(config, &configOptions);
-    ASSERT_EQ(TransportOptionsPtr::Adopt((daq::IDict*) configOptions).getCount(), 2u);
-
-    const daq::StringPtr plain = "plain";
-    ASSERT_EQ(daqAddDeviceConfig_setTransportOption(config, (daqString*) plain.getObject()), DAQ_SUCCESS);
-    daqTransportOption* selected = nullptr;
-    daqAddDeviceConfig_getTransportOption(config, &selected);
-    ASSERT_EQ(daq::TransportOptionPtr::Adopt((daq::ITransportOption*) selected).getId(), "plain");
-
-    daqInt port = 0;
-    daqAddDeviceConfig_getPort(config, &port);
-    ASSERT_EQ(port, 7420);
-    ASSERT_EQ(daqAddDeviceConfig_setPort(config, 7500), DAQ_SUCCESS);
-    daqAddDeviceConfig_getPort(config, &port);
-    ASSERT_EQ(port, 7500);
-
-    auto* streamingConfig = (daqAddStreamingConfig*) configPtr.getStreamingOptions().getAvailableStreamingConfigs().get("str").getObject();
-    daqAddStreamingConfig_getAvailableTransportOptions(streamingConfig, &configOptions);
-    ASSERT_EQ(TransportOptionsPtr::Adopt((daq::IDict*) configOptions).getCount(), 2u);
-    ASSERT_EQ(daqAddStreamingConfig_setTransportOption(streamingConfig, (daqString*) plain.getObject()), DAQ_SUCCESS);
-    daqAddStreamingConfig_getTransportOption(streamingConfig, &selected);
-    ASSERT_EQ(daq::TransportOptionPtr::Adopt((daq::ITransportOption*) selected).getId(), "plain");
-    ASSERT_EQ(daqAddStreamingConfig_setPort(streamingConfig, 7600), DAQ_SUCCESS);
-    daqAddStreamingConfig_getPort(streamingConfig, &port);
-    ASSERT_EQ(port, 7600);
 }

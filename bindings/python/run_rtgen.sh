@@ -111,6 +111,7 @@ run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device      
 run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device           device_type
 run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device           add_device_config
 run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device           add_streaming_options
+run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device           add_transport_config
 run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device           add_streaming_config
 run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device           address_info
 run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device           address_info_builder

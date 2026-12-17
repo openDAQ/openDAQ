@@ -37,7 +37,7 @@ DictPtr<Int, IString> streamingTopologyNames()
 }
 
 AddStreamingOptionsImpl::AddStreamingOptionsImpl(const DictPtr<IString, IStreamingType>& streamingTypes,
-                                                 const TransportOptions& transportOptions)
+                                                 const ListPtr<IServerCapability>& capabilities)
     : Super()
 {
     const auto listedTypes = streamingTypes.assigned() ? streamingTypes : Dict<IString, IStreamingType>();
@@ -65,8 +65,7 @@ AddStreamingOptionsImpl::AddStreamingOptionsImpl(const DictPtr<IString, IStreami
 
     for (const auto& [typeId, streamingType] : listedTypes)
     {
-        const auto config =
-            createWithImplementation<IAddStreamingConfig, AddStreamingConfigImpl>(streamingType, transportOptions(streamingType));
+        const auto config = createWithImplementation<IAddStreamingConfig, AddStreamingConfigImpl>(streamingType, capabilities);
         const auto visible = EvalValue(fmt::format("${} == '{}'", add_streaming_options::StreamingType, typeId));
         Super::addProperty(ObjectPropertyBuilder(typeId, config).setVisible(visible).build());
     }

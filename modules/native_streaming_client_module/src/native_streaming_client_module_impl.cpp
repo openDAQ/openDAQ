@@ -15,7 +15,6 @@
 #include <boost/uuid/uuid_io.hpp>
 #include <config_protocol/config_protocol_client.h>
 #include <opendaq/address_info_factory.h>
-#include <opendaq/transport_selection_utils.h>
 #include <opendaq/client_type.h>
 #include <opendaq/thread_name.h>
 #include <native_streaming_protocol/native_streaming_transport_options.h>
@@ -29,6 +28,9 @@ using namespace config_protocol;
 namespace
 {
 
+constexpr const char* TransportOptionConfigProperty = "TransportOption";
+constexpr const char* PortConfigProperty = "Port";
+
 TransportOptionPtr SelectedTransportOption(const PropertyObjectPtr& config)
 {
     const auto options = DefaultNativeTransportOptions();
@@ -37,6 +39,18 @@ TransportOptionPtr SelectedTransportOption(const PropertyObjectPtr& config)
         DAQ_THROW_EXCEPTION(NotFoundException, "The native client has no transport option \"{}\"", id);
 
     return options.get(id);
+}
+
+// A Port changed in the config comes first.
+// The port of the connection string counts only for the default option, whose port the string names.
+Int ConnectionPort(const StringPtr& connectionString, const PropertyObjectPtr& config, const TransportOptionPtr& option)
+{
+    const Int configPort = config.getPropertyValue(PortConfigProperty);
+    if (configPort != DEFAULT_PORT)
+        return configPort;
+    if (option.getId() == CONST_NATIVE_TRANSPORT_WS)
+        return std::stoi(ConnectionStringUtils::GetPort(connectionString).toStdString());
+    return option.getPort();
 }
 
 // True for the options that connect over TLS
@@ -460,8 +474,9 @@ DevicePtr NativeStreamingClientModule::onCreateDevice2(const ComponentPtr& paren
     if (!context.assigned())
         DAQ_THROW_EXCEPTION(InvalidParameterException, "Context is not available.");
 
-    const TransportOptionPtr transportOption = SelectedTransportOption(deviceConfig);
-    const Int port = deviceConfig.getPropertyValue(PortConfigProperty);
+    const TransportOptionPtr passedOption = params.getTransportOption();
+    const TransportOptionPtr transportOption = passedOption.assigned() ? passedOption : SelectedTransportOption(deviceConfig);
+    const Int port = ConnectionPort(connectionString, deviceConfig, transportOption);
 
     const auto host = ConnectionStringUtils::GetHost(connectionString);
     const auto path = ConnectionStringUtils::GetPath(connectionString);
@@ -496,7 +511,7 @@ DevicePtr NativeStreamingClientModule::onCreateDevice2(const ComponentPtr& paren
 
         // Set the connection info for the device, at the port the connection uses, which the device config may have changed
         ServerCapabilityConfigPtr connectionInfo = device.getInfo().getConfigurationConnectionInfo();
-        const StringPtr connectedString = transport_selection::WithConnectionPort(connectionString, port);
+        const StringPtr connectedString = ConnectionStringUtils::ReplacePort(connectionString, port);
 
         const auto addressInfo = AddressInfoBuilder().setAddress(host)
                                      .setReachabilityStatus(AddressReachabilityStatus::Reachable)
@@ -766,8 +781,9 @@ StreamingPtr NativeStreamingClientModule::onCreateStreaming2(const ConnectionPar
 
     PropertyObjectPtr parsedConfig = config.assigned() ? populateDefaultConfig(config, NativeType::streaming) : createConnectionDefaultConfig(NativeType::streaming);
 
-    const TransportOptionPtr transportOption = SelectedTransportOption(parsedConfig);
-    const Int port = parsedConfig.getPropertyValue(PortConfigProperty);
+    const TransportOptionPtr passedOption = params.getTransportOption();
+    const TransportOptionPtr transportOption = passedOption.assigned() ? passedOption : SelectedTransportOption(parsedConfig);
+    const Int port = ConnectionPort(connectionString, parsedConfig, transportOption);
 
     StringPtr host = ConnectionStringUtils::GetHost(connectionString);
     StringPtr path = ConnectionStringUtils::GetPath(connectionString);

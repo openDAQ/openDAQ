@@ -39,7 +39,6 @@
 #include <opendaq/authentication_method_ptr.h>
 #include <opendaq/login_parameters_ptr.h>
 #include <opendaq/authentication_config_ptr.h>
-#include <opendaq/transport_selection_utils.h>
 #include <opendaq/connection_params_factory.h>
 #include <coreobjects/exceptions.h>
 #include <opendaq/component_type_ptr.h>
@@ -434,7 +433,8 @@ public:
      *
      * Calls `onCreateDevice` unless overridden.
      * Throws NotSupportedException when the parameters carry login parameters.
-     * Throws NotSupportedException when they carry a transport option and the config has no TransportOption property.
+     * Throws NotSupportedException when they carry a transport option.
+     * A module whose types list transport options must override it.
      */
     virtual DevicePtr onCreateDevice2(const ComponentPtr& parent, const ConnectionParamsPtr& params)
     {
@@ -517,7 +517,8 @@ public:
      *
      * Calls `onCreateStreaming` unless overridden.
      * Throws NotSupportedException when the parameters carry login parameters.
-     * Throws NotSupportedException when they carry a transport option and the config has no TransportOption property.
+     * Throws NotSupportedException when they carry a transport option.
+     * A module whose types list transport options must override it.
      */
     virtual StreamingPtr onCreateStreaming2(const ConnectionParamsPtr& params)
     {
@@ -734,7 +735,7 @@ private:
         {
             DAQ_THROW_EXCEPTION(NotSupportedException, "The module does not support login parameters");
         }
-        if (params.getTransportOption().assigned() && !transport_selection::HasTransportOptionProperty(params.getConfig()))
+        if (params.getTransportOption().assigned())
         {
             DAQ_THROW_EXCEPTION(NotSupportedException, "The module does not support transport options");
         }

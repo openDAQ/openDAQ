@@ -15,11 +15,13 @@
  */
 #pragma once
 #include <opendaq/add_device_config_ptr.h>
+#include <opendaq/device_info_ptr.h>
 #include <opendaq/device_type_ptr.h>
 #include <opendaq/streaming_type_ptr.h>
 #include <opendaq/server_capability_ptr.h>
 #include <opendaq/logger_component_ptr.h>
 #include <opendaq/add_streaming_config_ptr.h>
+#include <opendaq/authentication_config_ptr.h>
 #include <coreobjects/property_object_ptr.h>
 #include <coretypes/dict_ptr.h>
 
@@ -48,9 +50,9 @@ PUBLIC_EXPORT PropertyObjectPtr createLegacyAddDeviceConfig(const DictPtr<IStrin
  * @param legacyConfig The legacy config
  * @param deviceType The Device type the config is created for
  * @param streamingTypes The loaded Streaming types
- * @param capabilities The server capabilities of the device. May be null.
  * @param scanOnAdd The scan on add setting used when `General` has none
  * @param loggerComponent The logger component that warnings are written to
+ * @param deviceInfo The device info
  * @returns The Add device config
  * @throws InvalidValueException when the Add device config rejects a value of the `Device` or `Streaming` section.
  * @throws NoInterfaceException when a section is not a property object.
@@ -60,19 +62,18 @@ PUBLIC_EXPORT PropertyObjectPtr createLegacyAddDeviceConfig(const DictPtr<IStrin
  * The legacy config has `Device`, `Streaming` and `General` sections, holds the type config and `General` keys itself, or is null.
  * A null legacy config is read as an empty one.
  * Values are copied only for properties that both the legacy section and the type config have.
- * The config lists and selects the transport options as AddDeviceConfig does with the same capabilities.
- * A `TransportOption` or `Port` of `Device.<id>` or `Streaming.<id>` replaces that selection only when it is not the default.
- * A `Port` left at the default is the port of the selected option.
+ * The options of the device info's connection string override the copied values.
  * A missing `General` or `Device.<id>` section is read from the legacy config itself.
  * A missing `Streaming` section lists every loaded Streaming type the Device type can take.
  * A present `Streaming` section lists only those that have an entry in it.
+ * With server capabilities in the device info, only the Streaming types they advertise are listed.
  * A Streaming type with a reserved ID is not listed, and a warning is logged.
  * A missing `General` key takes the default of the legacy `General` section.
  * The `General` keys `Username`, `Password`, `ClientType` and `ExclusiveControlDropOthers` go into the type configs.
  * They replace only values that equal the `General` default.
  * A non-empty `Username` of a type config selects the `UserNamePassword` method of its authentication config, if it has one.
  * The `Username` and `Password` are then supplied as the credential of that method.
- * `PrimaryAddressType` `IPv6` gives IPv6, and any other value gives IPv4.
+ * `PrimaryAddressType` `IPv4` or `IPv6` selects that type, and any other value keeps the Add device config's default.
  * A `PrimaryAddressType` other than `IPv4`, `IPv6` or blank logs a warning.
  *
  * Adapter and Root Device types get no streaming options, and the streaming keys of `General` are ignored.
@@ -85,9 +86,9 @@ PUBLIC_EXPORT PropertyObjectPtr createLegacyAddDeviceConfig(const DictPtr<IStrin
 PUBLIC_EXPORT AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectPtr& legacyConfig,
                                                            const DeviceTypePtr& deviceType,
                                                            const DictPtr<IString, IStreamingType>& streamingTypes,
-                                                           const ListPtr<IServerCapability>& capabilities,
                                                            Bool scanOnAdd,
-                                                           const LoggerComponentPtr& loggerComponent);
+                                                           const LoggerComponentPtr& loggerComponent,
+                                                           const DeviceInfoPtr& deviceInfo = nullptr);
 
 /*!
  * @brief Gets the `ScanOnAdd` value of a legacy config.
@@ -127,10 +128,7 @@ PUBLIC_EXPORT DictPtr<IString, IStreamingType> getLegacyStreamingTypes(const Pro
  * It takes the values of the type's entry in the `Streaming` section, copied as `fromLegacyAddDeviceConfig` copies them.
  * The `General` keys `Username`, `Password`, `ClientType` and `ExclusiveControlDropOthers` go into it as in `fromLegacyAddDeviceConfig`.
  * Without an entry for the type, the type config takes only the `General` keys.
- * The config lists and selects the transport options of the Streaming type as `fromLegacyAddDeviceConfig` does without capabilities.
  * Any other config is taken as the type config, copied, and null gives the default config of the Streaming type.
- * In such a type config, a `TransportOption` or `Port` left at the default of the Streaming type follows the selection
- * as in a translated entry.
  * The `Username` and `Password` of the type config go into the authentication config as in `fromLegacyAddDeviceConfig`.
  */
 PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyObjectPtr& config, const StreamingTypePtr& streamingType);
@@ -145,6 +143,7 @@ PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyO
  * The `Device` section holds a copy of the type config, keyed by the Device type ID.
  * The `Streaming` section holds a copy of each listed streaming config.
  * The copies hold the values of their type configs.
+ * The transport options are left out, as the legacy config has no place for them.
  * The deprecated `Username` and `Password` of a copy instead hold the credential supplied for the selected `UserNamePassword`
  * method of its authentication config, when there is one.
  * The `General` section holds every legacy key.
@@ -160,5 +159,37 @@ PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyO
  * A Mirrored or Unspecified Device type without streaming options turns `AutomaticallyConnectStreaming` off.
  */
 PUBLIC_EXPORT PropertyObjectPtr toLegacyAddDeviceConfig(const AddDeviceConfigPtr& config);
+
+/*!
+ * @brief Checks that an Add device config loses no transport option or streaming port when it is translated into a legacy config.
+ * @param config The Add device config
+ * @throws NotSupportedException when the transport option of the device or of the selected Streaming type isn't the first one of its type.
+ * @throws NotSupportedException when the transport config of the selected Streaming type has another port than its transport option.
+ *
+ * The port of the device isn't checked, as `toLegacyConnectionString` sets it.
+ */
+PUBLIC_EXPORT void checkLegacyTransportOptions(const AddDeviceConfigPtr& config);
+
+/*!
+ * @brief Sets the port of a connection string that is used with a legacy config, as the legacy config has no place for it.
+ * @param config The Add device config that is translated into the legacy config
+ * @param connectionString The connection string
+ * @returns The connection string with the port that the transport config of the device connects at
+ *
+ * A connection string without a port gets none when the port is the one of the type's first transport option.
+ * The options are kept as written.
+ * A connection string is returned unchanged when the device has no transport config, it has a `daq://` address, or it can't be parsed.
+ */
+PUBLIC_EXPORT StringPtr toLegacyConnectionString(const AddDeviceConfigPtr& config, const StringPtr& connectionString);
+
+/*!
+ * @brief Supplies the `Username` and `Password` of a type config as the credential of the `UserNamePassword` method.
+ * @param authenticationConfig The authentication config
+ * @param typeConfig The type config
+ *
+ * The `UserNamePassword` method is then selected.
+ * Nothing changes when the `Username` is empty or the authentication config has no `UserNamePassword` method.
+ */
+PUBLIC_EXPORT void applyLegacyCredentials(const AuthenticationConfigPtr& authenticationConfig, const PropertyObjectPtr& typeConfig);
 
 END_NAMESPACE_OPENDAQ

@@ -84,4 +84,12 @@ void defineIConnectionParams(pybind11::module_ m, PyDaqIntf<daq::IConnectionPara
         },
         py::return_value_policy::take_ownership,
         "Gets the authentication method and the resolved credentials.");
+    cls.def_property_readonly("port_explicit",
+        [](daq::IConnectionParams *object)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::ConnectionParamsPtr::Borrow(object);
+            return objectPtr.getPortExplicit();
+        },
+        "Checks whether the port of the transport option is the explicit port of the transport config.");
 }

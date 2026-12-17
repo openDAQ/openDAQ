@@ -44,12 +44,16 @@ public:
     ErrCode INTERFACE_FUNC setLoginParameters(ILoginParameters* loginParameters) override;
     ErrCode INTERFACE_FUNC getLoginParameters(ILoginParameters** loginParameters) override;
 
+    ErrCode INTERFACE_FUNC setPortExplicit(Bool portExplicit) override;
+    ErrCode INTERFACE_FUNC getPortExplicit(Bool* portExplicit) override;
+
 private:
     ComponentTypePtr componentType;
     StringPtr connectionString;
     PropertyObjectPtr config;
     TransportOptionPtr transportOption;
     LoginParametersPtr loginParameters;
+    Bool portExplicit = False;
 };
 
 END_NAMESPACE_OPENDAQ

@@ -158,6 +158,12 @@ inline TransportOptionPtr ResolveTransportOption(const AddTransportConfigPtr& tr
         findCapabilityWithPrefix(capabilities, typePrefix), getAddressPort(connectionString));
 }
 
+// False when the type has no transport options
+inline bool IsPortExplicit(const AddTransportConfigPtr& transportConfig)
+{
+    return transportConfig.assigned() && transportConfig.asPtr<IAddTransportConfigPrivate>().getPortExplicit();
+}
+
 // The transport option has the port to connect at, and is null when the type has no options.
 // The connection string names that port, unless it names none and the port is the one of the type's first option.
 // It names no port when the option has none. An Unknown address is passed unchanged.
@@ -1097,7 +1103,8 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
                                                         deviceType.getConnectionStringPrefix(),
                                                         capabilities,
                                                         deviceInfo.getConnectionString());
-    const auto paramsBuilder = CreateConnectionParams(connectionStringPtr, deviceType, deviceTypeConfig, transportOption);
+    const auto paramsBuilder = CreateConnectionParams(connectionStringPtr, deviceType, deviceTypeConfig, transportOption)
+                                   .setPortExplicit(IsPortExplicit(addDeviceConfig.getTransportConfig()));
 
     const DevicePtr device = connectDevice(paramsBuilder, parent, deviceType, authenticationConfig, deviceCredentials, remote);
     if (device.assigned())
@@ -1906,7 +1913,8 @@ StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionStr
         try
         {
             const auto paramsBuilder =
-                CreateConnectionParams(streamingConnectionString, streamingType, streamingTypeConfig, transportOption);
+                CreateConnectionParams(streamingConnectionString, streamingType, streamingTypeConfig, transportOption)
+                    .setPortExplicit(IsPortExplicit(addStreamingConfig.getTransportConfig()));
             if (authenticationConfig.assigned())
             {
                 StringPtr manufacturer, serialNumber, model, displayName;

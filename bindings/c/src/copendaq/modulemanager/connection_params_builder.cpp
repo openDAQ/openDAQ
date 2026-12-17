@@ -77,6 +77,16 @@ daqErrCode daqConnectionParamsBuilder_getLoginParameters(daqConnectionParamsBuil
     return reinterpret_cast<daq::IConnectionParamsBuilder*>(self)->getLoginParameters(reinterpret_cast<daq::ILoginParameters**>(loginParameters));
 }
 
+daqErrCode daqConnectionParamsBuilder_setPortExplicit(daqConnectionParamsBuilder* self, daqBool portExplicit)
+{
+    return reinterpret_cast<daq::IConnectionParamsBuilder*>(self)->setPortExplicit(portExplicit);
+}
+
+daqErrCode daqConnectionParamsBuilder_getPortExplicit(daqConnectionParamsBuilder* self, daqBool* portExplicit)
+{
+    return reinterpret_cast<daq::IConnectionParamsBuilder*>(self)->getPortExplicit(portExplicit);
+}
+
 daqErrCode daqConnectionParamsBuilder_createConnectionParamsBuilder(daqConnectionParamsBuilder** obj)
 {
     daq::IConnectionParamsBuilder* ptr = nullptr;

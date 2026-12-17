@@ -52,6 +52,7 @@ public:
     ErrCode INTERFACE_FUNC getPort(Int* port) override;
 
     ErrCode INTERFACE_FUNC resolve(IServerCapability* capability, Int addressPort, ITransportOption** resolved) override;
+    ErrCode INTERFACE_FUNC getPortExplicit(Bool* portExplicit) override;
 
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
 

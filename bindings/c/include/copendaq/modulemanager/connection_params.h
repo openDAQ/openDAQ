@@ -49,6 +49,7 @@ extern "C"
     daqErrCode EXPORTED daqConnectionParams_getConfig(daqConnectionParams* self, daqPropertyObject** config);
     daqErrCode EXPORTED daqConnectionParams_getTransportOption(daqConnectionParams* self, daqTransportOption** transportOption);
     daqErrCode EXPORTED daqConnectionParams_getLoginParameters(daqConnectionParams* self, daqLoginParameters** loginParameters);
+    daqErrCode EXPORTED daqConnectionParams_getPortExplicit(daqConnectionParams* self, daqBool* portExplicit);
 
 #ifdef __cplusplus
 }

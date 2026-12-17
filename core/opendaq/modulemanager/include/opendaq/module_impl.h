@@ -776,6 +776,7 @@ private:
             .setConfig(mergeConfig(params.getConfig(), type))
             .setTransportOption(params.getTransportOption())
             .setLoginParameters(params.getLoginParameters())
+            .setPortExplicit(params.getPortExplicit())
             .build();
     }
 };

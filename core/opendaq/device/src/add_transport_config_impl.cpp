@@ -201,6 +201,20 @@ ErrCode AddTransportConfigImpl::resolve(IServerCapability* capability, Int addre
     });
 }
 
+ErrCode AddTransportConfigImpl::getPortExplicit(Bool* portExplicit)
+{
+    OPENDAQ_PARAM_NOT_NULL(portExplicit);
+
+    return daqTry([&]
+    {
+        auto lock = getRecursiveConfigLock2();
+        BaseObjectPtr port;
+        checkErrorInfoExcept(readLocalValue(add_transport_config::Port, port), OPENDAQ_ERR_NOTFOUND);
+        // A port written as -1 through the property is stored, and is as implicit as a cleared one
+        *portExplicit = port.assigned() && static_cast<Int>(port) != add_transport_config::UnsetPort;
+    });
+}
+
 ErrCode AddTransportConfigImpl::clone(IPropertyObject** cloned)
 {
     OPENDAQ_PARAM_NOT_NULL(cloned);

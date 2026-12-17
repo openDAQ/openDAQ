@@ -25,6 +25,7 @@ ConnectionParamsImpl::ConnectionParamsImpl(IConnectionParamsBuilder* builder)
     config = builderConfig.assigned() ? builderConfig : PropertyObject();
     transportOption = builderPtr.getTransportOption();
     loginParameters = builderPtr.getLoginParameters();
+    portExplicit = builderPtr.getPortExplicit();
 }
 
 ErrCode ConnectionParamsImpl::getComponentType(IComponentType** componentType)
@@ -64,6 +65,14 @@ ErrCode ConnectionParamsImpl::getLoginParameters(ILoginParameters** loginParamet
     OPENDAQ_PARAM_NOT_NULL(loginParameters);
 
     *loginParameters = this->loginParameters.addRefAndReturn();
+    return OPENDAQ_SUCCESS;
+}
+
+ErrCode ConnectionParamsImpl::getPortExplicit(Bool* portExplicit)
+{
+    OPENDAQ_PARAM_NOT_NULL(portExplicit);
+
+    *portExplicit = this->portExplicit;
     return OPENDAQ_SUCCESS;
 }
 

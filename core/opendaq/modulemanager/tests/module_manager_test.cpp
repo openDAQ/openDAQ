@@ -575,6 +575,7 @@ public:
         createdConfigs.pushBack(paramsPtr.getConfig());
         lastLoginParameters = paramsPtr.getLoginParameters();
         lastTransportOption = paramsPtr.getTransportOption();
+        lastPortExplicit = paramsPtr.getPortExplicit();
         if (returnDevices)
             *device = createWithImplementation<IDevice, ScanTestDevice>(NullContext(), nullptr, String("dev")).detach();
         return OPENDAQ_SUCCESS;
@@ -587,6 +588,7 @@ public:
         createdConnectionStrings.pushBack(paramsPtr.getConnectionString());
         createdConfigs.pushBack(paramsPtr.getConfig());
         lastTransportOption = paramsPtr.getTransportOption();
+        lastPortExplicit = paramsPtr.getPortExplicit();
         return OPENDAQ_SUCCESS;
     }
 
@@ -636,6 +638,7 @@ public:
     bool returnDevices = false;
     LoginParametersPtr lastLoginParameters;
     TransportOptionPtr lastTransportOption;
+    Bool lastPortExplicit = False;
 };
 
 class ModuleManagerTypesTest : public ModuleManagerTest
@@ -1411,6 +1414,7 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceAppliesConnectionStringToAddDevic
     ASSERT_EQ(explicitOption.getPort(), 7421);
     ASSERT_EQ(lastConnectionString(), "tlsdev://x:7421");
     ASSERT_EQ(module->lastTransportOption.getPort(), 7421);
+    ASSERT_FALSE(module->lastPortExplicit);
     ASSERT_EQ(addConfig.getConnectionString(), "");
 
     const auto explicitPort = create(deviceInfo("tlsdev://"));
@@ -1419,6 +1423,7 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceAppliesConnectionStringToAddDevic
     ASSERT_EQ(lastConnectionString(), "tlsdev://x:7500");
     ASSERT_EQ(module->lastTransportOption.getId(), "plain");
     ASSERT_EQ(module->lastTransportOption.getPort(), 7500);
+    ASSERT_TRUE(module->lastPortExplicit);
 
     const auto advertised = TransportOptionsById({TestTransportOption("plain", 7420), TestTransportOption("ws-tls", 8421)});
     const auto capability = ServerCapability("tlsdev0", "tlsdev0", cfg)
@@ -1589,6 +1594,13 @@ TEST_F(ModuleManagerAddConfigTest, CreateStreamingConfig)
     ASSERT_EQ(module->createdConnectionStrings[4], "tlsstr://d:7600");
     ASSERT_EQ(module->lastTransportOption.getId(), "plain");
     ASSERT_EQ(module->lastTransportOption.getPort(), 7600);
+    ASSERT_FALSE(module->lastPortExplicit);
+
+    const auto explicitPort = AddStreamingConfig(module->streamingTypes.get("tlsstr"));
+    explicitPort.getTransportConfig().setPort(7700);
+    utils.createStreaming("tlsstr://d", explicitPort, nullptr);
+    ASSERT_EQ(module->lastTransportOption.getPort(), 7700);
+    ASSERT_TRUE(module->lastPortExplicit);
 
     StreamingPtr streaming;
     ASSERT_EQ(utils->createStreaming(&streaming, String("mockstr://a"), addStreamingConfig, nullptr),

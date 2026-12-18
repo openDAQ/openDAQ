@@ -19,11 +19,6 @@ class OutputSignalGraph(ttk.Frame):
     DRAW_MS = 66         # repaint the chart this often
     CANVAS_HEIGHT = 180
 
-    _BG      = '#ffffff'
-    _LINE    = '#1a6dcc'
-    _GRID    = '#e4e4e4'
-    _TEXT    = '#444444'
-    _AXIS    = '#999999'
 
     _AXIS_FONT = ('TkFixedFont', 7)
     _VAL_FONT  = ('TkFixedFont', 10, 'bold')
@@ -100,7 +95,7 @@ class OutputSignalGraph(ttk.Frame):
 
         # Chart canvas
         self._chart = tk.Canvas(
-            self._content_frame, bg=self._BG,
+            self._content_frame, bg=utils.Color.WHITE,
             height=140, highlightthickness=0)
         self._chart.pack(fill=tk.BOTH, expand=True, padx=(2, 0), pady=(4, 6))
 
@@ -296,14 +291,14 @@ class OutputSignalGraph(ttk.Frame):
         self._chart.itemconfig(
             self._xlabel_l,
             font=(*self._AXIS_FONT, 'underline'),
-            fill='#1a6dcc')
+            fill=utils.Color.PLOT_LINE)
 
     def _on_dur_hover_leave(self, event=None):
         self._chart.config(cursor='')
         self._chart.itemconfig(
             self._xlabel_l,
             font=self._AXIS_FONT,
-            fill=self._TEXT)
+            fill=utils.Color.PLOT_TEXT)
 
     def _commit_duration_edit(self, event=None):
         entry = self._dur_edit_entry
@@ -510,39 +505,39 @@ class OutputSignalGraph(ttk.Frame):
         self._hgrid_ids = []
         self._hgrid_label_ids = []
         for _ in range(5):
-            gid = canvas.create_line(0, 0, 0, 0, fill=self._GRID, dash=(2, 6))
+            gid = canvas.create_line(0, 0, 0, 0, fill=utils.Color.PLOT_GRID, dash=(2, 6))
             lid = canvas.create_text(
-                0, 0, text='', fill=self._TEXT, anchor=tk.E, font=self._AXIS_FONT)
+                0, 0, text='', fill=utils.Color.PLOT_TEXT, anchor=tk.E, font=self._AXIS_FONT)
             self._hgrid_ids.append(gid)
             self._hgrid_label_ids.append(lid)
 
         self._vgrid_ids = []
         self._vgrid_label_ids = []
         for _ in range(10):
-            vid = canvas.create_line(0, 0, 0, 0, fill=self._GRID, dash=(2, 6))
+            vid = canvas.create_line(0, 0, 0, 0, fill=utils.Color.PLOT_GRID, dash=(2, 6))
             vlid = canvas.create_text(
-                0, 0, text='', fill=self._TEXT, anchor=tk.N, font=self._AXIS_FONT)
+                0, 0, text='', fill=utils.Color.PLOT_TEXT, anchor=tk.N, font=self._AXIS_FONT)
             self._vgrid_ids.append(vid)
             self._vgrid_label_ids.append(vlid)
 
-        self._yaxis_id = canvas.create_line(0, 0, 0, 0, fill=self._AXIS)
-        self._xaxis_id = canvas.create_line(0, 0, 0, 0, fill=self._AXIS)
+        self._yaxis_id = canvas.create_line(0, 0, 0, 0, fill=utils.Color.PLOT_AXIS)
+        self._xaxis_id = canvas.create_line(0, 0, 0, 0, fill=utils.Color.PLOT_AXIS)
 
         # Grid numbers
         self._xlabel_l = canvas.create_text(
-            0, 0, text='', fill=self._TEXT, anchor=tk.NW, font=self._AXIS_FONT,
+            0, 0, text='', fill=utils.Color.PLOT_TEXT, anchor=tk.NW, font=self._AXIS_FONT,
             tags=('dur_label',))
         canvas.tag_bind('dur_label', '<Double-1>', self._begin_duration_edit)
         canvas.tag_bind('dur_label', '<Enter>', self._on_dur_hover_enter)
         canvas.tag_bind('dur_label', '<Leave>', self._on_dur_hover_leave)
         self._xlabel_r = canvas.create_text(
-            0, 0, text='', fill=self._TEXT, anchor=tk.NE, font=self._AXIS_FONT)
+            0, 0, text='', fill=utils.Color.PLOT_TEXT, anchor=tk.NE, font=self._AXIS_FONT)
 
         self._line_id = canvas.create_line(
-            0, 0, 0, 0, fill=self._LINE, width=1, smooth=False)
+            0, 0, 0, 0, fill=utils.Color.PLOT_LINE, width=1, smooth=False)
 
         self._nodata_id = canvas.create_text(
-            0, 0, text='', fill=self._TEXT, font=('TkDefaultFont', 10),
+            0, 0, text='', fill=utils.Color.PLOT_TEXT, font=('TkDefaultFont', 10),
             state='hidden')
 
         self._chart_ready = True

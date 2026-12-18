@@ -31,7 +31,7 @@ class LogsDialog(Dialog):
         header.pack(fill=tk.X, pady=(0, 6))
 
         footer = ttk.Frame(self)
-        self.status_label = ttk.Label(footer, text='', foreground='gray')
+        self.status_label = ttk.Label(footer, text='', foreground=utils.Color.DIM)
         self.status_label.pack(side=tk.LEFT)
         ttk.Button(footer, text='Close',
                    command=self.close).pack(side=tk.RIGHT)
@@ -51,7 +51,7 @@ class LogsDialog(Dialog):
         text_frame.pack(fill=tk.BOTH, expand=True)
         text.tag_configure('warning', foreground=str(utils.StatusColor.WARNING))
         text.tag_configure('error', foreground=str(utils.StatusColor.ERROR))
-        text.tag_configure('debug', foreground='gray40')
+        text.tag_configure('debug', foreground=utils.Color.LOG_DEBUG)
         self.text = text
 
     def initial_update(self):

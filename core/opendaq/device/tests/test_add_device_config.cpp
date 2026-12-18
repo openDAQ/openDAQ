@@ -399,6 +399,8 @@ TEST_F(AddDeviceConfigTest, StreamingDefaults)
     const auto options = config.getStreamingOptions();
 
     ASSERT_EQ(options.getStreamingTopology(), StreamingTopology::MinConnections);
+    ASSERT_EQ(options.getNestedStreamingReuse(), NestedStreamingReuse::Settings);
+    ASSERT_TRUE(options.getNestedStreamingFallback());
     ASSERT_FALSE(options.getStreamingConfig().assigned());
     ASSERT_EQ(options.getPropertyValue("StreamingType"), "Auto");
     ASSERT_EQ(options.getProperty("StreamingType").getSelectionValues(), List<IString>("None", "Auto", "b", "a"));
@@ -490,7 +492,8 @@ TEST_F(AddDeviceConfigTest, EnumSelectionValues)
 
 TEST_F(AddDeviceConfigTest, ReservedStreamingTypeIdRejected)
 {
-    for (const auto& id : {"", "a.b", "a'b", "StreamingType", "StreamingTopology", "None", "Auto"})
+    for (const auto& id :
+         {"", "a.b", "a'b", "StreamingType", "StreamingTopology", "NestedStreamingReuse", "NestedStreamingFallback", "None", "Auto"})
     {
         const auto streamingTypes = Dict<IString, IStreamingType>({{"a", createStreamingType("a")}, {id, createStreamingType("a")}});
         ASSERT_THROW(AddDeviceConfig(createDeviceType(DeviceKind::Mirrored), streamingTypes, true), InvalidParameterException) << id;
@@ -515,7 +518,8 @@ TEST_F(AddDeviceConfigTest, StreamingOptionsVisibleOnlyForSelectedType)
     ASSERT_EQ(visibleNames(), (std::vector<std::string>{"StreamingType"}));
 
     options.setStreamingType("a");
-    ASSERT_EQ(visibleNames(), (std::vector<std::string>{"StreamingType", "StreamingTopology", "a"}));
+    ASSERT_EQ(visibleNames(),
+              (std::vector<std::string>{"StreamingType", "StreamingTopology", "NestedStreamingReuse", "NestedStreamingFallback", "a"}));
 
     options.setStreamingType("Auto");
     ASSERT_EQ(visibleNames(), (std::vector<std::string>{"StreamingType", "StreamingTopology"}));
@@ -828,6 +832,8 @@ TEST_F(AddDeviceConfigTest, BindSaveForm)
     const auto options = config.getStreamingOptions();
     options.setStreamingType("a");
     options.setStreamingTopology(NonDefaultTopology);
+    options.setNestedStreamingReuse(NestedStreamingReuse::SettingsAndAuthentication);
+    options.setNestedStreamingFallback(false);
     options.getStreamingConfig().getTypeConfig().setPropertyValue("Id", "changed");
 
     const auto deviceType = createDeviceType(DeviceKind::Mirrored, 7000);
@@ -844,6 +850,8 @@ TEST_F(AddDeviceConfigTest, BindSaveForm)
 
     const auto boundOptions = bound.getStreamingOptions();
     ASSERT_EQ(boundOptions.getStreamingTopology(), NonDefaultTopology);
+    ASSERT_EQ(boundOptions.getNestedStreamingReuse(), NestedStreamingReuse::SettingsAndAuthentication);
+    ASSERT_FALSE(boundOptions.getNestedStreamingFallback());
     ASSERT_EQ(boundOptions.getAvailableStreamingConfigs().getKeyList(), List<IString>("a"));
     ASSERT_EQ(boundOptions.getStreamingConfig().getStreamingType().getObject(), streamingTypes.get("a").getObject());
     ASSERT_EQ(boundOptions.getStreamingConfig().getTypeConfig().getPropertyValue("Id"), "changed");

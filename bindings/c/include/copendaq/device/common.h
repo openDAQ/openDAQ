@@ -48,6 +48,13 @@ extern "C"
         daqStreamingTopologyMinConnections
     } daqStreamingTopology;
 
+    typedef enum daqNestedStreamingReuse
+    {
+        daqNestedStreamingReuseDefaults = 0,
+        daqNestedStreamingReuseSettings,
+        daqNestedStreamingReuseSettingsAndAuthentication
+    } daqNestedStreamingReuse;
+
     typedef enum daqDeviceKind
     {
         daqDeviceKindUnspecified = 0,

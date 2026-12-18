@@ -66,12 +66,13 @@ inline bool isPseudoTypeId(const StringPtr& id)
  * Add streaming options can't list a Streaming type with a reserved ID.
  * An empty ID is reserved.
  * An ID that contains `.` or `'` is reserved.
- * `StreamingType`, `StreamingTopology`, `None`, `Auto` and `Inherit` are reserved.
+ * `StreamingType`, `StreamingTopology`, `NestedStreamingReuse`, `NestedStreamingFallback`, `None`, `Auto` and `Inherit` are reserved.
  */
 inline bool isStreamingTypeIdReserved(const StringPtr& id)
 {
     const std::string value = id;
-    return value.empty() || value == "StreamingType" || value == "StreamingTopology" || streaming_selection::isPseudoTypeId(id) ||
+    return value.empty() || value == "StreamingType" || value == "StreamingTopology" || value == "NestedStreamingReuse" ||
+           value == "NestedStreamingFallback" || streaming_selection::isPseudoTypeId(id) ||
            value.find_first_of(".'") != std::string::npos;
 }
 

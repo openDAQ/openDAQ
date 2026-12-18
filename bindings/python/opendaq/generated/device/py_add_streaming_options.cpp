@@ -37,6 +37,11 @@ PyDaqIntf<daq::IAddStreamingOptions, daq::IPropertyObject> declareIAddStreamingO
         .value("MinHops", daq::StreamingTopology::MinHops)
         .value("MinConnections", daq::StreamingTopology::MinConnections);
 
+    py::enum_<daq::NestedStreamingReuse>(m, "NestedStreamingReuse")
+        .value("Defaults", daq::NestedStreamingReuse::Defaults)
+        .value("Settings", daq::NestedStreamingReuse::Settings)
+        .value("SettingsAndAuthentication", daq::NestedStreamingReuse::SettingsAndAuthentication);
+
     return wrapInterface<daq::IAddStreamingOptions, daq::IPropertyObject>(m, "IAddStreamingOptions");
 }
 
@@ -94,4 +99,32 @@ void defineIAddStreamingOptions(pybind11::module_ m, PyDaqIntf<daq::IAddStreamin
             objectPtr.setStreamingTopology(topology);
         },
         "Gets the streaming topology. / Sets the streaming topology.");
+    cls.def_property("nested_streaming_reuse",
+        [](daq::IAddStreamingOptions *object)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::AddStreamingOptionsPtr::Borrow(object);
+            return objectPtr.getNestedStreamingReuse();
+        },
+        [](daq::IAddStreamingOptions *object, daq::NestedStreamingReuse reuse)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::AddStreamingOptionsPtr::Borrow(object);
+            objectPtr.setNestedStreamingReuse(reuse);
+        },
+        "Gets what nested devices reuse of the selected streaming config. / Sets what nested devices reuse of the selected streaming config.");
+    cls.def_property("nested_streaming_fallback",
+        [](daq::IAddStreamingOptions *object)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::AddStreamingOptionsPtr::Borrow(object);
+            return objectPtr.getNestedStreamingFallback();
+        },
+        [](daq::IAddStreamingOptions *object, const bool fallback)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::AddStreamingOptionsPtr::Borrow(object);
+            objectPtr.setNestedStreamingFallback(fallback);
+        },
+        "Gets whether nested devices may connect another Streaming type than the selected one. / Sets whether nested devices may connect another Streaming type than the selected one.");
 }

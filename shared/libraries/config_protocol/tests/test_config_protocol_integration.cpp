@@ -19,6 +19,7 @@
 #include <config_protocol/exceptions.h>
 #include <opendaq/exceptions.h>
 #include <testutils/testutils.h>
+#include <testutils/transport_options.h>
 #include <opendaq/recorder_ptr.h>
 #include <opendaq/module_impl.h>
 #include <opendaq/module_manager_ptr.h>
@@ -26,6 +27,7 @@
 #include <opendaq/device_type_factory.h>
 #include <opendaq/add_component_config_factory.h>
 #include <opendaq/add_device_config_private_ptr.h>
+#include <opendaq/remote_operation_scope.h>
 #include <opendaq/authentication_method_factory.h>
 #include <opendaq/component_type_builder_factory.h>
 #include <opendaq/streaming_type_factory.h>
@@ -189,7 +191,7 @@ public:
 
     static AddDeviceConfigPtr createAddDeviceConfigForPrefix(const StringPtr& prefix)
     {
-        return AddDeviceConfig(DeviceTypeBuilder().setId(prefix).setName(prefix).setConnectionStringPrefix(prefix).build(), nullptr, nullptr, False);
+        return AddDeviceConfig(DeviceTypeBuilder().setId(prefix).setName(prefix).setConnectionStringPrefix(prefix).build(), nullptr, False);
     }
 
     static StringPtr serializeComponent(const ComponentPtr& component)
@@ -297,6 +299,21 @@ public:
     void serverNotificationReady(const PacketBuffer& notificationPacket) const
     {
         client->triggerNotificationPacket(notificationPacket);
+    }
+
+    std::unique_ptr<ConfigProtocolClient<ConfigClientDeviceImpl>> createClient(
+        const std::function<void(const PacketBuffer&)>& onReply = nullptr)
+    {
+        const auto sendRequest = [this, onReply](const PacketBuffer& requestPacket)
+        {
+            auto replyPacket = server->processRequestAndGetReply(requestPacket);
+            if (onReply)
+                onReply(replyPacket);
+            return replyPacket;
+        };
+        const auto sendNoReplyRequest = [](const PacketBuffer& /*requestPacket*/) {};
+        return std::make_unique<ConfigProtocolClient<ConfigClientDeviceImpl>>(
+            NullContext(), sendRequest, sendNoReplyRequest, nullptr, nullptr, nullptr);
     }
 
 protected:
@@ -1306,6 +1323,83 @@ TEST_F(ConfigProtocolIntegrationTest, AddDeviceResolvesDaqConnectionStringOnOldS
     ASSERT_EQ(mock->lastAddDeviceConnectionString, "mock://test?Opt=1");
 }
 
+TEST_F(ConfigProtocolIntegrationTest, AddDeviceRejectsSecondConnectionStringOnOldServer)
+{
+    connectClient(26);
+
+    const auto config = createAddDeviceConfigForPrefix("daqmockx");
+    config.asPtr<IAddDeviceConfigPrivate>().setConnectionString("daqmockx://test");
+    ASSERT_THROW(clientDevice.addDevice("mock://test", config), InvalidParameterException);
+}
+
+TEST_F(ConfigProtocolIntegrationTest, AddDeviceRejectsTransportConfigWithoutLegacyFormOnOldServer)
+{
+    const auto transportOptions = TransportOptionsById({TestTransportOption("plain", 7420), TestTransportOption("tls", 7421)});
+    const auto deviceType = DeviceTypeBuilder()
+                                .setId("mock_transport_device")
+                                .setName("mock_transport_device")
+                                .setConnectionStringPrefix("mock")
+                                .setDeviceKind(DeviceKind::Mirrored)
+                                .setAvailableTransportOptions(transportOptions)
+                                .build();
+    const auto streamingType = StreamingTypeBuilder()
+                                   .setId("mock_transport_streaming")
+                                   .setName("mock_transport_streaming")
+                                   .setConnectionStringPrefix("mock_streaming")
+                                   .setAvailableTransportOptions(transportOptions)
+                                   .build();
+    const auto config = AddDeviceConfig(deviceType, Dict<IString, IStreamingType>({{streamingType.getId(), streamingType}}), False);
+    const auto transportConfig = config.getTransportConfig();
+    const auto streamingOptions = config.getStreamingOptions();
+
+    const auto mock = dynamic_cast<test_utils::MockDevice2Impl*>(serverDevice.getObject());
+    connectClient(26);
+
+    transportConfig.setTransportOption("tls");
+    ASSERT_THROW(clientDevice.addDevice("mock://host", config), NotSupportedException);
+
+    transportConfig.setTransportOption("plain");
+    streamingOptions.setStreamingType(streamingType.getId());
+    const auto streamingTransportConfig = streamingOptions.getStreamingConfig().getTransportConfig();
+    streamingTransportConfig.setTransportOption("tls");
+    ASSERT_THROW(clientDevice.addDevice("mock://host", config), NotSupportedException);
+
+    streamingTransportConfig.setTransportOption("plain");
+    streamingTransportConfig.setPort(7500);
+    ASSERT_THROW(clientDevice.addDevice("mock://host", config), NotSupportedException);
+    ASSERT_FALSE(mock->lastAddDeviceConnectionString.assigned());
+
+    streamingOptions.setStreamingType("Auto");
+    ASSERT_THROW(clientDevice.addDevice("mock://host", config), NotFoundException);
+    ASSERT_TRUE(mock->lastAddDeviceConnectionString.assigned());
+}
+
+TEST_F(ConfigProtocolIntegrationTest, AddDeviceSendsPortInConnectionStringToOldServer)
+{
+    const auto deviceType = DeviceTypeBuilder()
+                                .setId("mock_transport_device")
+                                .setName("mock_transport_device")
+                                .setConnectionStringPrefix("daqmockx")
+                                .setAvailableTransportOptions(TransportOptionsById({TestTransportOption("plain", 7420)}))
+                                .build();
+    const auto config = AddDeviceConfig(deviceType, nullptr, False);
+    const auto mock = dynamic_cast<test_utils::MockDevice2Impl*>(serverDevice.getObject());
+    connectClient(26);
+
+    ASSERT_THROW(clientDevice.addDevice("mock://host:9000/path?Opt='1'", config), NotFoundException);
+    ASSERT_EQ(mock->lastAddDeviceConnectionString, "mock://host:9000/path?Opt='1'");
+    ASSERT_THROW(clientDevice.addDevice("mock://host", config), NotFoundException);
+    ASSERT_EQ(mock->lastAddDeviceConnectionString, "mock://host");
+
+    config.getTransportConfig().setPort(7420);
+    ASSERT_THROW(clientDevice.addDevice("mock://host:9000/path?Opt='1'", config), NotFoundException);
+    ASSERT_EQ(mock->lastAddDeviceConnectionString, "mock://host:7420/path?Opt='1'");
+
+    config.getTransportConfig().setPort(7500);
+    ASSERT_THROW(clientDevice.addDevice("daq://Testing_smart?Opt='1'", config), NotFoundException);
+    ASSERT_EQ(mock->lastAddDeviceConnectionString, "mock://test:7500?Opt='1'");
+}
+
 TEST_F(ConfigProtocolIntegrationTest, AddDevicesResolvesDaqConnectionStringsOnOldServer)
 {
     connectClient(26);
@@ -1433,7 +1527,7 @@ TEST_F(ConfigProtocolIntegrationTest, ClientDeviceHasAddDeviceConfigOfServerDevi
     const auto s1 = StreamingTypeBuilder().setId("s1").setName("s1").setConnectionStringPrefix("s1").build();
     const auto s2 = StreamingTypeBuilder().setId("s2").setName("s2").setConnectionStringPrefix("s2").build();
     const auto streamingTypes = Dict<IString, IStreamingType>({{"s1", s1}, {"s2", s2}});
-    const auto addConfig = AddDeviceConfig(deviceType, streamingTypes, nullptr, False);
+    const auto addConfig = AddDeviceConfig(deviceType, streamingTypes, False);
     addConfig.getStreamingOptions().setStreamingType("s1");
 
     const auto serverSubDevice = serverDevice.getDevices()[0];
@@ -1457,13 +1551,13 @@ TEST_F(ConfigProtocolIntegrationTest, AddDeviceConfigOfNewerServerSurvivesRoundT
 
     const auto config = clientNewer.createAddDeviceConfig(createMirroredDeviceInfo(), "daqmirrored");
     const auto options = config.getStreamingOptions();
-    ASSERT_EQ(options.asPtr<IPropertyObject>().getProperty("StreamingType").getSelectionValues(),
+    ASSERT_EQ(options.getProperty("StreamingType").getSelectionValues(),
               List<IString>("None", "mock_streaming_c", "mock_streaming_b", "new_streaming"));
     ASSERT_EQ(options.getStreamingType(), "new_streaming");
     ASSERT_FALSE(options.getStreamingConfig().assigned());
     options.setStreamingType("mock_streaming_b");
     config.getTypeConfig().setPropertyValue("Host", "remote");
-    clientNewer.addDevice("daqmirrored://device", config);
+    clientNewer.addDevice("", config);
 
     const AddDeviceConfigPtr uploaded = serverNewer->uploadedConfig;
     expectNewerServerConfig(uploaded);
@@ -1509,7 +1603,7 @@ static AddDeviceConfigPtr createUserNamePasswordConfig()
                                    .setDefaultConfig(createLegacyCredentialsTypeConfig())
                                    .addAuthenticationMethod(StandardUserNamePasswordAuthenticationMethod())
                                    .build();
-    const auto config = AddDeviceConfig(deviceType, Dict<IString, IStreamingType>({{"mock_auth_streaming", streamingType}}), nullptr, False);
+    const auto config = AddDeviceConfig(deviceType, Dict<IString, IStreamingType>({{"mock_auth_streaming", streamingType}}), False);
     config.getStreamingOptions().setStreamingType("mock_auth_streaming");
     return config;
 }
@@ -1544,14 +1638,17 @@ TEST_F(ConfigProtocolIntegrationTest, AddDeviceSendsSuppliedCredentials)
               streamingCredential());
 }
 
-TEST_F(ConfigProtocolIntegrationTest, AddDeviceMarksConfigRemote)
+TEST_F(ConfigProtocolIntegrationTest, RemoteCallIsMarkedRemote)
 {
-    const auto mock = dynamic_cast<test_utils::MockDevice2Impl*>(serverDevice.getObject());
+    std::vector<bool> remoteWrites;
+    serverDevice.addProperty(IntProperty("Written", 0));
+    serverDevice.getOnPropertyValueWrite("Written") +=
+        [&remoteWrites](PropertyObjectPtr&, PropertyValueEventArgsPtr&) { remoteWrites.push_back(RemoteOperationScope::IsRemote()); };
 
-    clientDevice.addDevice("mock://test", createUserNamePasswordConfig());
+    clientDevice.setPropertyValue("Written", 1);
+    serverDevice.setPropertyValue("Written", 2);
 
-    const AddDeviceConfigPtr uploadedConfig = mock->lastAddDeviceConfig;
-    ASSERT_TRUE(uploadedConfig.asPtr<IAddDeviceConfigPrivate>().getRemote());
+    ASSERT_EQ(remoteWrites, (std::vector<bool>{true, false}));
 }
 
 // The server rejects a credential with a file path
@@ -1565,7 +1662,7 @@ TEST_F(ConfigProtocolIntegrationTest, AddDeviceWithFilePathCredentialThrows)
                                 .setConnectionStringPrefix("daqmockkey")
                                 .addAuthenticationMethod(StandardPrivateKeyFileAuthenticationMethod())
                                 .build();
-    const auto config = AddDeviceConfig(deviceType, nullptr, nullptr, False);
+    const auto config = AddDeviceConfig(deviceType, nullptr, False);
     config.getAuthenticationConfig().setSuppliedCredential(Dict<IString, IString>({{"PrivateKeyFilePath", "client.pem"}}));
 
     ASSERT_THROW(clientDevice.addDevice("mock://test", config), NotSupportedException);
@@ -1679,13 +1776,7 @@ TEST_F(ConfigProtocolIntegrationTest, ComponentTypesCarriedWithoutDefaultConfig)
 
     // The carried module info is kept; the serialized module version does not replace it with a placeholder.
     serverFbType.asPtr<IComponentTypePrivate>()->setModuleInfo(ModuleInfo(VersionInfo(1, 2, 3), "ServerModule", "server_module"));
-    auto secondClient = std::make_unique<ConfigProtocolClient<ConfigClientDeviceImpl>>(
-        NullContext(),
-        [this](const PacketBuffer& requestPacket) { return server->processRequestAndGetReply(requestPacket); },
-        [](const PacketBuffer& /*requestPacket*/) {},
-        nullptr,
-        nullptr,
-        nullptr);
+    auto secondClient = createClient();
     const auto secondClientFbType = secondClient->connect().getDevices()[0].getFunctionBlocks()[0].getFunctionBlockType();
     ASSERT_EQ(secondClientFbType.getModuleInfo().getName(), "ServerModule");
     ASSERT_EQ(secondClientFbType.getModuleInfo().getId(), "server_module");
@@ -1765,17 +1856,34 @@ TEST_F(ConfigProtocolIntegrationTest, ServerFunctionBlockAddedOnServerSide)
 
 TEST_F(ConfigProtocolIntegrationTest, ServerFunctionBlocksNeedProtocolVersion26)
 {
-    auto oldClient = std::make_unique<ConfigProtocolClient<ConfigClientDeviceImpl>>(
-        NullContext(),
-        [this](const PacketBuffer& requestPacket) { return server->processRequestAndGetReply(requestPacket); },
-        [](const PacketBuffer& /*requestPacket*/) {},
-        nullptr,
-        nullptr,
-        nullptr);
+    auto oldClient = createClient();
     const auto oldClientDevice = oldClient->connect(nullptr, 25);
     const auto oldClientSrv = oldClientDevice.getServers()[0];
 
     ASSERT_EQ(oldClientSrv.getAvailableFunctionBlockTypes().getCount(), 0u);
     ASSERT_THROW(oldClientSrv.addFunctionBlock("mockfb1"), ServerVersionTooLowException);
     ASSERT_EQ(serverDevice.getServers()[0].getFunctionBlocks().getCount(), 0u);
+}
+
+TEST_F(ConfigProtocolIntegrationTest, ServerWritesOnlyDeviceInfoKeyBelowProtocolVersion26)
+{
+    const auto serverReplies = [this](uint16_t protocolVersion)
+    {
+        std::string replies;
+        const auto onReply = [&replies](const PacketBuffer& replyPacket)
+        {
+            if (replyPacket.getPacketType() == config_protocol::PacketType::Rpc)
+                replies += replyPacket.parseRpcRequestOrReply().toStdString();
+        };
+        createClient(onReply)->connect(nullptr, protocolVersion);
+        return replies;
+    };
+
+    const auto oldReplies = serverReplies(24);
+    ASSERT_THAT(oldReplies, HasSubstr("\"deviceInfo\":"));
+    ASSERT_THAT(oldReplies, Not(HasSubstr("DaqDeviceInfo")));
+
+    const auto newReplies = serverReplies(26);
+    ASSERT_THAT(newReplies, Not(HasSubstr("\"deviceInfo\":")));
+    ASSERT_THAT(newReplies, HasSubstr("DaqDeviceInfo"));
 }

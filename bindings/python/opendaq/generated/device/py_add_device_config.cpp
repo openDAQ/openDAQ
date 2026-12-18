@@ -31,12 +31,12 @@
 #include "py_core_types/py_converter.h"
 #include "py_core_objects/py_variant_extractor.h"
 
-PyDaqIntf<daq::IAddDeviceConfig, daq::IBaseObject> declareIAddDeviceConfig(pybind11::module_ m)
+PyDaqIntf<daq::IAddDeviceConfig, daq::IPropertyObject> declareIAddDeviceConfig(pybind11::module_ m)
 {
-    return wrapInterface<daq::IAddDeviceConfig, daq::IBaseObject>(m, "IAddDeviceConfig");
+    return wrapInterface<daq::IAddDeviceConfig, daq::IPropertyObject>(m, "IAddDeviceConfig");
 }
 
-void defineIAddDeviceConfig(pybind11::module_ m, PyDaqIntf<daq::IAddDeviceConfig, daq::IBaseObject> cls)
+void defineIAddDeviceConfig(pybind11::module_ m, PyDaqIntf<daq::IAddDeviceConfig, daq::IPropertyObject> cls)
 {
     cls.doc() = "The configuration used when adding a device of a Device type.";
 
@@ -49,6 +49,14 @@ void defineIAddDeviceConfig(pybind11::module_ m, PyDaqIntf<daq::IAddDeviceConfig
         },
         py::return_value_policy::take_ownership,
         "Gets the Device type the config is created for.");
+    cls.def_property_readonly("connection_string",
+        [](daq::IAddDeviceConfig *object)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::AddDeviceConfigPtr::Borrow(object);
+            return objectPtr.getConnectionString().toStdString();
+        },
+        "Gets the connection string of the device the config is created for.");
     cls.def_property_readonly("type_config",
         [](daq::IAddDeviceConfig *object)
         {
@@ -104,42 +112,13 @@ void defineIAddDeviceConfig(pybind11::module_ m, PyDaqIntf<daq::IAddDeviceConfig
         },
         py::return_value_policy::take_ownership,
         "Gets the authentication config used when adding the device.");
-    cls.def_property_readonly("available_transport_options",
+    cls.def_property_readonly("transport_config",
         [](daq::IAddDeviceConfig *object)
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AddDeviceConfigPtr::Borrow(object);
-            return objectPtr.getAvailableTransportOptions().detach();
+            return objectPtr.getTransportConfig().detach();
         },
         py::return_value_policy::take_ownership,
-        "Gets the transport options the device can be added over.");
-    cls.def_property("transport_option",
-        [](daq::IAddDeviceConfig *object)
-        {
-            py::gil_scoped_release release;
-            const auto objectPtr = daq::AddDeviceConfigPtr::Borrow(object);
-            return objectPtr.getTransportOption().detach();
-        },
-        [](daq::IAddDeviceConfig *object, std::variant<daq::IString*, py::str, daq::IEvalValue*>& id)
-        {
-            py::gil_scoped_release release;
-            const auto objectPtr = daq::AddDeviceConfigPtr::Borrow(object);
-            objectPtr.setTransportOption(getVariantValue<daq::IString*>(id));
-        },
-        py::return_value_policy::take_ownership,
-        "Gets the selected transport option. / Selects the transport option the device is added over.");
-    cls.def_property("port",
-        [](daq::IAddDeviceConfig *object)
-        {
-            py::gil_scoped_release release;
-            const auto objectPtr = daq::AddDeviceConfigPtr::Borrow(object);
-            return objectPtr.getPort();
-        },
-        [](daq::IAddDeviceConfig *object, daq::Int port)
-        {
-            py::gil_scoped_release release;
-            const auto objectPtr = daq::AddDeviceConfigPtr::Borrow(object);
-            objectPtr.setPort(port);
-        },
-        "Gets the port the device is added on. / Sets the port the device is added on.");
+        "Gets the transport config used when adding the device.");
 }

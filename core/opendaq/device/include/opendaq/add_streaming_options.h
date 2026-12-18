@@ -38,10 +38,27 @@ enum class StreamingTopology : EnumType
     MinConnections
 };
 
+/*!
+ * @brief What nested devices reuse of the selected streaming config.
+ *
+ * A nested device connects the selected Streaming type with the default config of that type and the reused parts.
+ * With `Settings`, a nested device that does not offer the transport option connects over its own.
+ * With `SettingsAndAuthentication` the transport option is required, so credentials are sent over no other option.
+ * The connection string and the port of the transport config are never reused.
+ * The deprecated `Port` of the type config is a type config value and is reused.
+ */
+enum class NestedStreamingReuse : EnumType
+{
+    Defaults = 0,              ///< Nothing
+    Settings,                  ///< The type config values and the transport option
+    SettingsAndAuthentication  ///< The settings, the authentication method and the credentials
+};
+
 /*#
  * [templated(defaultAliasName: AddStreamingOptionsPtr)]
  * [interfaceSmartPtr(IAddStreamingOptions, GenericAddStreamingOptionsPtr)]
  * [interfaceLibrary(IPropertyObject, "coreobjects")]
+ * [interfaceSmartPtr(IPropertyObject, GenericPropertyObjectPtr, "<coreobjects/property_object_ptr.h>")]
  */
 
 /*!
@@ -50,30 +67,36 @@ enum class StreamingTopology : EnumType
  * Lists one streaming config per offered Streaming type as a child object named by the Streaming type ID.
  * Only the selected config is visible.
  * `StreamingTopology` is visible only while `None` is not selected.
- * The `StreamingType` selection holds `None` and `Auto` followed by the IDs of the listed Streaming types.
- * `Auto` is selected by default, and selects the Streaming type automatically at connection time.
+ * `NestedStreamingReuse` and `NestedStreamingFallback` are visible only while a Streaming type or `Inherit` is selected.
+ * The `StreamingType` selection holds `None`, `Auto` and `Inherit`, followed by the IDs of the listed Streaming types.
+ * `Inherit` is offered only if a listed Streaming type is linked to the Device type. It is then the default.
+ * `Inherit` connects the linked Streaming type with the type config, transport option, authentication and credentials of the device.
+ * If that fails, the other advertised Streaming types are tried with their default configs.
+ * `Auto` is the default otherwise. It tries the advertised Streaming types with their default configs.
+ * `NestedStreamingReuse` selects what nested devices reuse of the selected or inherited config.
+ * `NestedStreamingFallback` selects whether nested devices may connect another Streaming type than the selected one.
  * A device is added without streaming while `None` is selected.
- * No config is visible while `Auto` is selected.
+ * No config is visible while `Auto` or `Inherit` is selected.
  * `getStreamingType` returns null instead of `None`.
  * The listed configs are created with the options and never removed or replaced.
  * A Streaming type with a reserved ID can't be listed (see `isStreamingTypeIdReserved`).
  */
-DECLARE_OPENDAQ_INTERFACE(IAddStreamingOptions, IBaseObject)
+DECLARE_OPENDAQ_INTERFACE(IAddStreamingOptions, IPropertyObject)
 {
     // [templateType(configs, IString, IAddStreamingConfig)]
     /*!
      * @brief Gets the listed streaming configs.
      * @param[out] configs The streaming configs keyed by Streaming type ID
      *
-     * `None` and `Auto` are not included.
+     * `None`, `Auto` and `Inherit` are not included.
      * A Streaming type offered without a config maps to null.
-     * The configs are ignored while `Auto` is selected.
+     * The configs are ignored while `Auto` or `Inherit` is selected.
      */
     virtual ErrCode INTERFACE_FUNC getAvailableStreamingConfigs(IDict** configs) = 0;
 
     /*!
      * @brief Gets the ID of the selected Streaming type.
-     * @param[out] typeId The Streaming type ID, `Auto`, or null when none is selected
+     * @param[out] typeId The Streaming type ID, `Auto`, `Inherit`, or null when none is selected
      */
     virtual ErrCode INTERFACE_FUNC getStreamingType(IString** typeId) = 0;
 
@@ -89,7 +112,7 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingOptions, IBaseObject)
 
     /*!
      * @brief Gets the selected streaming config.
-     * @param[out] config The streaming config, or null when none or `Auto` is selected or the selection has no config
+     * @param[out] config The streaming config, or null when none, `Auto` or `Inherit` is selected or the selection has no config
      */
     virtual ErrCode INTERFACE_FUNC getStreamingConfig(IAddStreamingConfig** config) = 0;
 
@@ -106,6 +129,42 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingOptions, IBaseObject)
      * @param topology The streaming topology
      */
     virtual ErrCode INTERFACE_FUNC setStreamingTopology(StreamingTopology topology) = 0;
+
+    /*!
+     * @brief Gets what nested devices reuse of the selected streaming config.
+     * @param[out] reuse The reused parts
+     *
+     * Settings by default.
+     */
+    virtual ErrCode INTERFACE_FUNC getNestedStreamingReuse(NestedStreamingReuse* reuse) = 0;
+
+    /*!
+     * @brief Sets what nested devices reuse of the selected streaming config.
+     * @param reuse The reused parts
+     *
+     * SettingsAndAuthentication sends the credentials to every nested device that connects the selected Streaming type.
+     * The setting has no effect while `None` or `Auto` is selected.
+     */
+    virtual ErrCode INTERFACE_FUNC setNestedStreamingReuse(NestedStreamingReuse reuse) = 0;
+
+    /*!
+     * @brief Gets whether nested devices may connect another Streaming type than the selected one.
+     * @param[out] fallback True if nested devices may connect another Streaming type
+     *
+     * True by default.
+     */
+    virtual ErrCode INTERFACE_FUNC getNestedStreamingFallback(Bool* fallback) = 0;
+
+    /*!
+     * @brief Sets whether nested devices may connect another Streaming type than the selected one.
+     * @param fallback True to let nested devices connect another Streaming type
+     *
+     * If true, a nested device that does not advertise the selected Streaming type, or can't connect it,
+     * tries its other Streaming types with their default configs.
+     * If false, such a device gets no streaming connection of its own.
+     * The setting has no effect while `None` or `Auto` is selected.
+     */
+    virtual ErrCode INTERFACE_FUNC setNestedStreamingFallback(Bool fallback) = 0;
 };
 
 /*!@}*/

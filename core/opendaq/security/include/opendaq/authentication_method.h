@@ -18,11 +18,14 @@
 #include <coretypes/baseobject.h>
 #include <coretypes/string_ptr.h>
 #include <coretypes/dictobject.h>
+#include <coreobjects/property_object.h>
 #include <opendaq/credential_field.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
 /*#
+ * [interfaceLibrary(IPropertyObject, "coreobjects")]
+ * [interfaceSmartPtr(IPropertyObject, GenericPropertyObjectPtr, "<coreobjects/property_object_ptr.h>")]
  * [interfaceLibrary(ICredentialField, "opendaq")]
  * [interfaceSmartPtr(ICredentialField, CredentialFieldPtr, "<opendaq/credential_field_ptr.h>")]
  */
@@ -41,7 +44,7 @@ BEGIN_NAMESPACE_OPENDAQ
  * named value expected (e.g. `{"UserName": Text, "Password": Secret}`), in declaration order. Empty for a
  * method that needs no credentials at all - e.g. anonymous access.
  */
-DECLARE_OPENDAQ_INTERFACE(IAuthenticationMethod, IBaseObject)
+DECLARE_OPENDAQ_INTERFACE(IAuthenticationMethod, IPropertyObject)
 {
     /*!
      * @brief Gets the id that uniquely identifies this authentication method, at least within the module

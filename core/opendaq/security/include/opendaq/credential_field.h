@@ -18,6 +18,7 @@
 #include <coretypes/baseobject.h>
 #include <coretypes/string_ptr.h>
 #include <coretypes/dictobject.h>
+#include <coreobjects/property_object.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -31,10 +32,15 @@ enum class CredentialFieldKind : EnumType
     FilePath    ///< A path to a file - e.g. a private key file.
 };
 
+/*#
+ * [interfaceLibrary(IPropertyObject, "coreobjects")]
+ * [interfaceSmartPtr(IPropertyObject, GenericPropertyObjectPtr, "<coreobjects/property_object_ptr.h>")]
+ */
+
 /*!
  * @brief Describes a single named credential field of an `IAuthenticationMethod`.
  */
-DECLARE_OPENDAQ_INTERFACE(ICredentialField, IBaseObject)
+DECLARE_OPENDAQ_INTERFACE(ICredentialField, IPropertyObject)
 {
     /*!
      * @brief Gets the key this field is stored under in the credential - e.g. "Username", "Password",

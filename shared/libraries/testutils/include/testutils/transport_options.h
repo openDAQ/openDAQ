@@ -17,6 +17,8 @@
 #pragma once
 
 #include <coretypes/dictobject_factory.h>
+#include <coretypes/json_serializer_factory.h>
+#include <opendaq/add_transport_config_ptr.h>
 #include <opendaq/transport_option_factory.h>
 #include <initializer_list>
 
@@ -47,6 +49,16 @@ inline DictPtr<IString, ITransportOption> TransportOptionsById(std::initializer_
         dict.set(option.getId(), option);
 
     return dict;
+}
+
+/*!
+ * @brief Tells whether a property of an add transport config is explicit, as the saved form holds only explicit values.
+ */
+inline bool IsExplicit(const AddTransportConfigPtr& config, const std::string& propertyName)
+{
+    const auto serializer = JsonSerializer();
+    config.asPtr<IUpdatable>().serializeForUpdate(serializer);
+    return serializer.getOutput().toStdString().find("\"" + propertyName + "\":") != std::string::npos;
 }
 
 END_NAMESPACE_OPENDAQ

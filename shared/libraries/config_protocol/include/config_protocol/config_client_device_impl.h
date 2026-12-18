@@ -20,6 +20,7 @@
 #include <config_protocol/config_protocol_deserialize_context_impl.h>
 #include <opendaq/component_holder_ptr.h>
 #include <opendaq/address_info_utils.h>
+#include <opendaq/connection_string_config.h>
 #include <opendaq/add_device_config_legacy.h>
 #include <opendaq/exceptions.h>
 
@@ -294,9 +295,14 @@ StringPtr GenericConfigClientDeviceImpl<TDeviceBase>::resolveAddConnectionString
                                                                                  ListPtr<IDeviceInfo>& availableDevices)
 {
     const auto addDeviceConfig = config.asPtrOrNull<IAddDeviceConfig>(true);
-    const std::string connectionStringStr = connectionString;
-    if (this->clientComm->getProtocolVersion() >= 27 || !addDeviceConfig.assigned() || connectionStringStr.rfind("daq://", 0) != 0)
+    if (this->clientComm->getProtocolVersion() >= 27 || !addDeviceConfig.assigned())
         return connectionString;
+
+    checkLegacyTransportOptions(addDeviceConfig);
+
+    const std::string connectionStringStr = selectAddConnectionString(connectionString, addDeviceConfig.getConnectionString());
+    if (connectionStringStr.rfind("daq://", 0) != 0)
+        return toLegacyConnectionString(addDeviceConfig, connectionStringStr);
 
     const auto optionsPos = connectionStringStr.find('?');
     const StringPtr pureConnectionString = connectionStringStr.substr(0, optionsPos);
@@ -320,7 +326,7 @@ StringPtr GenericConfigClientDeviceImpl<TDeviceBase>::resolveAddConnectionString
                       "Trying to connect to an unreachable address {}. No reachable/unknown addresses were available.",
                       address.getConnectionString());
         }
-        return address.getConnectionString().toStdString() + options;
+        return toLegacyConnectionString(addDeviceConfig, address.getConnectionString().toStdString() + options);
     }
 
     DAQ_THROW_EXCEPTION(NotFoundException, R"(Device with connection string "{}" not found)", pureConnectionString);
@@ -386,8 +392,6 @@ ErrCode GenericConfigClientDeviceImpl<TDeviceBase>::lock(IUser* user)
         DAQLOGF_I(this->loggerComponent, "The specified user was ignored when locking a remote device. A session user was used instead.");
     }
 
-    auto lock = this->getRecursiveConfigLock2();
-
     const ErrCode errCode = daqTry([this] { this->clientComm->lock(this->remoteGlobalId); });
     OPENDAQ_RETURN_IF_FAILED(errCode);
     return errCode;
@@ -400,8 +404,6 @@ ErrCode GenericConfigClientDeviceImpl<TDeviceBase>::unlock(IUser* user)
     {
         DAQLOGF_I(this->loggerComponent, "The specified user was ignored when unlocking a remote device. A session user was used instead.");
     }
-
-    auto lock = this->getRecursiveConfigLock2();
 
     auto parentDevice = this->getParentDevice();
 
@@ -416,8 +418,6 @@ ErrCode GenericConfigClientDeviceImpl<TDeviceBase>::unlock(IUser* user)
 template <class TDeviceBase>
 inline ErrCode GenericConfigClientDeviceImpl<TDeviceBase>::forceUnlock()
 {
-    auto lock = this->getRecursiveConfigLock2();
-
     auto parentDevice = this->getParentDevice();
 
     if (parentDevice.assigned() && parentDevice.template asPtr<IDevicePrivate>().isLockedInternal())

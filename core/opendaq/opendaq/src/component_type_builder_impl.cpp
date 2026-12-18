@@ -1,13 +1,14 @@
+#include <coretypes/cloneable.h>
 #include <coretypes/dictobject_factory.h>
 #include <coretypes/listobject_factory.h>
 #include <coretypes/validation.h>
 #include <fmt/format.h>
 #include <opendaq/component_type_builder_impl.h>
-#include <opendaq/container_utils.h>
 #include <opendaq/device_type_impl.h>
 #include <opendaq/function_block_type_impl.h>
 #include <opendaq/server_type_impl.h>
 #include <opendaq/streaming_type_impl.h>
+#include <opendaq/container_utils.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -19,6 +20,7 @@ ComponentTypeBuilderImpl::ComponentTypeBuilderImpl(ComponentTypeSort sort)
           (sort == ComponentTypeSort::Device || sort == ComponentTypeSort::Streaming) ? Dict<IString, IAuthenticationMethod>() : nullptr)
     , transportOptions(Dict<IString, ITransportOption>())
 {
+    transportOptions.freeze();
 }
 
 ErrCode ComponentTypeBuilderImpl::build(IComponentType** componentType)
@@ -154,6 +156,49 @@ ErrCode ComponentTypeBuilderImpl::getServerKind(ServerKind* kind)
     return OPENDAQ_SUCCESS;
 }
 
+ErrCode ComponentTypeBuilderImpl::setInputPolicy(FunctionBlockInputPolicy policy)
+{
+    this->inputPolicy = policy;
+    return OPENDAQ_SUCCESS;
+}
+
+ErrCode ComponentTypeBuilderImpl::getInputPolicy(FunctionBlockInputPolicy* policy)
+{
+    OPENDAQ_PARAM_NOT_NULL(policy);
+
+    *policy = this->inputPolicy;
+    return OPENDAQ_SUCCESS;
+}
+
+ErrCode ComponentTypeBuilderImpl::setSingleton(Bool singleton)
+{
+    this->isSingleton = singleton;
+    return OPENDAQ_SUCCESS;
+}
+
+ErrCode ComponentTypeBuilderImpl::getSingleton(Bool* singleton)
+{
+    OPENDAQ_PARAM_NOT_NULL(singleton);
+
+    *singleton = this->isSingleton;
+    return OPENDAQ_SUCCESS;
+}
+
+ErrCode ComponentTypeBuilderImpl::setCommonSettingsTypeId(IString* typeId)
+{
+    const StringPtr typeIdPtr = typeId;
+    this->commonSettingsTypeId = typeIdPtr.assigned() && typeIdPtr.getLength() == 0 ? nullptr : typeIdPtr;
+    return OPENDAQ_SUCCESS;
+}
+
+ErrCode ComponentTypeBuilderImpl::getCommonSettingsTypeId(IString** typeId)
+{
+    OPENDAQ_PARAM_NOT_NULL(typeId);
+
+    *typeId = this->commonSettingsTypeId.addRefAndReturn();
+    return OPENDAQ_SUCCESS;
+}
+
 ErrCode ComponentTypeBuilderImpl::setDeviceKind(DeviceKind kind)
 {
     if (sort != ComponentTypeSort::Device)
@@ -242,10 +287,13 @@ ErrCode ComponentTypeBuilderImpl::setAvailableTransportOptions(IDict* transportO
 
     return daqTry([&]
     {
-        CheckKeyedByIds<ITransportOption>(transportOptions);
+        checkKeyedByIds<ITransportOption>(transportOptions);
 
         // A copy, so that the options checked here cannot change afterwards
-        this->transportOptions = FrozenClone(DictPtr<IString, ITransportOption>::Borrow(transportOptions));
+        BaseObjectPtr copy;
+        OPENDAQ_RETURN_IF_FAILED(BaseObjectPtr::Borrow(transportOptions).asPtr<ICloneable>()->clone(&copy));
+        this->transportOptions = copy.asPtr<IDict>();
+        this->transportOptions.freeze();
         return OPENDAQ_SUCCESS;
     });
 }

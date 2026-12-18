@@ -21,6 +21,8 @@ namespace authentication_config
 {
 static constexpr const char* AuthenticationMethodPropertyName = "AuthenticationMethod";
 static constexpr const char* SuppliedCredentialPropertyName = "SuppliedCredential";
+static constexpr const char* PropValuesKey = "propValues";
+static constexpr const char* PropertiesKey = "properties";
 
 // A method is a property named by its id, and is made visible by an expression that quotes the id
 static bool isAuthenticationMethodIdReserved(const StringPtr& id)
@@ -28,6 +30,18 @@ static bool isAuthenticationMethodIdReserved(const StringPtr& id)
     const std::string value = id;
     return value.empty() || value == AuthenticationMethodPropertyName || value == SuppliedCredentialPropertyName ||
            value.find_first_of(".'") != std::string::npos;
+}
+
+static StringPtr savedAuthenticationMethodId(const SerializedObjectPtr& saved)
+{
+    if (saved.hasKey(PropValuesKey))
+    {
+        const auto values = saved.readSerializedObject(PropValuesKey);
+        if (values.hasKey(AuthenticationMethodPropertyName))
+            return values.readString(AuthenticationMethodPropertyName);
+    }
+
+    DAQ_THROW_EXCEPTION(DeserializeException, "The saved authentication config has no authentication method ID");
 }
 }
 
@@ -212,7 +226,21 @@ ErrCode AuthenticationConfigImpl::setPropertyValue(IString* propertyName, IBaseO
 
 ErrCode AuthenticationConfigImpl::serializeForUpdate(ISerializer* serializer)
 {
-    return serialize(serializer);
+    OPENDAQ_PARAM_NOT_NULL(serializer);
+
+    return daqTry([&]
+    {
+        const StringPtr selectedId = objPtr.getPropertyValue(authentication_config::AuthenticationMethodPropertyName);
+        const auto serializerPtr = SerializerPtr::Borrow(serializer);
+
+        serializerPtr.startTaggedObject(objPtr.asPtr<ISerializable>());
+        serializerPtr.key(authentication_config::PropValuesKey);
+        serializerPtr.startObject();
+        serializerPtr.key(authentication_config::AuthenticationMethodPropertyName);
+        serializerPtr.writeString(selectedId);
+        serializerPtr.endObject();
+        serializerPtr.endObject();
+    });
 }
 
 ErrCode AuthenticationConfigImpl::serializePropertyValue(const StringPtr& name,
@@ -226,7 +254,7 @@ ErrCode AuthenticationConfigImpl::serializePropertyValue(const StringPtr& name,
     return Super::serializePropertyValue(name, value, serializer, forUpdate);
 }
 
-ErrCode AuthenticationConfigImpl::updateInternal(ISerializedObject* obj, IBaseObject* context)
+ErrCode AuthenticationConfigImpl::updateInternal(ISerializedObject* obj, IBaseObject* /*context*/)
 {
     OPENDAQ_PARAM_NOT_NULL(obj);
 
@@ -237,10 +265,7 @@ ErrCode AuthenticationConfigImpl::updateInternal(ISerializedObject* obj, IBaseOb
 
     return daqTry([&]
     {
-        BaseObjectPtr saved;
-        checkErrorInfo(Deserialize(obj, context, nullptr, &saved));
-        const StringPtr savedId = saved.asPtr<IPropertyObject>().getPropertyValue(authentication_config::AuthenticationMethodPropertyName);
-        checkErrorInfo(setAuthenticationMethod(savedId));
+        checkErrorInfo(setAuthenticationMethod(authentication_config::savedAuthenticationMethodId(SerializedObjectPtr::Borrow(obj))));
     });
 }
 
@@ -262,6 +287,9 @@ ErrCode AuthenticationConfigImpl::Deserialize(ISerializedObject* serialized, IBa
 
     return daqTry([&]
     {
+        if (!SerializedObjectPtr::Borrow(serialized).hasKey(authentication_config::PropertiesKey))
+            DAQ_THROW_EXCEPTION(DeserializeException, "The update form of an authentication config can only update an existing config");
+
         const auto createConfig = [](const SerializedObjectPtr&, const BaseObjectPtr&, const StringPtr&)
         {
             return createWithImplementation<IPropertyObject, AuthenticationConfigImpl>(Partial());

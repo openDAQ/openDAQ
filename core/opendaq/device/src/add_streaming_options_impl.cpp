@@ -11,6 +11,8 @@ namespace add_streaming_options
 {
 static const char* StreamingType = "StreamingType";
 static const char* StreamingTopology = "StreamingTopology";
+static const char* NestedStreamingReuse = "NestedStreamingReuse";
+static const char* NestedStreamingFallback = "NestedStreamingFallback";
 
 static const char* PropValuesKey = "propValues";
 
@@ -34,14 +36,27 @@ DictPtr<Int, IString> streamingTopologyNames()
         names.set(static_cast<Int>(topology), toString(topology));
     return names;
 }
+
+DictPtr<Int, IString> nestedStreamingReuseNames()
+{
+    auto names = Dict<Int, IString>();
+    names.set(static_cast<Int>(daq::NestedStreamingReuse::Defaults), "Defaults");
+    names.set(static_cast<Int>(daq::NestedStreamingReuse::Settings), "Settings");
+    names.set(static_cast<Int>(daq::NestedStreamingReuse::SettingsAndAuthentication), "SettingsAndAuthentication");
+    return names;
+}
 }
 
 AddStreamingOptionsImpl::AddStreamingOptionsImpl(const DictPtr<IString, IStreamingType>& streamingTypes,
-                                                 const TransportOptions& transportOptions)
+                                                 const ListPtr<IServerCapability>& capabilities,
+                                                 const DeviceTypePtr& deviceType)
     : Super()
 {
     const auto listedTypes = streamingTypes.assigned() ? streamingTypes : Dict<IString, IStreamingType>();
+    const bool inheritOffered = findLinkedStreamingType(listedTypes, deviceType).assigned();
     auto selectionValues = List<IString>(streaming_selection::None, streaming_selection::Auto);
+    if (inheritOffered)
+        selectionValues.pushBack(streaming_selection::Inherit);
     for (const auto& [typeId, streamingType] : listedTypes)
     {
         if (isStreamingTypeIdReserved(typeId))
@@ -62,14 +77,28 @@ AddStreamingOptionsImpl::AddStreamingOptionsImpl(const DictPtr<IString, IStreami
     addOptionsProperty(SparseSelectionPropertyBuilder(add_streaming_options::StreamingTopology,
                                                       add_streaming_options::streamingTopologyNames(),
                                                       static_cast<Int>(DefaultStreamingTopology)));
+    const auto typeSelected = fmt::format("(${0} != '{1}') && (${0} != '{2}')",
+                                          add_streaming_options::StreamingType,
+                                          streaming_selection::None,
+                                          streaming_selection::Auto);
+    Super::addProperty(SparseSelectionPropertyBuilder(add_streaming_options::NestedStreamingReuse,
+                                                      add_streaming_options::nestedStreamingReuseNames(),
+                                                      static_cast<Int>(NestedStreamingReuse::Settings))
+                           .setVisible(EvalValue(typeSelected))
+                           .build());
+    Super::addProperty(
+        BoolPropertyBuilder(add_streaming_options::NestedStreamingFallback, true).setVisible(EvalValue(typeSelected)).build());
 
     for (const auto& [typeId, streamingType] : listedTypes)
     {
-        const auto config =
-            createWithImplementation<IAddStreamingConfig, AddStreamingConfigImpl>(streamingType, transportOptions(streamingType));
+        const auto config = createWithImplementation<IAddStreamingConfig, AddStreamingConfigImpl>(streamingType, capabilities);
         const auto visible = EvalValue(fmt::format("${} == '{}'", add_streaming_options::StreamingType, typeId));
         Super::addProperty(ObjectPropertyBuilder(typeId, config).setVisible(visible).build());
     }
+
+    // Auto stays the property default, so a saved config without a selection loads as Auto
+    if (inheritOffered)
+        checkErrorInfo(setStreamingType(String(streaming_selection::Inherit)));
 }
 
 AddStreamingOptionsImpl::AddStreamingOptionsImpl(Partial)
@@ -137,6 +166,37 @@ ErrCode AddStreamingOptionsImpl::setStreamingTopology(StreamingTopology topology
     return Super::setPropertyValue(String(add_streaming_options::StreamingTopology), Integer(static_cast<Int>(topology)));
 }
 
+ErrCode AddStreamingOptionsImpl::getNestedStreamingReuse(NestedStreamingReuse* reuse)
+{
+    OPENDAQ_PARAM_NOT_NULL(reuse);
+
+    return daqTry([&]
+    {
+        const Int value = objPtr.getPropertyValue(add_streaming_options::NestedStreamingReuse);
+        *reuse = static_cast<NestedStreamingReuse>(value);
+    });
+}
+
+ErrCode AddStreamingOptionsImpl::setNestedStreamingReuse(NestedStreamingReuse reuse)
+{
+    return Super::setPropertyValue(String(add_streaming_options::NestedStreamingReuse), Integer(static_cast<Int>(reuse)));
+}
+
+ErrCode AddStreamingOptionsImpl::getNestedStreamingFallback(Bool* fallback)
+{
+    OPENDAQ_PARAM_NOT_NULL(fallback);
+
+    return daqTry([&]
+    {
+        *fallback = objPtr.getPropertyValue(add_streaming_options::NestedStreamingFallback);
+    });
+}
+
+ErrCode AddStreamingOptionsImpl::setNestedStreamingFallback(Bool fallback)
+{
+    return Super::setPropertyValue(String(add_streaming_options::NestedStreamingFallback), Boolean(fallback));
+}
+
 ErrCode AddStreamingOptionsImpl::clone(IPropertyObject** cloned)
 {
     OPENDAQ_PARAM_NOT_NULL(cloned);
@@ -166,18 +226,35 @@ ErrCode AddStreamingOptionsImpl::updateInternal(ISerializedObject* obj, IBaseObj
         {
             checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::StreamingType)));
             checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::StreamingTopology)));
+            checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::NestedStreamingReuse)));
+            checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::NestedStreamingFallback)));
             return;
         }
 
         const auto values = saved.readSerializedObject(add_streaming_options::PropValuesKey);
 
-        const auto selected = SavedStreamingType(saved);
+        // A saved Inherit that isn't offered here loads as Auto
+        auto selected = SavedStreamingType(saved);
+        if (selected == streaming_selection::Inherit && !isSelectable(selected))
+            selected = streaming_selection::Auto;
         checkErrorInfo(setStreamingType(isSelectable(selected) ? selected : nullptr));
 
         if (values.hasKey(add_streaming_options::StreamingTopology))
             checkErrorInfo(setStreamingTopology(static_cast<StreamingTopology>(values.readInt(add_streaming_options::StreamingTopology))));
         else
             checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::StreamingTopology)));
+
+        if (values.hasKey(add_streaming_options::NestedStreamingReuse))
+            checkErrorInfo(Super::setPropertyValue(String(add_streaming_options::NestedStreamingReuse),
+                                                   Integer(values.readInt(add_streaming_options::NestedStreamingReuse))));
+        else
+            checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::NestedStreamingReuse)));
+
+        if (values.hasKey(add_streaming_options::NestedStreamingFallback))
+            checkErrorInfo(Super::setPropertyValue(String(add_streaming_options::NestedStreamingFallback),
+                                                   Boolean(values.readBool(add_streaming_options::NestedStreamingFallback))));
+        else
+            checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::NestedStreamingFallback)));
 
         for (const auto& typeId : offeredTypeIds(true))
         {

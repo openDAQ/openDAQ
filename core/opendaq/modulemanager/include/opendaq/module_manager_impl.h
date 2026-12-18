@@ -28,11 +28,11 @@
 #include <functional>
 #include <map>
 #include <opendaq/module_ptr.h>
-#include <tsl/ordered_map.h>
 #include <daq_discovery/daq_discovery_client.h>
 #include <opendaq/module_authenticator_ptr.h>
 #include <opendaq/authentication_config_ptr.h>
 #include <opendaq/component_type_ptr.h>
+#include <opendaq/connection_params_builder_ptr.h>
 #include <opendaq/credential_request_ptr.h>
 #include <opendaq/credential_provider_ptr.h>
 
@@ -78,19 +78,17 @@ public:
     ErrCode INTERFACE_FUNC createBoundAddDeviceConfig(IAddDeviceConfig** config,
                                                       /* ISerializedObject */ IBaseObject* saved,
                                                       IDevice* parent = nullptr) override;
+    ErrCode INTERFACE_FUNC createAddStreamingConfig(IAddStreamingConfig** config,
+                                                    IString* connectionString = nullptr,
+                                                    IDevice* owner = nullptr) override;
 
 private:
     DevicePtr onCreateDevice(const StringPtr& connectionString, const ComponentPtr& parent, const PropertyObjectPtr& inputConfig);
-    DevicePtr connectDevice(const StringPtr& connectionStringPtr,
+    DevicePtr connectDevice(const ConnectionParamsBuilderPtr& paramsBuilder,
                             const ComponentPtr& parent,
                             const DeviceTypePtr& deviceType,
-                            const PropertyObjectPtr& deviceTypeConfig,
                             const AuthenticationConfigPtr& authenticationConfig,
-                            const DictPtr<IString, IString>& userCredentials,
-                            Bool remote);
-
-    std::string getPrefixFromConnectionString(std::string connectionString) const;
-    static std::pair<std::string, tsl::ordered_map<std::string, BaseObjectPtr>> SplitConnectionStringAndOptions(const std::string& connectionString);
+                            const DictPtr<IString, IString>& userCredentials);
 
     DeviceInfoPtr getSmartConnectionDeviceInfo(const StringPtr& inputConnectionString) const;
     DeviceInfoPtr getDiscoveredDeviceInfo(const DeviceInfoPtr& deviceInfo) const;
@@ -98,7 +96,7 @@ private:
                                    const StringPtr& prefix,
                                    const DictPtr<IString, IDeviceType>& deviceTypes) const;
     AddDeviceConfigPtr createAddDeviceConfigForType(const DeviceTypePtr& deviceType,
-                                                    const ListPtr<IServerCapability>& capabilities,
+                                                    const DeviceInfoPtr& deviceInfo,
                                                     const DictPtr<IString, IStreamingType>& streamingTypes) const;
 
     static ServerCapabilityPtr SelectServerCapability(const ListPtr<IServerCapability>& capabilities,
@@ -129,13 +127,12 @@ private:
     // Resolves the credentials for `credentialRequest` - for auth method with at least one field. Consumes
     // whichever single credential provider this manager was constructed with. If `userCredentials` (the ones
     // supplied in the user's config, taken before binding) or else `authenticationConfig.getSuppliedCredential()`
-    // returns one, it is used directly instead of asking the provider to obtain one. For a `remote` add (one a remote
-    // client made), a provider that doesn't support it isn't asked. Throws CredentialsRequiredException when the
+    // returns one, it is used directly instead of asking the provider to obtain one. In a `RemoteOperationScope`,
+    // a provider that doesn't support a remote add isn't asked. Throws CredentialsRequiredException when the
     // provider isn't asked or returns no credentials.
     DictPtr<IString, IString> resolveCredentials(const AuthenticationConfigPtr& authenticationConfig,
                                                  const CredentialRequestPtr& credentialRequest,
-                                                 const DictPtr<IString, IString>& userCredentials,
-                                                 Bool remote) const;
+                                                 const DictPtr<IString, IString>& userCredentials) const;
 
     DictPtr<IString, IDeviceInfo> discoverDevicesWithIpModification();
     std::pair<StringPtr, DeviceInfoPtr> populateDiscoveredDevice(const discovery::MdnsDiscoveredDevice& discoveredDevice);

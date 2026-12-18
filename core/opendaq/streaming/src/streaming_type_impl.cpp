@@ -1,5 +1,4 @@
 #include <opendaq/streaming_type_impl.h>
-#include <opendaq/transport_option_impl.h>
 #include <coretypes/validation.h>
 
 BEGIN_NAMESPACE_OPENDAQ
@@ -217,11 +216,7 @@ OPENDAQ_DEFINE_CLASS_FACTORY(
     IString*,
     prefix,
     IPropertyObject*,
-    defaultConfig,
-    IDict*,
-    supportedAuthenticationMethods,
-    IDeviceType*,
-    linkedDeviceType
+    defaultConfig
     )
 
 END_NAMESPACE_OPENDAQ

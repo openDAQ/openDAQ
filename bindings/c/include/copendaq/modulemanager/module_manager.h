@@ -53,8 +53,10 @@ extern "C"
     daqErrCode EXPORTED daqModuleManager_setAuthenticatedOnly(daqModuleManager* self, daqBool authenticatedOnly);
     daqErrCode EXPORTED daqModuleManager_setModuleAuthenticator(daqModuleManager* self, daqModuleAuthenticator* authenticator);
     daqErrCode EXPORTED daqModuleManager_getVendorKeys(daqModuleManager* self, daqDict** vendorKeys);
-    daqErrCode EXPORTED daqModuleManager_createModuleManager(daqModuleManager** obj, daqString* path, daqCredentialProvider* credentialProvider);
-    daqErrCode EXPORTED daqModuleManager_createModuleManagerMultiplePaths(daqModuleManager** obj, daqList* paths, daqCredentialProvider* credentialProvider);
+    daqErrCode EXPORTED daqModuleManager_createModuleManager(daqModuleManager** obj, daqString* path);
+    daqErrCode EXPORTED daqModuleManager_createModuleManagerMultiplePaths(daqModuleManager** obj, daqList* paths);
+    daqErrCode EXPORTED daqModuleManager_createModuleManagerWithCredentialProvider(daqModuleManager** obj, daqString* path, daqCredentialProvider* credentialProvider);
+    daqErrCode EXPORTED daqModuleManager_createModuleManagerMultiplePathsWithCredentialProvider(daqModuleManager** obj, daqList* paths, daqCredentialProvider* credentialProvider);
 
 #ifdef __cplusplus
 }

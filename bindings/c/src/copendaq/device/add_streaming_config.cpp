@@ -27,6 +27,11 @@ daqErrCode daqAddStreamingConfig_getStreamingType(daqAddStreamingConfig* self, d
     return reinterpret_cast<daq::IAddStreamingConfig*>(self)->getStreamingType(reinterpret_cast<daq::IStreamingType**>(type));
 }
 
+daqErrCode daqAddStreamingConfig_getConnectionString(daqAddStreamingConfig* self, daqString** connectionString)
+{
+    return reinterpret_cast<daq::IAddStreamingConfig*>(self)->getConnectionString(reinterpret_cast<daq::IString**>(connectionString));
+}
+
 daqErrCode daqAddStreamingConfig_getTypeConfig(daqAddStreamingConfig* self, daqPropertyObject** config)
 {
     return reinterpret_cast<daq::IAddStreamingConfig*>(self)->getTypeConfig(reinterpret_cast<daq::IPropertyObject**>(config));
@@ -37,27 +42,7 @@ daqErrCode daqAddStreamingConfig_getAuthenticationConfig(daqAddStreamingConfig* 
     return reinterpret_cast<daq::IAddStreamingConfig*>(self)->getAuthenticationConfig(reinterpret_cast<daq::IAuthenticationConfig**>(config));
 }
 
-daqErrCode daqAddStreamingConfig_getAvailableTransportOptions(daqAddStreamingConfig* self, daqDict** transportOptions)
+daqErrCode daqAddStreamingConfig_getTransportConfig(daqAddStreamingConfig* self, daqAddTransportConfig** config)
 {
-    return reinterpret_cast<daq::IAddStreamingConfig*>(self)->getAvailableTransportOptions(reinterpret_cast<daq::IDict**>(transportOptions));
-}
-
-daqErrCode daqAddStreamingConfig_setTransportOption(daqAddStreamingConfig* self, daqString* id)
-{
-    return reinterpret_cast<daq::IAddStreamingConfig*>(self)->setTransportOption(reinterpret_cast<daq::IString*>(id));
-}
-
-daqErrCode daqAddStreamingConfig_getTransportOption(daqAddStreamingConfig* self, daqTransportOption** transportOption)
-{
-    return reinterpret_cast<daq::IAddStreamingConfig*>(self)->getTransportOption(reinterpret_cast<daq::ITransportOption**>(transportOption));
-}
-
-daqErrCode daqAddStreamingConfig_setPort(daqAddStreamingConfig* self, daqInt port)
-{
-    return reinterpret_cast<daq::IAddStreamingConfig*>(self)->setPort(port);
-}
-
-daqErrCode daqAddStreamingConfig_getPort(daqAddStreamingConfig* self, daqInt* port)
-{
-    return reinterpret_cast<daq::IAddStreamingConfig*>(self)->getPort(port);
+    return reinterpret_cast<daq::IAddStreamingConfig*>(self)->getTransportConfig(reinterpret_cast<daq::IAddTransportConfig**>(config));
 }

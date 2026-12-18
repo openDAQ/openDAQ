@@ -48,6 +48,10 @@ extern "C"
     daqErrCode EXPORTED daqAddStreamingOptions_getStreamingConfig(daqAddStreamingOptions* self, daqAddStreamingConfig** config);
     daqErrCode EXPORTED daqAddStreamingOptions_getStreamingTopology(daqAddStreamingOptions* self, daqStreamingTopology* topology);
     daqErrCode EXPORTED daqAddStreamingOptions_setStreamingTopology(daqAddStreamingOptions* self, daqStreamingTopology topology);
+    daqErrCode EXPORTED daqAddStreamingOptions_getNestedStreamingReuse(daqAddStreamingOptions* self, daqNestedStreamingReuse* reuse);
+    daqErrCode EXPORTED daqAddStreamingOptions_setNestedStreamingReuse(daqAddStreamingOptions* self, daqNestedStreamingReuse reuse);
+    daqErrCode EXPORTED daqAddStreamingOptions_getNestedStreamingFallback(daqAddStreamingOptions* self, daqBool* fallback);
+    daqErrCode EXPORTED daqAddStreamingOptions_setNestedStreamingFallback(daqAddStreamingOptions* self, daqBool fallback);
 
 #ifdef __cplusplus
 }

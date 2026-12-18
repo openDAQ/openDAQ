@@ -23,10 +23,10 @@
 namespace daq::config_protocol
 {
 
-class ConfigClientSynchronizationImpl : public ConfigClientPropertyObjectBaseImpl<GenericSynchronizationImpl<IPropertyObject, IConfigClientObject, IDeserializeComponent>>
+class ConfigClientSynchronizationImpl : public ConfigClientPropertyObjectBaseImpl<GenericSynchronizationImpl<ISynchronization, IConfigClientObject, IDeserializeComponent>>
 {
 public:
-    using Impl = GenericSynchronizationImpl<IPropertyObject, IConfigClientObject, IDeserializeComponent>;
+    using Impl = GenericSynchronizationImpl<ISynchronization, IConfigClientObject, IDeserializeComponent>;
     using Super = ConfigClientPropertyObjectBaseImpl<Impl>;
 
     ConfigClientSynchronizationImpl(const ConfigProtocolClientCommPtr& configProtocolClientComm,

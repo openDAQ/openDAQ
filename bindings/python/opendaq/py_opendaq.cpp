@@ -53,6 +53,7 @@ void wrapDaqComponentOpenDaq(pybind11::module_ m)
     auto classIDeviceType = declareIDeviceType(m);
     auto classIAddDeviceConfig = declareIAddDeviceConfig(m);
     auto classIAddStreamingOptions = declareIAddStreamingOptions(m);
+    auto classIAddTransportConfig = declareIAddTransportConfig(m);
     auto classIAddStreamingConfig = declareIAddStreamingConfig(m);
     auto classIFunctionBlock = declareIFunctionBlock(m);
     auto classIChannel = declareIChannel(m);
@@ -65,6 +66,8 @@ void wrapDaqComponentOpenDaq(pybind11::module_ m)
     auto classIModule = declareIModule(m);
     auto classIModuleManager = declareIModuleManager(m);
     auto classIDiscoveryServer = declareIDiscoveryServer(m);
+    auto classIConnectionParams = declareIConnectionParams(m);
+    auto classIConnectionParamsBuilder = declareIConnectionParamsBuilder(m);
     auto classIReader = declareIReader(m);
     auto classIPacketReader = declareIPacketReader(m);
     auto classISampleReader = declareISampleReader(m);
@@ -174,6 +177,7 @@ void wrapDaqComponentOpenDaq(pybind11::module_ m)
     defineIDeviceType(m, classIDeviceType);
     defineIAddDeviceConfig(m, classIAddDeviceConfig);
     defineIAddStreamingOptions(m, classIAddStreamingOptions);
+    defineIAddTransportConfig(m, classIAddTransportConfig);
     defineIAddStreamingConfig(m, classIAddStreamingConfig);
     defineIFunctionBlock(m, classIFunctionBlock);
     defineIChannel(m, classIChannel);
@@ -186,6 +190,8 @@ void wrapDaqComponentOpenDaq(pybind11::module_ m)
     defineIModule(m, classIModule);
     defineIModuleManager(m, classIModuleManager);
     defineIDiscoveryServer(m, classIDiscoveryServer);
+    defineIConnectionParams(m, classIConnectionParams);
+    defineIConnectionParamsBuilder(m, classIConnectionParamsBuilder);
     defineIReader(m, classIReader);
     defineIPacketReader(m, classIPacketReader);
     defineISampleReader(m, classISampleReader);
@@ -205,6 +211,7 @@ void wrapDaqComponentOpenDaq(pybind11::module_ m)
     defineIBlockReaderStatus(m, classIBlockReaderStatus);
     defineITailReaderStatus(m, classITailReaderStatus);
     defineIMultiReaderStatus(m, classIMultiReaderStatus);
+    wrapMultiReader2(m);
     defineIAwaitable(m, classIAwaitable);
     defineIGraphVisualization(m, classIGraphVisualization);
     defineIScheduler(m, classIScheduler);

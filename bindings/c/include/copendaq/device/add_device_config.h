@@ -36,17 +36,17 @@ extern "C"
 
     typedef struct daqAddDeviceConfig daqAddDeviceConfig;
     typedef struct daqDeviceType daqDeviceType;
+    typedef struct daqString daqString;
     typedef struct daqPropertyObject daqPropertyObject;
     typedef struct daqAddStreamingOptions daqAddStreamingOptions;
     typedef struct daqAuthenticationConfig daqAuthenticationConfig;
-    typedef struct daqDict daqDict;
-    typedef struct daqString daqString;
-    typedef struct daqTransportOption daqTransportOption;
+    typedef struct daqAddTransportConfig daqAddTransportConfig;
 
     EXPORTED extern const daqIntfID DAQ_ADD_DEVICE_CONFIG_INTF_ID;
     void EXPORTED daqAddDeviceConfig_getInterfaceId(daqIntfID* intfId);
 
     daqErrCode EXPORTED daqAddDeviceConfig_getDeviceType(daqAddDeviceConfig* self, daqDeviceType** type);
+    daqErrCode EXPORTED daqAddDeviceConfig_getConnectionString(daqAddDeviceConfig* self, daqString** connectionString);
     daqErrCode EXPORTED daqAddDeviceConfig_getTypeConfig(daqAddDeviceConfig* self, daqPropertyObject** config);
     daqErrCode EXPORTED daqAddDeviceConfig_getPrimaryAddressType(daqAddDeviceConfig* self, daqAddressType* type);
     daqErrCode EXPORTED daqAddDeviceConfig_setPrimaryAddressType(daqAddDeviceConfig* self, daqAddressType type);
@@ -54,11 +54,7 @@ extern "C"
     daqErrCode EXPORTED daqAddDeviceConfig_setScanOnAdd(daqAddDeviceConfig* self, daqBool scanOnAdd);
     daqErrCode EXPORTED daqAddDeviceConfig_getStreamingOptions(daqAddDeviceConfig* self, daqAddStreamingOptions** options);
     daqErrCode EXPORTED daqAddDeviceConfig_getAuthenticationConfig(daqAddDeviceConfig* self, daqAuthenticationConfig** config);
-    daqErrCode EXPORTED daqAddDeviceConfig_getAvailableTransportOptions(daqAddDeviceConfig* self, daqDict** transportOptions);
-    daqErrCode EXPORTED daqAddDeviceConfig_setTransportOption(daqAddDeviceConfig* self, daqString* id);
-    daqErrCode EXPORTED daqAddDeviceConfig_getTransportOption(daqAddDeviceConfig* self, daqTransportOption** transportOption);
-    daqErrCode EXPORTED daqAddDeviceConfig_setPort(daqAddDeviceConfig* self, daqInt port);
-    daqErrCode EXPORTED daqAddDeviceConfig_getPort(daqAddDeviceConfig* self, daqInt* port);
+    daqErrCode EXPORTED daqAddDeviceConfig_getTransportConfig(daqAddDeviceConfig* self, daqAddTransportConfig** config);
 
 #ifdef __cplusplus
 }

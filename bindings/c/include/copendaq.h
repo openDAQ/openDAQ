@@ -116,6 +116,7 @@ extern "C"
 #include <copendaq/device/add_device_config.h>
 #include <copendaq/device/add_streaming_config.h>
 #include <copendaq/device/add_streaming_options.h>
+#include <copendaq/device/add_transport_config.h>
 #include <copendaq/device/address_info_builder.h>
 #include <copendaq/device/address_info.h>
 #include <copendaq/device/connected_client_info.h>
@@ -148,6 +149,8 @@ extern "C"
 #include <copendaq/modulemanager/module_info.h>
 #include <copendaq/modulemanager/module_manager.h>
 #include <copendaq/modulemanager/module.h>
+#include <copendaq/modulemanager/connection_params.h>
+#include <copendaq/modulemanager/connection_params_builder.h>
 
 #include <copendaq/opendaq/config_provider.h>
 #include <copendaq/opendaq/errors.h>
@@ -161,6 +164,10 @@ extern "C"
 #include <copendaq/reader/multi_reader_builder.h>
 #include <copendaq/reader/multi_reader_status.h>
 #include <copendaq/reader/multi_reader.h>
+#include <copendaq/reader/multi_reader2.h>
+#include <copendaq/reader/multi_reader2_input_status.h>
+#include <copendaq/reader/multi_reader2_params.h>
+#include <copendaq/reader/multi_reader2_status.h>
 #include <copendaq/reader/packet_reader.h>
 #include <copendaq/reader/reader_status.h>
 #include <copendaq/reader/reader.h>

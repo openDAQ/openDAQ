@@ -39,10 +39,13 @@
     <Reference Include="LightInject, Version=6.6.4.0, Culture=neutral, processorArchitecture=MSIL">
       <HintPath>..\packages\LightInject.6.6.4\lib\net462\LightInject.dll</HintPath>
     </Reference>
-    <Reference Include="RTGen.Library">
-      <HintPath>..\bin\Debug\RTGen.Library.dll</HintPath>
-    </Reference>
     <Reference Include="System" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\RTGen.Library\RTGen.Library.csproj">
+      <Project>{11c0c1b8-eafe-4354-90bf-95236756eacb}</Project>
+      <Name>RTGen.Library</Name>
+    </ProjectReference>
   </ItemGroup>
   <ItemGroup>
     <Compile Include="CCompositionRoot.cs" />

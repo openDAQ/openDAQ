@@ -27,6 +27,11 @@ daqErrCode daqAddDeviceConfig_getDeviceType(daqAddDeviceConfig* self, daqDeviceT
     return reinterpret_cast<daq::IAddDeviceConfig*>(self)->getDeviceType(reinterpret_cast<daq::IDeviceType**>(type));
 }
 
+daqErrCode daqAddDeviceConfig_getConnectionString(daqAddDeviceConfig* self, daqString** connectionString)
+{
+    return reinterpret_cast<daq::IAddDeviceConfig*>(self)->getConnectionString(reinterpret_cast<daq::IString**>(connectionString));
+}
+
 daqErrCode daqAddDeviceConfig_getTypeConfig(daqAddDeviceConfig* self, daqPropertyObject** config)
 {
     return reinterpret_cast<daq::IAddDeviceConfig*>(self)->getTypeConfig(reinterpret_cast<daq::IPropertyObject**>(config));
@@ -62,27 +67,7 @@ daqErrCode daqAddDeviceConfig_getAuthenticationConfig(daqAddDeviceConfig* self, 
     return reinterpret_cast<daq::IAddDeviceConfig*>(self)->getAuthenticationConfig(reinterpret_cast<daq::IAuthenticationConfig**>(config));
 }
 
-daqErrCode daqAddDeviceConfig_getAvailableTransportOptions(daqAddDeviceConfig* self, daqDict** transportOptions)
+daqErrCode daqAddDeviceConfig_getTransportConfig(daqAddDeviceConfig* self, daqAddTransportConfig** config)
 {
-    return reinterpret_cast<daq::IAddDeviceConfig*>(self)->getAvailableTransportOptions(reinterpret_cast<daq::IDict**>(transportOptions));
-}
-
-daqErrCode daqAddDeviceConfig_setTransportOption(daqAddDeviceConfig* self, daqString* id)
-{
-    return reinterpret_cast<daq::IAddDeviceConfig*>(self)->setTransportOption(reinterpret_cast<daq::IString*>(id));
-}
-
-daqErrCode daqAddDeviceConfig_getTransportOption(daqAddDeviceConfig* self, daqTransportOption** transportOption)
-{
-    return reinterpret_cast<daq::IAddDeviceConfig*>(self)->getTransportOption(reinterpret_cast<daq::ITransportOption**>(transportOption));
-}
-
-daqErrCode daqAddDeviceConfig_setPort(daqAddDeviceConfig* self, daqInt port)
-{
-    return reinterpret_cast<daq::IAddDeviceConfig*>(self)->setPort(port);
-}
-
-daqErrCode daqAddDeviceConfig_getPort(daqAddDeviceConfig* self, daqInt* port)
-{
-    return reinterpret_cast<daq::IAddDeviceConfig*>(self)->getPort(port);
+    return reinterpret_cast<daq::IAddDeviceConfig*>(self)->getTransportConfig(reinterpret_cast<daq::IAddTransportConfig**>(config));
 }

@@ -15,7 +15,6 @@
 #include <boost/uuid/uuid_io.hpp>
 #include <config_protocol/config_protocol_client.h>
 #include <opendaq/address_info_factory.h>
-#include <opendaq/transport_selection_utils.h>
 #include <opendaq/client_type.h>
 #include <opendaq/thread_name.h>
 #include <native_streaming_protocol/native_streaming_transport_options.h>
@@ -29,14 +28,48 @@ using namespace config_protocol;
 namespace
 {
 
-TransportOptionPtr SelectedTransportOption(const PropertyObjectPtr& config)
-{
-    const auto options = DefaultNativeTransportOptions();
-    const StringPtr id = config.getPropertyValue(TransportOptionConfigProperty);
-    if (!options.hasKey(id))
-        DAQ_THROW_EXCEPTION(NotFoundException, "The native client has no transport option \"{}\"", id);
+constexpr const char* PortConfigProperty = "Port";
 
-    return options.get(id);
+// The module manager always passes the transport option it resolved
+TransportOptionPtr RequiredTransportOption(const ConnectionParamsPtr& params)
+{
+    const TransportOptionPtr option = params.getTransportOption();
+    if (!option.assigned())
+    {
+        DAQ_THROW_EXCEPTION(InvalidParameterException,
+                            R"(Connection parameters of "{}" have no transport option, set one with IConnectionParamsBuilder)",
+                            params.getConnectionString());
+    }
+
+    return option;
+}
+
+// A Port changed in the config comes first, and must not differ from a port set in the transport config.
+Int ConnectionPort(const ConnectionParamsPtr& params,
+                   const PropertyObjectPtr& config,
+                   const TransportOptionPtr& option,
+                   [[maybe_unused]] const LoggerComponentPtr& loggerComponent)
+{
+    const Int configPort = config.getPropertyValue(PortConfigProperty);
+    if (configPort != DEFAULT_PORT)
+    {
+        const StringPtr connectionString = params.getConnectionString();
+        if (params.getPortExplicit() && configPort != option.getPort())
+        {
+            DAQ_THROW_EXCEPTION(InvalidParameterException,
+                                R"(Config property "Port" of "{}" is {}, but the transport config sets port {}, set only the latter)",
+                                connectionString,
+                                configPort,
+                                option.getPort());
+        }
+
+        LOG_D(R"(Connecting to "{}" at port {} set by the deprecated "Port" config property (port of the transport option: {}))",
+              connectionString,
+              configPort,
+              option.getPort());
+        return configPort;
+    }
+    return option.getPort();
 }
 
 // True for the options that connect over TLS
@@ -292,6 +325,8 @@ DevicePtr NativeStreamingClientModule::createNativeDevice(const ContextPtr& cont
         auto device = deviceHelper->connectAndGetDevice(parent, protocolVersion);
         device.asPtr<INativeDevicePrivate>(true)->completeInitialization(std::move(deviceHelper), connectionString);
 
+        // Devices are created on several threads at once (IDevice::addDevices), and all of them append to the pool.
+        std::scoped_lock lock(sync);
         processingContextPool.emplace_back("Device " + device.getGlobalId() + " config protocol processing",
                                                         std::move(processingThread),
                                                         processingIOContextPtr);
@@ -433,14 +468,18 @@ DevicePtr NativeStreamingClientModule::onCreateDevice(const StringPtr& /*connect
                                                       const ComponentPtr& /*parent*/,
                                                       const PropertyObjectPtr& /*config*/)
 {
-    DAQ_THROW_EXCEPTION(NotImplementedException, "Native devices are created through createAuthenticatedDevice");
+    DAQ_THROW_EXCEPTION(NotImplementedException, "Native devices are created only with login parameters");
 }
 
-DevicePtr NativeStreamingClientModule::onCreateAuthenticatedDevice(const StringPtr& connectionString,
-                                                                   const ComponentPtr& parent,
-                                                                   const PropertyObjectPtr& config,
-                                                                   const LoginParametersPtr& loginParameters)
+DevicePtr NativeStreamingClientModule::onCreateDevice2(const ComponentPtr& parent, const ConnectionParamsPtr& params)
 {
+    const LoginParametersPtr loginParameters = params.getLoginParameters();
+    if (!loginParameters.assigned())
+        return Module::onCreateDevice2(parent, params);
+
+    const StringPtr connectionString = params.getConnectionString();
+    const PropertyObjectPtr config = params.getConfig();
+
     if (!connectionString.assigned())
         DAQ_THROW_EXCEPTION(ArgumentNullException, "Connection string is null");
 
@@ -456,8 +495,8 @@ DevicePtr NativeStreamingClientModule::onCreateAuthenticatedDevice(const StringP
     if (!context.assigned())
         DAQ_THROW_EXCEPTION(InvalidParameterException, "Context is not available.");
 
-    const TransportOptionPtr transportOption = SelectedTransportOption(deviceConfig);
-    const Int port = deviceConfig.getPropertyValue(PortConfigProperty);
+    const TransportOptionPtr transportOption = RequiredTransportOption(params);
+    const Int port = ConnectionPort(params, deviceConfig, transportOption, loggerComponent);
 
     const auto host = ConnectionStringUtils::GetHost(connectionString);
     const auto path = ConnectionStringUtils::GetPath(connectionString);
@@ -479,6 +518,7 @@ DevicePtr NativeStreamingClientModule::onCreateAuthenticatedDevice(const StringP
 
         auto deviceType = createPseudoDeviceType();
         checkErrorInfo(deviceType.asPtr<IComponentTypePrivate>()->setModuleInfo(moduleInfo));
+        const auto callbacksHoldDevice = std::make_shared<std::atomic<bool>>(false);
         device = createWithImplementation<IDevice, NativeStreamingDeviceImpl>(
             context,
             parent,
@@ -487,33 +527,13 @@ DevicePtr NativeStreamingClientModule::onCreateAuthenticatedDevice(const StringP
             transportClient,
             addStreamingProcessingContext(connectionString),
             initTimeout,
-            deviceType
+            deviceType,
+            callbacksHoldDevice
             );
+        // The device is referenced from here on, so a streaming callback that cannot hold it belongs to a released device
+        *callbacksHoldDevice = true;
 
-        // Set the connection info for the device, at the port the connection uses, which the device config may have changed
-        ServerCapabilityConfigPtr connectionInfo = device.getInfo().getConfigurationConnectionInfo();
-        const StringPtr connectedString = transport_selection::WithConnectionPort(connectionString, port);
-
-        const auto addressInfo = AddressInfoBuilder().setAddress(host)
-                                     .setReachabilityStatus(AddressReachabilityStatus::Reachable)
-                                     .setType(ConnectionStringUtils::GetHostType(connectionString))
-                                     .setConnectionString(connectedString)
-                                     .build();
-
-        connectionInfo.setProtocolId(CONST_NATIVE_STREAMING_ID)
-            .setProtocolName(CONST_NATIVE_STREAMING_ID)
-            .setProtocolType(ProtocolType::Streaming)
-            .setConnectionType("TCP/IP")
-            .addAddress(host)
-            .setPrefix(CONST_NATIVE_STREAMING_PREFIX)
-            .setConnectionString(connectedString)
-            .addAddressInfo(addressInfo);
-
-        // The connection info lists only the option the connection uses, at the port it is connected to
-        const auto connectedOption = ConnectedTransportOption(transportOption, port);
-        auto connectedOptions = Dict<IString, ITransportOption>();
-        connectedOptions.set(connectedOption.getId(), connectedOption);
-        connectionInfo.setAvailableTransportOptions(connectedOptions).freeze();
+        NativeStreamingDeviceImpl::SetConnectionInfo(device.getInfo(), connectionString, ConnectedTransportOption(transportOption, port));
     }
     else if (nativeType == NativeType::config)
     {
@@ -555,10 +575,12 @@ PropertyObjectPtr NativeStreamingClientModule::createConnectionDefaultConfig(Nat
     auto defaultConfig = PropertyObject();
 
     defaultConfig.addProperty(ObjectProperty("TransportLayerConfig", createTransportLayerDefaultConfig()));
-    defaultConfig.addProperty(StringPropertyBuilder(TransportOptionConfigProperty, CONST_NATIVE_TRANSPORT_WS)
-                                  .setSelectionValues(DefaultNativeTransportOptions().getKeyList())
+    defaultConfig.addProperty(IntPropertyBuilder(PortConfigProperty, DEFAULT_PORT)
+                                  .setMinValue(1)
+                                  .setMaxValue(65535)
+                                  .setDescription("Deprecated: set the port through the transport config instead. A changed value is the "
+                                                  "port to connect at, and the add fails when the transport config sets another port")
                                   .build());
-    defaultConfig.addProperty(IntPropertyBuilder(PortConfigProperty, DEFAULT_PORT).setMinValue(1).setMaxValue(65535).build());
     defaultConfig.addProperty(StringPropertyBuilder("Username", "")
                                   .setDescription("Deprecated: supply the credential through the authentication config instead")
                                   .build());
@@ -641,6 +663,7 @@ std::shared_ptr<boost::asio::io_context> NativeStreamingClientModule::addStreami
             LOG_I("Streaming {}: processing thread finished", connectionString);
         }
     );
+    std::scoped_lock lock(sync);
     processingContextPool.emplace_back("Streaming " + connectionString + " processing",
                                        std::move(processingThread),
                                        processingIOContextPtr);
@@ -746,19 +769,24 @@ StreamingPtr NativeStreamingClientModule::createNativeStreaming(const StringPtr&
 
 StreamingPtr NativeStreamingClientModule::onCreateStreaming(const StringPtr& /*connectionString*/, const PropertyObjectPtr& /*config*/)
 {
-    DAQ_THROW_EXCEPTION(NotImplementedException, "Native streaming is created through createAuthenticatedStreaming");
+    DAQ_THROW_EXCEPTION(NotImplementedException, "Native streaming is created only with login parameters");
 }
 
-StreamingPtr NativeStreamingClientModule::onCreateAuthenticatedStreaming(const StringPtr& connectionString,
-                                                                         const PropertyObjectPtr& config,
-                                                                         const LoginParametersPtr& loginParameters)
+StreamingPtr NativeStreamingClientModule::onCreateStreaming2(const ConnectionParamsPtr& params)
 {
+    const LoginParametersPtr loginParameters = params.getLoginParameters();
+    if (!loginParameters.assigned())
+        return Module::onCreateStreaming2(params);
+
+    const StringPtr connectionString = params.getConnectionString();
+    const PropertyObjectPtr config = params.getConfig();
+
     validateStreamingConnectionParameters(connectionString, config);
 
     PropertyObjectPtr parsedConfig = config.assigned() ? populateDefaultConfig(config, NativeType::streaming) : createConnectionDefaultConfig(NativeType::streaming);
 
-    const TransportOptionPtr transportOption = SelectedTransportOption(parsedConfig);
-    const Int port = parsedConfig.getPropertyValue(PortConfigProperty);
+    const TransportOptionPtr transportOption = RequiredTransportOption(params);
+    const Int port = ConnectionPort(params, parsedConfig, transportOption, loggerComponent);
 
     StringPtr host = ConnectionStringUtils::GetHost(connectionString);
     StringPtr path = ConnectionStringUtils::GetPath(connectionString);

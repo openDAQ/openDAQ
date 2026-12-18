@@ -76,4 +76,13 @@ void defineIComponentStatusContainerPrivate(pybind11::module_ m, PyDaqIntf<daq::
         },
         py::arg("name"), py::arg("value"), py::arg("message"),
         "Sets the value for the existing component status with a message.");
+    cls.def("remove_status",
+        [](daq::IComponentStatusContainerPrivate *object, std::variant<daq::IString*, py::str, daq::IEvalValue*>& name)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::ComponentStatusContainerPrivatePtr::Borrow(object);
+            objectPtr.removeStatus(getVariantValue<daq::IString*>(name));
+        },
+        py::arg("name"),
+        "Removes the status with the given name, together with its message.");
 }

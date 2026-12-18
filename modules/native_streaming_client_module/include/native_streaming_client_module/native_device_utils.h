@@ -30,6 +30,7 @@ BEGIN_NAMESPACE_OPENDAQ_NATIVE_STREAMING_CLIENT_MODULE
  * Orders the addresses as `sortAddressInfos` does.
  * The primary address type is `PrimaryAddressType` of @p config when it is an add device config, and IPv4 otherwise.
  * Addresses with AddressReachabilityStatus::Unreachable are always excluded.
+ * IPv6 addresses are returned without brackets, the form the transport resolves on every platform.
  *
  * @param config        Component config property object (may be nullptr).
  * @param deviceInfo    Device info to query the server capability from.
@@ -64,8 +65,16 @@ inline ErrCode collectAlternativeAddresses(const PropertyObjectPtr& config,
 
     auto addresses = List<IString>();
     for (const auto& addressInfo : sortAddressInfos(addressInfos, primaryAddressType))
-        if (addressInfo.getReachabilityStatus() != AddressReachabilityStatus::Unreachable)
-            addresses.pushBack(addressInfo.getAddress());
+    {
+        if (addressInfo.getReachabilityStatus() == AddressReachabilityStatus::Unreachable)
+            continue;
+
+        // glibc does not resolve a bracketed IPv6 address
+        std::string address = addressInfo.getAddress();
+        if (address.size() > 1 && address.front() == '[' && address.back() == ']')
+            address = address.substr(1, address.size() - 2);
+        addresses.pushBack(address);
+    }
 
     outAddresses = std::move(addresses);
     return OPENDAQ_SUCCESS;

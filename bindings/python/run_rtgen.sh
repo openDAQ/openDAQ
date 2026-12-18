@@ -111,6 +111,7 @@ run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device      
 run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device           device_type
 run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device           add_device_config
 run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device           add_streaming_options
+run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device           add_transport_config
 run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device           add_streaming_config
 run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device           address_info
 run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device           address_info_builder
@@ -130,6 +131,8 @@ run_rtgen opendaq opendaq/logger          opendaq opendaq/generated/logger      
 run_rtgen opendaq opendaq/modulemanager   opendaq opendaq/generated/modulemanager    module
 run_rtgen opendaq opendaq/modulemanager   opendaq opendaq/generated/modulemanager    module_manager
 run_rtgen opendaq opendaq/modulemanager   opendaq opendaq/generated/modulemanager    discovery_server
+run_rtgen opendaq opendaq/modulemanager   opendaq opendaq/generated/modulemanager    connection_params
+run_rtgen opendaq opendaq/modulemanager   opendaq opendaq/generated/modulemanager    connection_params_builder
 run_rtgen opendaq opendaq/reader          opendaq opendaq/generated/reader           sample_reader
 #run_rtgen opendaq opendaq/reader         opendaq opendaq/generated/reader           block_reader
 run_rtgen opendaq opendaq/reader          opendaq opendaq/generated/reader           packet_reader

@@ -211,10 +211,18 @@ needing a registered provider behind my back, and how to control its authenticat
 streaming options - its authentication config is
 `config.getStreamingOptions().getStreamingConfig().getAuthenticationConfig()`, set up the same way as the
 device's own (method selection, supplied credential). That config exists only once a Streaming type is
-selected with `config.getStreamingOptions().setStreamingType(...)`: the default selection `Auto` has none, and
-the type it chooses once the device is connected uses its default config. Left untouched, it is on the
-streaming type's *default* (first-added) method, and a device added with `Auto` or with no add-device config
-at all gets that default as well.
+selected with `config.getStreamingOptions().setStreamingType(...)`: the selections `Auto` and `Inherit` have
+none. With `Auto`, the type chosen once the device is connected uses its default config and is on the
+streaming type's *default* (first-added) method. `Inherit` is selected for a device type with a linked
+Streaming type, also when no add-device config is passed at all: the linked streaming of the added device
+connects with the device's method and the credentials the device logged in with. The other Streaming types use
+their default configs.
+
+A nested device that connects its own streaming reuses the type config values of the selected or inherited config,
+and its transport option if the nested device offers it. It gets the method and the credentials only with
+`config.getStreamingOptions().setNestedStreamingReuse(NestedStreamingReuse::SettingsAndAuthentication)`, and then
+connects over that transport option only. With `setNestedStreamingFallback(false)` a nested device connects no other
+Streaming type than the selected one.
 
 - **Given** a device added with auto-attach streaming config enabled, to a streaming type whose *default*
   method is field-less (e.g. `credential_demo_module`'s `"CredentialDemoStreaming"`, which adds Anonymous
@@ -241,13 +249,10 @@ at all gets that default as well.
 
 ## 6. Save & load
 
-The custom persistence model: `AuthenticationConfigImpl`'s own `serialize`/`Deserialize` write/read two
-pieces - every candidate authentication method (the full `IAuthenticationMethod` dict, not just their ids) and
-the selected method's id - as a dedicated, self-contained object, never through generic property serialization.
-`"SuppliedCredential"` is never written. There is no credential-provider information saved at all - a provider
-is registered once per `Instance`, not per config, so nothing about it needs to survive a save/reload round
-trip. Reload rebuilds the config directly from these two saved pieces - it never re-consults the module/type
-registry at all.
+A saved setup holds only the selected method's id of an `AuthenticationConfig` (see `serializeForUpdate`). The
+candidate methods come from the device type when the setup is loaded. `"SuppliedCredential"` is never written.
+There is no credential-provider information saved at all - a provider is registered once per `Instance`, not per
+config, so nothing about it needs to survive a save/reload round trip.
 
 ### 6.1 — Reload with a compatible provider registered succeeds
 
@@ -265,36 +270,30 @@ registry at all.
   **Then** `loadConfiguration` fails to reconnect the device (confirm via `reloadedInstance.getDevices()` being
   empty).
 
-### 6.3 — Deserializing a corrupted saved config
+### 6.3 — Loading a corrupted saved config
 
-Since `Deserialize` rebuilds the config entirely from its own two saved pieces - never from the type's
-*current* live definition - a method the module has since renamed or dropped can't actually arise here; the
-saved authentication-methods dict and the saved selected id either agree with each other or the save was
-corrupted some other way (hand-edited, truncated, etc.).
-
-- **Given** a saved configuration whose `"AuthenticationMethod"` value names a method absent from its own saved
-  methods (a corrupted save, not a stale-but-internally-consistent one)
+- **Given** a saved configuration whose `"AuthenticationMethod"` value is missing, or names a method the device type does
+  not support
   **When** the new instance calls `loadConfiguration(savedConfiguration)`
-  **Then** the reload fails hard (the saved value is not one of `"AuthenticationMethod"`'s selection values)
-  rather than silently substituting some other method - confirming a reload never silently authenticates via a
-  method the user didn't actually choose.
+  **Then** the device is not added, the same as in §6.5 - a reload never silently authenticates via a method the
+  user didn't actually choose.
 
 ### 6.4 — A supplied-credential device does not skip the prompt on reload
 
 - **Given** a device originally authenticated via a directly-supplied `"SuppliedCredential"` (§3.1/3.2)
   **When** it's saved and reloaded into a new instance with a compatible provider registered
   **Then** the reload prompts (or fails, if no provider is registered) exactly as a from-scratch connection
-  would - confirming the supplied credential never survives serialization at all, only the candidate
-  authentication methods and selected method id do.
+  would - confirming the supplied credential never survives serialization at all, only the selected
+  method id does.
 
 ### 6.5 — Reload when the live device type's own supported methods have diverged from the saved config
 
-Unlike 6.3 (a corrupted save, caught by `IAuthenticationConfig` deserialization itself), this is about the save
-being perfectly self-consistent but the *module* having since changed what it supports - e.g. updated between
-save and reload. The device's own reload path (`GenericDevice::updateDevice`) binds the saved add-device config
-to the live device type, and copies the saved selected method id (and any supplied credential) into its
-authentication config - created from the live type's own supported methods - before the same `addDevice` call a
-live connection would use. So the saved method is always checked against what the type *currently* supports.
+Unlike 6.3 (a corrupted save), this is about the save being valid but the *module* having since changed what
+it supports - e.g. updated between save and reload. The device's own reload path
+(`GenericDevice::updateDevice`) binds the saved add-device config to the live device type, which selects the
+saved method id on an authentication config created from the live type's own supported methods - before the
+same `addDevice` call a live connection would use. So the saved method is always checked against what the type
+*currently* supports.
 
 - **Given** a device saved with a method the live module no longer recognizes at all (renamed, removed), while
   the live device type still supports authentication via some *other* method(s)
@@ -313,21 +312,19 @@ live connection would use. So the saved method is always checked against what th
   **Then** that failure is caught locally by the device's own reload handling and only logged as a warning -
   it does not fail `loadConfiguration` as a whole; this one device is simply absent afterward, same as §6.2.
 
-### 6.6 — Overriding the selected method or supplying a fresh credential through update options *(future scenario - not implemented)*
+### 6.6 — Loading a device with another method or credential than it was saved with
 
-As an application developer reloading a saved setup, I may want to change *how* a device re-authenticates -
-switch it to a different supported method, or hand it a credential obtained some other way, e.g. read from a
-file - without hand-editing the saved configuration first.
+The update options (`IDeviceUpdateOptions`) hold no authentication settings. A credential comes from the registered
+provider (§6.1). To use another method, add the device before loading: a device that is already there is updated, not
+added again.
 
-- **Given** `IDeviceUpdateOptions` has grown an authentication override alongside its other per-device settings
-  (new manufacturer/serial number/connection string, update mode) - e.g. an override authentication method id,
-  and a credential source (a literal value, or a file path to read one from)
-  **When** I set these on the update options passed to `loadConfiguration` and reload a saved device
-  **Then** the device re-authenticates using the overridden method/credential instead of the one it was saved
-  with, without needing to touch the saved configuration itself.
-
-**Not implemented yet** - sketched here as a placeholder for future work, not a scenario to write a test
-against.
+- **Given** a saved configuration, and a new instance with no provider registered
+  **When** I add the device with another method and its supplied credential, and then call
+  `loadConfiguration(savedConfiguration)`
+  **Then** the device stays connected with that method, and the saved settings are applied to it.
+- **Given** a device whose type no longer supports the saved method (§6.5)
+  **When** I add it with a supported method before loading
+  **Then** the result is the same, as the saved method is not used for a device that is already there.
 
 ---
 
@@ -393,6 +390,6 @@ provider and no supplied credential involved anywhere.
   **When** I connect once via `addDevice(connectionString)` (no config attached) and once via
   `addDevice(connectionString, anonymousConfig)` (the same method explicitly selected)
   **Then** both succeed identically from the caller's perspective - no prompt, no provider interaction, the
-  same resulting device. Both actually go through `createAuthenticatedDevice` internally, even the config-less
-  call (see the API reference, §3) - just with an empty credential and nothing to verify. The module's plain
-  `createDevice` is never reached here at all; it only runs for a type with zero methods added.
+  same resulting device. Both actually pass login parameters to `createDevice2` internally, even the config-less
+  call (see the API reference, §3) - just with an empty credential and nothing to verify. The module's
+  `createDevice2` is only called without login parameters for a type with zero methods added.

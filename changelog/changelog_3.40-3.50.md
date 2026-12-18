@@ -10,7 +10,7 @@ Each entry describes what a change brings. The linked pull requests hold the det
 - [#1359](https://github.com/openDAQ/openDAQ/pull/1359), [#1418](https://github.com/openDAQ/openDAQ/pull/1418) Automatic streaming connects one streaming source for each device instead of one per protocol. By default, the device picks a streaming type that it advertises and that connects, so streaming also works for devices and gateways where the preferred protocol is not available.
 - [#1361](https://github.com/openDAQ/openDAQ/pull/1361) Device types declare whether they create a root device, an adapter to hardware that doesn't run openDAQ, or a mirror of a remote openDAQ device. The kind limits where a device can be added, so that a wrong use fails with a clear error.
 - [#1311](https://github.com/openDAQ/openDAQ/pull/1311) Add the `ScanOnAdd` option. Turning it off makes `addDevice` faster by skipping the network scan, which suits applications that already know the address of the device. It is set in the add config for one device, or with `ModuleManager.ScanOnAdd` for the whole instance.
-- [#1372](https://github.com/openDAQ/openDAQ/pull/1372) Discovery checks whether IPv6 addresses are reachable, as it does for IPv4. Devices that are reachable only over IPv6 get a working connection string.
+- [#1372](https://github.com/openDAQ/openDAQ/pull/1372) Added IPv6 ping and removed root privilages for connection wherever possible. Devices that are reachable only over IPv6 get a working connection string.
 
 ### Authentication and encryption
 
@@ -28,7 +28,7 @@ Each entry describes what a change brings. The linked pull requests hold the det
 ### Devices, function blocks and servers
 
 - [#1045](https://github.com/openDAQ/openDAQ/pull/1045) Add `ISynchronization` and `ISyncInterface`, a new API to see and configure how a device synchronizes its clock. It shows the available sources, such as the internal clock or PTP, lets the user select one, and reports the status of each. It replaces `ISyncComponent`, which is deprecated.
-- [#1389](https://github.com/openDAQ/openDAQ/pull/1389) Servers can have their own function blocks, which applications add and remove locally or from a remote client. Server settings were already saved with a setup and are now also restored when it is loaded.
+- [#1389](https://github.com/openDAQ/openDAQ/pull/1389) Servers can have their own function blocks, which applications add and remove locally or from a remote client, `ServerKind` field was added. Server settings were already saved with a setup and are now also restored when it is loaded.
 - [#1389](https://github.com/openDAQ/openDAQ/pull/1389) Clients get the complete types of remote devices, function blocks and servers, with their name and description, instead of a placeholder built from the type ID. Server types also declare whether they mirror the openDAQ tree, adapt it to another protocol or only stream data.
 - [#1322](https://github.com/openDAQ/openDAQ/pull/1322) Function block types describe how their blocks are used, so that applications can present them correctly: how input ports are created, whether only one instance is allowed, and whether the block holds common settings for nested blocks. The limit of one instance is enforced by the core.
 - [#1401](https://github.com/openDAQ/openDAQ/pull/1401) Devices start in the `Operation` mode by default instead of `SafeOperation`, so a device that supports it is ready to use without changing the mode.

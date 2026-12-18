@@ -58,19 +58,19 @@ DECLARE_OPENDAQ_INTERFACE(ICredentialRequest, IBaseObject)
     virtual ErrCode INTERFACE_FUNC getDisplayName(IString** displayName) = 0;
 
     /*!
-     * @brief Gets the manufacturer of the device to connect to, or of the device that the streaming belongs to.
+     * @brief Gets the manufacturer of the device that is available for connection or streaming.
      * @param[out] manufacturer The manufacturer, or null or empty when it is unknown.
      */
     virtual ErrCode INTERFACE_FUNC getManufacturer(IString** manufacturer) = 0;
 
     /*!
-     * @brief Gets the serial number of the device to connect to, or of the device that the streaming belongs to.
+     * @brief Gets the serial number of the device that is available for connection or streaming.
      * @param[out] serialNumber The serial number, or null or empty when it is unknown.
      */
     virtual ErrCode INTERFACE_FUNC getSerialNumber(IString** serialNumber) = 0;
 
     /*!
-     * @brief Gets the model of the device to connect to, or of the device that the streaming belongs to.
+     * @brief Gets the model of the device that is available for connection or streaming.
      * @param[out] model The model, or null or empty when it is unknown.
      */
     virtual ErrCode INTERFACE_FUNC getModel(IString** model) = 0;

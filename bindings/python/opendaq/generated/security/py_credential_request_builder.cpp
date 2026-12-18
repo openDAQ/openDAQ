@@ -92,7 +92,7 @@ void defineICredentialRequestBuilder(pybind11::module_ m, PyDaqIntf<daq::ICreden
             const auto objectPtr = daq::CredentialRequestBuilderPtr::Borrow(object);
             objectPtr.setManufacturer(getVariantValue<daq::IString*>(manufacturer));
         },
-        "Gets the manufacturer of the device. / Sets the manufacturer of the device to connect to, or of the device that the streaming belongs to. Optional.");
+        "Gets the manufacturer of the device. / Sets the manufacturer of the device that is available for connection or streaming. Optional.");
     cls.def_property("serial_number",
         [](daq::ICredentialRequestBuilder *object)
         {
@@ -106,7 +106,7 @@ void defineICredentialRequestBuilder(pybind11::module_ m, PyDaqIntf<daq::ICreden
             const auto objectPtr = daq::CredentialRequestBuilderPtr::Borrow(object);
             objectPtr.setSerialNumber(getVariantValue<daq::IString*>(serialNumber));
         },
-        "Gets the serial number of the device. / Sets the serial number of the device to connect to, or of the device that the streaming belongs to. Optional.");
+        "Gets the serial number of the device. / Sets the serial number of the device that is available for connection or streaming. Optional.");
     cls.def_property("model",
         [](daq::ICredentialRequestBuilder *object)
         {
@@ -120,7 +120,7 @@ void defineICredentialRequestBuilder(pybind11::module_ m, PyDaqIntf<daq::ICreden
             const auto objectPtr = daq::CredentialRequestBuilderPtr::Borrow(object);
             objectPtr.setModel(getVariantValue<daq::IString*>(model));
         },
-        "Gets the model of the device. / Sets the model of the device to connect to, or of the device that the streaming belongs to. Optional.");
+        "Gets the model of the device. / Sets the model of the device that is available for connection or streaming. Optional.");
     cls.def_property("display_name",
         [](daq::ICredentialRequestBuilder *object)
         {

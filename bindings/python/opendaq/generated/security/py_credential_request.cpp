@@ -72,7 +72,7 @@ void defineICredentialRequest(pybind11::module_ m, PyDaqIntf<daq::ICredentialReq
             const auto objectPtr = daq::CredentialRequestPtr::Borrow(object);
             return objectPtr.getManufacturer().toStdString();
         },
-        "Gets the manufacturer of the device to connect to, or of the device that the streaming belongs to.");
+        "Gets the manufacturer of the device that is available for connection or streaming.");
     cls.def_property_readonly("serial_number",
         [](daq::ICredentialRequest *object)
         {
@@ -80,7 +80,7 @@ void defineICredentialRequest(pybind11::module_ m, PyDaqIntf<daq::ICredentialReq
             const auto objectPtr = daq::CredentialRequestPtr::Borrow(object);
             return objectPtr.getSerialNumber().toStdString();
         },
-        "Gets the serial number of the device to connect to, or of the device that the streaming belongs to.");
+        "Gets the serial number of the device that is available for connection or streaming.");
     cls.def_property_readonly("model",
         [](daq::ICredentialRequest *object)
         {
@@ -88,7 +88,7 @@ void defineICredentialRequest(pybind11::module_ m, PyDaqIntf<daq::ICredentialReq
             const auto objectPtr = daq::CredentialRequestPtr::Borrow(object);
             return objectPtr.getModel().toStdString();
         },
-        "Gets the model of the device to connect to, or of the device that the streaming belongs to.");
+        "Gets the model of the device that is available for connection or streaming.");
     cls.def_property_readonly("authentication_method",
         [](daq::ICredentialRequest *object)
         {

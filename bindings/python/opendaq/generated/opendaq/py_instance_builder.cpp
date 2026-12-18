@@ -387,5 +387,5 @@ void defineIInstanceBuilder(pybind11::module_ m, PyDaqIntf<daq::IInstanceBuilder
             objectPtr.setCredentialProvider(provider);
         },
         py::return_value_policy::take_ownership,
-        "Gets the credential provider that the built instance's module manager asks for credentials. / Sets the credential provider that the built instance's module manager asks for credentials.");
+        "Gets the credential provider in the Instance Builder. / Sets the credential provider in the Instance Builder.");
 }

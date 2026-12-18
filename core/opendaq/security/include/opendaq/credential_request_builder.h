@@ -69,7 +69,7 @@ virtual ErrCode INTERFACE_FUNC setConnectionString(IString* connectionString) = 
 virtual ErrCode INTERFACE_FUNC getConnectionString(IString** connectionString) = 0;
 
 /*!
- * @brief Sets the manufacturer of the device to connect to, or of the device that the streaming belongs to. Optional.
+ * @brief Sets the manufacturer of the device that is available for connection or streaming. Optional.
  * @param manufacturer The manufacturer of the device.
  */
 // [returnSelf]
@@ -82,7 +82,7 @@ virtual ErrCode INTERFACE_FUNC setManufacturer(IString* manufacturer) = 0;
 virtual ErrCode INTERFACE_FUNC getManufacturer(IString** manufacturer) = 0;
 
 /*!
- * @brief Sets the serial number of the device to connect to, or of the device that the streaming belongs to. Optional.
+ * @brief Sets the serial number of the device that is available for connection or streaming. Optional.
  * @param serialNumber The serial number of the device.
  */
 // [returnSelf]
@@ -95,7 +95,7 @@ virtual ErrCode INTERFACE_FUNC setSerialNumber(IString* serialNumber) = 0;
 virtual ErrCode INTERFACE_FUNC getSerialNumber(IString** serialNumber) = 0;
 
 /*!
- * @brief Sets the model of the device to connect to, or of the device that the streaming belongs to. Optional.
+ * @brief Sets the model of the device that is available for connection or streaming. Optional.
  * @param model The model of the device.
  */
 // [returnSelf]

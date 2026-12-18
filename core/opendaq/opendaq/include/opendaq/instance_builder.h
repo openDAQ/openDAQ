@@ -380,14 +380,14 @@ DECLARE_OPENDAQ_INTERFACE(IInstanceBuilder, IBaseObject)
     virtual ErrCode INTERFACE_FUNC getLoadAuthenticatedModulesOnly(Bool* authOnly) = 0;
 
     /*!
-     * @brief Gets the credential provider that the built instance's module manager asks for credentials.
+     * @brief Gets the credential provider in the Instance Builder.
      * @param[out] provider The credential provider, or null when none is set.
      */
     virtual ErrCode INTERFACE_FUNC getCredentialProvider(ICredentialProvider** provider) = 0;
 
     // [returnSelf]
     /*!
-     * @brief Sets the credential provider that the built instance's module manager asks for credentials.
+     * @brief Sets the credential provider in the Instance Builder.
      * @param provider The credential provider.
      *
      * Can't be combined with `setModuleManager`: building the instance then fails with `OPENDAQ_ERR_ALREADYEXISTS`.

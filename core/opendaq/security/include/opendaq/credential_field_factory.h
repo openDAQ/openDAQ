@@ -21,12 +21,12 @@
 BEGIN_NAMESPACE_OPENDAQ
 
 /*!
- * @brief Creates a `ICredentialField`.
- * @param id The key this field is stored under in the credential - e.g. "Username".
- * @param kind How this field's value should be collected/presented.
- * @param name A human-readable name for this field, for the user - e.g. "User name".
- * @param required Whether this field cannot be left unset or empty. `True` by default.
- * @param metadata Hints for whoever collects this field's value (see `ICredentialField::getMetadata`). Empty by default.
+ * @brief Creates a credential field.
+ * @param id The ID of the field, which is its key in the credential dictionary, e.g. "UserName".
+ * @param kind How the value of the field is entered and shown.
+ * @param name The name of the field to show to the user, e.g. "User name".
+ * @param required Whether the field must have a non-empty value. True by default.
+ * @param metadata Hints for entering the value (see `ICredentialField::getMetadata`). Empty by default.
  * @throws InvalidParameterException if `id`, `name`, or `metadata` is unassigned.
  */
 inline CredentialFieldPtr CredentialField(const StringPtr& id,

@@ -18,8 +18,7 @@ CredentialDemoStreamingImpl::CredentialDemoStreamingImpl(const StringPtr& connec
 
 StreamingTypePtr CredentialDemoStreamingImpl::CreateType(const ContextPtr& context)
 {
-    // Shares its connection parameters - including the device's four authentication methods - with the device
-    // type, rather than declaring its own.
+    // Uses the default config and the authentication methods of the device type
     return StreamingTypeBuilder()
         .setId(CredentialDemoStreamingTypeId)
         .setName("Credential demo streaming")

@@ -62,9 +62,8 @@ public:
         senderIPv4Addresses[host.substr(0, host.find('.')) + "." + serviceName].push_back(address);
     }
 
-    // The records of one discovery round: an identified device with two services, a responder without
-    // the identity keys, an openDAQ server without identity (empty keys), a device known only by the
-    // sender address, a service nobody asked for and a service without any address
+    // One discovery round: a device with an identity and two services, a responder without the identity keys, an openDAQ server with
+    // empty identity keys, a device known only by its sender address, a service of another type, and a service without an address
     void addRound()
     {
         const daq::discovery_common::TxtProperties acme1 = {{"manufacturer", "Acme"}, {"serialNumber", "SN1"}, {"caps", "OPENDAQ"}};

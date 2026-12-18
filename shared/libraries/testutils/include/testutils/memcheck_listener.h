@@ -62,7 +62,7 @@ protected:
         _CrtSetReportFile(_CRT_WARN, _CRTDBG_FILE_STDERR);
         _CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_FILE);
         _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);
-        // gtest allocates the trace stack of a thread at its first SCOPED_TRACE, which is not a leak of the test
+        // gtest allocates a trace stack per thread at the first SCOPED_TRACE, which is not a leak of the test
         {
             SCOPED_TRACE("");
         }

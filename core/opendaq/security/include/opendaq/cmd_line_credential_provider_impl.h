@@ -39,9 +39,7 @@ private:
 
     static bool isFileAccessible(const std::string& path);
 
-    // Builds the whole credential in one pass, one dictionary entry per field, prompting according to each
-    // field's own kind (masked for `Secret`, plain otherwise). A `FilePath` is validated locally right after
-    // being read: the entered path must exist and be readable.
+    // Prompts for each field and returns the entered values. Throws NotFoundException when an entered file path can't be read.
     DictPtr<IString, IString> readCredential(const CredentialRequestPtr& request, const DictPtr<IString, ICredentialField>& fields);
 };
 

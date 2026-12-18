@@ -384,8 +384,7 @@ endif()
 if (OPENDAQ_ENABLE_NATIVE_STREAMING)
     set(NATIVE_STREAMING_ENABLE_TLS ${OPENDAQ_ENABLE_NATIVE_STREAMING_WITH_TLS} CACHE BOOL "" FORCE)
 
-    # No compile definition of openDAQ's own: the code keys off NATIVE_STREAMING_ENABLE_TLS, which the
-    # library exports to whatever links it
+    # libNativeStreaming exports NATIVE_STREAMING_ENABLE_TLS to everything that links it, so openDAQ defines no macro of its own
     if (OPENDAQ_ENABLE_NATIVE_STREAMING_WITH_TLS)
         message(STATUS "Native streaming TLS channel enabled")
     else()

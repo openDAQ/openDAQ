@@ -22,11 +22,10 @@
 BEGIN_NAMESPACE_OPENDAQ
 
 /*!
- * @brief Creates a `AuthenticationMethod` - `fields` names every credential field it expects (empty for a
- * method that needs no credentials, e.g. anonymous access).
- * @param id The id that uniquely identifies this authentication method at least within the module that offers it.
- * @param fields The credential fields this method expects, keyed by their own name, in declaration order.
- * @param description A human-readable description of the authentication method, for the user.
+ * @brief Creates an authentication method.
+ * @param id The ID of the method, unique within the module that offers it.
+ * @param fields The credential fields keyed by ID, in declaration order. Empty when the method needs no credentials.
+ * @param description The description of the method, for the user.
  * @throws InvalidParameterException if `id`, `fields`, or `description` is unassigned.
  */
 inline AuthenticationMethodPtr AuthenticationMethod(const StringPtr& id, const DictPtr<IString, ICredentialField>& fields, const StringPtr& description)
@@ -36,9 +35,7 @@ inline AuthenticationMethodPtr AuthenticationMethod(const StringPtr& id, const D
 }
 
 /*!
- * @brief Ids of the four standard authentication methods below - shared, well-known ids every
- * module can build the exact same authentication method for, instead of each one inventing its own shape/id for the
- * same method.
+ * @brief The IDs of the standard authentication methods, which are the same in every module.
  */
 inline constexpr const char* StandardUserNamePasswordId = "UserNamePassword";
 inline constexpr const char* StandardPinId = "Pin";
@@ -46,7 +43,7 @@ inline constexpr const char* StandardPrivateKeyFileId = "PrivateKeyFile";
 inline constexpr const char* StandardAnonymousId = "Anonymous";
 
 /*!
- * @brief The authentication method for the standard `UserName`/`Password` authentication method.
+ * @brief Creates the standard method with a user name and a password.
  */
 inline AuthenticationMethodPtr StandardUserNamePasswordAuthenticationMethod()
 {
@@ -57,7 +54,7 @@ inline AuthenticationMethodPtr StandardUserNamePasswordAuthenticationMethod()
 }
 
 /*!
- * @brief The authentication method for the standard PIN authentication method.
+ * @brief Creates the standard method with a PIN code.
  */
 inline AuthenticationMethodPtr StandardPinAuthenticationMethod()
 {
@@ -67,7 +64,7 @@ inline AuthenticationMethodPtr StandardPinAuthenticationMethod()
 }
 
 /*!
- * @brief The authentication method for the standard private-key-file authentication method.
+ * @brief Creates the standard method with the path to a private key file.
  */
 inline AuthenticationMethodPtr StandardPrivateKeyFileAuthenticationMethod()
 {
@@ -80,8 +77,7 @@ inline AuthenticationMethodPtr StandardPrivateKeyFileAuthenticationMethod()
 }
 
 /*!
- * @brief The authentication method for the standard anonymous authentication method - requires no credentials
- * at all.
+ * @brief Creates the standard method for anonymous access, which needs no credentials.
  */
 inline AuthenticationMethodPtr StandardAnonymousAuthenticationMethod()
 {

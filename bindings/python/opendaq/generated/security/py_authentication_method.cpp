@@ -38,7 +38,7 @@ PyDaqIntf<daq::IAuthenticationMethod, daq::IPropertyObject> declareIAuthenticati
 
 void defineIAuthenticationMethod(pybind11::module_ m, PyDaqIntf<daq::IAuthenticationMethod, daq::IPropertyObject> cls)
 {
-    cls.doc() = "Describes one way to authenticate - its id, a human-readable description, and the named credential fields it needs (if any).";
+    cls.doc() = "Describes one way to authenticate: its ID, a description for the user and the credential fields it needs.";
 
     m.def("AuthenticationMethod", [](std::variant<daq::IString*, py::str, daq::IEvalValue*>& id, std::variant<daq::IDict*, py::dict>& fields, std::variant<daq::IString*, py::str, daq::IEvalValue*>& description){
         return daq::AuthenticationMethod_Create(getVariantValue<daq::IString*>(id), getVariantValue<daq::IDict*>(fields), getVariantValue<daq::IString*>(description));
@@ -52,7 +52,7 @@ void defineIAuthenticationMethod(pybind11::module_ m, PyDaqIntf<daq::IAuthentica
             const auto objectPtr = daq::AuthenticationMethodPtr::Borrow(object);
             return objectPtr.getId().toStdString();
         },
-        "Gets the id that uniquely identifies this authentication method, at least within the module that offers it.");
+        "Gets the ID of the authentication method, unique within the module that offers it.");
     cls.def_property_readonly("fields",
         [](daq::IAuthenticationMethod *object)
         {
@@ -61,7 +61,7 @@ void defineIAuthenticationMethod(pybind11::module_ m, PyDaqIntf<daq::IAuthentica
             return objectPtr.getFields().detach();
         },
         py::return_value_policy::take_ownership,
-        "Gets the named credential fields this method expects, in declaration order - empty for a method that needs no credentials at all, e.g. anonymous access.");
+        "Gets the credential fields of the method.");
     cls.def_property_readonly("description",
         [](daq::IAuthenticationMethod *object)
         {
@@ -69,5 +69,5 @@ void defineIAuthenticationMethod(pybind11::module_ m, PyDaqIntf<daq::IAuthentica
             const auto objectPtr = daq::AuthenticationMethodPtr::Borrow(object);
             return objectPtr.getDescription().toStdString();
         },
-        "Gets the description of the authentication method, for the user. States how the module interpretes it, e.g. \"PIN-code\", \"username and password\", \"Path to file containing the SSH private key\".");
+        "Gets the description of the authentication method, for the user.");
 }

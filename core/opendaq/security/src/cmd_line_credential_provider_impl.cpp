@@ -29,7 +29,7 @@ ErrCode CmdLineCredentialProviderImpl::getDescription(IString** description)
     return OPENDAQ_SUCCESS;
 }
 
-// No user is usually at this command line for an add a remote client made
+// Usually no user is at the server to answer a remote client's prompt
 ErrCode CmdLineCredentialProviderImpl::getRemoteAddSupported(Bool* supported)
 {
     OPENDAQ_PARAM_NOT_NULL(supported);
@@ -148,7 +148,7 @@ std::string CmdLineCredentialProviderImpl::readLine(const std::string& prompt, b
             }
 
             case 3:    // Ctrl+C
-            case 0x1A: // Ctrl+Z (the conventional Windows console EOF/cancel keystroke)
+            case 0x1A: // Ctrl+Z
                 DAQ_THROW_EXCEPTION(ProviderCancelledException);
 
             case L'\b': // Backspace

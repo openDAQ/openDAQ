@@ -43,7 +43,7 @@ TEST_F(AuthenticationMethodTest, FactoryWithFields)
     ASSERT_EQ(methodFields.get("Password").getKind(), CredentialFieldKind::Secret);
 }
 
-// The method holds copies of the given fields - a property object value is owned by its parent, so they are not shared.
+// The method clones the given fields, as a property object value is owned by its parent
 TEST_F(AuthenticationMethodTest, HoldsCopiesOfGivenFields)
 {
     const auto fields = Dict<IString, ICredentialField>(
@@ -124,9 +124,9 @@ TEST_F(AuthenticationMethodTest, CredentialAcceptionByStandardMethod)
 {
     const auto method = StandardUserNamePasswordAuthenticationMethod().asPtr<IAuthenticationMethodInternal>();
 
-    ASSERT_FALSE(method.acceptsCredentials(Dict<IString, IString>({{"Password", "qwerty"}}))); // Missing Required Value
-    ASSERT_FALSE(method.acceptsCredentials(Dict<IString, IString>({{"UserName", ""}, {"Password", "qwerty"}}))); // Empty Required Value
-    ASSERT_TRUE(method.acceptsCredentials(Dict<IString, IString>({{"UserName", "john"}, {"Password", "qwerty"}}))); // All Required Fields Present
+    ASSERT_FALSE(method.acceptsCredentials(Dict<IString, IString>({{"Password", "qwerty"}}))); // Missing required value
+    ASSERT_FALSE(method.acceptsCredentials(Dict<IString, IString>({{"UserName", ""}, {"Password", "qwerty"}}))); // Empty required value
+    ASSERT_TRUE(method.acceptsCredentials(Dict<IString, IString>({{"UserName", "john"}, {"Password", "qwerty"}}))); // All present
 }
 
 TEST_F(AuthenticationMethodTest, CredentialAcceptionNonRequiredFieldIgnored)
@@ -139,7 +139,7 @@ TEST_F(AuthenticationMethodTest, CredentialAcceptionNonRequiredFieldIgnored)
     ASSERT_TRUE(method.acceptsCredentials(Dict<IString, IString>({{"UserName", "john"}})));
 }
 
-// A method whose fields are all optional accepts empty credential.
+// A method with only optional fields accepts an empty credential
 TEST_F(AuthenticationMethodTest, CredentialAcceptionAllFieldsOptional)
 {
     const auto fields = Dict<IString, ICredentialField>(
@@ -150,7 +150,7 @@ TEST_F(AuthenticationMethodTest, CredentialAcceptionAllFieldsOptional)
     ASSERT_TRUE(method.acceptsCredentials(Dict<IString, IString>({{"Field", ""}})));
 }
 
-// A field id is the name of a property of the "Fields" object, so it can't contain a '.'.
+// A field ID is the name of a property of the "Fields" object, so it can't contain a '.'
 TEST_F(AuthenticationMethodTest, FieldIdWithDotThrows)
 {
     const auto fields = Dict<IString, ICredentialField>({{"User.Name", CredentialField("User.Name", CredentialFieldKind::Text, "User name")}});
@@ -158,14 +158,11 @@ TEST_F(AuthenticationMethodTest, FieldIdWithDotThrows)
     ASSERT_THROW(AuthenticationMethod("Test", fields, "Test"), InvalidParameterException);
 }
 
-// An authentication method is an immutable property object - frozen, with read-only properties. Its credential fields are
-// the read-only children of the frozen "Fields" object, in declaration order. The same holds for a created, a cloned and
-// a deserialized method.
+// A method and its fields are frozen and read-only, whether the method is created, cloned or deserialized
 class AuthenticationMethodImmutabilityTest : public testing::TestWithParam<test_helpers::ObjectOrigin>
 {
 protected:
-    // Test values only: a field of each kind, both required and optional, one with metadata, and not in alphabetical order,
-    // so that the declaration order is distinguishable from a sorted one
+    // Has every field kind, required and optional fields and metadata. The fields are not in alphabetical order, to detect sorting.
     static AuthenticationMethodPtr createMethod()
     {
         const auto fields = Dict<IString, ICredentialField>(
@@ -252,7 +249,7 @@ TEST_P(AuthenticationMethodImmutabilityTest, FieldsObjectIsFrozenWithReadOnlyFie
     ASSERT_THROW(fieldsObject.addProperty(StringProperty("OtherTestFieldId", "")), FrozenException);
 }
 
-// The fields dictionary returned by the method is frozen, and so is each field in it.
+// The returned dictionary is frozen, and so is each field in it
 TEST_P(AuthenticationMethodImmutabilityTest, FieldsAreFrozen)
 {
     auto fields = obtainMethod().getFields();

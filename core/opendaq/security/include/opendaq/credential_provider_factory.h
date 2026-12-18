@@ -22,7 +22,7 @@
 BEGIN_NAMESPACE_OPENDAQ
 
 /*!
- * @brief Creates a CredentialProvider that prompts the user for credentials via the command line - supporting every `CredentialFieldKind`.
+ * @brief Creates a credential provider that prompts the user on the command line. Supports every `CredentialFieldKind`.
  */
 inline CredentialProviderPtr CmdLineCredentialProvider()
 {
@@ -31,13 +31,13 @@ inline CredentialProviderPtr CmdLineCredentialProvider()
 }
 
 /*!
- * @brief Creates a CredentialProvider that forwards every call to `function`.
+ * @brief Creates a credential provider that forwards every call to a function.
+ * @param function The function to call.
  *
- * The function takes the name of the called method and a dictionary of its input parameters, and returns a
- * dictionary with one entry per output parameter:
- *   - `"getDescription"`: no input parameters; returns `{"Description": <string>}`.
+ * The function takes the name of the called method and a dictionary of its inputs, and returns a dictionary of its outputs:
+ *   - `"getDescription"`: no inputs; returns `{"Description": <string>}`.
  *   - `"requestCredentials"`: `{"Request": <ICredentialRequest>}`; returns `{"Credentials": <dict of field id to value>}`.
- * @param function The function to forward the provider's calls to.
+ *   - `"getRemoteAddSupported"`: no inputs; returns `{"Supported": <bool>}`, false when missing.
  */
 inline CredentialProviderPtr FunctionCredentialProvider(const FunctionPtr& function)
 {

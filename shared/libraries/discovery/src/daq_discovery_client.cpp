@@ -55,7 +55,7 @@ std::vector<MdnsDiscoveredServiceGroup> DiscoveryClient::groupMdnsServices(std::
     {
         const auto manufacturer = service.getPropertyOrDefault("manufacturer");
         const auto serialNumber = service.getPropertyOrDefault("serialNumber");
-        // Without an identity, mDNS lists a service once per address, which may belong to different devices
+        // Without an identity, services with different addresses may belong to different devices
         std::set<std::string> addresses;
         if (manufacturer.empty() || serialNumber.empty())
         {

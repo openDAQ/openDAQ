@@ -38,7 +38,7 @@ PyDaqIntf<daq::ILoginParametersBuilder, daq::IBaseObject> declareILoginParameter
 
 void defineILoginParametersBuilder(pybind11::module_ m, PyDaqIntf<daq::ILoginParametersBuilder, daq::IBaseObject> cls)
 {
-    cls.doc() = "Builds `ILoginParameters` objects with the parameters needed to authenticate a connection attempt, such as the selected authentication method and the resolved credentials. The `credentials` defaults to empty if never set.";
+    cls.doc() = "Builds the login parameters that a module connects with.";
 
     m.def("LoginParametersBuilder", &daq::LoginParametersBuilder_Create);
 
@@ -49,7 +49,7 @@ void defineILoginParametersBuilder(pybind11::module_ m, PyDaqIntf<daq::ILoginPar
             const auto objectPtr = daq::LoginParametersBuilderPtr::Borrow(object);
             return objectPtr.build().detach();
         },
-        "Builds and returns a `LoginParameters` using the currently configured values. Fails unless `authenticationMethod` was set, and `credentials` satisfies its required fields.");
+        "Builds the login parameters from the set values.");
     cls.def_property("credentials",
         [](daq::ILoginParametersBuilder *object)
         {
@@ -64,7 +64,7 @@ void defineILoginParametersBuilder(pybind11::module_ m, PyDaqIntf<daq::ILoginPar
             objectPtr.setCredentials(getVariantValue<daq::IDict*>(credentials));
         },
         py::return_value_policy::take_ownership,
-        "Gets the credentials currently set on the builder. / Sets the resolved credentials - a value for each of the authentication method's mandatory fields; empty for a method with none (e.g. \"Anonymous\"). Defaults to empty if never set.");
+        "Gets the credentials set on the builder. / Sets the credentials for the authentication method. Empty by default.");
     cls.def_property("authentication_method",
         [](daq::ILoginParametersBuilder *object)
         {
@@ -79,5 +79,5 @@ void defineILoginParametersBuilder(pybind11::module_ m, PyDaqIntf<daq::ILoginPar
             objectPtr.setAuthenticationMethod(method);
         },
         py::return_value_policy::take_ownership,
-        "Gets the authentication method currently set on the builder. / Sets the authentication method the credentials are shaped for. Required - `build()` fails if never set.");
+        "Gets the authentication method that the credentials are for. / Sets the authentication method that the credentials are for. Required.");
 }

@@ -111,7 +111,7 @@ ErrCode CredentialFieldImpl::getMetadata(IDict** metadataOut)
 
     return daqTry([&]
     {
-        // A read gives a copy of the dictionary - frozen, so that a write to it fails rather than being lost
+        // The read returns a copy. Freeze it, so that writing to it fails instead of being lost.
         DictPtr<IString, IString> metadata = objPtr.getPropertyValue(credential_field::Metadata);
         metadata.freeze();
         *metadataOut = metadata.detach();

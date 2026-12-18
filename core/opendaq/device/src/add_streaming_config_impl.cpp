@@ -115,7 +115,7 @@ ErrCode AddStreamingConfigImpl::bind(IDict* streamingTypes, IAddStreamingConfig*
         if (!types.assigned() || !types.hasKey(typeId))
             DAQ_THROW_EXCEPTION(NotFoundException, "Streaming type \"{}\" is not available", typeId);
 
-        // A JSON round trip applies the values of this config to one created for the given type, as the bind of an add device config does.
+        // Saves this config and applies the saved form to a config created for the given type
         const auto serializer = JsonSerializer();
         checkErrorInfo(objPtr.asPtr<IUpdatable>()->serializeForUpdate(serializer));
 

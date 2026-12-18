@@ -41,7 +41,7 @@ TEST_F(LoginParametersTest, BuildSucceedsForAnonymousMethod)
         ASSERT_EQ(parameters.getCredentials(), emptyCredentials);
     }
     {
-        // Credentials default to empty whenever never set on the builder.
+        // Credentials are empty when not set
         auto builder = LoginParametersBuilder();
         builder.setAuthenticationMethod(StandardAnonymousAuthenticationMethod());
 
@@ -55,8 +55,7 @@ TEST_F(LoginParametersTest, BuildSucceedsForAnonymousMethod)
 TEST_F(LoginParametersTest, BuildThrowsWhenCredentialsDoNotSatisfyMethod)
 {
     {
-        // Credentials default to empty when never set, but an empty credential doesn't satisfy a method with
-        // mandatory fields, so build() fails.
+        // The default empty credentials lack the required fields, so build() fails
         auto builder = LoginParametersBuilder();
         builder.setAuthenticationMethod(StandardUserNamePasswordAuthenticationMethod());
 

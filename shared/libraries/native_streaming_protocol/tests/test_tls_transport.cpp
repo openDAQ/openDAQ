@@ -177,7 +177,7 @@ TEST_F(TlsTransportTest, PlaintextClientRejectedOnTlsPort)
     ASSERT_THROW(clientHandler->connect(SERVER_ADDRESS, TLS_LISTENING_PORT), SecureConnectionFailedException);
 }
 
-// A plaintext port answers a TLS handshake in plain text, which the TLS layer of the client fails to read
+// A plaintext port doesn't answer with TLS, so the handshake of the client fails
 TEST_F(TlsTransportTest, TlsClientRejectedOnPlaintextPort)
 {
     startPlaintextServer();
@@ -220,10 +220,7 @@ TEST_F(TlsTransportTest, Reconnection)
     ASSERT_EQ(configProtocolTriggeredFuture.wait_for(timeout), std::future_status::ready);
 }
 
-// the mirror image of Reconnection: a failure of the secure handshake is not something another
-// attempt can fix, so the client has to give up rather than retry forever. The server comes back
-// configured in a way the client cannot get past, which is what a swapped or misconfigured server
-// looks like from here.
+// After a failed TLS handshake the client gives up instead of reconnecting, as trying again can't help
 TEST_F(TlsTransportTest, ReconnectionRejectedBySecurity)
 {
     startServer();
@@ -237,9 +234,8 @@ TEST_F(TlsTransportTest, ReconnectionRejectedBySecurity)
     connectionStatusPromise = std::promise<EnumerationPtr>();
     connectionStatusFuture = connectionStatusPromise.get_future();
 
-    // the client takes any server certificate, so the refusal has to come from the server: it now
-    // asks for a client certificate the client has no way to present. The server module offers no
-    // such setting, but the transport still does
+    // the server now requires a client certificate, which the client doesn't have. The server module has no such setting,
+    // only the transport does
     startServer(/*mutualTls*/ true);
 
     ASSERT_EQ(connectionStatusFuture.wait_for(std::chrono::seconds(20)), std::future_status::ready);

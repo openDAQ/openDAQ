@@ -40,15 +40,8 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingConfigPrivate, IBaseObject)
      * @param[out] bound The bound config
      * @retval OPENDAQ_ERR_NOTFOUND when the Streaming type is not among the given types or lacks the selected transport option.
      *
-     * The bound config is created from the default configs of the given type, with the saved values of this config applied.
-     * `ConnectionString` is not saved, so the bound config has none.
-     * The transport config lists all of the type's options at the type's ports.
-     * Unset values take the current defaults of the given type.
-     * The supplied credential of the authentication config is not kept.
-     * The deprecated `Username` and `Password` of the type config are reset to their defaults when the authentication config
-     * has the `UserNamePassword` method, as the credential of such a type is supplied through the authentication config.
-     * A type without that method keeps them: its module has no authentication config to get the credential from, so it
-     * still reads them from the type config.
+     * Binds the type, transport and authentication configs as `IAddDeviceConfigPrivate::bind` does.
+     * `ConnectionString` and the supplied credential are not kept.
      */
     virtual ErrCode INTERFACE_FUNC bind(IDict* streamingTypes, IAddStreamingConfig** bound) = 0;
 
@@ -58,8 +51,7 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingConfigPrivate, IBaseObject)
      * @retval OPENDAQ_ERR_INVALIDPARAMETER when the connection string can't be parsed, has another prefix than the Streaming type, is empty
      * or is only a prefix.
      *
-     * The rules are those of `IAddDeviceConfigPrivate::setConnectionString`, with the Streaming type's prefix and without
-     * `PrimaryAddressType`.
+     * The rules are those of `IAddDeviceConfigPrivate::setConnectionString`, except that a `daq://` address is rejected.
      */
     virtual ErrCode INTERFACE_FUNC setConnectionString(IString* connectionString) = 0;
 };

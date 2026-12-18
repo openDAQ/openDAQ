@@ -169,12 +169,10 @@ inline BaseObjectPtr ConfigServerDevice::addDevices(const RpcContext& context,
 
         if (const DictPtr<IString, IBaseObject> connectionsCredentials = params.getOrDefault("Credentials", nullptr); connectionsCredentials.assigned())
         {
-            // The client took each device's credentials from the very config it sends,
-            // so a credential that does not fit its reconstructed config means a malformed request and fails the whole call.
-            // Failures of a single device (e.g. authentication) will be still reported per device by addDevices.
+            // A credential that doesn't fit the config sent with it is a malformed request and fails the whole call.
+            // Other failures are reported per device by addDevices.
             for (const auto& [connectionString, configCredentials] : connectionsCredentials)
             {
-                // Iterates over all credentials dict where key is the connection string
                 add_device_utils::setSuppliedCredentials(connectionsConfigs.get(connectionString), configCredentials);
             }
         }

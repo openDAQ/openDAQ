@@ -25,7 +25,7 @@ target_link_libraries(${TEST_APP} PRIVATE ${SDK_TARGET_NAMESPACE}::${MODULE_NAME
 opendaq_target_pch(${TEST_APP} <opendaq/opendaq.h> <gtest/gtest.h>)
 opendaq_target_unity_tests(${TEST_APP} BATCH_SIZE 4)
 
-# fixtures for the TLS transport tests, from libNativeStreaming rather than a second copy here
+# TLS test certificates, taken from libNativeStreaming
 if (NATIVE_STREAMING_ENABLE_TLS AND DEFINED native_streaming_SOURCE_DIR)
     set(NATIVE_TLS_SECRETS_DIR "${native_streaming_SOURCE_DIR}/test/secrets")
     if (EXISTS "${NATIVE_TLS_SECRETS_DIR}")

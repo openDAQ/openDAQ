@@ -27,19 +27,19 @@ BEGIN_NAMESPACE_OPENDAQ
  */
 
 /*!
- * @brief What a transport protects the data it carries against.
+ * @brief How a transport protects the data it carries.
  *
- * It covers the data in transit only, not authentication: an option with SecurityMode::None can still require a
+ * Covers only the data in transit, not authentication: an option with SecurityMode::None can still require a
  * user name and password.
  */
 enum class SecurityMode : EnumType
 {
     None = 0,  ///< Nothing is protected.
-    /// The data cannot be altered on the way, but can be read.
-    /// The server is not guaranteed to be verified.
+    /// The data can be read on the way, but not altered.
+    /// The server's identity might not be verified.
     Signed,
-    /// The data cannot be altered and cannot be read. Encrypted or fails, never a fallback to plain.
-    /// The server is not guaranteed to be verified.
+    /// The data can't be read or altered on the way. Never falls back to plain.
+    /// The server's identity might not be verified.
     Encrypted
 };
 
@@ -51,9 +51,9 @@ enum class SecurityMode : EnumType
 /*!
  * @brief Describes one way to connect to a component: a transport, its port and its security mode.
  *
- * Built by the module with ITransportOptionBuilder and immutable. A component type lists the options its module
- * supports, with their default ports; a server capability lists the ones the server serves, with the ports it serves
- * them on.
+ * Immutable, built by modules with `ITransportOptionBuilder`.
+ * A component type lists the options its module supports, at their default ports.
+ * A server capability lists the options its server serves, at the ports it serves them on.
  */
 DECLARE_OPENDAQ_INTERFACE(ITransportOption, IPropertyObject)
 {
@@ -71,15 +71,14 @@ DECLARE_OPENDAQ_INTERFACE(ITransportOption, IPropertyObject)
     virtual ErrCode INTERFACE_FUNC getPort(Int* port) = 0;
 
     /*!
-     * @brief Gets what the option protects the data it carries against.
+     * @brief Gets the security mode of the option.
      * @param[out] securityMode The security mode of the option.
      */
     virtual ErrCode INTERFACE_FUNC getSecurityMode(SecurityMode* securityMode) = 0;
 
     /*!
-     * @brief Tells whether the connection over this option needs a client certificate.
-     * @param[out] required True when the user has to supply a client certificate (through the authentication
-     * config) to connect over this option.
+     * @brief Gets whether a connection over this option needs a client certificate.
+     * @param[out] required True when the user has to supply a client certificate through the authentication config.
      */
     virtual ErrCode INTERFACE_FUNC getCertificateRequired(Bool* required) = 0;
 

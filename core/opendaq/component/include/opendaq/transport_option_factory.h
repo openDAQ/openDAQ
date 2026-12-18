@@ -27,8 +27,8 @@ BEGIN_NAMESPACE_OPENDAQ
  */
 
 /*!
- * @brief Creates a transport option builder with the default values of the fields other than the id.
- * @param id The id of the option, unique within a component type (e.g. "plain", "tls"). Must not be empty.
+ * @brief Creates a transport option builder with default values for all fields but the ID.
+ * @param id The ID of the option, unique within a component type (e.g. "plain", "tls"). Must not be empty.
  */
 inline TransportOptionBuilderPtr TransportOptionBuilder(const StringPtr& id)
 {

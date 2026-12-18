@@ -29,24 +29,23 @@ BEGIN_NAMESPACE_OPENDAQ
 struct ILoginParametersBuilder;
 
 /*!
- * @brief Carries the parameters needed to authenticate a connection attempt - such as the selected
- * authentication method and the resolved credentials. Built via `ILoginParametersBuilder`, created by core
- * and read by the module implementation. Immutable.
+ * @brief Holds the authentication method and the credentials that a module connects with.
+ *
+ * The module manager builds it with `ILoginParametersBuilder`, and the module reads it. Immutable.
  */
 DECLARE_OPENDAQ_INTERFACE(ILoginParameters, IBaseObject)
 {
     /*!
-     * @brief Gets the authentication method the credentials are shaped for - the one selected by
-     * `IAuthenticationConfig` among the component type's own supported methods.
+     * @brief Gets the authentication method selected in the `IAuthenticationConfig`.
      * @param[out] method The selected authentication method.
      */
     virtual ErrCode INTERFACE_FUNC getAuthenticationMethod(IAuthenticationMethod** method) = 0;
 
     // [templateType(credentials, IString, IString)]
     /*!
-     * @brief Gets the resolved credentials - a value for each of the authentication method's mandatory
-     * fields. Always assigned - empty for a method with none (e.g. "Anonymous").
-     * @param[out] credentials The resolved credentials.
+     * @brief Gets the credentials for the authentication method.
+     * @param[out] credentials The field values, keyed by field ID. Has every required field, and is empty for a method without
+     * fields (e.g. "Anonymous").
      */
     virtual ErrCode INTERFACE_FUNC getCredentials(IDict** credentials) = 0;
 
@@ -54,7 +53,7 @@ DECLARE_OPENDAQ_INTERFACE(ILoginParameters, IBaseObject)
 };
 
 /*!
- * @brief Creates a `LoginParameters` from a `ILoginParametersBuilder`'s currently configured values.
+ * @brief Creates login parameters from the values of a builder.
  */
 //[factory(Hide)]
 OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(

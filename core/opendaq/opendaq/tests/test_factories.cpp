@@ -215,7 +215,7 @@ TEST_F(OpenDaqFactoriesTest, AddAuthenticationMethodAppendsInOrderAndDefaultsFir
     const auto authConfig = componentType.createAuthenticationConfig();
     ASSERT_EQ(authConfig.getAvailableAuthenticationMethods().getKeyList(), List<IString>(StandardAnonymousId, StandardUserNamePasswordId));
 
-    // The first one added is the one a built `IAuthenticationConfig` starts out selected on.
+    // The first added method is selected by default
     ASSERT_EQ(authConfig.getAuthenticationMethod().getId(), StandardAnonymousId);
 }
 

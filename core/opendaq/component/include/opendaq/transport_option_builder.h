@@ -62,27 +62,27 @@ DECLARE_OPENDAQ_INTERFACE(ITransportOptionBuilder, IBaseObject)
 
     // [returnSelf]
     /*!
-     * @brief Sets what the option protects the data it carries against.
+     * @brief Sets the security mode of the option.
      * @param securityMode The security mode of the option.
      */
     virtual ErrCode INTERFACE_FUNC setSecurityMode(SecurityMode securityMode) = 0;
 
     /*!
-     * @brief Gets what the option protects the data it carries against.
+     * @brief Gets the security mode of the option.
      * @param[out] securityMode The security mode of the option.
      */
     virtual ErrCode INTERFACE_FUNC getSecurityMode(SecurityMode* securityMode) = 0;
 
     // [returnSelf]
     /*!
-     * @brief Sets whether the connection over this option needs a client certificate.
-     * @param required True when the user has to supply a client certificate to connect over this option.
+     * @brief Sets whether a connection over this option needs a client certificate.
+     * @param required True when the user has to supply a client certificate.
      */
     virtual ErrCode INTERFACE_FUNC setCertificateRequired(Bool required) = 0;
 
     /*!
-     * @brief Tells whether the connection over this option needs a client certificate.
-     * @param[out] required True when the user has to supply a client certificate to connect over this option.
+     * @brief Gets whether a connection over this option needs a client certificate.
+     * @param[out] required True when the user has to supply a client certificate.
      */
     virtual ErrCode INTERFACE_FUNC getCertificateRequired(Bool* required) = 0;
 
@@ -108,8 +108,8 @@ DECLARE_OPENDAQ_INTERFACE(ITransportOptionBuilder, IBaseObject)
  */
 
 /*!
- * @brief Creates a transport option builder with the default values of the fields other than the id.
- * @param id The id of the option, unique within a component type (e.g. "plain", "tls")
+ * @brief Creates a transport option builder with default values for all fields but the ID.
+ * @param id The ID of the option, unique within a component type (e.g. "plain", "tls")
  */
 OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(
     LIBRARY_FACTORY, TransportOptionBuilder, ITransportOptionBuilder,

@@ -43,7 +43,7 @@ PyDaqIntf<daq::ICredentialField, daq::IPropertyObject> declareICredentialField(p
 
 void defineICredentialField(pybind11::module_ m, PyDaqIntf<daq::ICredentialField, daq::IPropertyObject> cls)
 {
-    cls.doc() = "Describes a single named credential field of an `IAuthenticationMethod`.";
+    cls.doc() = "Describes one credential field of an `IAuthenticationMethod`.";
 
     m.def("CredentialField", [](std::variant<daq::IString*, py::str, daq::IEvalValue*>& id, daq::CredentialFieldKind kind, std::variant<daq::IString*, py::str, daq::IEvalValue*>& name, const bool required, std::variant<daq::IDict*, py::dict>& metadata){
         return daq::CredentialField_Create(getVariantValue<daq::IString*>(id), kind, getVariantValue<daq::IString*>(name), required, getVariantValue<daq::IDict*>(metadata));
@@ -57,7 +57,7 @@ void defineICredentialField(pybind11::module_ m, PyDaqIntf<daq::ICredentialField
             const auto objectPtr = daq::CredentialFieldPtr::Borrow(object);
             return objectPtr.getId().toStdString();
         },
-        "Gets the key this field is stored under in the credential - e.g. \"Username\", \"Password\", \"PrivateKeyFilePath\".");
+        "Gets the ID of the field, its key in the credential dictionary.");
     cls.def_property_readonly("kind",
         [](daq::ICredentialField *object)
         {
@@ -65,7 +65,7 @@ void defineICredentialField(pybind11::module_ m, PyDaqIntf<daq::ICredentialField
             const auto objectPtr = daq::CredentialFieldPtr::Borrow(object);
             return objectPtr.getKind();
         },
-        "Gets how this field's value should be collected/presented.");
+        "Gets how the value of the field is entered and shown.");
     cls.def_property_readonly("name",
         [](daq::ICredentialField *object)
         {
@@ -73,7 +73,7 @@ void defineICredentialField(pybind11::module_ m, PyDaqIntf<daq::ICredentialField
             const auto objectPtr = daq::CredentialFieldPtr::Borrow(object);
             return objectPtr.getName().toStdString();
         },
-        "Gets a human-readable name for this field, for the user - e.g. \"User name\", \"Private key file\".");
+        "Gets the name of the field to show to the user.");
     cls.def_property_readonly("metadata",
         [](daq::ICredentialField *object)
         {
@@ -82,7 +82,7 @@ void defineICredentialField(pybind11::module_ m, PyDaqIntf<daq::ICredentialField
             return objectPtr.getMetadata().detach();
         },
         py::return_value_policy::take_ownership,
-        "Gets hints for whoever collects this field's value. Well-known key `\"Extensions\"` for `FilePath`: comma-separated, without the dot (e.g. `\"pem,key\"`); absent or empty means any file.");
+        "Gets hints for entering the value of the field.");
     cls.def_property_readonly("required",
         [](daq::ICredentialField *object)
         {
@@ -90,5 +90,5 @@ void defineICredentialField(pybind11::module_ m, PyDaqIntf<daq::ICredentialField
             const auto objectPtr = daq::CredentialFieldPtr::Borrow(object);
             return objectPtr.isRequired();
         },
-        "Gets whether this field cannot be left unset or empty - e.g. a password might be optional but not the username within the same authentication method.");
+        "Gets whether the field must have a non-empty value.");
 }

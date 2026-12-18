@@ -111,7 +111,7 @@ TEST_F(ServerCapabilityTest, SetTransportOptions)
     ASSERT_EQ(options.get("wss").getSecurityMode(), SecurityMode::Encrypted);
     ASSERT_TRUE(options.get("wss").getCertificateRequired());
 
-    // The first option is the default one, whose port older clients read
+    // The first option is the default, and older clients read its port
     ASSERT_EQ(capability.getPort(), 7443);
     ASSERT_EQ(capability.getPropertyValue("Port"), 7443);
 
@@ -187,7 +187,7 @@ TEST_F(ServerCapabilityTest, SerializerBelowVersion4LeavesOutTransportOptions)
     ASSERT_EQ(deserialized.getPort(), 7421);
 }
 
-// An entry that is not a transport option, as a peer of another version may send, is left out, even with the same properties
+// An entry that is not a transport option is left out, e.g. one sent by another openDAQ version
 TEST_F(ServerCapabilityTest, EntryThatIsNotATransportOptionIsLeftOut)
 {
     auto plain = PropertyObject();
@@ -255,7 +255,7 @@ TEST_F(ServerCapabilityTest, ConnectionStringAtOtherPortIsRejected)
     ASSERT_EQ(capability.getAddressInfo().getCount(), 0u);
 }
 
-// The options cannot move the default to a port other than the one the connection strings name
+// The port of the first option must match the port in the connection strings
 TEST_F(ServerCapabilityTest, OptionsWithOtherDefaultPortAreRejected)
 {
     const auto atPort = [](const StringPtr& connectionString, const StringPtr& addressInfoConnectionString)
@@ -281,7 +281,7 @@ TEST_F(ServerCapabilityTest, OptionsWithOtherDefaultPortAreRejected)
     }
 }
 
-// A connection string that names no port is at the port of any option
+// A connection string without a port fits every option
 TEST_F(ServerCapabilityTest, ConnectionStringWithoutPortIsAccepted)
 {
     capability.addConnectionString("daq://manufacturer_serial");

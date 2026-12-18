@@ -352,7 +352,7 @@ public:
 
         if (withStreamingServers)
             addLtServer(instance, WEBSOCKET_STREAMING_PORT, WEBSOCKET_CONTROL_PORT);
-        // A native-structure gateway needs its native server for the configuration connection
+        // The client connects to a native gateway through its native server
         if (withStreamingServers || std::get<0>(GetParam()) == StructureProtocolType::Native)
             addNativeServer(instance, NATIVE_PORT);
         if (std::get<0>(GetParam()) == StructureProtocolType::OpcUa)
@@ -610,8 +610,8 @@ INSTANTIATE_TEST_SUITE_P(SubDevicesReconnectionTestGroup,
                                                          StreamingProtocolType::NativeStreaming,
                                                          StreamingProtocolType::NativeStreaming)));
 
-// The client adds a gateway over OPC UA, by default under MinHops, with a leaf behind it that advertises LT streaming.
-// The leaf accepts only authenticated users, LT streaming excepted.
+// The client adds a gateway over OPC UA, by default with the MinHops topology. The leaf device behind it advertises LT streaming.
+// The leaf allows anonymous users only for LT streaming.
 class SubDevicesStreamingTypeTest : public SubDevicesTest
 {
 public:
@@ -786,7 +786,7 @@ class SubDevicesGatewayWithoutStreamingTest : public SubDevicesTest
 TEST_P(SubDevicesGatewayWithoutStreamingTest, MinConnectionsFallsBackOnlyForGatewayWithNoAdvertisedStreaming)
 {
     SKIP_TEST_MAC_CI;
-    // A native-structure gateway advertises streaming with its configuration, so its nested devices don't fall back
+    // A native gateway always advertises streaming, so its nested devices don't connect their own streaming
     const bool nativeStructure = std::get<0>(GetParam()) == StructureProtocolType::Native;
     auto firstLeafDevice = CreateLeafDeviceInstance(1u);
     auto gateway = CreateGatewayInstance(false);

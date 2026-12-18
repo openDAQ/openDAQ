@@ -22,9 +22,7 @@ static constexpr const char* StreamingConnectionString = "daq.credential_demo_st
 
 #ifdef DAQMODULES_CREDENTIAL_DEMO_MODULE_ENABLE_PRIVATE_KEY_AUTH
 
-// A valid, matching EC (P-256) key pair, and a second, mismatched private key, generated once via
-// `openssl genpkey`/`openssl pkey -pubout` - used to exercise `StandardPrivateKeyFile` authentication
-// without depending on any key material outside this file.
+// A matching EC (P-256) key pair and the private key of another pair, created with `openssl genpkey`
 static constexpr const char* MatchingPublicKeyPem =
     "-----BEGIN PUBLIC KEY-----\n"
     "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAECq3LvV1nA9DNk3IReHc47O63dmvE\n"
@@ -45,8 +43,7 @@ static constexpr const char* MismatchedPrivateKeyPem =
     "EKE8XsjDNTCfb50div4gg3v68pvIcQzd1DGbCufO9QLCVrAOptS+N//u\n"
     "-----END PRIVATE KEY-----\n";
 
-// A temporary file that exists for the lifetime of the object - used to supply key material as a
-// `PrivateKeyFilePath` credential or a `PublicKeyPath` module option.
+// A file that exists as long as the object, for a private or public key
 class CredentialDemoTestTempFile
 {
 public:
@@ -198,8 +195,7 @@ TEST_F(CredentialDemoModuleTest, CreateDeviceConnectionStringNull)
     ASSERT_THROW(device = module.createDevice(nullptr, nullptr), ArgumentNullException);
 }
 
-// `onCreateDevice` is deliberately not implemented - this module's device type always adds authentication
-// methods, so `createDevice` is never actually reached via the normal `addDevice` flow.
+// The device type has authentication methods, so `addDevice` never calls `createDevice`
 TEST_F(CredentialDemoModuleTest, CreateDeviceNotImplemented)
 {
     auto module = createModule();
@@ -208,7 +204,7 @@ TEST_F(CredentialDemoModuleTest, CreateDeviceNotImplemented)
     ASSERT_THROW(device = module.createDevice(DeviceConnectionString, nullptr), NotImplementedException);
 }
 
-// `onCreateStreaming` is deliberately not implemented either, for the same reason.
+// The same applies to `createStreaming`
 TEST_F(CredentialDemoModuleTest, CreateStreamingNotImplemented)
 {
     auto module = createModule();
@@ -344,7 +340,7 @@ TEST_F(CredentialDemoModuleTest, AuthenticatedDeviceThrowsWhenModuleHasNoPublicK
 {
     const CredentialDemoTestTempFile privateKeyFile("credential_demo_module_test_private_key.pem", MatchingPrivateKeyPem);
 
-    auto module = createModule(); // No "PublicKeyPath" module option set.
+    auto module = createModule(); // Without the "PublicKeyPath" option
 
     const auto loginParameters = LoginParametersBuilder()
                                       .setAuthenticationMethod(StandardPrivateKeyFileAuthenticationMethod())

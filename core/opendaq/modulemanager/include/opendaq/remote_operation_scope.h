@@ -19,7 +19,7 @@
 
 BEGIN_NAMESPACE_OPENDAQ
 
-// Marks what this thread does as done for a remote client. A thread started meanwhile has to be marked on its own.
+// While in scope, the current thread's work counts as done by a remote client. Threads it starts are not marked.
 class PUBLIC_EXPORT RemoteOperationScope
 {
 public:

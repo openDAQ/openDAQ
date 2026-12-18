@@ -23,66 +23,60 @@
 BEGIN_NAMESPACE_OPENDAQ
 
 /*!
- * @brief Supplies the credentials requested via a `ICredentialRequest` - e.g. by prompting the user, reading
- * from a file, or fetching from a credential store.
+ * @brief Supplies credentials on request, e.g. by prompting the user or reading them from a file or a credential store.
  *
- * Declares no supported field kinds up front - if a request's authentication method needs a field kind this
- * implementation can't handle, `requestCredentials` is expected to fail on its own (an ordinary failed
- * `ErrCode`, propagated the same way any other failure from it would be), rather than being pre-checked by
- * the caller.
+ * When the authentication method has a field kind that the provider can't handle, `requestCredentials` should fail.
+ * The caller doesn't check this first.
  */
 DECLARE_OPENDAQ_INTERFACE(ICredentialProvider, IBaseObject)
 {
     /*!
-     * @brief Gets a human-readable description of the credential provider.
-     * @param[out] description The provider's description.
+     * @brief Gets the description of the credential provider, for the user.
+     * @param[out] description The description.
      */
     virtual ErrCode INTERFACE_FUNC getDescription(IString** description) = 0;
 
     // [templateType(credentials, IString, IString)]
     /*!
-     * @brief Requests credentials for the given request, in the shape described by its authentication method's
-     * nested credential fields.
-     * @param request The credential request to obtain credentials for.
-     * @param[out] credentials The obtained credential - a dictionary of field value(s), keyed by their own
-     * field id (see `ICredentialField::getId`).
+     * @brief Gets the credential for the authentication method of the request.
+     * @param request The credential request.
+     * @param[out] credentials The field values, keyed by field ID (see `ICredentialField::getId`). Null when the provider has none.
      */
     virtual ErrCode INTERFACE_FUNC requestCredentials(ICredentialRequest* request, IDict** credentials) = 0;
 
     /*!
-     * @brief Gets whether the provider may be asked for credentials while the server handles a call of a remote
-     * client, e.g. through the native config protocol.
-     * @param[out] supported True if the provider may be asked for them.
+     * @brief Gets whether the provider may be asked for credentials while a server handles a call of a remote client.
+     * @param[out] supported True when the provider may be asked.
      *
-     * No user is usually present to answer a prompt during such a call, so an interactive provider doesn't support it.
-     * It covers everything the call does: adding a device, loading a setup, connecting a streaming, and a function
-     * or property callback of the server that does one of these. A streaming of a device that a remote client added
-     * counts as well when it connects later.
+     * An interactive provider should return false, as usually no user is at the server to answer its prompt.
      *
-     * The module manager doesn't ask a provider that doesn't support it. Unless the credentials were supplied in the
-     * config object:
-     *   - `addDevice` fails with `OPENDAQ_ERR_CREDENTIALS_REQUIRED`, and `addDevices` reports that code for the device,
-     *   - a load skips the device and logs a warning,
-     *   - a device whose streaming needs the credentials is added without that streaming.
+     * The setting applies to everything that the remote call does: adding a device, loading a setup, connecting a streaming, or calling
+     * a function or property callback that does one of these. It also applies to the streaming of a device that a remote client
+     * added, even when the streaming connects later.
+     *
+     * When the provider returns false and the config supplies no credentials:
+     *   - `addDevice` fails with `OPENDAQ_ERR_CREDENTIALS_REQUIRED`, and `addDevices` reports that code for the device.
+     *   - Loading a setup skips the device and logs a warning.
+     *   - A device whose streaming needs credentials is added without that streaming.
      */
     virtual ErrCode INTERFACE_FUNC getRemoteAddSupported(Bool* supported) = 0;
 };
 
 /*!
- * @brief Creates a `ICredentialProvider` that prompts the user for credentials via the command line -
- * supporting every `CredentialFieldKind`. Isn't asked during a call of a remote client (see
- * `ICredentialProvider::getRemoteAddSupported`).
+ * @brief Creates a credential provider that prompts the user on the command line. Supports every `CredentialFieldKind`.
+ *
+ * It is not asked during a call of a remote client (see `ICredentialProvider::getRemoteAddSupported`).
  */
 OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(LIBRARY_FACTORY, CmdLineCredentialProvider, ICredentialProvider)
 
 /*!
- * @brief Creates a `ICredentialProvider` that forwards every call to `function`.
+ * @brief Creates a credential provider that forwards every call to a function.
+ * @param function The function to call.
  *
- * The function takes the name of the called method and a dictionary of its input parameters, and returns a
- * dictionary with one entry per output parameter:
- *   - `"getDescription"`: no input parameters; returns `{"Description": <string>}`.
+ * The function takes the name of the called method and a dictionary of its inputs, and returns a dictionary of its outputs:
+ *   - `"getDescription"`: no inputs; returns `{"Description": <string>}`.
  *   - `"requestCredentials"`: `{"Request": <ICredentialRequest>}`; returns `{"Credentials": <dict of field id to value>}`.
- *   - `"getRemoteAddSupported"`: no input parameters; returns `{"Supported": <bool>}`. A result without it means false.
+ *   - `"getRemoteAddSupported"`: no inputs; returns `{"Supported": <bool>}`, false when missing.
  */
 // [interfaceLibrary(IFunction, "coretypes")]
 OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(LIBRARY_FACTORY, FunctionCredentialProvider, ICredentialProvider, IFunction*, function)

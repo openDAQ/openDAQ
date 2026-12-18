@@ -32,8 +32,7 @@ void createJsonConfigFile()
 
 static const char* DeviceConnectionString = "daq://openDAQ_1234";
 
-// An add-device config for the discovered credential demo device. Its authentication config -
-// `config.getAuthenticationConfig()` - and that of its streaming config are the ones used when the device is added.
+// Creates an add-device config for the discovered demo device. It also holds the authentication configs of the device and its streaming.
 AddDeviceConfigPtr CreateAddDeviceConfig(const InstancePtr& instance)
 {
     for (const auto& info : instance.getAvailableDevices())
@@ -44,23 +43,15 @@ AddDeviceConfigPtr CreateAddDeviceConfig(const InstancePtr& instance)
     throw std::runtime_error("The credential demo device was not discovered");
 }
 
-// An authentication config lists every authentication method the component type supports (Anonymous,
-// UserNamePassword, Pin, and - when the module's private-key auth option is on - PrivateKeyFile) as a candidate
-// of its "AuthenticationMethod" selection property, defaulting to Anonymous, the first one added - so every
-// demo below that wants a specific method selects it explicitly rather than relying on the default.
-// This switches that selection to the method named by `authenticationMethodId`, entirely through
-// plain property object calls - the candidates are already just ids, so no `IAuthenticationMethod` lookup
-// is needed at all, only a generic selection write.
+// Selects the authentication method by ID. The demo device supports Anonymous (the default), UserNamePassword, Pin and, when
+// enabled in the build, PrivateKeyFile. `authConfig.setAuthenticationMethod(id)` does the same.
 void SelectAuthenticationMethod(const AuthenticationConfigPtr& authConfig, const StringPtr& authenticationMethodId)
 {
     authConfig.setPropertySelectionValue("AuthenticationMethod", authenticationMethodId);
 }
 
-// Not every device/streaming type supports every authentication method - in particular, the credential demo
-// module's `StandardPrivateKeyFile` support is itself a build-time option (`DAQMODULES_CREDENTIAL_DEMO_MODULE_
-// ENABLE_PRIVATE_KEY_AUTH`), off by default. Checked the same way `SelectAuthenticationMethod` sets the
-// selection itself - via the "AuthenticationMethod" selection property's candidates - rather than assuming a
-// method id is always valid to select.
+// Checks whether the method can be selected. PrivateKeyFile is available only when the demo module is built with
+// DAQMODULES_CREDENTIAL_DEMO_MODULE_ENABLE_PRIVATE_KEY_AUTH, which is off by default.
 bool SupportsAuthenticationMethod(const AuthenticationConfigPtr& authConfig, const StringPtr& authenticationMethodId)
 {
     ListPtr<IString> candidates = authConfig.getProperty("AuthenticationMethod").getSelectionValues();
@@ -70,10 +61,8 @@ bool SupportsAuthenticationMethod(const AuthenticationConfigPtr& authConfig, con
     return false;
 }
 
-// PrivateKeyFile authentication - a single FilePath-kind field, but instead of comparing a
-// fixed value, the module verifies a signed challenge against the public key configured via the
-// "PublicKeyPath" module option (set above to keys/public_key.pem). When prompted, supply the path
-// to the matching private key.
+// Authenticates with a private key file. The module signs a random challenge with the key and verifies the signature with the
+// public key set in the "PublicKeyPath" module option.
 void demoPrivateKeyFileAuthentication(const InstancePtr& instance)
 {
     auto config = CreateAddDeviceConfig(instance);
@@ -92,7 +81,7 @@ void demoPrivateKeyFileAuthentication(const InstancePtr& instance)
     instance.removeDevice(device);
 }
 
-// add without authentication
+// Connects anonymously
 void demoNoAuthentication(const InstancePtr& instance)
 {
     auto device = instance.addDevice(DeviceConnectionString);
@@ -101,7 +90,7 @@ void demoNoAuthentication(const InstancePtr& instance)
     instance.removeDevice(device);
 }
 
-// authenticate with username and password - a Text field and a Secret field.
+// Authenticates with a user name and password
 void demoUserNamePasswordAuthentication(const InstancePtr& instance)
 {
     auto config = CreateAddDeviceConfig(instance);
@@ -112,13 +101,7 @@ void demoUserNamePasswordAuthentication(const InstancePtr& instance)
     instance.removeDevice(device);
 }
 
-// `IAuthenticationConfig` derives from `IPropertyObject` - the same way `IDeviceInfo` does - so besides the
-// typed getters used in every other demo, the exact same settings can be read and set with plain property
-// object calls instead. `config.getAuthenticationConfig()` already returns one self-contained config with
-// every supported method (Anonymous, UserNamePassword, Pin, and - when the module's private-key auth option
-// is on - PrivateKeyFile) as a candidate of its "AuthenticationMethod" selection property -
-// `SelectAuthenticationMethod` switches that selection to
-// "Pin" via plain property object calls, no separate per-method config fetched anywhere.
+// An authentication config is also a property object, so its settings can be read and written as properties
 void demoAuthenticationConfigAsPropertyObject(const InstancePtr& instance)
 {
     auto config = CreateAddDeviceConfig(instance);
@@ -138,9 +121,7 @@ void demoAuthenticationConfigAsPropertyObject(const InstancePtr& instance)
     instance.removeDevice(device);
 }
 
-// The device and the streaming connection attached to it are authenticated entirely independently of one
-// another - the device here via UserName/Password, the streaming connection via its own, separate
-// authentication config (PrivateKeyFile), set on the streaming config nested in the add-device config.
+// The device and its streaming have separate authentication configs, so each can use its own method and credentials
 void demoDeviceAndStreamingAuthentication(const InstancePtr& instance)
 {
     auto config = CreateAddDeviceConfig(instance);
@@ -171,9 +152,7 @@ void demoDeviceAndStreamingAuthentication(const InstancePtr& instance)
     instance.removeDevice(device);
 }
 
-// PIN authentication - a single Secret-kind field. The device is authenticated via
-// PIN. Finally, the instance is saved and reloaded into a completely separate instance to show that a
-// previously authenticated device is re-authenticated (not silently reconnected) on load.
+// Authenticates with a PIN, then loads the saved setup into a new instance, which asks for the PIN again
 void demoPinAuthenticationAndReload(const InstancePtr& instance)
 {
     auto config = CreateAddDeviceConfig(instance);
@@ -184,14 +163,10 @@ void demoPinAuthenticationAndReload(const InstancePtr& instance)
     std::cout << "Press \"enter\" to save the configuration and reload it into a new instance..." << std::endl;
     std::cin.get();
 
-    // Saving the instance carries the connected device's authentication config along with it, but only in
-    // reduced form - every candidate authentication method and the selected one's id - never a supplied or
-    // obtained credential.
+    // The saved setup holds the ID of the selected authentication method, but never the credentials
     auto savedConfiguration = instance.saveConfiguration();
 
-    // A completely separate instance, loading the saved configuration - it needs its own credential provider
-    // registered, since the reloaded device is re-authenticated (the provider is asked for real credentials
-    // again) rather than silently reconnected without any.
+    // The new instance needs its own credential provider, as loading the setup authenticates the device again
     auto reloadedCredentialProvider = CmdLineCredentialProvider();
 
     auto reloadedInstanceBuilder = InstanceBuilder();
@@ -214,8 +189,7 @@ int main(int /*argc*/, const char* /*argv*/[])
 {
     createJsonConfigFile();
 
-    // Credential provider can ever be registered on an instance `IInstanceBuilder::setCredentialProvider` -
-    // `CmdLineCredentialProvider` supports every field kind this demo needs (Text, Secret, FilePath).
+    // The provider that is asked for credentials the config doesn't supply
     auto credentialProvider = CmdLineCredentialProvider();
 
     auto instanceBuilder = InstanceBuilder();

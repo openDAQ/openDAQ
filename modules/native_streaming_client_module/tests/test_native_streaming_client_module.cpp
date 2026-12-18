@@ -347,13 +347,13 @@ TEST_F(NativeStreamingClientModuleTest, ChangedPortDifferentFromExplicitPortIsRe
     ASSERT_THROW(module.createDevice2(nullptr, params(deviceType, "daq.nd://127.0.0.1:7500", 7421, True)), InvalidParameterException);
     ASSERT_THROW(module.createStreaming2(params(streamingType, "daq.ns://127.0.0.1:7500", 7421, True)), InvalidParameterException);
 
-    // Nothing listens, so a port that passes the check fails at the connection
+    // Nothing listens, so an accepted port fails only when connecting
     ASSERT_THROW(module.createDevice2(nullptr, params(deviceType, "daq.nd://127.0.0.1:7500", 7421, False)), NotFoundException);
     ASSERT_THROW(module.createDevice2(nullptr, params(deviceType, "daq.nd://127.0.0.1:7500", 7500, True)), NotFoundException);
     ASSERT_THROW(module.createStreaming2(params(streamingType, "daq.ns://127.0.0.1:7500", 7421, False)), NotFoundException);
 }
 
-// the capability of another protocol of the same server, which gives the native capabilities their address
+// another protocol of the same server, which the native capabilities take their addresses from
 static ServerCapabilityConfigPtr OpcUaSourceCapability()
 {
     const auto addressInfo = AddressInfoBuilder()
@@ -370,7 +370,7 @@ static ServerCapabilityConfigPtr OpcUaSourceCapability()
         .addAddressInfo(addressInfo);
 }
 
-// A capability which arrives without a port is completed with the default port
+// A capability without a port gets the default port
 TEST_F(NativeStreamingClientModuleTest, CompleteCapabilityPortDefaults)
 {
     const auto module = CreateModule();
@@ -393,7 +393,7 @@ TEST_F(NativeStreamingClientModuleTest, CompleteCapabilityPortDefaults)
     }
 }
 
-// a port the capability already carries is left alone
+// A capability keeps the port it already has
 TEST_F(NativeStreamingClientModuleTest, CompleteCapabilityKeepsGivenPort)
 {
     const auto module = CreateModule();

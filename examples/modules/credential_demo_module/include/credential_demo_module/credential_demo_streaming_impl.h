@@ -23,9 +23,7 @@
 #include <coretypes/dict_ptr.h>
 
 /*
- * A dummy streaming connection - it never transports any data and its callbacks are no-ops. Authenticates
- * the same way `CredentialDemoDeviceImpl` does: the constructor verifies the supplied credentials via
- * `authentication::Authenticate` before finishing construction.
+ * A dummy streaming that transfers no data. It checks the given credentials when it is created, as the demo device does.
  */
 
 BEGIN_NAMESPACE_CREDENTIAL_DEMO_MODULE

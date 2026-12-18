@@ -437,17 +437,8 @@ TEST_F(ConfigProtocolViewOnlyClientTest, ChangeInputPortStreamingSource)
     const StringPtr serverPortId = device.getDevices()[0].getFunctionBlocks()[0].getInputPorts()[0].getGlobalId();
 
     setupServerAndClient(device, ClientType::ViewOnly);
-
-    {
-        const InputPortPtr inputPort = clientDevice.getDevices()[0].getFunctionBlocks()[0].getInputPorts()[0];
-        ASSERT_THROW(getClientComm()->changeInputPortStreamingSource(serverPortId, inputPort.asPtr<IMirroredInputPortPrivate>(true)),
-                     AccessDeniedException);
-    }
+    ASSERT_THROW(getClientComm()->changeInputPortStreamingSource(serverPortId, nullptr), AccessDeniedException);
 
     setupServerAndClient(device, ClientType::Control);
-
-    {
-        const InputPortPtr inputPort = clientDevice.getDevices()[0].getFunctionBlocks()[0].getInputPorts()[0];
-        ASSERT_NO_THROW(getClientComm()->changeInputPortStreamingSource(serverPortId, inputPort.asPtr<IMirroredInputPortPrivate>(true)));
-    }
+    ASSERT_NO_THROW(getClientComm()->changeInputPortStreamingSource(serverPortId, nullptr));
 }

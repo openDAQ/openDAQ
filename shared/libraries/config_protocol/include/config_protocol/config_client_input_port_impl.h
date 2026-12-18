@@ -267,23 +267,33 @@ inline ErrCode INTERFACE_FUNC ConfigClientInputPortImpl::acceptsSignals(IList* s
 
 inline ErrCode ConfigClientInputPortImpl::setActiveStreamingSource(IString* streamingConnectionString)
 {
-    ErrCode errCode = Super::setActiveStreamingSource(streamingConnectionString);
-    OPENDAQ_RETURN_IF_FAILED(errCode);
+    OPENDAQ_PARAM_NOT_NULL(streamingConnectionString);
 
-    if (errCode == OPENDAQ_IGNORED || clientComm->getProtocolVersion() < 18)
-        return errCode;
-
-    if (auto signalPtr = this->getConnectedSignal(); signalPtr.assigned())
+    const auto connectionString = StringPtr::Borrow(streamingConnectionString);
+    const ErrCode errCode = daqTry([this, &connectionString]
     {
-        const auto signalConfigObject = signalPtr.asPtrOrNull<IConfigClientObject>(true);
-        if (!signalConfigObject.assigned() || !clientComm->isComponentNested(signalPtr.getGlobalId()))
-        {
-            const auto mirroredInputPortPrivate = this->template borrowPtr<MirroredInputPortPrivatePtr>();
-            // notify server that source has been changed
-            clientComm->changeInputPortStreamingSource(remoteGlobalId, mirroredInputPortPrivate);
-        }
-    }
+        const auto signalPtr = getConnectedSignal();
+        if (clientComm->getProtocolVersion() < 18 || !signalPtr.assigned())
+            return Super::setActiveStreamingSource(connectionString);
 
+        const auto signalConfigObject = signalPtr.asPtrOrNull<IConfigClientObject>(true);
+        if (signalConfigObject.assigned() && clientComm->isComponentNested(signalPtr.getGlobalId()))
+            return Super::setActiveStreamingSource(connectionString);
+
+        const auto mirroredInputPortPrivate = this->template borrowPtr<MirroredInputPortPrivatePtr>();
+        const StreamingPtr activeSource = mirroredInputPortPrivate.getActiveStreamingSourceObject();
+        for (const auto& source : mirroredInputPortPrivate.getStreamingSourceObjects())
+        {
+            if (source.getConnectionString() == connectionString && source != activeSource)
+            {
+                clientComm->changeInputPortStreamingSource(remoteGlobalId, source);
+                break;
+            }
+        }
+
+        return Super::setActiveStreamingSource(connectionString);
+    });
+    OPENDAQ_RETURN_IF_FAILED(errCode);
     return errCode;
 }
 

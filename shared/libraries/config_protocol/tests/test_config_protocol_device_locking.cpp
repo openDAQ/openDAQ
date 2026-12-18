@@ -499,3 +499,40 @@ TEST_F(ConfigProtocolDeviceLockingTest, NestedCallProperty)
     auto result = clientDevice.getPropertyValue("Advanced.CountProp").call();
     ASSERT_EQ(result, 1);
 }
+
+TEST_F(ConfigProtocolDeviceLockingTest, SetOperationMode)
+{
+    auto device = createDevice();
+    const DevicePtr serverPhysDevice = device.getDevices(search::LocalId("mock_phys_dev"))[0];
+    const auto initialMode = serverPhysDevice.getOperationMode();
+    ASSERT_NE(initialMode, OperationModeType::Idle);
+
+    setupServerAndClient(device, UserTomaz);
+    const DevicePtr clientPhysDevice = clientDevice.getDevices(search::LocalId("mock_phys_dev"))[0];
+
+    clientDevice.lock();
+    ASSERT_THROW(clientPhysDevice.setOperationMode(OperationModeType::Idle), DeviceLockedException);
+    ASSERT_EQ(serverPhysDevice.getOperationMode(), initialMode);
+
+    clientDevice.unlock();
+    clientPhysDevice.setOperationMode(OperationModeType::Idle);
+    ASSERT_EQ(serverPhysDevice.getOperationMode(), OperationModeType::Idle);
+}
+
+TEST_F(ConfigProtocolDeviceLockingTest, SetOperationModeRecursive)
+{
+    auto device = createDevice();
+    const DevicePtr serverPhysDevice = device.getDevices(search::LocalId("mock_phys_dev"))[0];
+    const auto initialMode = serverPhysDevice.getOperationMode();
+    ASSERT_NE(initialMode, OperationModeType::Idle);
+
+    setupServerAndClient(device, UserTomaz);
+
+    clientDevice.lock();
+    ASSERT_THROW(clientDevice.setOperationModeRecursive(OperationModeType::Idle), DeviceLockedException);
+    ASSERT_EQ(serverPhysDevice.getOperationMode(), initialMode);
+
+    clientDevice.unlock();
+    clientDevice.setOperationModeRecursive(OperationModeType::Idle);
+    ASSERT_EQ(serverPhysDevice.getOperationMode(), OperationModeType::Idle);
+}

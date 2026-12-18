@@ -29,6 +29,7 @@
 
 ## Bug fixes
 
+- [#1442](https://github.com/openDAQ/openDAQ/pull/1442) Refuse `SetOperationMode`, `SetOperationModeRecursive` and `ChangeInputPortStreamingSource` from view-only clients and while the device is locked. Changing an input port's streaming source also needs Write permission on the port; a refused change leaves the client's active source unchanged.
 - [#1322](https://github.com/openDAQ/openDAQ/pull/1322) `IList::equals` no longer dereferences a null element when only one of the two lists holds `nullptr` at a position. The comparison crashed or returned the right answer depending on operand order; it is now symmetric and reports the lists as not equal. Structs compare their field values as lists, so this also fixes crashes when comparing structs with unassigned fields, such as a device type without a connection string prefix.
 - [#1399](https://github.com/openDAQ/openDAQ/pull/1399) Harden the native server's connection accept path against slow, silent or malformed clients
 - [#1349](https://github.com/openDAQ/openDAQ/pull/1349) Property getters take the object's lock, and nested property objects share their owner's lock, fixing crashes when properties are read while another thread adds, removes or reorders them

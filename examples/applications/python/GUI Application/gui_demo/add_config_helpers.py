@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 import opendaq as daq
 
 AUTO_STREAMING = 'Auto'
+INHERIT_STREAMING = 'Inherit'
 
 
 def info_value(info, name, default=''):
@@ -169,6 +170,29 @@ def streaming_configs(cfg):
     return {type_id: daq.IAddStreamingConfig.cast_from(c) for type_id, c in options.available_streaming_configs.items()}
 
 
+def streaming_choices(cfg):
+    options = cfg.streaming_options
+    if options is None:
+        return []
+    return list(daq.IPropertyObject.cast_from(options).get_property('StreamingType').selection_values)
+
+
+def has_nested_options(options):
+    # A gateway that can't enforce the nested settings leaves them out of its config
+    return options is not None and daq.IPropertyObject.cast_from(options).has_property('NestedStreamingReuse')
+
+
+def nested_options_visible(cfg):
+    options = cfg.streaming_options
+    if not has_nested_options(options):
+        return False
+    return daq.IPropertyObject.cast_from(options).get_property('NestedStreamingReuse').visible
+
+
+def linked_streaming(cfg):
+    return next((type_id for type_id, c in streaming_configs(cfg).items() if linked(cfg, c)), None)
+
+
 def selected_streaming(cfg):
     options = cfg.streaming_options
     if options is None:
@@ -277,7 +301,7 @@ def login_method(p):
 
 def can_share_login(p):
     streaming, method = selected_streaming(p.cfg), login_method(p)
-    if streaming is None or method is None or not linked(p.cfg, streaming):
+    if streaming is None or method is None:
         return False
     stream = streaming.authentication_config
     return stream is not None and method.id in list(stream.available_authentication_methods.keys())
@@ -379,14 +403,16 @@ def copy_choices(source, target):
     select_row(target, row)
     mine, theirs = target.cfg, source.cfg
     mine.primary_address_type = theirs.primary_address_type
-    mine.scan_on_add = theirs.scan_on_add
     copy_values(theirs.type_config, mine.type_config)
     copy_transport(theirs, mine)
 
     if mine.streaming_options is not None and theirs.streaming_options is not None:
         mine.streaming_options.streaming_topology = theirs.streaming_options.streaming_topology
+        if has_nested_options(mine.streaming_options) and has_nested_options(theirs.streaming_options):
+            mine.streaming_options.nested_streaming_reuse = theirs.streaming_options.nested_streaming_reuse
+            mine.streaming_options.nested_streaming_fallback = theirs.streaming_options.nested_streaming_fallback
         chosen_type = theirs.streaming_options.streaming_type
-        if chosen_type in (None, AUTO_STREAMING) or chosen_type in streaming_configs(mine):
+        if chosen_type is None or chosen_type in streaming_choices(mine):
             mine.streaming_options.streaming_type = chosen_type
         chosen, own = selected_streaming(theirs), selected_streaming(mine)
         if chosen is not None and own is not None and chosen.streaming_type.id == own.streaming_type.id:

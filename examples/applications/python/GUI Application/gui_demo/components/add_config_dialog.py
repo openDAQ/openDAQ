@@ -5,20 +5,41 @@ import tkinter.font as tkfont
 import opendaq as daq
 
 from .. import add_config_helpers as helpers
-from ..add_config_helpers import AUTO_STREAMING
+from ..add_config_helpers import AUTO_STREAMING, INHERIT_STREAMING
 from ..app_context import AppContext
 from .dialog import Dialog
 from .generic_properties_treeview import PropertiesTreeview
 from ..utils import Color
 
 NONE_SELECTED = 'None'
+# The widest fixed labels; every card's label column is this wide, so the fields of all cards line up
+ALIGNED_LABELS = ('User name (optional)', 'Allow other streaming')
 CONNECT_ROWS_SHOWN = 3
+
+# Plain texts for the core StreamingTopology and NestedStreamingReuse values
+STREAMS_VIA = {'This device': daq.StreamingTopology.MinConnections,
+               'Each device directly': daq.StreamingTopology.MinHops}
+NESTED_REUSE = {'Nothing': daq.NestedStreamingReuse.Defaults,
+                'Settings': daq.NestedStreamingReuse.Settings,
+                'Settings and login': daq.NestedStreamingReuse.SettingsAndAuthentication}
 
 SECURITY_TEXT = {
     'None': ('Not encrypted', Color.WARNING),
     'Signed': ('Signed, not encrypted', Color.WARNING),
     'Encrypted': ('Encrypted', Color.OK),
 }
+
+
+def toggle_icon(parent, opened, size):
+    toggle = tk.Canvas(parent, width=size, height=size, background=Color.WHITE, highlightthickness=0, cursor='hand2')
+    toggle.create_line(0, size // 2, size, size // 2, fill=Color.DIM, width=2)
+    if not opened:
+        toggle.create_line(size // 2, 0, size // 2, size, fill=Color.DIM, width=2)
+    return toggle
+
+
+def text_of(texts, value):
+    return next(t for t, v in texts.items() if v == value)
 
 
 def transports_text(transports, ports=False):
@@ -134,11 +155,7 @@ class Card(tk.Frame):
 
         top = tk.Frame(self, background=Color.WHITE)
         top.pack(fill=tk.X, padx=(4, 8), pady=6)
-        size = int(10 * dialog.context.dpi_factor)
-        toggle = tk.Canvas(top, width=size, height=size, background=Color.WHITE, highlightthickness=0, cursor='hand2')
-        toggle.create_line(0, size // 2, size, size // 2, fill=Color.DIM, width=2)
-        if not opened:
-            toggle.create_line(size // 2, 0, size // 2, size, fill=Color.DIM, width=2)
+        toggle = toggle_icon(top, opened, int(10 * dialog.context.dpi_factor))
         toggle.pack(side=tk.LEFT, padx=(4, 8))
         name = tk.Label(top, text=title, background=Color.WHITE, font=('TkDefaultFont', 10, 'bold'), cursor='hand2')
         name.pack(side=tk.LEFT)
@@ -155,6 +172,8 @@ class Card(tk.Frame):
             tk.Frame(self, height=1, background=Color.CARD_BORDER).pack(fill=tk.X)
             self.body = ttk.Frame(self, style='AddConfigCard.TFrame', padding=(12, 8, 12, 10))
             self.body.pack(fill=tk.BOTH, expand=True)
+            label_width = max(map(tkfont.nametofont('TkDefaultFont').measure, ALIGNED_LABELS)) + 12
+            self.body.columnconfigure(0, minsize=label_width)
             self.body.columnconfigure(1, weight=1)
             self.row = 0
 
@@ -165,10 +184,18 @@ class Card(tk.Frame):
         ttk.Label(self.body, text=text, style='AddConfigMuted.TLabel').grid(
             row=self.row, column=0, sticky=tk.W, padx=(0, 12), pady=2)
 
-    def heading(self, text):
-        ttk.Label(self.body, text=text, style='AddConfigCard.TLabel', font=('TkDefaultFont', 9, 'bold')).grid(
-            row=self.row, column=0, columnspan=2, sticky=tk.W, pady=(8, 2))
+    def section(self, title, default):
+        opened = self.dialog.opened.get(title, default)
+        top = tk.Frame(self.body, background=Color.WHITE, cursor='hand2')
+        top.grid(row=self.row, column=0, columnspan=2, sticky=tk.W, pady=(8, 2))
+        toggle = toggle_icon(top, opened, int(8 * self.dialog.context.dpi_factor))
+        toggle.pack(side=tk.LEFT, padx=(0, 6))
+        name = tk.Label(top, text=title, background=Color.WHITE, font=('TkDefaultFont', 9, 'bold'), cursor='hand2')
+        name.pack(side=tk.LEFT)
+        for widget in (top, toggle, name):
+            widget.bind('<Button-1>', lambda e: self.dialog.card_toggle(title, default))
         self.row += 1
+        return opened
 
     def combo(self, text, values, current, on_select, state='readonly'):
         self.label(text)
@@ -188,8 +215,11 @@ class Card(tk.Frame):
         self.row += 1
         return entry
 
-    def corner_button(self, text, command):
+    def corner_button(self, text, command, row=None):
         button = ttk.Button(self.body, text=text, command=command)
+        if row is not None:
+            button.grid(row=row, column=1, sticky=tk.E, pady=2)
+            return button
         button.grid(row=self.row, column=0, columnspan=2, sticky=tk.E, pady=(8, 0))
         self.row += 1
         return button
@@ -214,11 +244,15 @@ class Card(tk.Frame):
         self.row += 1
         return label
 
-    def check(self, text, value, on_change, state='normal'):
+    def check(self, text, value, on_change, state='normal', label=None):
         var = tk.BooleanVar(value=value)
         button = ttk.Checkbutton(self.body, text=text, variable=var, style='AddConfigCard.TCheckbutton',
                                  command=lambda: on_change(var.get()))
-        button.grid(row=self.row, column=0, columnspan=2, sticky=tk.W, pady=(6, 0))
+        if label:
+            self.label(label)
+            button.grid(row=self.row, column=1, sticky=tk.W, pady=2)
+        else:
+            button.grid(row=self.row, column=0, columnspan=2, sticky=tk.W, pady=(6, 0))
         button.state([state] if state == 'disabled' else ['!disabled'])
         self.row += 1
 
@@ -282,6 +316,7 @@ class AddConfigDialog(Dialog):
         self.show_secrets = tk.BooleanVar(value=False)
         self.port_errors = {}
         self.port_notes = {}
+        self.port_rows = {}
         self.default_buttons = {}
         self.device_warning = self.streaming_warning = None
 
@@ -340,6 +375,7 @@ class AddConfigDialog(Dialog):
         self.left, self.middle, self.right = (ttk.Frame(column) for column in self.columns)
         self.device_warning = self.streaming_warning = None
         self.port_notes = {}
+        self.port_rows = {}
         self.default_buttons = {}
         streaming = helpers.selected_streaming(self.cfg)
         self.device_card_draw()
@@ -381,7 +417,6 @@ class AddConfigDialog(Dialog):
         card.combo('Address', list(daq.AddressType.__members__), cfg.primary_address_type.name, self.address_changed,
                    'readonly' if has_addresses else 'disabled')
         self.transport_draw(card, 'device', cfg)
-        card.check('Scan the network before connecting', cfg.scan_on_add, self.scan_changed)
         self.default_draw(card, 'device', cfg)
 
     def transport_draw(self, card, key, config):
@@ -403,6 +438,7 @@ class AddConfigDialog(Dialog):
 
         if port is not None:
             text = self.port_errors.get(key, str(port))
+            self.port_rows[key] = card.row
             card.entry('Port', text, lambda v: self.port_changed(key, set_port, v), width=8)
             self.port_notes[key] = card.note('')
             self.port_note_update(key, text)
@@ -457,7 +493,7 @@ class AddConfigDialog(Dialog):
         method = helpers.login_method(p)
         type_config = self.cfg.type_config
         plain_login = self.plain_login()
-        summary = method.description if method is not None else 'Username and password' if plain_login else 'none'
+        summary = method.id if method is not None else 'Username and password' if plain_login else 'none'
         card = Card(self.middle, self, 'Device login', summary)
         if fill:
             card.pack_in_column()
@@ -469,9 +505,7 @@ class AddConfigDialog(Dialog):
         has_secret = False
         methods = helpers.offered_methods(p.auth, p.row.capability)
         if methods:
-            labels = {m.description or m.id: m.id for m in methods}
-            card.combo('Method', list(labels), method.description or method.id,
-                       lambda v: self.login_changed(labels[v]))
+            self.method_draw(card, methods, method, self.login_changed)
             has_secret = self.login_fields_draw(card, method, p.credentials, self.credential_changed)
         elif plain_login:
             card.entry('User name (optional)', type_config.get_property_value('Username'),
@@ -494,7 +528,7 @@ class AddConfigDialog(Dialog):
         auth = streaming.authentication_config
         shared = helpers.login_shared(p)
         method = auth.authentication_method
-        summary = 'same as the device login' if shared else method.description or method.id
+        summary = 'same as the device login' if shared else method.id
         card = Card(self.middle, self, 'Streaming login', summary)
         card.pack_in_column()
         if card.body is None:
@@ -506,12 +540,15 @@ class AddConfigDialog(Dialog):
             card.note(f'{streaming.streaming_type.id} logs in with the device login', span=True)
         else:
             methods = list(auth.available_authentication_methods.values())
-            labels = {m.description or m.id: m.id for m in methods}
-            card.combo('Method', list(labels), method.description or method.id,
-                       lambda v: self.streaming_login_changed(labels[v]))
+            self.method_draw(card, methods, method, self.streaming_login_changed)
             if self.login_fields_draw(card, method, p.streaming_credentials, self.streaming_credential_changed):
                 self.show_draw(card)
         self.streaming_warning = card.note('')
+
+    def method_draw(self, card, methods, method, on_select):
+        card.combo('Method', [m.id for m in methods], method.id, on_select)
+        if method.description and method.description != method.id:
+            card.note(method.description)
 
     def device_secret_typed(self):
         if self.plain_login():
@@ -559,7 +596,8 @@ class AddConfigDialog(Dialog):
             return
         type_id = options.streaming_type
         label = type_id if type_id is not None else NONE_SELECTED
-        summary = label if type_id is None else f'{label}, {options.streaming_topology.name}'
+        via = text_of(STREAMS_VIA, options.streaming_topology).lower()
+        summary = label if type_id is None else f'{label}, nested via {via}'
         card = Card(self.right, self, 'Streaming connection', summary)
         if streaming is None:
             card.pack_in_column()
@@ -568,18 +606,25 @@ class AddConfigDialog(Dialog):
         if card.body is None:
             return
 
-        if type_id is not None:
-            card.combo('Streaming topology', list(daq.StreamingTopology.__members__), options.streaming_topology.name,
-                       self.streaming_topology_changed)
-        labels = [AUTO_STREAMING] + list(helpers.streaming_configs(cfg)) + [NONE_SELECTED]
-        card.combo('Streaming', labels, label, self.streaming_changed)
+        card.combo('Streaming', helpers.streaming_choices(cfg), label, self.streaming_changed)
         if type_id == AUTO_STREAMING:
             card.note('Transport, login and settings follow the type picked when connecting')
+        elif type_id == INHERIT_STREAMING:
+            card.note(f'Connects {helpers.linked_streaming(cfg)} with the transport, login and settings of the device')
         elif type_id is None:
             card.note('Added without streaming')
-        elif streaming is not None:
+        if streaming is not None:
             self.transport_draw(card, 'streaming', streaming)
             self.default_draw(card, 'streaming', streaming)
+        if type_id is None or not card.section('Nested device settings', default=False):
+            return
+        card.combo('Streams via', list(STREAMS_VIA), text_of(STREAMS_VIA, options.streaming_topology),
+                   lambda v: self.streaming_topology_changed(STREAMS_VIA[v]))
+        if helpers.nested_options_visible(cfg):
+            card.combo('Reused settings', list(NESTED_REUSE), text_of(NESTED_REUSE, options.nested_streaming_reuse),
+                       lambda v: self.nested_reuse_changed(NESTED_REUSE[v]))
+            card.check('', options.nested_streaming_fallback, self.nested_fallback_changed,
+                       label='Allow other streaming')
 
     def settings_update(self, streaming):
         if self.device_settings_key is not self.cfg:
@@ -637,8 +682,8 @@ class AddConfigDialog(Dialog):
             text += f' over {option.id}'
         self.status_label.configure(text='[OK] ' + text, foreground=Color.OK)
 
-    def card_toggle(self, title):
-        self.opened[title] = not self.opened.get(title, True)
+    def card_toggle(self, title, default=True):
+        self.opened[title] = not self.opened.get(title, default)
         self.refresh()
 
     def connect_selected(self, type_id, revert):
@@ -665,9 +710,9 @@ class AddConfigDialog(Dialog):
         self.refresh()
 
     def default_draw(self, card, key, config):
-        if helpers.transport_of(config) is None and key != 'device':
+        if helpers.transport_of(config) is None:
             return
-        button = card.corner_button('Default', lambda: self.default_clicked(key, config))
+        button = card.corner_button('Default', lambda: self.default_clicked(key, config), self.port_rows.get(key))
         self.default_buttons[key] = (button, config)
         self.defaults_update()
 
@@ -675,14 +720,12 @@ class AddConfigDialog(Dialog):
         transport = helpers.transport_of(config)
         if transport is not None:
             daq.IPropertyObject.cast_from(transport).clear_property_values()
-        if key == 'device':
-            daq.IPropertyObject.cast_from(config).clear_property_value('ScanOnAdd')
         self.port_errors.pop(key, None)
         self.refresh()
 
     def defaults_update(self):
         for key, (button, config) in self.default_buttons.items():
-            changed = key in self.port_errors or (key == 'device' and not config.scan_on_add)
+            changed = key in self.port_errors
             option = helpers.selected_option(config)
             if option is not None:
                 first = helpers.transport_options(helpers.transport_of(config))[0]
@@ -705,12 +748,16 @@ class AddConfigDialog(Dialog):
         self.refresh()
 
     def streaming_topology_changed(self, value):
-        self.cfg.streaming_options.streaming_topology = daq.StreamingTopology.__members__[value]
+        self.cfg.streaming_options.streaming_topology = value
         self.refresh()
 
-    def scan_changed(self, value):
-        self.cfg.scan_on_add = value
-        self.defaults_update()
+    def nested_reuse_changed(self, value):
+        self.cfg.streaming_options.nested_streaming_reuse = value
+        self.refresh()
+
+    def nested_fallback_changed(self, value):
+        self.cfg.streaming_options.nested_streaming_fallback = value
+        self.refresh()
 
     def login_changed(self, method_id):
         self.p.auth.authentication_method = method_id

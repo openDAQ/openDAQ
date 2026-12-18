@@ -57,13 +57,16 @@ BEGIN_NAMESPACE_OPENDAQ
  * The streaming types are ignored unless the Device type is Mirrored or Unspecified.
  * Such a config has streaming options also when no streaming types are given.
  * Its streaming options select `Inherit` if a given Streaming type is linked to the Device type, else `Auto`.
+ * With `legacyForm`, the config holds only the settings the legacy add config carries, as settings version 1 lists them.
+ * A credential supplied to its authentication config replaces the type config's `Username` and `Password`.
  */
 inline AddDeviceConfigPtr AddDeviceConfig(const DeviceTypePtr& deviceType,
                                           const DictPtr<IString, IStreamingType>& streamingTypes,
                                           Bool scanOnAdd,
-                                          const DeviceInfoPtr& deviceInfo = nullptr)
+                                          const DeviceInfoPtr& deviceInfo = nullptr,
+                                          Bool legacyForm = False)
 {
-    AddDeviceConfigPtr obj(AddDeviceConfig_Create(deviceType, streamingTypes, scanOnAdd, deviceInfo));
+    AddDeviceConfigPtr obj(AddDeviceConfig_Create(deviceType, streamingTypes, scanOnAdd, deviceInfo, legacyForm));
     return obj;
 }
 

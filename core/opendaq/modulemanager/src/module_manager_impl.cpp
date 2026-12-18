@@ -1639,7 +1639,7 @@ ErrCode ModuleManagerImpl::createAddDeviceConfig(IAddDeviceConfig** config,
                                                  IDeviceInfo* info,
                                                  IString* prefix,
                                                  IDevice* parent,
-                                                 IDict* streamingTypes)
+                                                 IPropertyObject* legacyConfig)
 {
     OPENDAQ_PARAM_NOT_NULL(config);
     OPENDAQ_PARAM_NOT_NULL(info);
@@ -1651,12 +1651,21 @@ ErrCode ModuleManagerImpl::createAddDeviceConfig(IAddDeviceConfig** config,
 
         DictPtr<IString, IDeviceType> deviceTypes;
         checkErrorInfo((parent != nullptr) ? parent->getAvailableDeviceTypes(&deviceTypes) : getAvailableDeviceTypes(&deviceTypes));
-        DictPtr<IString, IStreamingType> candidateTypes = streamingTypes;
-        if (!candidateTypes.assigned())
-            checkErrorInfo(getAvailableStreamingTypes(&candidateTypes));
-
         const auto deviceType = chooseDeviceType(infoPtr, prefixPtr, deviceTypes);
-        *config = createAddDeviceConfigForType(deviceType, infoPtr, candidateTypes).detach();
+
+        if (legacyConfig == nullptr)
+        {
+            DictPtr<IString, IStreamingType> streamingTypes;
+            checkErrorInfo(getAvailableStreamingTypes(&streamingTypes));
+            *config = createAddDeviceConfigForType(deviceType, infoPtr, streamingTypes).detach();
+            return;
+        }
+
+        const auto legacyConfigPtr = PropertyObjectPtr::Borrow(legacyConfig);
+        const auto legacyTypes = getLegacyStreamingTypes(legacyConfigPtr, infoPtr.getServerCapabilities());
+        const auto streamingTypes = getListableStreamingTypes(legacyTypes, loggerComponent);
+        const Bool legacyScanOnAdd = getLegacyScanOnAdd(legacyConfigPtr, scanOnAdd);
+        *config = AddDeviceConfig(deviceType, streamingTypes, legacyScanOnAdd, infoPtr, True).detach();
     });
 }
 

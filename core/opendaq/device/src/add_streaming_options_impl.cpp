@@ -49,7 +49,8 @@ DictPtr<Int, IString> nestedStreamingReuseNames()
 
 AddStreamingOptionsImpl::AddStreamingOptionsImpl(const DictPtr<IString, IStreamingType>& streamingTypes,
                                                  const ListPtr<IServerCapability>& capabilities,
-                                                 const DeviceTypePtr& deviceType)
+                                                 const DeviceTypePtr& deviceType,
+                                                 Int settingsVersion)
     : Super()
 {
     const auto listedTypes = streamingTypes.assigned() ? streamingTypes : Dict<IString, IStreamingType>();
@@ -81,13 +82,16 @@ AddStreamingOptionsImpl::AddStreamingOptionsImpl(const DictPtr<IString, IStreami
                                           add_streaming_options::StreamingType,
                                           streaming_selection::None,
                                           streaming_selection::Auto);
-    Super::addProperty(SparseSelectionPropertyBuilder(add_streaming_options::NestedStreamingReuse,
-                                                      add_streaming_options::nestedStreamingReuseNames(),
-                                                      static_cast<Int>(NestedStreamingReuse::Settings))
-                           .setVisible(EvalValue(typeSelected))
-                           .build());
-    Super::addProperty(
-        BoolPropertyBuilder(add_streaming_options::NestedStreamingFallback, true).setVisible(EvalValue(typeSelected)).build());
+    if (settingsVersion > AddDeviceConfigImpl::LegacySettingsVersion)
+    {
+        Super::addProperty(SparseSelectionPropertyBuilder(add_streaming_options::NestedStreamingReuse,
+                                                          add_streaming_options::nestedStreamingReuseNames(),
+                                                          static_cast<Int>(NestedStreamingReuse::Settings))
+                               .setVisible(EvalValue(typeSelected))
+                               .build());
+        Super::addProperty(
+            BoolPropertyBuilder(add_streaming_options::NestedStreamingFallback, true).setVisible(EvalValue(typeSelected)).build());
+    }
 
     for (const auto& [typeId, streamingType] : listedTypes)
     {
@@ -163,7 +167,22 @@ ErrCode AddStreamingOptionsImpl::getStreamingTopology(StreamingTopology* topolog
 
 ErrCode AddStreamingOptionsImpl::setStreamingTopology(StreamingTopology topology)
 {
-    return Super::setPropertyValue(String(add_streaming_options::StreamingTopology), Integer(static_cast<Int>(topology)));
+    const auto value = static_cast<Int>(topology);
+    return toNotSupportedIfUnlisted(Super::setPropertyValue(String(add_streaming_options::StreamingTopology), Integer(value)),
+                                    add_streaming_options::StreamingTopology,
+                                    value);
+}
+
+bool AddStreamingOptionsImpl::hasNestedSettings()
+{
+    return objPtr.hasProperty(add_streaming_options::NestedStreamingReuse);
+}
+
+// The legacy add config sends every listed type as prioritized unless one Streaming type is selected
+Bool AddStreamingOptionsImpl::legacyNestedStreamingFallback()
+{
+    const StringPtr selected = objPtr.getPropertyValue(add_streaming_options::StreamingType);
+    return streaming_selection::isPseudoTypeId(selected);
 }
 
 ErrCode AddStreamingOptionsImpl::getNestedStreamingReuse(NestedStreamingReuse* reuse)
@@ -172,6 +191,12 @@ ErrCode AddStreamingOptionsImpl::getNestedStreamingReuse(NestedStreamingReuse* r
 
     return daqTry([&]
     {
+        // Nested devices of the legacy add config use it with its credentials
+        if (!hasNestedSettings())
+        {
+            *reuse = NestedStreamingReuse::SettingsAndAuthentication;
+            return;
+        }
         const Int value = objPtr.getPropertyValue(add_streaming_options::NestedStreamingReuse);
         *reuse = static_cast<NestedStreamingReuse>(value);
     });
@@ -179,7 +204,23 @@ ErrCode AddStreamingOptionsImpl::getNestedStreamingReuse(NestedStreamingReuse* r
 
 ErrCode AddStreamingOptionsImpl::setNestedStreamingReuse(NestedStreamingReuse reuse)
 {
-    return Super::setPropertyValue(String(add_streaming_options::NestedStreamingReuse), Integer(static_cast<Int>(reuse)));
+    return daqTry([&]
+    {
+        const auto value = static_cast<Int>(reuse);
+        if (hasNestedSettings())
+        {
+            const ErrCode errCode = Super::setPropertyValue(String(add_streaming_options::NestedStreamingReuse), Integer(value));
+            checkErrorInfo(toNotSupportedIfUnlisted(errCode, add_streaming_options::NestedStreamingReuse, value));
+        }
+        else if (reuse != NestedStreamingReuse::SettingsAndAuthentication)
+        {
+            const auto names = add_streaming_options::nestedStreamingReuseNames();
+            DAQ_THROW_EXCEPTION(NotSupportedException,
+                                R"(NestedStreamingReuse "{}" is not supported: the device that runs the add enforces "{}")",
+                                names.hasKey(value) ? names.get(value).toStdString() : std::to_string(value),
+                                "SettingsAndAuthentication");
+        }
+    });
 }
 
 ErrCode AddStreamingOptionsImpl::getNestedStreamingFallback(Bool* fallback)
@@ -188,13 +229,29 @@ ErrCode AddStreamingOptionsImpl::getNestedStreamingFallback(Bool* fallback)
 
     return daqTry([&]
     {
-        *fallback = objPtr.getPropertyValue(add_streaming_options::NestedStreamingFallback);
+        if (hasNestedSettings())
+            *fallback = objPtr.getPropertyValue(add_streaming_options::NestedStreamingFallback);
+        else
+            *fallback = legacyNestedStreamingFallback();
     });
 }
 
 ErrCode AddStreamingOptionsImpl::setNestedStreamingFallback(Bool fallback)
 {
-    return Super::setPropertyValue(String(add_streaming_options::NestedStreamingFallback), Boolean(fallback));
+    return daqTry([&]
+    {
+        if (hasNestedSettings())
+        {
+            objPtr.setPropertyValue(add_streaming_options::NestedStreamingFallback, fallback);
+        }
+        else if (fallback != legacyNestedStreamingFallback())
+        {
+            DAQ_THROW_EXCEPTION(NotSupportedException,
+                                R"(NestedStreamingFallback "{}" is not supported: the device that runs the add enforces "{}")",
+                                static_cast<bool>(fallback),
+                                !fallback);
+        }
+    });
 }
 
 ErrCode AddStreamingOptionsImpl::clone(IPropertyObject** cloned)
@@ -222,12 +279,17 @@ ErrCode AddStreamingOptionsImpl::updateInternal(ISerializedObject* obj, IBaseObj
     return daqTry([&]
     {
         const auto saved = SerializedObjectPtr::Borrow(obj);
+        // A device that runs the add without the nested settings leaves them out, and saved values for them are ignored
+        const bool nestedSettings = hasNestedSettings();
         if (!saved.hasKey(add_streaming_options::PropValuesKey))
         {
             checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::StreamingType)));
             checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::StreamingTopology)));
-            checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::NestedStreamingReuse)));
-            checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::NestedStreamingFallback)));
+            if (nestedSettings)
+            {
+                checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::NestedStreamingReuse)));
+                checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::NestedStreamingFallback)));
+            }
             return;
         }
 
@@ -244,17 +306,20 @@ ErrCode AddStreamingOptionsImpl::updateInternal(ISerializedObject* obj, IBaseObj
         else
             checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::StreamingTopology)));
 
-        if (values.hasKey(add_streaming_options::NestedStreamingReuse))
-            checkErrorInfo(Super::setPropertyValue(String(add_streaming_options::NestedStreamingReuse),
-                                                   Integer(values.readInt(add_streaming_options::NestedStreamingReuse))));
-        else
-            checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::NestedStreamingReuse)));
+        if (nestedSettings)
+        {
+            if (values.hasKey(add_streaming_options::NestedStreamingReuse))
+                checkErrorInfo(Super::setPropertyValue(String(add_streaming_options::NestedStreamingReuse),
+                                                       Integer(values.readInt(add_streaming_options::NestedStreamingReuse))));
+            else
+                checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::NestedStreamingReuse)));
 
-        if (values.hasKey(add_streaming_options::NestedStreamingFallback))
-            checkErrorInfo(Super::setPropertyValue(String(add_streaming_options::NestedStreamingFallback),
-                                                   Boolean(values.readBool(add_streaming_options::NestedStreamingFallback))));
-        else
-            checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::NestedStreamingFallback)));
+            if (values.hasKey(add_streaming_options::NestedStreamingFallback))
+                checkErrorInfo(Super::setPropertyValue(String(add_streaming_options::NestedStreamingFallback),
+                                                       Boolean(values.readBool(add_streaming_options::NestedStreamingFallback))));
+            else
+                checkErrorInfo(Super::clearPropertyValue(String(add_streaming_options::NestedStreamingFallback)));
+        }
 
         for (const auto& typeId : offeredTypeIds(true))
         {

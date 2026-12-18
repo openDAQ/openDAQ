@@ -18,6 +18,7 @@
 #include <opendaq/module_manager_utils_ptr.h>
 #include <opendaq/add_streaming_options_ptr.h>
 #include <opendaq/authentication_method_factory.h>
+#include <opendaq/add_device_config_legacy.h>
 #include <opendaq/streaming_type_utils.h>
 #include <opendaq/device_info_internal_ptr.h>
 #include <opendaq/device_impl.h>
@@ -1375,6 +1376,25 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceStoresTheSelection)
     const auto stored = storedConfig(config);
     ASSERT_EQ(stored.getStreamingOptions().getStreamingType(), streaming_selection::Auto);
     ASSERT_TRUE(listed(stored).empty());
+}
+
+TEST_F(ModuleManagerAddConfigTest, CreateAddDeviceConfigFromLegacyConfig)
+{
+    auto streamingSection = PropertyObject();
+    streamingSection.addProperty(ObjectProperty("legacy_streaming", streamingConfig()));
+    auto legacyConfig = PropertyObject();
+    legacyConfig.addProperty(ObjectProperty("Device", PropertyObject()));
+    legacyConfig.addProperty(ObjectProperty("Streaming", streamingSection));
+    legacyConfig.addProperty(ObjectProperty("General", createLegacyGeneralConfig(False)));
+
+    const ModuleManagerUtilsPtr utils = manager;
+    const auto config = utils.createAddDeviceConfig(deviceInfo("mockdev://dev"), nullptr, nullptr, legacyConfig);
+
+    ASSERT_FALSE(config.getScanOnAdd());
+    const auto options = config.getStreamingOptions();
+    ASSERT_EQ(options.getAvailableStreamingConfigs().getKeyList(), List<IString>("legacy_streaming"));
+    ASSERT_FALSE(options.hasProperty("NestedStreamingReuse"));
+    ASSERT_TRUE(utils.createAddDeviceConfig(deviceInfo("mockdev://dev")).getStreamingOptions().hasProperty("NestedStreamingReuse"));
 }
 
 TEST_F(ModuleManagerAddConfigTest, CreateDeviceSuppliesCredentialsOfConnectionString)

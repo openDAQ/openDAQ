@@ -181,6 +181,15 @@ PropertyObjectPtr createLegacyGeneralConfig(Bool scanOnAdd)
     return obj.detach();
 }
 
+DictPtr<IString, IAuthenticationMethod> getLegacyAuthenticationMethods(const PropertyObjectPtr& typeConfig)
+{
+    auto methods = Dict<IString, IAuthenticationMethod>();
+    if (typeConfig.assigned() && typeConfig.hasProperty(LegacyAddDeviceConfig::Username) &&
+        typeConfig.hasProperty(LegacyAddDeviceConfig::Password))
+        methods.set(StandardUserNamePasswordId, StandardUserNamePasswordAuthenticationMethod());
+    return methods;
+}
+
 PropertyObjectPtr createLegacyAddDeviceConfig(const DictPtr<IString, IDeviceType>& deviceTypes,
                                               const DictPtr<IString, IStreamingType>& streamingTypes,
                                               Bool scanOnAdd)
@@ -317,7 +326,9 @@ DictPtr<IString, IStreamingType> getLegacyStreamingTypes(const PropertyObjectPtr
         };
         const auto capability = std::find_if(capabilities.begin(), capabilities.end(), hasProtocolId);
         const StringPtr prefix = (capability != capabilities.end()) ? getServerCapabilityPrefix(*capability) : StringPtr("");
-        streamingTypes.set(id, StreamingType(id, id, "", prefix, streamingSection.getPropertyValue(id)));
+        const PropertyObjectPtr entry = streamingSection.getPropertyValue(id);
+        const auto methods = getLegacyAuthenticationMethods(entry);
+        streamingTypes.set(id, StreamingTypeWithAuthenticationMethods(id, id, "", prefix, methods, entry));
     }
 
     return streamingTypes;

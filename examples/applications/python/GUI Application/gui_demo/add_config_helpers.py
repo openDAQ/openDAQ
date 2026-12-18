@@ -177,16 +177,15 @@ def streaming_choices(cfg):
     return list(daq.IPropertyObject.cast_from(options).get_property('StreamingType').selection_values)
 
 
-def has_nested_options(options):
-    # A gateway that can't enforce the nested settings leaves them out of its config
-    return options is not None and daq.IPropertyObject.cast_from(options).has_property('NestedStreamingReuse')
+def has_nested_options(cfg):
+    # Settings version 2 adds the nested streaming settings; a gateway that takes only the legacy config has version 1
+    return cfg.streaming_options is not None and cfg.settings_version >= 2
 
 
 def nested_options_visible(cfg):
-    options = cfg.streaming_options
-    if not has_nested_options(options):
+    if not has_nested_options(cfg):
         return False
-    return daq.IPropertyObject.cast_from(options).get_property('NestedStreamingReuse').visible
+    return daq.IPropertyObject.cast_from(cfg.streaming_options).get_property('NestedStreamingReuse').visible
 
 
 def linked_streaming(cfg):
@@ -408,7 +407,7 @@ def copy_choices(source, target):
 
     if mine.streaming_options is not None and theirs.streaming_options is not None:
         mine.streaming_options.streaming_topology = theirs.streaming_options.streaming_topology
-        if has_nested_options(mine.streaming_options) and has_nested_options(theirs.streaming_options):
+        if has_nested_options(mine) and has_nested_options(theirs):
             mine.streaming_options.nested_streaming_reuse = theirs.streaming_options.nested_streaming_reuse
             mine.streaming_options.nested_streaming_fallback = theirs.streaming_options.nested_streaming_fallback
         chosen_type = theirs.streaming_options.streaming_type

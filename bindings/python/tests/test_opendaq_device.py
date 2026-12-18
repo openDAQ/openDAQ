@@ -138,6 +138,7 @@ class TestDeviceAddConfig(opendaq_test.TestCase):
 
         config = instance.create_add_device_config(info, 'daqref')
         self.assertEqual(config.device_type.id, 'daqref')
+        self.assertEqual(config.settings_version, 2)
 
     def test_create_add_streaming_config_of_root_device(self):
         instance = opendaq.Instance()

@@ -19,6 +19,7 @@
 #include <opendaq/streaming_type_ptr.h>
 #include <opendaq/server_capability_ptr.h>
 #include <opendaq/streaming_type_utils.h>
+#include <opendaq/add_device_config_impl.h>
 #include <coreobjects/property_object_impl.h>
 
 BEGIN_NAMESPACE_OPENDAQ
@@ -40,7 +41,8 @@ public:
 
     explicit AddStreamingOptionsImpl(const DictPtr<IString, IStreamingType>& streamingTypes,
                                      const ListPtr<IServerCapability>& capabilities = nullptr,
-                                     const DeviceTypePtr& deviceType = nullptr);
+                                     const DeviceTypePtr& deviceType = nullptr,
+                                     Int settingsVersion = AddDeviceConfigImpl::CurrentSettingsVersion);
     explicit AddStreamingOptionsImpl(Partial);
 
     ErrCode INTERFACE_FUNC getAvailableStreamingConfigs(IDict** configs) override;
@@ -83,6 +85,8 @@ private:
 
     ListPtr<IString> offeredTypeIds(bool withConfig = false);
     bool isSelectable(const StringPtr& typeId);
+    bool hasNestedSettings();
+    Bool legacyNestedStreamingFallback();
     AddStreamingConfigPtr getConfig(const StringPtr& typeId);
 };
 

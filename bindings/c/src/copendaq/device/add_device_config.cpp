@@ -71,3 +71,8 @@ daqErrCode daqAddDeviceConfig_getTransportConfig(daqAddDeviceConfig* self, daqAd
 {
     return reinterpret_cast<daq::IAddDeviceConfig*>(self)->getTransportConfig(reinterpret_cast<daq::IAddTransportConfig**>(config));
 }
+
+daqErrCode daqAddDeviceConfig_getSettingsVersion(daqAddDeviceConfig* self, daqInt* version)
+{
+    return reinterpret_cast<daq::IAddDeviceConfig*>(self)->getSettingsVersion(version);
+}

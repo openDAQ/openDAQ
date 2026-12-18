@@ -1795,7 +1795,11 @@ AddDeviceConfigPtr GenericDevice<TInterface, Interfaces...>::onGetAddDeviceConfi
     if (!addDeviceConfig.assigned())
         return nullptr;
 
-    return addDeviceConfig.template asPtr<IPropertyObjectInternal>().clone().template asPtr<IAddDeviceConfig>();
+    const AddDeviceConfigPtr cloned = addDeviceConfig.template asPtr<IPropertyObjectInternal>().clone().template asPtr<IAddDeviceConfig>();
+    // The port this device connected at is no hint for another device added with the copy
+    if (const auto transportConfig = cloned.getTransportConfig(); transportConfig.assigned())
+        transportConfig.template asPtr<IPropertyObjectProtected>().clearProtectedPropertyValue("UsedTransportPort");
+    return cloned;
 }
 
 template <typename TInterface, typename... Interfaces>

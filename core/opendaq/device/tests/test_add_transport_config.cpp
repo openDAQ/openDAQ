@@ -549,13 +549,48 @@ TEST_F(AddTransportConfigTest, Resolve)
         if (!c.option.empty())
             resolving.setTransportOption(c.option);
         resolving.setPort(c.port);
-        const auto before = serialize(resolving);
 
         const auto resolved = resolving.asPtr<IAddTransportConfigPrivate>().resolve(c.capability, c.addressPort);
         EXPECT_EQ(resolved.getId(), c.expectedOption);
         EXPECT_EQ(resolved.getPort(), c.expectedPort);
-        EXPECT_EQ(serialize(resolving), before);
+        EXPECT_EQ(IsExplicit(resolving, "Port"), c.port != -1);
     }
+}
+
+TEST_F(AddTransportConfigTest, ResolveKeepsOptionAndSavesPortOfResolveWithCapability)
+{
+    const auto expectResolved = [&](const ServerCapabilityPtr& capability, Int addressPort, const std::string& id, Int port)
+    {
+        const auto resolved = config.asPtr<IAddTransportConfigPrivate>().resolve(capability, addressPort);
+        ASSERT_EQ(resolved.getId(), id);
+        ASSERT_EQ(resolved.getPort(), port);
+    };
+    const auto tlsAt = [](Int port) { return createCapability(createOptions({{"ws-tls", port}})); };
+
+    // A server that offers only TLS: the option becomes explicit, the port is saved for while the address port is that port
+    expectResolved(tlsAt(8421), 8421, "ws-tls", 8421);
+    expectTransportOptionSet(config, true);
+    expectPortSet(config, false);
+    expectResolved(nullptr, 8421, "ws-tls", 8421);
+    expectResolved(nullptr, 8430, "ws-tls", 7421);
+
+    // The port follows a moved server
+    expectResolved(tlsAt(9421), 9421, "ws-tls", 9421);
+    expectResolved(nullptr, 9421, "ws-tls", 9421);
+
+    // Writing the option forgets the port
+    config.setTransportOption("plain");
+    config.setTransportOption("ws-tls");
+    expectResolved(nullptr, 9421, "ws-tls", 7421);
+
+    expectResolved(tlsAt(9421), 9421, "ws-tls", 9421);
+    config.asPtr<IPropertyObjectProtected>().clearProtectedPropertyValue("UsedTransportPort");
+    expectResolved(nullptr, 9421, "ws-tls", 7421);
+
+    // A server that advertises no option forgets the port
+    expectResolved(tlsAt(9421), 9421, "ws-tls", 9421);
+    config.asPtr<IAddTransportConfigPrivate>().resolve(createCapability(9421), 9421);
+    expectResolved(nullptr, 9421, "ws-tls", 7421);
 }
 
 TEST_F(AddTransportConfigTest, ResolveSelectsOtherOptionAdvertisedAtAddressPort)

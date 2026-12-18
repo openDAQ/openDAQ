@@ -1702,6 +1702,140 @@ TEST_F(InstanceTest, LoadSkipsSavedAddDeviceConfigOfUnloadedType)
     ASSERT_EQ(LoadRemovedAdapterChild(AddDeviceConfig(unloadedType, nullptr, False)).getCount(), 0u);
 }
 
+class SerialNumberDevice final : public KindDevice
+{
+public:
+    using KindDevice::KindDevice;
+
+    DeviceInfoPtr onGetInfo() override
+    {
+        const DeviceInfoConfigPtr info = KindDevice::onGetInfo();
+        info.setManufacturer("openDAQ");
+        info.setSerialNumber("reload");
+        return info;
+    }
+};
+
+// Discovers a server with the given transport options, unless they are null. Records the option it is asked to connect over.
+class TransportServerModule final : public Module
+{
+public:
+    TransportServerModule(const ContextPtr& ctx, const DictPtr<IString, ITransportOption>& serverOptions)
+        : Module("Transport server", VersionInfo(1, 0, 0), ctx, "TransportServer")
+        , serverOptions(serverOptions)
+        , deviceType(
+              DeviceTypeBuilder()
+                  .setId("wssdev")
+                  .setName("wssdev")
+                  .setConnectionStringPrefix("wssdev")
+                  .setDeviceKind(DeviceKind::Adapter)
+                  .setAvailableTransportOptions(TransportOptionsById({TestTransportOption("ws", 7420), TestTransportOption("wss", 7422)}))
+                  .build())
+    {
+    }
+
+    ListPtr<IDeviceInfo> onGetAvailableDevices() override
+    {
+        if (!serverOptions.assigned())
+            return List<IDeviceInfo>();
+
+        const auto info = DeviceInfo("wssdev://host");
+        info.setManufacturer("openDAQ");
+        info.setSerialNumber("reload");
+        info.asPtr<IDeviceInfoInternal>().addServerCapability(ServerCapability("wssdev", "wssdev", ProtocolType::Configuration)
+                                                                  .setPrefix("wssdev")
+                                                                  .setConnectionString("wssdev://host")
+                                                                  .setAvailableTransportOptions(serverOptions));
+        return List<IDeviceInfo>(info);
+    }
+
+    DictPtr<IString, IDeviceType> onGetAvailableDeviceTypes() override
+    {
+        return Dict<IString, IDeviceType>({{"wssdev", deviceType}});
+    }
+
+    DevicePtr onCreateDevice2(const ComponentPtr& parent, const ConnectionParamsPtr& params) override
+    {
+        lastTransportOption = params.getTransportOption();
+        return createWithImplementation<IDevice, SerialNumberDevice>(
+            context, parent, "wssdevice", deviceType, params.getConnectionString());
+    }
+
+    TransportOptionPtr lastTransportOption;
+
+private:
+    DictPtr<IString, ITransportOption> serverOptions;
+    DeviceTypePtr deviceType;
+};
+
+TEST_F(InstanceTest, SaveLoadDeviceConnectedOverOtherThanFirstTransportOption)
+{
+    const auto addServer = [](const InstancePtr& instance, const DictPtr<IString, ITransportOption>& serverOptions)
+    {
+        const ModulePtr module = createWithImplementation<IModule, TransportServerModule>(instance.getContext(), serverOptions);
+        instance.getModuleManager().addModule(module);
+        return dynamic_cast<TransportServerModule*>(module.getObject());
+    };
+    const auto expectReloadsOverWss =
+        [&addServer](const std::string& name, const StringPtr& setup, const DictPtr<IString, ITransportOption>& serverOptions, Int port)
+    {
+        const auto instance = test_helpers::setupInstance();
+        const auto module = addServer(instance, serverOptions);
+        instance.loadConfiguration(setup);
+
+        ASSERT_TRUE(module->lastTransportOption.assigned()) << name;
+        ASSERT_EQ(module->lastTransportOption.getId(), "wss") << name;
+        ASSERT_EQ(module->lastTransportOption.getPort(), port) << name;
+    };
+
+    struct Row
+    {
+        std::string name;
+        std::string connectionString;
+        StringPtr explicitOption;
+        DictPtr<IString, ITransportOption> serverOptions;
+        DictPtr<IString, ITransportOption> movedServerOptions;
+    };
+
+    const std::vector<Row> rows = {
+        {"explicit option",
+         "daq://openDAQ_reload",
+         "wss",
+         TransportOptionsById({TestTransportOption("ws", 8420), TestTransportOption("wss", 8443)}),
+         TransportOptionsById({TestTransportOption("ws", 9420), TestTransportOption("wss", 9443)})},
+        {"only option of the server",
+         "daq://openDAQ_reload",
+         nullptr,
+         TransportOptionsById({TestTransportOption("wss", 8443)}),
+         TransportOptionsById({TestTransportOption("wss", 9443)})},
+        // The connection string's port stays in the saved setup, so a moved server isn't followed
+        {"connection string at the port of the second option",
+         "wssdev://host:8443",
+         nullptr,
+         TransportOptionsById({TestTransportOption("ws", 8420), TestTransportOption("wss", 8443)}),
+         nullptr},
+    };
+
+    for (const auto& row : rows)
+    {
+        const auto instance = test_helpers::setupInstance();
+        addServer(instance, row.serverOptions);
+        const auto config = instance.createAddDeviceConfig(DeviceInfo("wssdev://"));
+        config.getTransportConfig().setTransportOption(row.explicitOption);
+        const auto device = instance.addDevice(row.connectionString, config);
+        const auto setup = instance.saveConfiguration();
+
+        // The copy handed out keeps the option but no saved port, which belongs to this device
+        const auto copy = device.getAddDeviceConfig().getTransportConfig();
+        ASSERT_EQ(copy.getTransportOption().getId(), "wss") << row.name;
+        ASSERT_EQ(copy.getPropertyValue("UsedTransportPort"), -1) << row.name;
+
+        expectReloadsOverWss(row.name, setup, nullptr, 8443);
+        if (row.movedServerOptions.assigned())
+            expectReloadsOverWss(row.name, setup, row.movedServerOptions, 9443);
+    }
+}
+
 TEST_F(InstanceTest, SaveLoadFunctionBlockConfig)
 {
     StringPtr config;

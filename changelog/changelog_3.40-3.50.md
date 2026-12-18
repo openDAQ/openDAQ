@@ -4,24 +4,29 @@ Each entry describes what a change brings. The linked pull requests hold the det
 
 ## Features
 
-### Connecting to devices
+### Device connection rework ([#1446](https://github.com/openDAQ/openDAQ/pull/1446))
 
+Adds one typed config for adding a device or a streaming connection (`IAddDeviceConfig`, `IAddStreamingConfig`), an authentication API with credential providers, and transport options with an optional TLS channel for the native protocols. Modules create devices through `createDevice2`, which receives the resolved transport option and credentials. Legacy add configs and `Username`/`Password` type configs keep working. The pull request description holds the overview and usage examples.
+
+- [#1361](https://github.com/openDAQ/openDAQ/pull/1361) Device types declare whether they create a root device, an adapter to hardware that doesn't run openDAQ, or a mirror of a remote openDAQ device. The kind limits where a device can be added, so that a wrong use fails with a clear error.
 - [#1370](https://github.com/openDAQ/openDAQ/pull/1370), [#1398](https://github.com/openDAQ/openDAQ/pull/1398), [#1407](https://github.com/openDAQ/openDAQ/pull/1407), [#1439](https://github.com/openDAQ/openDAQ/pull/1439) Add `IAddDeviceConfig` and `IAddStreamingConfig`, typed configs that hold everything needed to add a device or streaming: the device type, connection string, streaming, authentication and transport. They replace the untyped config with its `General`, `Device` and `Streaming` sections, and the untyped config keeps working. The typed configs can also be used to add devices on a remote device.
 - [#1359](https://github.com/openDAQ/openDAQ/pull/1359), [#1418](https://github.com/openDAQ/openDAQ/pull/1418) Automatic streaming connects one streaming source for each device instead of one per protocol. By default, the device picks a streaming type that it advertises and that connects, so streaming also works for devices and gateways where the preferred protocol is not available.
 - [#1457](https://github.com/openDAQ/openDAQ/pull/1457) Add the `Inherit` streaming selection, which connects the streaming of a device with the settings, transport option and credentials of the device connection, so that they are set only once. It is the default for device types that have a linked streaming type, such as native.
 - [#1459](https://github.com/openDAQ/openDAQ/pull/1459) Add the `NestedStreamingReuse` and `NestedStreamingFallback` streaming options for the devices below a gateway. They set which parts of the selected streaming config these devices use to connect their own streaming, and whether they may connect another streaming type. By default they use the settings but not the credentials, so the credentials are sent only to the added device.
 - [#1461](https://github.com/openDAQ/openDAQ/pull/1461) An add config created on a gateway that runs an openDAQ version before 3.50 offers only the settings that the gateway supports, and a user name and password set in it reach the gateway. `IAddDeviceConfig::getSettingsVersion` tells an application which settings a config supports.
-- [#1361](https://github.com/openDAQ/openDAQ/pull/1361) Device types declare whether they create a root device, an adapter to hardware that doesn't run openDAQ, or a mirror of a remote openDAQ device. The kind limits where a device can be added, so that a wrong use fails with a clear error.
-- [#1311](https://github.com/openDAQ/openDAQ/pull/1311) Add the `ScanOnAdd` option. Turning it off makes `addDevice` faster by skipping the network scan, which suits applications that already know the address of the device. It is set in the add config for one device, or with `ModuleManager.ScanOnAdd` for the whole instance.
-- [#1372](https://github.com/openDAQ/openDAQ/pull/1372) Added IPv6 ping and removed root privilages for connection wherever possible. Devices that are reachable only over IPv6 get a working connection string.
-
-### Authentication and encryption
-
 - [#1357](https://github.com/openDAQ/openDAQ/pull/1357), [#1394](https://github.com/openDAQ/openDAQ/pull/1394), [#1404](https://github.com/openDAQ/openDAQ/pull/1404) Add an authentication API for devices and streamings. Each device and streaming type declares the authentication methods it supports, such as a user name and password or a key file, and the application supplies the credentials in the add config or through one credential provider for the whole instance.
 - [#1396](https://github.com/openDAQ/openDAQ/pull/1396) Add `FunctionCredentialProvider`, so that an application can supply credentials from a plain function, for example to show its own login dialog. It is also available in Python.
+- [#1391](https://github.com/openDAQ/openDAQ/pull/1391), [#1422](https://github.com/openDAQ/openDAQ/pull/1422) Devices and servers list the ways to connect to them, such as plain or encrypted, with the port and security of each. Clients see these transport options when they discover a device and can select one before connecting.
 - [#1412](https://github.com/openDAQ/openDAQ/pull/1412) Add TLS encryption to the native configuration and streaming protocols. The server can offer an encrypted channel next to the plain one or on its own, and it is turned on in the server config.
+- [#1435](https://github.com/openDAQ/openDAQ/pull/1435) Add `createDevice2` and `createStreaming2`, a new entry point for modules that create devices and streamings. All connection parameters are in one `IConnectionParams` object, which gives modules access to the selected transport option and the credentials. Modules that use the existing methods keep working.
+- [#1455](https://github.com/openDAQ/openDAQ/pull/1455) Add the C++ helpers `DeviceTypeWithAuthenticationMethods` and `StreamingTypeWithAuthenticationMethods`, with which a module declares the authentication methods of its device and streaming types. C modules use the component type builder.
+
+### Connecting to devices
+
+- [#1311](https://github.com/openDAQ/openDAQ/pull/1311) Add the `ScanOnAdd` option. Turning it off makes `addDevice` faster by skipping the network scan, which suits applications that already know the address of the device. It is set in the add config for one device, or with `ModuleManager.ScanOnAdd` for the whole instance.
+- [#1372](https://github.com/openDAQ/openDAQ/pull/1372) Added IPv6 ping and removed root privilages for connection wherever possible. Devices that are reachable only over IPv6 get a working connection string.
 - [#1251](https://github.com/openDAQ/openDAQ/pull/1251), [#1278](https://github.com/openDAQ/openDAQ/pull/1278) Add TLS encryption to LT streaming, with mutual authentication by default. The server offers the encrypted `daq.lts://` channel next to the plain one when `EnableTlsStreamingPort` is set.
-- [#1262](https://github.com/openDAQ/openDAQ/pull/1262), [#1391](https://github.com/openDAQ/openDAQ/pull/1391), [#1422](https://github.com/openDAQ/openDAQ/pull/1422) Devices and servers list the ways to connect to them, such as plain or encrypted, with the port and security of each. Clients see these transport options when they discover a device and can select one before connecting.
+- [#1262](https://github.com/openDAQ/openDAQ/pull/1262) Server capabilities can group protocols that are variants of one another, such as the plain and TLS transports of one protocol, and state a security level for each.
 
 ### Signals and readers
 
@@ -39,8 +44,6 @@ Each entry describes what a change brings. The linked pull requests hold the det
 
 ### Module development
 
-- [#1435](https://github.com/openDAQ/openDAQ/pull/1435) Add `createDevice2` and `createStreaming2`, a new entry point for modules that create devices and streamings. All connection parameters are in one `IConnectionParams` object, which gives modules access to the selected transport option and the credentials. Modules that use the existing methods keep working.
-- [#1455](https://github.com/openDAQ/openDAQ/pull/1455) Add the C++ helpers `DeviceTypeWithAuthenticationMethods` and `StreamingTypeWithAuthenticationMethods`, with which a module declares the authentication methods of its device and streaming types. C modules use the component type builder.
 - [#1360](https://github.com/openDAQ/openDAQ/pull/1360) Add `FunctionModuleAuthenticator`, so that an application can decide with a plain function which modules may be loaded, in C++, C, Python or .NET. An error returned by a module authenticator now stops the module from loading.
 - [#1242](https://github.com/openDAQ/openDAQ/pull/1242) Add `IContext::getRootDevice`, which gives components access to the root device without walking up the tree.
 

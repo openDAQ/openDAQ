@@ -7,7 +7,7 @@ BEGIN_NAMESPACE_OPENDAQ
 template <typename TWriter>
 JsonSerializerImpl<TWriter>::JsonSerializerImpl()
     : writer(buffer)
-    , version(4)
+    , version(5)
 {
 }
 

@@ -3,9 +3,11 @@
 #include <iostream>
 #include <map>
 #include <set>
+#include <sstream>
 #include <algorithm>
 #include <coreobjects/property_object_protected_ptr.h>
 #include <coreobjects/property_object_internal_ptr.h>
+#include <coretypes/listobject_factory.h>
 
 BEGIN_NAMESPACE_DISCOVERY_COMMON
 
@@ -241,6 +243,40 @@ void DiscoveryUtils::populateConnectedClientsInfo(PropertyObjectPtr& deviceInfo,
     clientsInfo.setPropertyOrder(propertyOrder);
 
     setProtectedPropertyValue(deviceInfo, "activeClientConnections", clientsInfo);
+}
+
+// Joins the authentication method IDs into one comma-separated TXT value. Empty when there are none.
+std::string DiscoveryUtils::authenticationMethodsToTxt(const ListPtr<IString>& authenticationMethodsIds)
+{
+    if (!authenticationMethodsIds.assigned())
+        return "";
+
+    std::string result;
+    for (const auto& id : authenticationMethodsIds)
+    {
+        if (!result.empty())
+            result += ",";
+        result += id.toStdString();
+    }
+    return result;
+}
+
+// Splits the comma-separated "authMethods" TXT value into authentication method IDs
+ListPtr<IString> DiscoveryUtils::populateAuthenticationMethods(const std::string& txtValue)
+{
+    auto methods = List<IString>();
+    if (txtValue.empty())
+        return methods;
+
+    std::stringstream ss(txtValue);
+    std::string id;
+    while (std::getline(ss, id, ','))
+    {
+        if (!id.empty())
+            methods.pushBack(id);
+    }
+
+    return methods;
 }
 
 END_NAMESPACE_DISCOVERY_COMMON

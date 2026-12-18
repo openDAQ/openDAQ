@@ -31,6 +31,7 @@
 
 #include <opendaq/module_manager_factory.h>
 #include <opendaq/module_ptr.h>
+#include <opendaq/connection_params_factory.h>
 
 #include <opendaq/scheduler_ptr.h>
 #include <opendaq/task_ptr.h>
@@ -44,6 +45,9 @@
 #include <opendaq/device_network_config_ptr.h>
 #include <opendaq/device_info_factory.h>
 #include <opendaq/address_info_factory.h>
+#include <opendaq/add_component_config_factory.h>
+#include <opendaq/add_transport_config_ptr.h>
+#include <opendaq/transport_option_factory.h>
 #include <opendaq/network_interface_factory.h>
 
 #include <opendaq/server_ptr.h>
@@ -103,6 +107,12 @@
 #include <opendaq/log_file_info_builder_ptr.h>
 
 #include <opendaq/device_update_options_factory.h>
+
+#include <opendaq/credential_provider_factory.h>
+#include <opendaq/credential_request_factory.h>
+#include <opendaq/authentication_config_ptr.h>
+#include <opendaq/authentication_method_factory.h>
+#include <opendaq/login_parameters_factory.h>
 
 #include <opendaq/exceptions.h>
 

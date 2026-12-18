@@ -36,12 +36,14 @@ extern "C"
 
     typedef struct daqStreamingType daqStreamingType;
     typedef struct daqString daqString;
+    typedef struct daqDeviceType daqDeviceType;
     typedef struct daqPropertyObject daqPropertyObject;
 
     EXPORTED extern const daqIntfID DAQ_STREAMING_TYPE_INTF_ID;
     void EXPORTED daqStreamingType_getInterfaceId(daqIntfID* intfId);
 
     daqErrCode EXPORTED daqStreamingType_getConnectionStringPrefix(daqStreamingType* self, daqString** prefix);
+    daqErrCode EXPORTED daqStreamingType_getLinkedDeviceType(daqStreamingType* self, daqDeviceType** deviceType);
     daqErrCode EXPORTED daqStreamingType_createStreamingType(daqStreamingType** obj, daqString* id, daqString* name, daqString* description, daqString* prefix, daqPropertyObject* defaultConfig);
 
 #ifdef __cplusplus

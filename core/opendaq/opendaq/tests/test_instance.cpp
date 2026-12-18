@@ -4,11 +4,153 @@
 #include <opendaq/update_parameters_factory.h>
 #include <opendaq/device_info_internal_ptr.h>
 #include <opendaq/module_impl.h>
+#include <opendaq/device_impl.h>
+#include <opendaq/mirrored_device_impl.h>
+#include <opendaq/module_manager_utils_ptr.h>
+#include <opendaq/streaming_type_factory.h>
+#include <opendaq/device_type_factory.h>
+#include <opendaq/device_info_factory.h>
+#include <opendaq/add_component_config_factory.h>
+#include <opendaq/component_private_ptr.h>
+#include <opendaq/component_type_builder_factory.h>
+#include <opendaq/add_streaming_options_ptr.h>
+#include <opendaq/authentication_method_factory.h>
 #include <testutils/testutils.h>
+#include <testutils/transport_options.h>
 
 using InstanceTest = testing::Test;
 
 BEGIN_NAMESPACE_OPENDAQ
+
+class KindDevice : public Device
+{
+public:
+    KindDevice(const ContextPtr& ctx,
+               const ComponentPtr& parent,
+               const StringPtr& localId,
+               const DeviceTypePtr& type,
+               const StringPtr& connectionString)
+        : Device(ctx, parent, localId)
+        , type(type)
+        , connectionString(connectionString)
+    {
+    }
+
+    DeviceInfoPtr onGetInfo() override
+    {
+        auto info = DeviceInfo(connectionString, "KindDevice");
+        info.setDeviceType(type);
+        return info;
+    }
+
+    uint64_t onGetTicksSinceOrigin() override
+    {
+        return 0;
+    }
+
+private:
+    DeviceTypePtr type;
+    StringPtr connectionString;
+};
+
+class MockMirroredDeviceImpl : public MirroredDevice
+{
+public:
+    MockMirroredDeviceImpl(const ContextPtr& ctx, const DeviceInfoPtr& info)
+        : MirroredDevice(ctx, nullptr, "mirrored")
+        , info(info)
+    {
+    }
+
+    MockMirroredDeviceImpl(const ContextPtr& ctx,
+                           const ComponentPtr& parent,
+                           const StringPtr& localId,
+                           const DeviceTypePtr& type,
+                           const StringPtr& connectionString)
+        : MirroredDevice(ctx, parent, localId)
+        , info(DeviceInfo(connectionString))
+    {
+        info.setDeviceType(type);
+    }
+
+protected:
+    StringPtr onGetRemoteId() const override
+    {
+        return String("mirrored");
+    }
+
+    DeviceInfoPtr onGetInfo() override
+    {
+        return info;
+    }
+
+    DeviceInfoConfigPtr info;
+};
+
+class LoadingDevice final : public KindDevice
+{
+public:
+    using KindDevice::KindDevice;
+
+    DevicePtr onAddDevice(const StringPtr& connectionString, const PropertyObjectPtr& config) override
+    {
+        addedConfigs.pushBack(config);
+        return KindDevice::onAddDevice(connectionString, config);
+    }
+
+    bool allowAddDevicesFromModules() override
+    {
+        return true;
+    }
+
+    ListPtr<IPropertyObject> addedConfigs = List<IPropertyObject>();
+};
+
+template <typename TDevice>
+class KindDeviceModuleT final : public Module
+{
+public:
+    KindDeviceModuleT(const ContextPtr& ctx, const StringPtr& prefix, DeviceKind kind)
+        : Module("Kind device module", VersionInfo(1, 0, 0), ctx, prefix)
+        , prefix(prefix)
+        , type(createType(prefix, kind))
+    {
+    }
+
+    static DeviceTypePtr createType(const StringPtr& prefix, DeviceKind kind)
+    {
+        auto builder = DeviceTypeBuilder().setId(prefix).setName(prefix).setConnectionStringPrefix(prefix);
+        if (kind != DeviceKind::Unspecified)
+            builder.setDeviceKind(kind);
+        return builder.build();
+    }
+
+    DictPtr<IString, IDeviceType> onGetAvailableDeviceTypes() override
+    {
+        return Dict<IString, IDeviceType>({{prefix, type}});
+    }
+
+    DevicePtr onCreateDevice(const StringPtr& connectionString, const ComponentPtr& parent, const PropertyObjectPtr&) override
+    {
+        return createWithImplementation<IDevice, TDevice>(context, parent, "kinddevice", type, connectionString);
+    }
+
+private:
+    StringPtr prefix;
+    DeviceTypePtr type;
+};
+
+using KindDeviceModule = KindDeviceModuleT<KindDevice>;
+
+static constexpr const char* AdapterDevice = "daqadapter://device";
+
+static InstancePtr SetupInstanceWithAdapterDevice(const StringPtr& localId = nullptr)
+{
+    auto instance = test_helpers::setupInstance(localId);
+    instance.getModuleManager().addModule(
+        createWithImplementation<IModule, KindDeviceModule>(instance.getContext(), "daqadapter", DeviceKind::Adapter));
+    return instance;
+}
 
 TEST_F(InstanceTest, Create)
 {
@@ -42,6 +184,41 @@ TEST_F(InstanceTest, GetSetRootDevice)
     auto instance = test_helpers::setupInstance();
     ASSERT_EQ(instance.getRootDevice().getInfo().getName(), String("OpenDAQClient"));
     instance.setRootDevice("daq.root://default_client");
+}
+
+TEST_F(InstanceTest, SetRootDeviceKind)
+{
+    auto instance = SetupInstanceWithAdapterDevice();
+    instance.getModuleManager().addModule(
+        createWithImplementation<IModule, KindDeviceModule>(instance.getContext(), "daqmirrored", DeviceKind::Mirrored));
+
+    instance.getModuleManager().addModule(
+        createWithImplementation<IModule, KindDeviceModule>(instance.getContext(), "daqroot", DeviceKind::Root));
+
+    ASSERT_THROW(instance.setRootDevice("daqmirrored://device"), InvalidParameterException);
+    ASSERT_THROW(instance.setRootDevice(AdapterDevice), InvalidParameterException);
+    ASSERT_NO_THROW(instance.setRootDevice("daqroot://device"));
+    ASSERT_EQ(instance.getRootDevice().getInfo().getDeviceType().getDeviceKind(), DeviceKind::Root);
+}
+
+TEST_F(InstanceTest, InstanceBuilderRootDeviceKind)
+{
+    const auto builder = [](const StringPtr& prefix, DeviceKind kind, bool mirrored = false)
+    {
+        const auto moduleManager = ModuleManager("[[none]]");
+        const auto context = Context(nullptr, Logger(), TypeManager(), moduleManager, nullptr);
+        if (mirrored)
+            moduleManager.addModule(createWithImplementation<IModule, KindDeviceModuleT<MockMirroredDeviceImpl>>(context, prefix, kind));
+        else
+            moduleManager.addModule(createWithImplementation<IModule, KindDeviceModule>(context, prefix, kind));
+        return InstanceBuilder().setContext(context).setRootDevice(prefix + "://device");
+    };
+
+    ASSERT_THROW(builder("daqmirrored", DeviceKind::Mirrored).build(), InvalidParameterException);
+    ASSERT_THROW(builder("daqadapter", DeviceKind::Adapter).build(), InvalidParameterException);
+    ASSERT_NO_THROW(builder("daqroot", DeviceKind::Root).build());
+    ASSERT_NO_THROW(builder("daqunspecified", DeviceKind::Unspecified).build());
+    ASSERT_THROW(builder("daqunspecified", DeviceKind::Unspecified, true).build(), InvalidParameterException);
 }
 
 TEST_F(InstanceTest, SetRootDeviceWithConfig)
@@ -97,6 +274,7 @@ TEST_F(InstanceTest, DeviceInformation)
 {
     auto instance = test_helpers::setupInstance();
     ASSERT_EQ(instance.getInfo().getName(), String("OpenDAQClient"));
+    ASSERT_EQ(instance.getInfo().getDeviceType().getDeviceKind(), DeviceKind::Root);
 }
 
 TEST_F(InstanceTest, DeviceSignals)
@@ -114,6 +292,341 @@ TEST_F(InstanceTest, ConnectionString)
         ASSERT_TRUE(deviceInfo.getConnectionString().assigned());
 }
 
+class MockStreamingTypesModule : public Module
+{
+public:
+    MockStreamingTypesModule(ContextPtr ctx)
+        : Module("Mock Streaming Types", VersionInfo(1, 0, 0), std::move(ctx), "MockStreamingTypes")
+    {
+    }
+
+    static DeviceTypePtr MirroredDeviceType()
+    {
+        return DeviceTypeBuilder()
+            .setId("mock_mirrored")
+            .setName("Mock mirrored")
+            .setConnectionStringPrefix("daqmirrored")
+            .setDeviceKind(DeviceKind::Mirrored)
+            .build();
+    }
+
+    DictPtr<IString, IDeviceType> onGetAvailableDeviceTypes() override
+    {
+        return Dict<IString, IDeviceType>({{"mock_mirrored", MirroredDeviceType()}});
+    }
+
+    DictPtr<IString, IStreamingType> onGetAvailableStreamingTypes() override
+    {
+        const auto streamingA = StreamingTypeBuilder()
+                                    .setId("mock_streaming_a")
+                                    .setName("Mock streaming A")
+                                    .setConnectionStringPrefix("daqmocka")
+                                    .setLinkedDeviceType(MirroredDeviceType())
+                                    .build();
+        const auto streamingB =
+            StreamingTypeBuilder().setId("mock_streaming_b").setName("Mock streaming B").setConnectionStringPrefix("daqmockb").build();
+        return Dict<IString, IStreamingType>({{"mock_streaming_a", streamingA}, {"mock_streaming_b", streamingB}});
+    }
+};
+
+TEST_F(InstanceTest, AvailableStreamingTypesEmptyForRootDevice)
+{
+    auto instance = test_helpers::setupInstance();
+    instance.getModuleManager().addModule(createWithImplementation<IModule, MockStreamingTypesModule>(instance.getContext()));
+
+    ASSERT_EQ(instance.getAvailableStreamingTypes().getCount(), 0u);
+    ASSERT_EQ(instance.getRootDevice().getAvailableStreamingTypes().getCount(), 0u);
+}
+
+TEST_F(InstanceTest, AvailableStreamingTypesOfMirroredDevice)
+{
+    auto instance = test_helpers::setupInstance();
+    instance.getModuleManager().addModule(createWithImplementation<IModule, MockStreamingTypesModule>(instance.getContext()));
+
+    const auto info = DeviceInfo("daqmirrored://device");
+    const auto infoInternal = info.asPtr<IDeviceInfoInternal>();
+    infoInternal.addServerCapability(ServerCapability("b", "b", ProtocolType::ConfigurationAndStreaming).setPrefix("daqmockb"));
+    infoInternal.addServerCapability(ServerCapability("a", "a", ProtocolType::Streaming).setPrefix("daqmocka"));
+    infoInternal.addServerCapability(ServerCapability("c", "c", ProtocolType::Streaming).setPrefix("daqnotloaded"));
+    const auto device = createWithImplementation<IDevice, MockMirroredDeviceImpl>(instance.getContext(), info);
+
+    ASSERT_EQ(device.getAvailableStreamingTypes().getKeyList(), List<IString>("mock_streaming_b", "mock_streaming_a"));
+
+    const auto configInfo = DeviceInfo("daqmirrored://device");
+    configInfo.asPtr<IDeviceInfoInternal>().addServerCapability(
+        ServerCapability("a", "a", ProtocolType::Configuration).setPrefix("daqmocka"));
+    const auto configDevice = createWithImplementation<IDevice, MockMirroredDeviceImpl>(instance.getContext(), configInfo);
+    ASSERT_EQ(configDevice.getAvailableStreamingTypes().getCount(), 0u);
+}
+
+TEST_F(InstanceTest, CreateAddConfigs)
+{
+    auto instance = test_helpers::setupInstance();
+    instance.getModuleManager().addModule(createWithImplementation<IModule, MockStreamingTypesModule>(instance.getContext()));
+
+    ASSERT_EQ(instance.createAddDeviceConfig(DeviceInfo("daqmock://host")).getDeviceType().getId(), "mock_phys_device");
+}
+
+TEST_F(InstanceTest, CreateAddDeviceConfigNotSupported)
+{
+    const auto instance = test_helpers::setupInstance();
+    const auto device =
+        createWithImplementation<IDevice, MockMirroredDeviceImpl>(instance.getContext(), DeviceInfo("daqmirrored://device"));
+    ASSERT_THROW(device.createAddDeviceConfig(DeviceInfo("daqmock://host")), NotSupportedException);
+}
+
+TEST_F(InstanceTest, CreateAddStreamingConfig)
+{
+    auto instance = test_helpers::setupInstance();
+    instance.getModuleManager().addModule(createWithImplementation<IModule, MockStreamingTypesModule>(instance.getContext()));
+
+    const auto info = DeviceInfo("daqmirrored://device");
+    const auto infoInternal = info.asPtr<IDeviceInfoInternal>();
+    infoInternal.addServerCapability(ServerCapability("b", "b", ProtocolType::Streaming).setPrefix("daqmockb"));
+    infoInternal.addServerCapability(ServerCapability("a", "a", ProtocolType::Streaming).setPrefix("daqmocka"));
+    const auto device = createWithImplementation<IDevice, MockMirroredDeviceImpl>(instance.getContext(), info);
+
+    ASSERT_EQ(device.createAddStreamingConfig().getStreamingType().getId(), "mock_streaming_b");
+    ASSERT_EQ(device.createAddStreamingConfig("daqmocka://host").getStreamingType().getId(), "mock_streaming_a");
+
+    device.asPtr<IMirroredDeviceConfig>().setMirroredDeviceType(MockStreamingTypesModule::MirroredDeviceType());
+    ASSERT_EQ(device.createAddStreamingConfig().getStreamingType().getId(), "mock_streaming_a");
+
+    const auto unadvertised =
+        createWithImplementation<IDevice, MockMirroredDeviceImpl>(instance.getContext(), DeviceInfo("daqmirrored://device"));
+    ASSERT_EQ(unadvertised.createAddStreamingConfig("daqmocka://host").getStreamingType().getId(), "mock_streaming_a");
+    ASSERT_THROW(unadvertised.createAddStreamingConfig("unloaded://host"), NotFoundException);
+    ASSERT_THROW(unadvertised.createAddStreamingConfig(), NotFoundException);
+    unadvertised.asPtr<IMirroredDeviceConfig>().setMirroredDeviceType(MockStreamingTypesModule::MirroredDeviceType());
+    ASSERT_EQ(unadvertised.createAddStreamingConfig().getStreamingType().getId(), "mock_streaming_a");
+
+    ASSERT_THROW(instance.createAddStreamingConfig(), NotSupportedException);
+}
+
+TEST_F(InstanceTest, GetAddDeviceConfigOfRootDeviceIsNull)
+{
+    auto instance = test_helpers::setupInstance();
+    const auto deviceType = DeviceType("mock_dev", "Mock device", "", "daqmockdev");
+    instance.getRootDevice().asPtr<IComponentPrivate>().setComponentConfig(
+        AddDeviceConfig(deviceType, Dict<IString, IStreamingType>(), False));
+
+    ASSERT_FALSE(instance.getAddDeviceConfig().assigned());
+}
+
+// A mirrored device with the given server capabilities
+class StreamingTransportDevice final : public MockMirroredDeviceImpl
+{
+public:
+    StreamingTransportDevice(const ContextPtr& ctx,
+                             const ComponentPtr& parent,
+                             const StringPtr& localId,
+                             const DeviceTypePtr& type,
+                             const StringPtr& connectionString,
+                             const ServerCapabilityPtr& capability)
+        : MockMirroredDeviceImpl(ctx, parent, localId, type, connectionString)
+    {
+        info.asPtr<IDeviceInfoInternal>().addServerCapability(capability);
+    }
+
+    void addNestedDevice(const DeviceTypePtr& type, const ServerCapabilityPtr& capability)
+    {
+        addSubDevice(createWithImplementation<IDevice, StreamingTransportDevice>(
+            this->context, this->devices, "nested", type, "daqtransport://nested", capability));
+    }
+};
+
+// Creates a device with a nested device. Records the requested streamings and fails to create them.
+// When linked, the streaming type is linked to the device type, which has a config, transport options and a login.
+class StreamingTransportModule final : public Module
+{
+public:
+    explicit StreamingTransportModule(ContextPtr ctx, bool linked = false)
+        : Module("Streaming transport", VersionInfo(1, 0, 0), std::move(ctx), "StreamingTransport")
+        , linked(linked)
+    {
+        auto builder = DeviceTypeBuilder()
+                           .setId("transport_dev")
+                           .setName("transport_dev")
+                           .setConnectionStringPrefix("daqtransport")
+                           .setDeviceKind(DeviceKind::Mirrored);
+        if (linked)
+        {
+            auto defaultConfig = PropertyObject();
+            defaultConfig.addProperty(IntProperty("Setting", 0));
+            builder.setDefaultConfig(defaultConfig)
+                .setAvailableTransportOptions(createOptions(7500, 7502))
+                .addAuthenticationMethod(StandardAnonymousAuthenticationMethod())
+                .addAuthenticationMethod(StandardUserNamePasswordAuthenticationMethod());
+        }
+        deviceType = builder.build();
+    }
+
+    DictPtr<IString, IDeviceType> onGetAvailableDeviceTypes() override
+    {
+        return Dict<IString, IDeviceType>({{"transport_dev", deviceType}});
+    }
+
+    DictPtr<IString, IStreamingType> onGetAvailableStreamingTypes() override
+    {
+        auto builder = StreamingTypeBuilder()
+                           .setId("transport_streaming")
+                           .setName("transport_streaming")
+                           .setConnectionStringPrefix("daqstr")
+                           .setAvailableTransportOptions(createOptions(7500, 7502));
+        if (linked)
+            builder.setLinkedDeviceType(deviceType);
+        return Dict<IString, IStreamingType>({{"transport_streaming", builder.build()}});
+    }
+
+    DevicePtr onCreateDevice2(const ComponentPtr& parent, const ConnectionParamsPtr& params) override
+    {
+        const DevicePtr device = createWithImplementation<IDevice, StreamingTransportDevice>(
+            context, parent, "transport", deviceType, params.getConnectionString(), createCapability("host", 7510, 7512));
+        const auto nestedCapability = createCapability("nested", 7530, 7532).asPtr<IServerCapabilityConfig>();
+        if (!nestedOffersWss)
+            nestedCapability.setAvailableTransportOptions(TransportOptionsById({TestTransportOption("ws", 7530)}));
+        dynamic_cast<StreamingTransportDevice*>(device.getObject())->addNestedDevice(deviceType, nestedCapability);
+        return device;
+    }
+
+    StreamingPtr onCreateStreaming2(const ConnectionParamsPtr& params) override
+    {
+        streamingParams.pushBack(params);
+        DAQ_THROW_EXCEPTION(GeneralErrorException, "No streaming in the transport tests");
+    }
+
+    ListPtr<IConnectionParams> streamingParams = List<IConnectionParams>();
+    bool nestedOffersWss = true;
+
+private:
+    static DictPtr<IString, ITransportOption> createOptions(Int wsPort, Int wssPort)
+    {
+        return TransportOptionsById({TestTransportOption("ws", wsPort), TestTransportOption("wss", wssPort, SecurityMode::Encrypted)});
+    }
+
+    static ServerCapabilityPtr createCapability(const std::string& host, Int wsPort, Int wssPort)
+    {
+        return ServerCapability("daqstr", "daqstr", ProtocolType::Streaming)
+            .setPrefix("daqstr")
+            .setConnectionString("daqstr://" + host + ":" + std::to_string(wsPort))
+            .setAvailableTransportOptions(createOptions(wsPort, wssPort));
+    }
+
+    const bool linked;
+    DeviceTypePtr deviceType;
+};
+
+TEST_F(InstanceTest, InheritConnectsStreamingAsTheDevice)
+{
+    const auto instance = test_helpers::setupInstance();
+    const ModulePtr modulePtr = createWithImplementation<IModule, StreamingTransportModule>(instance.getContext(), true);
+    const auto module = dynamic_cast<StreamingTransportModule*>(modulePtr.getObject());
+    instance.getModuleManager().addModule(modulePtr);
+
+    const auto config = instance.createAddDeviceConfig(DeviceInfo("daqtransport://host"));
+    ASSERT_EQ(config.getStreamingOptions().getStreamingType(), "Inherit");
+    ASSERT_FALSE(config.getStreamingOptions().getStreamingConfig().assigned());
+    config.getTypeConfig().setPropertyValue("Setting", 5);
+    config.getTransportConfig().setTransportOption("wss");
+    config.getAuthenticationConfig().setAuthenticationMethod(StandardUserNamePasswordId);
+    config.getAuthenticationConfig().setSuppliedCredential(Dict<IString, IString>({{"UserName", "user"}, {"Password", "pass"}}));
+    const auto device = instance.addDevice("", config);
+
+    const auto params = module->streamingParams;
+    ASSERT_EQ(params.getCount(), 1u);
+    ASSERT_EQ(params[0].getConnectionString(), "daqstr://host:7512");
+    ASSERT_EQ(params[0].getTransportOption().getId(), "wss");
+    ASSERT_EQ(params[0].getConfig().getPropertyValue("Setting"), 5);
+    ASSERT_EQ(params[0].getLoginParameters().getAuthenticationMethod().getId(), StandardUserNamePasswordId);
+    ASSERT_EQ(params[0].getLoginParameters().getCredentials().get("UserName"), "user");
+    ASSERT_EQ(device.getAddDeviceConfig().getStreamingOptions().getStreamingType(), "Inherit");
+}
+
+TEST_F(InstanceTest, NestedDeviceReusesPartsOfInheritedStreamingConfig)
+{
+    using Reuse = NestedStreamingReuse;
+    for (const auto reuse : {Reuse::Defaults, Reuse::Settings, Reuse::SettingsAndAuthentication})
+    {
+        const auto instance = test_helpers::setupInstance();
+        const ModulePtr modulePtr = createWithImplementation<IModule, StreamingTransportModule>(instance.getContext(), true);
+        const auto module = dynamic_cast<StreamingTransportModule*>(modulePtr.getObject());
+        instance.getModuleManager().addModule(modulePtr);
+
+        const auto config = instance.createAddDeviceConfig(DeviceInfo("daqtransport://host"));
+        config.getTypeConfig().setPropertyValue("Setting", 5);
+        config.getTransportConfig().setTransportOption("wss");
+        config.getTransportConfig().setPort(7599);
+        config.getAuthenticationConfig().setAuthenticationMethod(StandardUserNamePasswordId);
+        config.getAuthenticationConfig().setSuppliedCredential(Dict<IString, IString>({{"UserName", "user"}, {"Password", "pass"}}));
+        config.getStreamingOptions().setStreamingTopology(StreamingTopology::MinHops);
+        config.getStreamingOptions().setNestedStreamingReuse(reuse);
+        instance.addDevice("", config);
+
+        // The nested device connects first, and never at the port set for the added device
+        const auto params = module->streamingParams;
+        ASSERT_EQ(params.getCount(), 2u);
+        ASSERT_EQ(params[1].getConnectionString(), "daqstr://host:7599");
+        ASSERT_EQ(params[0].getConnectionString(), (reuse == Reuse::Defaults) ? "daqstr://nested:7530" : "daqstr://nested:7532");
+        ASSERT_EQ(params[0].getConfig().getPropertyValue("Setting"), (reuse == Reuse::Defaults) ? 0 : 5);
+        const auto login = params[0].getLoginParameters();
+        if (reuse == Reuse::SettingsAndAuthentication)
+            ASSERT_EQ(login.getCredentials().get("UserName"), "user");
+        else
+            ASSERT_EQ(login.getAuthenticationMethod().getId(), StandardAnonymousId);
+    }
+}
+
+TEST_F(InstanceTest, NestedDeviceWithoutTransportOptionOfSelectedStreaming)
+{
+    using Reuse = NestedStreamingReuse;
+    for (const auto reuse : {Reuse::Settings, Reuse::SettingsAndAuthentication})
+    {
+        const auto instance = test_helpers::setupInstance();
+        const ModulePtr modulePtr = createWithImplementation<IModule, StreamingTransportModule>(instance.getContext());
+        const auto module = dynamic_cast<StreamingTransportModule*>(modulePtr.getObject());
+        module->nestedOffersWss = false;
+        instance.getModuleManager().addModule(modulePtr);
+
+        const auto config = instance.createAddDeviceConfig(DeviceInfo("daqtransport://host"));
+        const auto options = config.getStreamingOptions();
+        options.setStreamingType("transport_streaming");
+        options.setStreamingTopology(StreamingTopology::MinHops);
+        options.setNestedStreamingReuse(reuse);
+        options.getStreamingConfig().getTransportConfig().setTransportOption("wss");
+        instance.addDevice("", config);
+
+        // Without credentials the nested device connects over its own option. With them, only over the selected one.
+        const auto params = module->streamingParams;
+        ASSERT_EQ(params.getCount(), 2u);
+        ASSERT_EQ(params[1].getConnectionString(), "daqstr://host:7512");
+        ASSERT_EQ(params[0].getConnectionString(), (reuse == Reuse::Settings) ? "daqstr://nested:7530" : "daqstr://nested:7502");
+    }
+}
+
+TEST_F(InstanceTest, AutomaticStreamingUsesOptionPortOfEachDevice)
+{
+    const auto instance = test_helpers::setupInstance();
+    const ModulePtr modulePtr = createWithImplementation<IModule, StreamingTransportModule>(instance.getContext());
+    const auto module = dynamic_cast<StreamingTransportModule*>(modulePtr.getObject());
+    instance.getModuleManager().addModule(modulePtr);
+
+    const auto config = instance.createAddDeviceConfig(DeviceInfo("daqtransport://host"));
+    const auto streamingOptions = config.getStreamingOptions();
+    streamingOptions.setStreamingType("transport_streaming");
+    streamingOptions.setStreamingTopology(StreamingTopology::MinHops);
+    streamingOptions.getStreamingConfig().getTransportConfig().setTransportOption("wss");
+    instance.addDevice("", config);
+
+    const auto params = module->streamingParams;
+    ASSERT_EQ(params.getCount(), 2u);
+    ASSERT_EQ(params[0].getConnectionString(), "daqstr://nested:7532");
+    ASSERT_EQ(params[0].getTransportOption().getId(), "wss");
+    ASSERT_EQ(params[0].getTransportOption().getPort(), 7532);
+    ASSERT_EQ(params[1].getConnectionString(), "daqstr://host:7512");
+    ASSERT_EQ(params[1].getTransportOption().getId(), "wss");
+    ASSERT_EQ(params[1].getTransportOption().getPort(), 7512);
+}
+
 TEST_F(InstanceTest, EnumerateDeviceTypes)
 {
     auto instance = test_helpers::setupInstance();
@@ -123,6 +636,8 @@ TEST_F(InstanceTest, EnumerateDeviceTypes)
     ASSERT_TRUE(deviceTypes.hasKey("OpenDAQClient"));
     auto mockDevice = deviceTypes.get("OpenDAQClient");
     ASSERT_EQ(mockDevice.getId(), "OpenDAQClient");
+    // TODO(#1361): Expect Root once the mock client device type is Root again.
+    ASSERT_EQ(mockDevice.getDeviceKind(), DeviceKind::Unspecified);
 
     ASSERT_TRUE(deviceTypes.hasKey("mock_phys_device"));
     mockDevice = deviceTypes.get("mock_phys_device");
@@ -163,23 +678,23 @@ TEST_F(InstanceTest, RemoveDevice)
 
 TEST_F(InstanceTest, AddDevicesParallelSuccess)
 {
-    auto instance = test_helpers::setupInstance();
+    auto instance = SetupInstanceWithAdapterDevice();
 
     auto connectionArgs =
         Dict<IString, IPropertyObject>(
             {
                 {"daqmock://phys_device", nullptr},
-                {"daq.root://default_client", nullptr}
+                {AdapterDevice, nullptr}
             }
         );
     auto devices = instance.addDevices(connectionArgs);
     ASSERT_EQ(devices.getCount(), 2u);
     ASSERT_EQ(devices.get("daqmock://phys_device").getInfo().getConnectionString(), "daqmock://phys_device");
-    ASSERT_EQ(devices.get("daq.root://default_client").getInfo().getConnectionString(), "daq.root://default_client");
+    ASSERT_EQ(devices.get(AdapterDevice).getInfo().getConnectionString(), AdapterDevice);
 
     ASSERT_EQ(instance.getDevices().getCount(), 2u);
     ASSERT_EQ(instance.getDevices()[0], devices.get("daqmock://phys_device"));
-    ASSERT_EQ(instance.getDevices()[1], devices.get("daq.root://default_client"));
+    ASSERT_EQ(instance.getDevices()[1], devices.get(AdapterDevice));
 
     auto nestedDevices = instance.getDevices()[0].addDevices(connectionArgs);
     ASSERT_EQ(nestedDevices.getCount(), 2u);
@@ -188,13 +703,13 @@ TEST_F(InstanceTest, AddDevicesParallelSuccess)
 
 TEST_F(InstanceTest, AddDevicesParallelPartialSuccess)
 {
-    auto instance = test_helpers::setupInstance();
-    instance.addDevice("daq.root://default_client");
+    auto instance = SetupInstanceWithAdapterDevice();
+    instance.addDevice(AdapterDevice);
 
     auto connectionArgs =
         Dict<IString, IPropertyObject>(
             {
-                {"daq.root://default_client", nullptr},
+                {AdapterDevice, nullptr},
                 {"daqmock://phys_device", nullptr}
             }
         );
@@ -205,15 +720,15 @@ TEST_F(InstanceTest, AddDevicesParallelPartialSuccess)
     ASSERT_EQ(instance->addDevices(&devices, connectionArgs, errCodes, errorInfos), OPENDAQ_PARTIAL_SUCCESS);
 
     ASSERT_EQ(devices.getCount(), 2u);
-    ASSERT_FALSE(devices.get("daq.root://default_client").assigned());
+    ASSERT_FALSE(devices.get(AdapterDevice).assigned());
     ASSERT_TRUE(devices.get("daqmock://phys_device").assigned());
 
     ASSERT_EQ(errCodes.getCount(), 2u);
-    ASSERT_EQ(errCodes.get("daq.root://default_client"), OPENDAQ_ERR_DUPLICATEITEM);
+    ASSERT_EQ(errCodes.get(AdapterDevice), OPENDAQ_ERR_DUPLICATEITEM);
     ASSERT_EQ(errCodes.get("daqmock://phys_device"), OPENDAQ_SUCCESS);
 
     ASSERT_EQ(errorInfos.getCount(), 2u);
-    ASSERT_TRUE(errorInfos.get("daq.root://default_client").assigned());
+    ASSERT_TRUE(errorInfos.get(AdapterDevice).assigned());
     ASSERT_FALSE(errorInfos.get("daqmock://phys_device").assigned());
 
     ASSERT_EQ(instance.getDevices().getCount(), 2u);
@@ -222,15 +737,15 @@ TEST_F(InstanceTest, AddDevicesParallelPartialSuccess)
 
 TEST_F(InstanceTest, AddDevicesParallelFailure)
 {
-    auto instance = test_helpers::setupInstance();
-    instance.addDevice("daq.root://default_client");
+    auto instance = SetupInstanceWithAdapterDevice();
+    instance.addDevice(AdapterDevice);
 
     ASSERT_THROW_MSG(instance.addDevices(Dict<IString, IPropertyObject>()), InvalidParameterException, "None connection arguments provided");
 
     auto connectionArgs =
         Dict<IString, IPropertyObject>(
             {
-                {"daq.root://default_client", nullptr},
+                {AdapterDevice, nullptr},
                 {"unknown://unknown", nullptr}
             }
         );
@@ -238,7 +753,7 @@ TEST_F(InstanceTest, AddDevicesParallelFailure)
     DictPtr<IString, IDevice> devices;
     ASSERT_THROW_MSG(devices = instance.addDevices(connectionArgs, errCodes), GeneralErrorException, "No devices were added");
     ASSERT_EQ(errCodes.getCount(), 2u);
-    ASSERT_EQ(errCodes.get("daq.root://default_client"), OPENDAQ_ERR_DUPLICATEITEM);
+    ASSERT_EQ(errCodes.get(AdapterDevice), OPENDAQ_ERR_DUPLICATEITEM);
     ASSERT_EQ(errCodes.get("unknown://unknown"), OPENDAQ_ERR_NOTFOUND);
 
     ASSERT_EQ(instance.getDevices().getCount(), 1u);
@@ -522,6 +1037,7 @@ TEST_F(InstanceTest, InstanceBuilderSetGet)
     const auto moduleManager = ModuleManager("./modulePath1");
     const auto defaultRootDeviceInfo = DeviceInfo("daqref://device0");
     const auto authenticationProvider = AuthenticationProvider();
+    const auto credentialProvider = CmdLineCredentialProvider();
 
     const auto instanceBuilder = InstanceBuilder()
                                 .setLogger(logger)
@@ -535,7 +1051,8 @@ TEST_F(InstanceTest, InstanceBuilderSetGet)
                                 .setDefaultRootDeviceLocalId("OpenDAQClient")
                                 .setRootDevice("test")
                                 .setDefaultRootDeviceInfo(defaultRootDeviceInfo)
-                                .setAuthenticationProvider(authenticationProvider);
+                                .setAuthenticationProvider(authenticationProvider)
+                                .setCredentialProvider(credentialProvider);
 
     ASSERT_EQ(instanceBuilder.getLogger(), logger);
     ASSERT_EQ(instanceBuilder.getGlobalLogLevel(), LogLevel::Debug);
@@ -556,6 +1073,32 @@ TEST_F(InstanceTest, InstanceBuilderSetGet)
     ASSERT_EQ(instanceBuilder.getRootDevice(), "test");
     ASSERT_EQ(instanceBuilder.getDefaultRootDeviceInfo(), defaultRootDeviceInfo);
     ASSERT_EQ(instanceBuilder.getAuthenticationProvider(), authenticationProvider);
+    ASSERT_EQ(instanceBuilder.getCredentialProvider(), credentialProvider);
+}
+
+TEST_F(InstanceTest, InstanceBuilderCredentialProviderConflictsWithCustomModuleManager)
+{
+    const auto moduleManager = ModuleManager("[[none]]");
+    const auto credentialProvider = CmdLineCredentialProvider();
+
+    const auto instanceBuilder = InstanceBuilder().setModuleManager(moduleManager).setCredentialProvider(credentialProvider);
+
+    ASSERT_THROW(instanceBuilder.build(), AlreadyExistsException);
+}
+
+TEST_F(InstanceTest, InstanceBuilderCredentialProviderAppliesWithoutCustomModuleManager)
+{
+    const auto credentialProvider = CmdLineCredentialProvider();
+
+    ASSERT_NO_THROW(InstanceBuilder().setCredentialProvider(credentialProvider).build());
+}
+
+TEST_F(InstanceTest, InstanceBuilderAcceptsCustomModuleManagerWithItsOwnCredentialProvider)
+{
+    // A custom module manager gets the credential provider directly
+    const auto moduleManager = ModuleManagerWithCredentialProvider("[[none]]", CmdLineCredentialProvider());
+
+    ASSERT_NO_THROW(InstanceBuilder().setModuleManager(moduleManager).build());
 }
 
 TEST_F(InstanceTest, InstanceBuilderSetContext)
@@ -671,15 +1214,15 @@ TEST_F(InstanceTest, InstanceBuilderGetDefault)
 TEST_F(InstanceTest, SaveLoadRestoreDevice)
 {
     std::map<std::string, std::string> devicesNames;
-    auto instance = test_helpers::setupInstance("localIntanceId");
+    auto instance = SetupInstanceWithAdapterDevice("localIntanceId");
     devicesNames.emplace(instance.addDevice("daqmock://phys_device").getName(), "daqmock://phys_device");
-    devicesNames.emplace(instance.addDevice("daq.root://default_client").getName(), "daq.root://default_client");
+    devicesNames.emplace(instance.addDevice(AdapterDevice).getName(), AdapterDevice);
 
     auto config = instance.saveConfiguration();
 
-    auto instance2 = test_helpers::setupInstance("localIntanceId");
+    auto instance2 = SetupInstanceWithAdapterDevice("localIntanceId");
     instance2.addDevice("daqmock://phys_device");
-    instance2.addDevice("daq.root://default_client");
+    instance2.addDevice(AdapterDevice);
     instance2.loadConfiguration(config);
 
     ASSERT_EQ(instance2.getDevices().getCount(), devicesNames.size());
@@ -718,14 +1261,14 @@ TEST_F(InstanceTest, LoadLegacySetupIgnoresUserLock)
 TEST_F(InstanceTest, SaveLoadLocked)
 {
     std::map<std::string, std::string> devicesNames;
-    auto instance = test_helpers::setupInstance("localIntanceId");
+    auto instance = SetupInstanceWithAdapterDevice("localIntanceId");
     devicesNames.emplace(instance.addDevice("daqmock://phys_device").getName(), "daqmock://phys_device");
-    devicesNames.emplace(instance.addDevice("daq.root://default_client").getName(), "daq.root://default_client");
+    devicesNames.emplace(instance.addDevice(AdapterDevice).getName(), AdapterDevice);
 
     instance.lock();
 
     auto config = instance.saveConfiguration();
-    auto instance2 = test_helpers::setupInstance("localIntanceId");
+    auto instance2 = SetupInstanceWithAdapterDevice("localIntanceId");
     instance2.loadConfiguration(config);
 
     ASSERT_FALSE(instance2.isLocked());
@@ -742,13 +1285,13 @@ TEST_F(InstanceTest, SaveLoadLocked)
 TEST_F(InstanceTest, SaveLoadRestoreDeviceDifferentIds)
 {
     std::map<std::string, std::string> devicesNames;
-    auto instance = test_helpers::setupInstance("localIntanceId");
+    auto instance = SetupInstanceWithAdapterDevice("localIntanceId");
     devicesNames.emplace(instance.addDevice("daqmock://phys_device").getName(), "daqmock://phys_device");
-    devicesNames.emplace(instance.addDevice("daq.root://default_client").getName(), "daq.root://default_client");
+    devicesNames.emplace(instance.addDevice(AdapterDevice).getName(), AdapterDevice);
 
     auto config = instance.saveConfiguration();
 
-    auto instance2 = test_helpers::setupInstance("localIntanceId2");
+    auto instance2 = SetupInstanceWithAdapterDevice("localIntanceId2");
     instance2.loadConfiguration(config);
 
     ASSERT_EQ(instance2.getDevices().getCount(), devicesNames.size());
@@ -1085,7 +1628,7 @@ TEST_F(InstanceTest, SaveLoadDeviceConfigOld)
 
         auto deviceConfig = instance.createDefaultAddDeviceConfig();
         PropertyObjectPtr general = deviceConfig.getPropertyValue("General");
-        general.setPropertyValue("StreamingConnectionHeuristic", 2);
+        general.setPropertyValue("PrimaryAddressType", "IPv6");
 
         instance.addDevice("daqmock://phys_device", deviceConfig);
         config = instance.saveConfiguration();
@@ -1094,13 +1637,9 @@ TEST_F(InstanceTest, SaveLoadDeviceConfigOld)
     auto instance2 = test_helpers::setupInstance();
     instance2.loadConfiguration(config);
 
-    auto device = instance2.getDevices()[0];
-    const auto deviceConfig = device.asPtr<IDevicePrivate>(true).getDeviceConfig();
+    const auto deviceConfig = instance2.getDevices()[0].getAddDeviceConfig();
     ASSERT_TRUE(deviceConfig.assigned());
-    ASSERT_TRUE(deviceConfig.hasProperty("General"));
-
-    PropertyObjectPtr general = deviceConfig.getPropertyValue("General");
-    ASSERT_EQ(general.getPropertyValue("StreamingConnectionHeuristic"), 2);
+    ASSERT_EQ(deviceConfig.getPrimaryAddressType(), AddressType::IPv6);
 }
 
 TEST_F(InstanceTest, SaveLoadDeviceConfig)
@@ -1109,24 +1648,192 @@ TEST_F(InstanceTest, SaveLoadDeviceConfig)
     {
         auto instance = test_helpers::setupInstance();
 
-        auto deviceConfig = instance.createDefaultAddDeviceConfig();
-        PropertyObjectPtr general = deviceConfig.getPropertyValue("General");
-        general.setPropertyValue("StreamingConnectionHeuristic", 2);
+        auto deviceConfig = instance.createAddDeviceConfig(DeviceInfo("daqmock://phys_device"));
+        deviceConfig.setPrimaryAddressType(AddressType::IPv6);
 
-        instance.addDevice("daqmock://phys_device", deviceConfig);
+        instance.addDevice("", deviceConfig);
         config = instance.saveConfiguration();
     }
 
     auto instance2 = test_helpers::setupInstance();
     instance2.loadConfiguration(config);
 
-    auto device = instance2.getDevices()[0];
-    const auto deviceConfig = device.asPtr<IComponentPrivate>(true).getComponentConfig();
+    const auto deviceConfig = instance2.getDevices()[0].getAddDeviceConfig();
     ASSERT_TRUE(deviceConfig.assigned());
-    ASSERT_TRUE(deviceConfig.hasProperty("General"));
+    ASSERT_EQ(deviceConfig.getPrimaryAddressType(), AddressType::IPv6);
+}
 
-    PropertyObjectPtr general = deviceConfig.getPropertyValue("General");
-    ASSERT_EQ(general.getPropertyValue("StreamingConnectionHeuristic"), 2);
+static ListPtr<IPropertyObject> LoadRemovedAdapterChild(const AddDeviceConfigPtr& savedConfig)
+{
+    const auto instance = SetupInstanceWithAdapterDevice();
+    instance.getModuleManager().addModule(
+        createWithImplementation<IModule, KindDeviceModuleT<LoadingDevice>>(instance.getContext(), "daqloader", DeviceKind::Adapter));
+    const auto loader = instance.addDevice("daqloader://loader");
+    const auto child = loader.addDevice(AdapterDevice);
+    child.asPtr<IComponentPrivate>().setComponentConfig(savedConfig);
+    const auto setup = instance.saveConfiguration();
+
+    loader.removeDevice(child);
+    auto addedConfigs = dynamic_cast<LoadingDevice*>(loader.getObject())->addedConfigs;
+    addedConfigs.clear();
+    instance.loadConfiguration(setup);
+    return addedConfigs;
+}
+
+TEST_F(InstanceTest, LoadBindsSavedAddDeviceConfig)
+{
+    const auto savedConfig = AddDeviceConfig(KindDeviceModule::createType("daqadapter", DeviceKind::Adapter), nullptr, True);
+    savedConfig.setPrimaryAddressType(AddressType::IPv6);
+    savedConfig.setScanOnAdd(False);
+
+    const auto addedConfigs = LoadRemovedAdapterChild(savedConfig);
+
+    ASSERT_EQ(addedConfigs.getCount(), 1u);
+    const AddDeviceConfigPtr loadedConfig = addedConfigs[0];
+    ASSERT_EQ(loadedConfig.getDeviceType().getId(), "daqadapter");
+    ASSERT_EQ(loadedConfig.getPrimaryAddressType(), AddressType::IPv6);
+    ASSERT_FALSE(loadedConfig.getScanOnAdd());
+}
+
+TEST_F(InstanceTest, LoadSkipsSavedAddDeviceConfigOfUnloadedType)
+{
+    const auto unloadedType = KindDeviceModule::createType("daqunloaded", DeviceKind::Adapter);
+
+    ASSERT_EQ(LoadRemovedAdapterChild(AddDeviceConfig(unloadedType, nullptr, False)).getCount(), 0u);
+}
+
+class SerialNumberDevice final : public KindDevice
+{
+public:
+    using KindDevice::KindDevice;
+
+    DeviceInfoPtr onGetInfo() override
+    {
+        const DeviceInfoConfigPtr info = KindDevice::onGetInfo();
+        info.setManufacturer("openDAQ");
+        info.setSerialNumber("reload");
+        return info;
+    }
+};
+
+// Discovers a server with the given transport options, unless they are null. Records the option it is asked to connect over.
+class TransportServerModule final : public Module
+{
+public:
+    TransportServerModule(const ContextPtr& ctx, const DictPtr<IString, ITransportOption>& serverOptions)
+        : Module("Transport server", VersionInfo(1, 0, 0), ctx, "TransportServer")
+        , serverOptions(serverOptions)
+        , deviceType(
+              DeviceTypeBuilder()
+                  .setId("wssdev")
+                  .setName("wssdev")
+                  .setConnectionStringPrefix("wssdev")
+                  .setDeviceKind(DeviceKind::Adapter)
+                  .setAvailableTransportOptions(TransportOptionsById({TestTransportOption("ws", 7420), TestTransportOption("wss", 7422)}))
+                  .build())
+    {
+    }
+
+    ListPtr<IDeviceInfo> onGetAvailableDevices() override
+    {
+        if (!serverOptions.assigned())
+            return List<IDeviceInfo>();
+
+        const auto info = DeviceInfo("wssdev://host");
+        info.setManufacturer("openDAQ");
+        info.setSerialNumber("reload");
+        info.asPtr<IDeviceInfoInternal>().addServerCapability(ServerCapability("wssdev", "wssdev", ProtocolType::Configuration)
+                                                                  .setPrefix("wssdev")
+                                                                  .setConnectionString("wssdev://host")
+                                                                  .setAvailableTransportOptions(serverOptions));
+        return List<IDeviceInfo>(info);
+    }
+
+    DictPtr<IString, IDeviceType> onGetAvailableDeviceTypes() override
+    {
+        return Dict<IString, IDeviceType>({{"wssdev", deviceType}});
+    }
+
+    DevicePtr onCreateDevice2(const ComponentPtr& parent, const ConnectionParamsPtr& params) override
+    {
+        lastTransportOption = params.getTransportOption();
+        return createWithImplementation<IDevice, SerialNumberDevice>(
+            context, parent, "wssdevice", deviceType, params.getConnectionString());
+    }
+
+    TransportOptionPtr lastTransportOption;
+
+private:
+    DictPtr<IString, ITransportOption> serverOptions;
+    DeviceTypePtr deviceType;
+};
+
+TEST_F(InstanceTest, SaveLoadDeviceConnectedOverOtherThanFirstTransportOption)
+{
+    const auto addServer = [](const InstancePtr& instance, const DictPtr<IString, ITransportOption>& serverOptions)
+    {
+        const ModulePtr module = createWithImplementation<IModule, TransportServerModule>(instance.getContext(), serverOptions);
+        instance.getModuleManager().addModule(module);
+        return dynamic_cast<TransportServerModule*>(module.getObject());
+    };
+    const auto expectReloadsOverWss =
+        [&addServer](const std::string& name, const StringPtr& setup, const DictPtr<IString, ITransportOption>& serverOptions, Int port)
+    {
+        const auto instance = test_helpers::setupInstance();
+        const auto module = addServer(instance, serverOptions);
+        instance.loadConfiguration(setup);
+
+        ASSERT_TRUE(module->lastTransportOption.assigned()) << name;
+        ASSERT_EQ(module->lastTransportOption.getId(), "wss") << name;
+        ASSERT_EQ(module->lastTransportOption.getPort(), port) << name;
+    };
+
+    struct Row
+    {
+        std::string name;
+        std::string connectionString;
+        StringPtr explicitOption;
+        DictPtr<IString, ITransportOption> serverOptions;
+        DictPtr<IString, ITransportOption> movedServerOptions;
+    };
+
+    const std::vector<Row> rows = {
+        {"explicit option",
+         "daq://openDAQ_reload",
+         "wss",
+         TransportOptionsById({TestTransportOption("ws", 8420), TestTransportOption("wss", 8443)}),
+         TransportOptionsById({TestTransportOption("ws", 9420), TestTransportOption("wss", 9443)})},
+        {"only option of the server",
+         "daq://openDAQ_reload",
+         nullptr,
+         TransportOptionsById({TestTransportOption("wss", 8443)}),
+         TransportOptionsById({TestTransportOption("wss", 9443)})},
+        // The connection string's port stays in the saved setup, so a moved server isn't followed
+        {"connection string at the port of the second option",
+         "wssdev://host:8443",
+         nullptr,
+         TransportOptionsById({TestTransportOption("ws", 8420), TestTransportOption("wss", 8443)}),
+         nullptr},
+    };
+
+    for (const auto& row : rows)
+    {
+        const auto instance = test_helpers::setupInstance();
+        addServer(instance, row.serverOptions);
+        const auto config = instance.createAddDeviceConfig(DeviceInfo("wssdev://"));
+        config.getTransportConfig().setTransportOption(row.explicitOption);
+        const auto device = instance.addDevice(row.connectionString, config);
+        const auto setup = instance.saveConfiguration();
+
+        // The copy handed out keeps the option but no saved port, which belongs to this device
+        const auto copy = device.getAddDeviceConfig().getTransportConfig();
+        ASSERT_EQ(copy.getTransportOption().getId(), "wss") << row.name;
+        ASSERT_EQ(copy.getPropertyValue("UsedTransportPort"), -1) << row.name;
+
+        expectReloadsOverWss(row.name, setup, nullptr, 8443);
+        if (row.movedServerOptions.assigned())
+            expectReloadsOverWss(row.name, setup, row.movedServerOptions, 9443);
+    }
 }
 
 TEST_F(InstanceTest, SaveLoadFunctionBlockConfig)
@@ -1210,9 +1917,9 @@ TEST_F(InstanceTest, SaveLoadDeviceInfo)
 
 TEST_F(InstanceTest, TestRemoved1)
 {
-    auto instance = test_helpers::setupInstance();
+    auto instance = SetupInstanceWithAdapterDevice();
     instance.addFunctionBlock("mock_fb_uid");
-    instance.addDevice("daq.root://default_client");
+    instance.addDevice(AdapterDevice);
     instance.addDevice("daqmock://phys_device");
 
     const ListPtr<IComponent> components = instance.getItems(search::Recursive(search::Any()));
@@ -1233,9 +1940,9 @@ TEST_F(InstanceTest, TestRemoved1)
 
 TEST_F(InstanceTest, TestRemoved2)
 {
-    auto instance = test_helpers::setupInstance();
+    auto instance = SetupInstanceWithAdapterDevice();
     instance.addFunctionBlock("mock_fb_uid");
-    instance.addDevice("daq.root://default_client");
+    instance.addDevice(AdapterDevice);
     instance.addDevice("daqmock://phys_device");
 
     ListPtr<IComponent> components = instance.getItems(search::Recursive(search::Any()));

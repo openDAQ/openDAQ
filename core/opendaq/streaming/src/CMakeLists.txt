@@ -77,6 +77,7 @@ function(create_component_source_groups_${BASE_NAME})
     source_group("streaming//mirrored_device" FILES 
         ${SDK_HEADERS_DIR}/mirrored_device.h
         ${SDK_HEADERS_DIR}/mirrored_device_config.h
+        ${SDK_HEADERS_DIR}/mirrored_device_internal.h
         ${SDK_HEADERS_DIR}/mirrored_device_impl.h
         ${SDK_HEADERS_DIR}/streaming_source_manager.h
     )
@@ -85,10 +86,11 @@ function(create_component_source_groups_${BASE_NAME})
         ${SDK_SRC_DIR}/streaming.natvis
     )
     
-    source_group("streaming_type" FILES 
+    source_group("streaming_type" FILES
         ${SDK_HEADERS_DIR}/streaming_type.h
         ${SDK_HEADERS_DIR}/streaming_type_factory.h
         ${SDK_HEADERS_DIR}/streaming_type_impl.h
+        ${SDK_HEADERS_DIR}/streaming_type_utils.h
         ${SDK_SRC_DIR}/streaming_type_impl.cpp
     )
 
@@ -108,9 +110,11 @@ set(SRC_PublicHeaders_Component
     subscription_event_args_factory.h
     mirrored_device.h
     mirrored_device_config.h
+    mirrored_device_internal.h
     mirrored_device_impl.h
     streaming_type.h
     streaming_type_factory.h
+    streaming_type_utils.h
     streaming_source_manager.h
     mirrored_input_port_impl.h
     mirrored_input_port_private.h

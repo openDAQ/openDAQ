@@ -18,14 +18,12 @@
 #include <native_streaming_client_module/common.h>
 #include <opendaq/device_impl.h>
 #include <opendaq/streaming_ptr.h>
+#include <opendaq/transport_option_ptr.h>
 #include <native_streaming_protocol/native_streaming_client_handler.h>
 #include <atomic>
 #include <memory>
 
 BEGIN_NAMESPACE_OPENDAQ_NATIVE_STREAMING_CLIENT_MODULE
-
-static const char* NativeStreamingDeviceTypeId = "OpenDAQNativeStreaming";
-static const char* NativeStreamingDevicePrefix = "daq.ns";
 
 class NativeStreamingDeviceImpl : public Device
 {
@@ -46,7 +44,7 @@ public:
     ErrCode INTERFACE_FUNC setComponentConfig(IPropertyObject* config) override;
 
     // Reports in the device info the connection info of the address the device is connected over
-    static void SetConnectionInfo(const DeviceInfoPtr& info, const StringPtr& connectedOver, Int port);
+    static void SetConnectionInfo(const DeviceInfoPtr& info, const StringPtr& connectedOver, const TransportOptionPtr& transportOption);
 
 protected:
     void removed() override;

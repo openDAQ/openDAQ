@@ -250,8 +250,6 @@ private:
 
     void cacheFromAddress(int sock, const sockaddr* from, const std::string& serviceInstance);
     void completeAndAddDeviceEntry(std::vector<MdnsDiscoveredDevice>& devices, MdnsDiscoveredDevice& device);
-    void bindIPv4AddressToDevice(bool oneDeviceEntryPerAddress, std::vector<MdnsDiscoveredDevice>& devices, MdnsDiscoveredDevice& device, const std::string& address);
-    void bindIPv6AddressToDevice(bool oneDeviceEntryPerAddress, std::vector<MdnsDiscoveredDevice>& devices, MdnsDiscoveredDevice& device, const std::string& address);
 
     std::vector<mdns_query_t> discoveryQueries;
     std::vector<std::string> serviceNames;
@@ -660,35 +658,6 @@ inline void MDNSDiscoveryClient::completeAndAddDeviceEntry(std::vector<MdnsDisco
         devices.emplace_back(device);
 }
 
-inline void daq::discovery::MDNSDiscoveryClient::bindIPv4AddressToDevice(bool oneDeviceEntryPerAddress, std::vector<MdnsDiscoveredDevice>& devices, MdnsDiscoveredDevice& device, const std::string& address)
-{
-
-    if (oneDeviceEntryPerAddress)
-    {
-        auto deviceCopy = device;
-        deviceCopy.ipv4Addresses.insert(address);
-        completeAndAddDeviceEntry(devices, deviceCopy);
-    }
-    else
-    {
-        device.ipv4Addresses.insert(address);
-    }
-}
-
-inline void daq::discovery::MDNSDiscoveryClient::bindIPv6AddressToDevice(bool oneDeviceEntryPerAddress, std::vector<MdnsDiscoveredDevice>& devices, MdnsDiscoveredDevice& device, const std::string& address)
-{
-    if (oneDeviceEntryPerAddress)
-    {
-        auto deviceCopy = device;
-        deviceCopy.ipv6Addresses.insert(address);
-        completeAndAddDeviceEntry(devices, deviceCopy);
-    }
-    else
-    {
-        device.ipv6Addresses.insert(address);
-    }
-}
-
 inline std::vector<MdnsDiscoveredDevice> MDNSDiscoveryClient::createDevices()
 {
     std::unordered_map<std::string, std::string> serviceInstances;
@@ -708,8 +677,6 @@ inline std::vector<MdnsDiscoveredDevice> MDNSDiscoveryClient::createDevices()
         if (it == serviceInstances.end())
             continue;
 
-        bool oneDeviceEntryPerAddress = false;
-
         auto device = MdnsDiscoveredDevice{};
         device.serviceName = it->second;
         device.serviceInstance = srvServiceInstance;
@@ -727,28 +694,17 @@ inline std::vector<MdnsDiscoveredDevice> MDNSDiscoveryClient::createDevices()
             }
         }
 
-        if (device.properties.count("manufacturer") == 0 || device.properties.count("serialNumber") == 0)
-        {
-            oneDeviceEntryPerAddress = true;
-        }
-
         if (aRecords.count(srv.serviceQualified) == 0 && aaaaRecords.count(srv.serviceQualified) == 0) // none addresses known from A / AAAA records - get from saved sender addresses
         {
             for (const auto& [serviceInstance, addresses] : senderIPv4Addresses)
             {
                 if (serviceInstance == srvServiceInstance)
-                {
-                    for (const auto& ipv4 : addresses)
-                        bindIPv4AddressToDevice(oneDeviceEntryPerAddress, devices, device, ipv4);
-                }
+                    device.ipv4Addresses.insert(addresses.begin(), addresses.end());
             }
             for (const auto& [serviceInstance, addresses] : senderIPv6Addresses)
             {
                 if (serviceInstance == srvServiceInstance)
-                {
-                    for (const auto& ipv6 : addresses)
-                        bindIPv6AddressToDevice(oneDeviceEntryPerAddress, devices, device, ipv6);
-                }
+                    device.ipv6Addresses.insert(addresses.begin(), addresses.end());
             }
         }
         else
@@ -756,24 +712,17 @@ inline std::vector<MdnsDiscoveredDevice> MDNSDiscoveryClient::createDevices()
             for (const auto& [serviceQualified, a] : aRecords)
             {
                 if (serviceQualified == srv.serviceQualified)
-                {
-                    for (const auto& ipv4 : a.addresses)
-                        bindIPv4AddressToDevice(oneDeviceEntryPerAddress, devices, device, ipv4);
-                }
+                    device.ipv4Addresses.insert(a.addresses.begin(), a.addresses.end());
             }
 
             for (const auto& [serviceQualified, aaaa] : aaaaRecords)
             {
                 if (serviceQualified == srv.serviceQualified)
-                {
-                    for (const auto& ipv6 : aaaa.addresses)
-                        bindIPv6AddressToDevice(oneDeviceEntryPerAddress, devices, device, ipv6);
-                }
+                    device.ipv6Addresses.insert(aaaa.addresses.begin(), aaaa.addresses.end());
             }
         }
 
-        if (!oneDeviceEntryPerAddress)
-            completeAndAddDeviceEntry(devices, device);
+        completeAndAddDeviceEntry(devices, device);
     }
 
     aRecords.clear();

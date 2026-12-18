@@ -83,6 +83,7 @@ option(OPENDAQ_ENABLE_WEBSOCKET_STREAMING_WITH_TLS "Enable the TLS (daq.lts://) 
 option(OPENDAQ_THREAD_SAFE "Enable thread-safe implementations where available" ON)
 option(OPENDAQ_MIMALLOC_SUPPORT "Enable MiMalloc-based packet allocator" OFF)
 option(OPENDAQ_ENABLE_NATIVE_STREAMING "Enable ${SDK_NAME} native streaming" OFF)
+option(OPENDAQ_ENABLE_NATIVE_STREAMING_WITH_TLS "Enable the TLS channel (the wss transport option) of the native streaming modules" OFF)
 option(OPENDAQ_ENABLE_ACCESS_CONTROL "Enable object-level access control" ON)
 option(OPENDAQ_RTGEN_ON_CMAKE_CONFIG "Run RT gen as part of the CMake configuration process to make sure the files exist during development" OFF)
 option(OPENDAQ_ENABLE_OBJECT_POOLS "Enable object pools for integer and float base objects" OFF)
@@ -133,6 +134,7 @@ option(DAQMODULES_REF_FB_MODULE "Building of reference function block module" OF
 option(DAQMODULES_BASIC_CSV_RECORDER_MODULE "Building of basic CSV recorder module" OFF)
 option(DAQMODULES_PARQUET_RECORDER_MODULE "Building of Parquet recorder module" OFF)
 option(DAQMODULES_LICENSING_MODULE "Enable licensing" OFF)
+option(DAQMODULES_CREDENTIAL_DEMO_MODULE "Building of credential demo module" OFF)
 
 if (APPLE)
     enable_language(OBJC OBJCXX)
@@ -376,6 +378,17 @@ if (OPENDAQ_ENABLE_WEBSOCKET_STREAMING AND (DAQMODULES_OPENDAQ_CLIENT_MODULE OR 
         add_compile_definitions(OPENDAQ_ENABLE_WEBSOCKET_STREAMING_WITH_TLS)
     else()
         message(STATUS "LT streaming TLS channel disabled (no OpenSSL dependency)")
+    endif()
+endif()
+
+if (OPENDAQ_ENABLE_NATIVE_STREAMING)
+    set(NATIVE_STREAMING_ENABLE_TLS ${OPENDAQ_ENABLE_NATIVE_STREAMING_WITH_TLS} CACHE BOOL "" FORCE)
+
+    # libNativeStreaming exports NATIVE_STREAMING_ENABLE_TLS to everything that links it, so openDAQ defines no macro of its own
+    if (OPENDAQ_ENABLE_NATIVE_STREAMING_WITH_TLS)
+        message(STATUS "Native streaming TLS channel enabled")
+    else()
+        message(STATUS "Native streaming TLS channel disabled (no OpenSSL dependency)")
     endif()
 endif()
 

@@ -48,6 +48,14 @@ void defineIModuleManager(pybind11::module_ m, PyDaqIntf<daq::IModuleManager, da
         return daq::ModuleManagerMultiplePaths_Create(getVariantValue<daq::IList*>(paths));
     }, py::arg("paths"));
 
+    m.def("ModuleManagerWithCredentialProvider", [](std::variant<daq::IString*, py::str, daq::IEvalValue*>& path, daq::ICredentialProvider* credentialProvider){
+        return daq::ModuleManagerWithCredentialProvider_Create(getVariantValue<daq::IString*>(path), credentialProvider);
+    }, py::arg("path"), py::arg("credential_provider"));
+
+    m.def("ModuleManagerMultiplePathsWithCredentialProvider", [](std::variant<daq::IList*, py::list, daq::IEvalValue*>& paths, daq::ICredentialProvider* credentialProvider){
+        return daq::ModuleManagerMultiplePathsWithCredentialProvider_Create(getVariantValue<daq::IList*>(paths), credentialProvider);
+    }, py::arg("paths"), py::arg("credential_provider"));
+
 
     cls.def_property_readonly("modules",
         [](daq::IModuleManager *object)

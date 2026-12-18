@@ -17,6 +17,9 @@
 #include <opendaq/device_type_factory.h>
 #include <opendaq/function_block_type_factory.h>
 #include <opendaq/component_type_builder_factory.h>
+#include <opendaq/component_type_private.h>
+#include <opendaq/module_info_factory.h>
+#include <coretypes/version_info_factory.h>
 #include <coretypes/json_serializer_factory.h>
 #include <coretypes/json_deserializer_factory.h>
 #include <opendaq/module_manager_factory.h>
@@ -306,6 +309,67 @@ TEST_F(DeviceTest, DeviceTypeStructNames)
     ASSERT_EQ(structType.getFieldNames(), structPtr.getFieldNames());
 }
 
+TEST_F(DeviceTest, DeviceTypeKindNotInStructOrEquality)
+{
+    const daq::DeviceTypePtr unspecified =
+        daq::DeviceTypeBuilder().setId("id").setName("name").setDescription("desc").setConnectionStringPrefix("prefix").build();
+    const daq::DeviceTypePtr mirrored = daq::DeviceTypeBuilder()
+                                            .setId("id")
+                                            .setName("name")
+                                            .setDescription("desc")
+                                            .setConnectionStringPrefix("prefix")
+                                            .setDeviceKind(daq::DeviceKind::Mirrored)
+                                            .build();
+    const daq::DeviceTypePtr factory = daq::DeviceType("id", "name", "desc", "prefix");
+
+    ASSERT_EQ(unspecified.getDeviceKind(), daq::DeviceKind::Unspecified);
+    ASSERT_EQ(factory.getDeviceKind(), daq::DeviceKind::Unspecified);
+    ASSERT_EQ(unspecified, mirrored);
+    ASSERT_EQ(unspecified, factory);
+    ASSERT_EQ(mirrored.asPtr<daq::IStruct>().getFieldNames(), daq::DeviceTypeStructType().getFieldNames());
+}
+
+TEST_F(DeviceTest, DeviceTypeSerialize)
+{
+    auto defaultConfig = daq::PropertyObject();
+    defaultConfig.addProperty(daq::IntProperty("IntProp", 5));
+
+    for (const auto kind : {daq::DeviceKind::Root, daq::DeviceKind::Mirrored, daq::DeviceKind::Adapter})
+    {
+        const daq::DeviceTypePtr deviceType = daq::DeviceTypeBuilder()
+                                                  .setId("id")
+                                                  .setName("name")
+                                                  .setConnectionStringPrefix("prefix")
+                                                  .setDefaultConfig(defaultConfig)
+                                                  .setDeviceKind(kind)
+                                                  .build();
+        deviceType.asPtr<daq::IComponentTypePrivate>()->setModuleInfo(
+            daq::ModuleInfo(daq::VersionInfo(1, 2, 3), "module_name", "module_id"));
+
+        const auto serializer = daq::JsonSerializer();
+        deviceType.serialize(serializer);
+        const std::string json = serializer.getOutput();
+        ASSERT_NE(json.find("\"deviceKind\""), std::string::npos) << json;
+
+        const daq::DeviceTypePtr deserialized = daq::JsonDeserializer().deserialize(json, nullptr, nullptr);
+        // Equality does not compare the kind, so check it explicitly
+        ASSERT_EQ(deserialized, deviceType);
+        ASSERT_EQ(deserialized.getDeviceKind(), kind);
+        ASSERT_EQ(deserialized.getConnectionStringPrefix(), "prefix");
+        ASSERT_EQ(deserialized.createDefaultConfig().getPropertyValue("IntProp"), 5);
+        ASSERT_EQ(deserialized.getModuleInfo().getId(), "module_id");
+        ASSERT_EQ(deserialized.getModuleInfo().getVersionInfo().getPatch(), 3u);
+    }
+}
+
+TEST_F(DeviceTest, DeviceTypeDeserializeWithoutKindIsUnspecified)
+{
+    const std::string json = R"({"__type":"DeviceType","id":"id","name":"name","prefix":"prefix"})";
+    const daq::DeviceTypePtr deserialized = daq::JsonDeserializer().deserialize(json, nullptr, nullptr);
+    ASSERT_EQ(deserialized.getId(), "id");
+    ASSERT_EQ(deserialized.getDeviceKind(), daq::DeviceKind::Unspecified);
+}
+
 TEST_F(DeviceTest, DeviceTypeSerializesPrefixWithoutDescription)
 {
     const daq::DeviceTypePtr type = daq::DeviceTypeBuilder().setId("id").setConnectionStringPrefix("prefix").build();
@@ -341,6 +405,12 @@ TEST_F(DeviceTest, StandardProperties)
     ASSERT_EQ(device.getDescription(), desc);
 }
 
+TEST_F(DeviceTest, AvailableStreamingTypesEmptyForNonMirroredDevice)
+{
+    const auto device = daq::createWithImplementation<daq::IDevice, TestDevice>();
+    ASSERT_EQ(device.getAvailableStreamingTypes().getCount(), 0u);
+}
+
 TEST_F(DeviceTest, Remove)
 {
     auto device = daq::createWithImplementation<daq::IDevice, TestDevice>();
@@ -358,6 +428,10 @@ TEST_F(DeviceTest, Remove)
 
     ASSERT_THROW(device.getAvailableFunctionBlockTypes(), daq::ComponentRemovedException);
     ASSERT_THROW(device.getAvailableDeviceTypes(), daq::ComponentRemovedException);
+    ASSERT_THROW(device.getAvailableStreamingTypes(), daq::ComponentRemovedException);
+    ASSERT_THROW(device.createAddDeviceConfig(daq::DeviceInfo("daqtype://")), daq::ComponentRemovedException);
+    ASSERT_THROW(device.createAddStreamingConfig("daqtype://"), daq::ComponentRemovedException);
+    ASSERT_THROW(device.getAddDeviceConfig(), daq::ComponentRemovedException);
 
     ASSERT_THROW(device.getAvailableDevices(), daq::ComponentRemovedException);
 
@@ -373,6 +447,27 @@ TEST_F(DeviceTest, Remove)
     ASSERT_THROW(device.getDomain(), daq::ComponentRemovedException);
     ASSERT_THROW(device.getInputsOutputsFolder(), daq::ComponentRemovedException);
     ASSERT_THROW(device.getTicksSinceOrigin(), daq::ComponentRemovedException);
+}
+
+TEST_F(DeviceTest, GetAddDeviceConfigReturnsCopyOfStoredConfig)
+{
+    auto device = daq::createWithImplementation<daq::IDevice, TestDevice>();
+    ASSERT_FALSE(device.getAddDeviceConfig().assigned());
+
+    device.asPtr<daq::IComponentPrivate>().setComponentConfig(daq::PropertyObject());
+    ASSERT_FALSE(device.getAddDeviceConfig().assigned());
+
+    const auto deviceType = daq::DeviceTypeBuilder().setId("type").setName("type").setConnectionStringPrefix("daqtype").build();
+    const auto stored = daq::AddDeviceConfig(deviceType, daq::Dict<daq::IString, daq::IStreamingType>(), daq::False);
+    device.asPtr<daq::IComponentPrivate>().setComponentConfig(stored);
+
+    const auto first = device.getAddDeviceConfig();
+    ASSERT_TRUE(first.assigned());
+    ASSERT_EQ(first.getDeviceType().getId(), "type");
+    ASSERT_FALSE(first.getScanOnAdd());
+
+    first.setScanOnAdd(daq::True);
+    ASSERT_FALSE(device.getAddDeviceConfig().getScanOnAdd());
 }
 
 TEST_F(DeviceTest, SerializeAndDeserialize)

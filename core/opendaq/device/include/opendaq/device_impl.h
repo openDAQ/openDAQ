@@ -31,6 +31,7 @@
 #include <opendaq/io_folder_factory.h>
 #include <coreobjects/property_object_impl.h>
 #include <coretypes/validation.h>
+#include <coretypes/ctutils.h>
 #include <opendaq/device_private.h>
 #include <tsl/ordered_set.h>
 #include <opendaq/component_keys.h>
@@ -39,6 +40,7 @@
 #include <coreobjects/property_factory.h>
 #include <opendaq/module_manager_ptr.h>
 #include <opendaq/module_manager_utils_ptr.h>
+#include <opendaq/streaming_type_ptr.h>
 #include <opendaq/sync_component_factory.h>
 #include <opendaq/synchronization_factory.h>
 #include <opendaq/component_update_context_ptr.h>
@@ -54,6 +56,9 @@
 #include <opendaq/module_info_factory.h>
 #include <opendaq/component_type_private.h>
 #include <opendaq/mirrored_device_ptr.h>
+#include <opendaq/add_component_config_factory.h>
+#include <coreobjects/property_factory.h>
+#include <coretypes/function_ptr.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 template <typename TInterface = IDevice, typename... Interfaces>
@@ -87,6 +92,7 @@ public:
 
     virtual ListPtr<IDeviceInfo> onGetAvailableDevices();
     virtual DictPtr<IString, IDeviceType> onGetAvailableDeviceTypes();
+    virtual DictPtr<IString, IStreamingType> onGetAvailableStreamingTypes();
     virtual DevicePtr onAddDevice(const StringPtr& connectionString, const PropertyObjectPtr& config);
     virtual void onRemoveDevice(const DevicePtr& device);
     virtual DictPtr<IString, IDevice> onAddDevices(const DictPtr<IString, IPropertyObject>& connectionArgs,
@@ -94,6 +100,9 @@ public:
                                                    DictPtr<IString, IErrorInfo> errorInfos);
 
     virtual PropertyObjectPtr onCreateDefaultAddDeviceConfig();
+    virtual AddDeviceConfigPtr onCreateAddDeviceConfig(const DeviceInfoPtr& info, const StringPtr& prefix);
+    virtual AddStreamingConfigPtr onCreateAddStreamingConfig(const StringPtr& connectionString);
+    virtual AddDeviceConfigPtr onGetAddDeviceConfig();
 
     ErrCode INTERFACE_FUNC setName(IString* name) override;
 
@@ -152,11 +161,15 @@ public:
     // Client devices
     ErrCode INTERFACE_FUNC getAvailableDevices(IList** availableDevices) override;
     ErrCode INTERFACE_FUNC getAvailableDeviceTypes(IDict** deviceTypes) override;
+    ErrCode INTERFACE_FUNC getAvailableStreamingTypes(IDict** streamingTypes) override;
     ErrCode INTERFACE_FUNC addDevice(IDevice** device, IString* connectionString, IPropertyObject* config = nullptr) override;
     ErrCode INTERFACE_FUNC addDevices(IDict** devices, IDict* connectionArgs, IDict* errCodes = nullptr, IDict* errorInfos = nullptr) override;
     ErrCode INTERFACE_FUNC removeDevice(IDevice* device) override;
     ErrCode INTERFACE_FUNC getDevices(IList** subDevices, ISearchFilter* searchFilter = nullptr) override;
     ErrCode INTERFACE_FUNC createDefaultAddDeviceConfig(IPropertyObject** defaultConfig) override;
+    ErrCode INTERFACE_FUNC createAddDeviceConfig(IAddDeviceConfig** config, IDeviceInfo* info, IString* prefix = nullptr) override;
+    ErrCode INTERFACE_FUNC createAddStreamingConfig(IAddStreamingConfig** config, IString* connectionString = nullptr) override;
+    ErrCode INTERFACE_FUNC getAddDeviceConfig(IAddDeviceConfig** config) override;
 
     ErrCode INTERFACE_FUNC saveConfiguration(IString** configuration) override;
     ErrCode INTERFACE_FUNC loadConfiguration(IString* configuration, IUpdateParameters* config) override;
@@ -1406,6 +1419,28 @@ DictPtr<IString, IDeviceType> GenericDevice<TInterface, Interfaces...>::onGetAva
 }
 
 template <typename TInterface, typename... Interfaces>
+ErrCode GenericDevice<TInterface, Interfaces...>::getAvailableStreamingTypes(IDict** streamingTypes)
+{
+    OPENDAQ_PARAM_NOT_NULL(streamingTypes);
+
+    if (this->isComponentRemoved)
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_COMPONENT_REMOVED);
+
+    DictPtr<IString, IStreamingType> dict;
+    const ErrCode errCode = wrapHandlerReturn(this, &GenericDevice<TInterface, Interfaces...>::onGetAvailableStreamingTypes, dict);
+    OPENDAQ_RETURN_IF_FAILED(errCode);
+
+    *streamingTypes = dict.detach();
+    return errCode;
+}
+
+template <typename TInterface, typename... Interfaces>
+DictPtr<IString, IStreamingType> GenericDevice<TInterface, Interfaces...>::onGetAvailableStreamingTypes()
+{
+    return Dict<IString, IStreamingType>();
+}
+
+template <typename TInterface, typename... Interfaces>
 ErrCode GenericDevice<TInterface, Interfaces...>::addDevice(IDevice** device, IString* connectionString, IPropertyObject* config)
 {
     OPENDAQ_PARAM_NOT_NULL(connectionString);
@@ -1691,6 +1726,95 @@ ErrCode GenericDevice<TInterface, Interfaces...>::createDefaultAddDeviceConfig(I
     OPENDAQ_RETURN_IF_FAILED(errCode);
 
     *defaultConfig = defaultConfigPtr.detach();
+    return errCode;
+}
+
+template <typename TInterface, typename... Interfaces>
+AddDeviceConfigPtr GenericDevice<TInterface, Interfaces...>::onCreateAddDeviceConfig(const DeviceInfoPtr& info, const StringPtr& prefix)
+{
+    if (!allowAddDevicesFromModules())
+    {
+        DAQ_THROW_EXCEPTION(NotSupportedException, "Adding devices from modules is not supported.");
+    }
+
+    auto lock = this->getRecursiveConfigLock2();
+    const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
+    return managerUtils.createAddDeviceConfig(info, prefix);
+}
+
+template <typename TInterface, typename... Interfaces>
+ErrCode GenericDevice<TInterface, Interfaces...>::createAddDeviceConfig(IAddDeviceConfig** config, IDeviceInfo* info, IString* prefix)
+{
+    OPENDAQ_PARAM_NOT_NULL(config);
+    OPENDAQ_PARAM_NOT_NULL(info);
+
+    if (this->isComponentRemoved)
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_COMPONENT_REMOVED);
+
+    AddDeviceConfigPtr configPtr;
+    const ErrCode errCode =
+        wrapHandlerReturn(this, &Self::onCreateAddDeviceConfig, configPtr, DeviceInfoPtr::Borrow(info), StringPtr::Borrow(prefix));
+    OPENDAQ_RETURN_IF_FAILED(errCode);
+
+    *config = configPtr.detach();
+    return errCode;
+}
+
+template <typename TInterface, typename... Interfaces>
+AddStreamingConfigPtr GenericDevice<TInterface, Interfaces...>::onCreateAddStreamingConfig(const StringPtr& /*connectionString*/)
+{
+    DAQ_THROW_EXCEPTION(NotSupportedException, "Adding streamings is not supported.");
+}
+
+template <typename TInterface, typename... Interfaces>
+ErrCode GenericDevice<TInterface, Interfaces...>::createAddStreamingConfig(IAddStreamingConfig** config, IString* connectionString)
+{
+    OPENDAQ_PARAM_NOT_NULL(config);
+
+    if (this->isComponentRemoved)
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_COMPONENT_REMOVED);
+
+    AddStreamingConfigPtr configPtr;
+    const ErrCode errCode = wrapHandlerReturn(this, &Self::onCreateAddStreamingConfig, configPtr, StringPtr::Borrow(connectionString));
+    OPENDAQ_RETURN_IF_FAILED(errCode);
+
+    *config = configPtr.detach();
+    return errCode;
+}
+
+template <typename TInterface, typename... Interfaces>
+AddDeviceConfigPtr GenericDevice<TInterface, Interfaces...>::onGetAddDeviceConfig()
+{
+    if (this->isRootDevice && !this->parent.assigned())
+        return nullptr;
+
+    PropertyObjectPtr componentConfig;
+    checkErrorInfo(this->getComponentConfig(&componentConfig));
+
+    const auto addDeviceConfig = componentConfig.asPtrOrNull<IAddDeviceConfig>();
+    if (!addDeviceConfig.assigned())
+        return nullptr;
+
+    const AddDeviceConfigPtr cloned = addDeviceConfig.template asPtr<IPropertyObjectInternal>().clone().template asPtr<IAddDeviceConfig>();
+    // The port this device connected at is no hint for another device added with the copy
+    if (const auto transportConfig = cloned.getTransportConfig(); transportConfig.assigned())
+        transportConfig.template asPtr<IPropertyObjectProtected>().clearProtectedPropertyValue("UsedTransportPort");
+    return cloned;
+}
+
+template <typename TInterface, typename... Interfaces>
+ErrCode GenericDevice<TInterface, Interfaces...>::getAddDeviceConfig(IAddDeviceConfig** config)
+{
+    OPENDAQ_PARAM_NOT_NULL(config);
+
+    if (this->isComponentRemoved)
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_COMPONENT_REMOVED);
+
+    AddDeviceConfigPtr configPtr;
+    const ErrCode errCode = wrapHandlerReturn(this, &Self::onGetAddDeviceConfig, configPtr);
+    OPENDAQ_RETURN_IF_FAILED(errCode);
+
+    *config = configPtr.detach();
     return errCode;
 }
 
@@ -2244,13 +2368,25 @@ void GenericDevice<TInterface, Interfaces...>::updateDevice(const std::string& d
             }
         }
         
-        PropertyObjectPtr deviceConfig = onCreateDefaultAddDeviceConfig();
-        const auto updatetableDeviceConfig = deviceConfig.template asPtr<IUpdatable>(true);
-        
+        SerializedObjectPtr savedConfig;
         if (serializedDevice.hasKey("deviceConfig"))
-            updatetableDeviceConfig.updateInternal(serializedDevice.readSerializedObject("deviceConfig"), context);
+            savedConfig = serializedDevice.readSerializedObject("deviceConfig");
         else if (serializedDevice.hasKey("ComponentConfig"))
-            updatetableDeviceConfig.updateInternal(serializedDevice.readSerializedObject("ComponentConfig"), context);
+            savedConfig = serializedDevice.readSerializedObject("ComponentConfig");
+
+        PropertyObjectPtr deviceConfig;
+        if (savedConfig.assigned())
+        {
+            const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
+            deviceConfig = managerUtils.createBoundAddDeviceConfig(savedConfig, this->template thisPtr<DevicePtr>());
+        }
+
+        if (!deviceConfig.assigned())
+        {
+            deviceConfig = onCreateDefaultAddDeviceConfig();
+            if (savedConfig.assigned())
+                deviceConfig.template asPtr<IUpdatable>(true).updateInternal(savedConfig, context);
+        }
 
         DeviceInfoPtr discoveredDeviceInfo;
         StringPtr manufacturer;

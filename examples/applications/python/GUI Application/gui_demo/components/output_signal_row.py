@@ -40,7 +40,7 @@ class OutputSignalRow(ttk.Frame):
             and getattr(context, 'view_signal_preview', False))
 
         # Bottom separator between rows.
-        self._bottom_sep = tk.Frame(self, height=1, bg='#cccccc')
+        self._bottom_sep = tk.Frame(self, height=1, bg=utils.Color.SEPARATOR)
         self._bottom_sep.grid(
             row=3, column=0, columnspan=3, sticky=tk.EW, pady=(6, 0))
 

@@ -34,6 +34,10 @@ set(SRC_Cpp
     generated/device/py_server_capability.cpp
     generated/device/py_connected_client_info.cpp
     generated/device/py_device_type.cpp
+    generated/device/py_add_device_config.cpp
+    generated/device/py_add_streaming_options.cpp
+    generated/device/py_add_transport_config.cpp
+    generated/device/py_add_streaming_config.cpp
     generated/device/py_address_info.cpp
     generated/device/py_address_info_builder.cpp
     generated/device/py_log_file_info.cpp
@@ -50,6 +54,8 @@ set(SRC_Cpp
     generated/modulemanager/py_module.cpp
     generated/modulemanager/py_module_manager.cpp
     generated/modulemanager/py_discovery_server.cpp
+    generated/modulemanager/py_connection_params.cpp
+    generated/modulemanager/py_connection_params_builder.cpp
     generated/reader/py_block_reader.cpp
     generated/reader/py_packet_reader.cpp
     generated/reader/py_reader.cpp
@@ -113,7 +119,17 @@ set(SRC_Cpp
     generated/synchronization/py_synchronization.cpp
     generated/modulemanager/py_module_info.cpp
     generated/component/py_component_type.cpp
+    generated/component/py_transport_option.cpp
+    generated/component/py_transport_option_builder.cpp
     generated/utility/py_device_update_options.cpp
+    generated/security/py_authentication_method.cpp
+    generated/security/py_credential_field.cpp
+    generated/security/py_authentication_config.cpp
+    generated/security/py_credential_provider.cpp
+    generated/security/py_credential_request.cpp
+    generated/security/py_credential_request_builder.cpp
+    generated/security/py_login_parameters.cpp
+    generated/security/py_login_parameters_builder.cpp
 )
 
 add_library(${LIB_NAME} STATIC ${SRC_Headers} ${SRC_Cpp})

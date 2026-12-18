@@ -45,6 +45,13 @@ extern "C"
         daqComponentStatusError
     } daqComponentStatus;
 
+    typedef enum daqSecurityMode
+    {
+        daqSecurityModeNone = 0,
+        daqSecurityModeSigned,
+        daqSecurityModeEncrypted
+    } daqSecurityMode;
+
 #ifdef __cplusplus
 }
 #endif

@@ -1,0 +1,115 @@
+#include <credential_demo_module/credential_demo_device_impl.h>
+#include <credential_demo_module/credential_demo_module_impl.h>
+#include <credential_demo_module/credential_demo_streaming_impl.h>
+#include <credential_demo_module/version.h>
+
+#include <coretypes/version_info_factory.h>
+#include <coretypes/stringobject_factory.h>
+#include <coretypes/dictobject_factory.h>
+#include <coretypes/exceptions.h>
+#include <opendaq/authentication_method_factory.h>
+
+BEGIN_NAMESPACE_CREDENTIAL_DEMO_MODULE
+
+CredentialDemoModule::CredentialDemoModule(const ContextPtr& context)
+    : Module(CREDENTIAL_DEMO_MODULE_NAME,
+             VersionInfo(CREDENTIAL_DEMO_MODULE_MAJOR_VERSION,
+                         CREDENTIAL_DEMO_MODULE_MINOR_VERSION,
+                         CREDENTIAL_DEMO_MODULE_PATCH_VERSION),
+             context,
+             CREDENTIAL_DEMO_MODULE_ID)
+{
+}
+
+ListPtr<IDeviceInfo> CredentialDemoModule::onGetAvailableDevices()
+{
+    const auto options = populateDefaultModuleOptions(this->context.getModuleOptions(CREDENTIAL_DEMO_MODULE_ID));
+    return { CredentialDemoDeviceImpl::CreateDeviceInfo(options, context) };
+}
+
+DictPtr<IString, IDeviceType> CredentialDemoModule::onGetAvailableDeviceTypes()
+{
+    auto deviceType = CredentialDemoDeviceImpl::CreateType(context);
+    return Dict<IString, IBaseObject>({{deviceType.getId(), deviceType}});
+}
+
+DevicePtr CredentialDemoModule::onCreateDevice(const StringPtr& /*connectionString*/,
+                                               const ComponentPtr& /*parent*/,
+                                               const PropertyObjectPtr& /*config*/)
+{
+    // Never called by `addDevice`: the device type has authentication methods, so the module always gets login parameters
+    DAQ_THROW_EXCEPTION(NotImplementedException, "CredentialDemoDevice only connects through the authenticated path");
+}
+
+StringPtr CredentialDemoModule::onGetCanonicalConnectionString(const StringPtr& connectionString)
+{
+    // Only the prefix is removed, as the demo addresses have no optional parameters to write out
+    const std::string connStr = connectionString;
+
+    const std::string devicePrefix = std::string(CredentialDemoDeviceImpl::Prefix) + "://";
+    if (connStr.rfind(devicePrefix, 0) == 0)
+        return String(connStr.substr(devicePrefix.size()));
+
+    const std::string streamingPrefix = std::string(CredentialDemoStreamingImpl::Prefix) + "://";
+    if (connStr.rfind(streamingPrefix, 0) == 0)
+        return String(connStr.substr(streamingPrefix.size()));
+
+    return connectionString;
+}
+
+DevicePtr CredentialDemoModule::onCreateDevice2(const ComponentPtr& parent, const ConnectionParamsPtr& params)
+{
+    const LoginParametersPtr loginParameters = params.getLoginParameters();
+    if (!loginParameters.assigned())
+        return Module::onCreateDevice2(parent, params);
+
+    const StringPtr connectionString = params.getConnectionString();
+    const PropertyObjectPtr config = params.getConfig();
+
+    const auto options = populateDefaultModuleOptions(this->context.getModuleOptions(CREDENTIAL_DEMO_MODULE_ID));
+    auto info = CredentialDemoDeviceImpl::CreateDeviceInfo(options, context);
+    CredentialDemoDeviceImpl::ValidateConnectionString(connectionString);
+
+    // The device checks the credentials when it is created; the Anonymous method has none to check
+    return createWithImplementation<IDevice, CredentialDemoDeviceImpl>(
+        config, context, parent, info, /*authenticated*/true, loginParameters.getAuthenticationMethod().getId(), loginParameters.getCredentials()).detach();
+}
+
+DictPtr<IString, IStreamingType> CredentialDemoModule::onGetAvailableStreamingTypes()
+{
+    auto streamingType = CredentialDemoStreamingImpl::CreateType(context);
+    return Dict<IString, IBaseObject>({{streamingType.getId(), streamingType}});
+}
+
+StreamingPtr CredentialDemoModule::onCreateStreaming(const StringPtr& /*connectionString*/, const PropertyObjectPtr& /*config*/)
+{
+    // Never called by `addStreaming`: the streaming type has authentication methods, so the module always gets login parameters
+    DAQ_THROW_EXCEPTION(NotImplementedException, "CredentialDemoStreaming only connects through the authenticated path");
+}
+
+StreamingPtr CredentialDemoModule::onCreateStreaming2(const ConnectionParamsPtr& params)
+{
+    const LoginParametersPtr loginParameters = params.getLoginParameters();
+    if (!loginParameters.assigned())
+        return Module::onCreateStreaming2(params);
+
+    return createWithImplementation<IStreaming, CredentialDemoStreamingImpl>(
+        params.getConnectionString(), context, loginParameters.getAuthenticationMethod().getId(), loginParameters.getCredentials());
+}
+
+DictPtr<IString, IBaseObject> CredentialDemoModule::populateDefaultModuleOptions(const DictPtr<IString, IBaseObject>& inputOptions)
+{
+    auto defaultOptions = Dict<IString, IBaseObject>({{"Manufacturer", "openDAQ"}, {"SerialNumber", "0"}});
+
+    for (const auto& [key, value] : inputOptions)
+    {
+        if (defaultOptions.hasKey(key))
+        {
+            defaultOptions.set(key, value);
+        }
+    }
+
+    return defaultOptions;
+}
+
+END_NAMESPACE_CREDENTIAL_DEMO_MODULE

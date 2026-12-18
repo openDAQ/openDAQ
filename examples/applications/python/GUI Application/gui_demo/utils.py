@@ -32,6 +32,33 @@ class StatusColor(enum.Enum):
     def __str__(self):
         return self.value
 
+
+class Color:
+    WHITE = 'white'
+    TEXT = '#1a1a1a'
+    MUTED = '#868e96'
+    DIM = 'gray'
+    LOG_DEBUG = 'gray40'
+    CLEAR_ICON = 'gray30'
+    CLEAR_HOVER = 'gray85'
+    HOVER = '#e0e0e0'
+    OK = '#2f9e44'
+    ERROR = '#c92a2a'
+    WARNING = '#e67700'
+    CONFIGURED = '#0078d7'
+    CARD_BORDER = '#ced4da'
+    PANEL_BORDER = '#828790'
+    SEPARATOR = '#cccccc'
+    BANNER = '#afafaf'
+    TREE_SELECTED = 'red'
+    STATUS_OK = 'green'
+    STATUS_ERROR = 'red'
+    STATUS_WARNING = 'goldenrod'
+    PLOT_LINE = '#1a6dcc'
+    PLOT_GRID = '#e4e4e4'
+    PLOT_TEXT = '#444444'
+    PLOT_AXIS = '#999999'
+
 def find_component(id, parent=None, convert_id=True):
     if convert_id:
         split_id = id.split('/')
@@ -410,8 +437,8 @@ def update_properties(target: daq.IPropertyObject, source: daq.IPropertyObject):
 
 def make_banner(parent, text):
     """Shared section-header banner used across signal, input, and recorder views."""
-    _banner_bg = '#afafaf'
-    _banner_fg = 'white'
+    _banner_bg = Color.BANNER
+    _banner_fg = Color.WHITE
     bar = tk.Frame(parent, bg=_banner_bg, bd=0, highlightthickness=0)
     bar.pack(fill=tk.X, pady=(8))
     tk.Label(bar, text=text, bg=_banner_bg, fg=_banner_fg,

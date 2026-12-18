@@ -16,6 +16,8 @@
 
 #pragma once
 #include <opendaq/module.h>
+#include <opendaq/add_device_config.h>
+#include <opendaq/add_streaming_config.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -23,6 +25,8 @@ BEGIN_NAMESPACE_OPENDAQ
  * [interfaceLibrary(IPropertyObject, "coreobjects")]
  * [interfaceSmartPtr(IInteger, IntegerPtr, "<coretypes/integer.h>")]
  * [interfaceSmartPtr(IErrorInfo, ObjectPtr<IErrorInfo>, "<coretypes/errorinfo.h>")]
+ * [interfaceLibrary(IAuthenticationMethod, "opendaq")]
+ * [interfaceSmartPtr(IAuthenticationMethod, AuthenticationMethodPtr, "<opendaq/authentication_method_ptr.h>")]
  */
 
 /*!
@@ -40,6 +44,7 @@ DECLARE_OPENDAQ_INTERFACE(IModuleManagerUtils, IBaseObject)
      * @param[out] availableDevices The list of known devices information.
      *
      * Contains information on devices available in all loaded modules.
+     * Devices whose info has a device type of Root kind are left out.
      */
     // [elementType(availableDevices, IDeviceInfo)]
     virtual ErrCode INTERFACE_FUNC getAvailableDevices(IList** availableDevices) = 0;
@@ -60,8 +65,14 @@ DECLARE_OPENDAQ_INTERFACE(IModuleManagerUtils, IBaseObject)
      * @param connectionString Describes the connection info of the device to connect to.
      * @param parent The parent component/device to which the device attaches.
      * @param config A configuration object that contains parameters used to configure a device in the form of key-value pairs.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the device type's kind can't be used with the given parent.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the connection string differs from the one of the `IAddDeviceConfig`.
      *
-     * Iterates through all loaded modules and creates a device with the first module that accepts the provided connection string.
+     * The Device type is the one of the `IAddDeviceConfig`, else the one that fits the connection string.
+     * The first loaded module that has it creates the device.
+     * A device of Root kind can only be created without a parent.
+     * A device of Adapter or Mirrored kind can only be created with a parent.
+     * The connection string can be empty when the `IAddDeviceConfig` has one.
      */
     virtual ErrCode INTERFACE_FUNC createDevice(IDevice** device, IString* connectionString, IComponent* parent, IPropertyObject* config = nullptr) = 0;
 
@@ -95,14 +106,31 @@ DECLARE_OPENDAQ_INTERFACE(IModuleManagerUtils, IBaseObject)
      * @brief Creates a streaming object using the specified connection string and config object.
      * @param[out] streaming The created streaming object.
      * @param connectionString Describes the connection parameters of the streaming.
-     * @param config A configuration object that contains parameters used to configure a streaming connection in the form of key-value pairs.
+     * @param config An `IAddStreamingConfig`, or a type config of the Streaming type with the string's prefix. Null gives its defaults.
+     * @param owner The device the streaming is attached to. Credential requests carry its name, manufacturer, serial number and model.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when an add streaming config's Streaming type has another prefix than the connection string.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the connection string differs from the one of the `IAddStreamingConfig`.
      *
-     * Iterates through all loaded modules and creates a streaming connection with the first module that accepts the provided connection string.
+     * The connection string can be empty when the `IAddStreamingConfig` has one.
+     * An `IAddStreamingConfig` without one is not changed: the connection string is set on a copy of it.
+     * Streaming connection strings are always protocol-specific, never `daq://`.
+     *
+     * The streaming is created by the first module that has the Streaming type of the config or of the connection string's prefix.
+     * When that type needs credentials that the config doesn't supply, the credential provider is asked for them.
      */
-    virtual ErrCode INTERFACE_FUNC createStreaming(IStreaming** streaming, IString* connectionString, IPropertyObject* config = nullptr) = 0;
+    virtual ErrCode INTERFACE_FUNC createStreaming(IStreaming** streaming,
+                                                   IString* connectionString,
+                                                   IPropertyObject* config = nullptr,
+                                                   IDevice* owner = nullptr) = 0;
     // [templateType(streamingTypes, IString, IStreamingType)]
     virtual ErrCode INTERFACE_FUNC getAvailableStreamingTypes(IDict** streamingTypes) = 0;
 
+    /*!
+     * @brief Creates a config object for adding a device, with the default settings of all available Device and Streaming types.
+     * @param[out] defaultConfig The default config
+     *
+     * TODO: Mark as deprecated in favor of `createAddDeviceConfig` once all callers are migrated.
+     */
     virtual ErrCode INTERFACE_FUNC createDefaultAddDeviceConfig(IPropertyObject** defaultConfig) = 0;
 
     /*!
@@ -192,6 +220,69 @@ DECLARE_OPENDAQ_INTERFACE(IModuleManagerUtils, IBaseObject)
      */
     virtual ErrCode INTERFACE_FUNC getDiscoveryInfo(IDeviceInfo** deviceInfo, IString* manufacturer, IString* serialNumber) = 0;
 
+    /*!
+     * @brief Creates a config for adding the device described by the device info.
+     * @param[out] config The add device config
+     * @param info The device info, discovered or holding only a connection string
+     * @param prefix The connection string prefix of the Device type to use
+     * @param parent The device the config adds a device to
+     * @param legacyConfig The legacy add config of a device that takes only the legacy form; any object, an empty one included,
+     * selects the legacy form
+     * @retval OPENDAQ_ERR_NOTFOUND when no Device type has the prefix, or a discovered info has no capability with the prefix.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the Device type is Root, or the prefix differs from that of an info without capabilities.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the info's connection string has another prefix than the Device type and no server
+     * capability with the type's prefix has a connection string.
+     *
+     * The Device type is chosen either from the loaded Device types or, when set, from the parent device's available Device types.
+     * Without a prefix, a server capability with a Device type that is not Root is chosen.
+     * The native configuration capability is preferred, then the first one with a Mirrored Device type, then the first one.
+     * An info without server capabilities uses the prefix of its connection string.
+     * The listed Streaming types are the loaded ones the info advertises, or all of them for an info without server capabilities.
+     * With a legacy config, the Streaming types and `ScanOnAdd` come from it,
+     * and the config holds only the settings the legacy form carries.
+     * `Inherit` is selected if a listed Streaming type is linked to the Device type, else `Auto`.
+     */
+    virtual ErrCode INTERFACE_FUNC createAddDeviceConfig(IAddDeviceConfig** config,
+                                                         IDeviceInfo* info,
+                                                         IString* prefix = nullptr,
+                                                         IDevice* parent = nullptr,
+                                                         IPropertyObject* legacyConfig = nullptr) = 0;
+
+    /*!
+     * @brief Creates an add device config from its saved form, bound to the Device types of the parent device.
+     * @param[out] config The add device config, or null when `saved` is not a saved add device config
+     * @param saved The config as written by `serializeForUpdate`, as an `ISerializedObject`
+     * @param parent The device the config adds a device to
+     * @retval OPENDAQ_ERR_INVALIDTYPE when `saved` is not an `ISerializedObject`.
+     *
+     * Without a parent, the config is bound to the loaded Device types.
+     * Streaming types are bound to the loaded ones.
+     * A `ScanOnAdd` that was not set when the config was saved takes the `ModuleManager.ScanOnAdd` context option.
+     *
+     * `saved` is declared as an `IBaseObject` because the .NET bindings have no `SerializedObject` type.
+     */
+    virtual ErrCode INTERFACE_FUNC createBoundAddDeviceConfig(IAddDeviceConfig** config,
+                                                              /* ISerializedObject */ IBaseObject* saved,
+                                                              IDevice* parent = nullptr) = 0;
+
+    /*!
+     * @brief Creates a config for adding a streaming to a device.
+     * @param[out] config The add streaming config
+     * @param connectionString The connection string, or only its prefix with the `://`
+     * @param owner The device the streaming is added to
+     * @retval OPENDAQ_ERR_NOTFOUND when no loaded Streaming type has the prefix, or none is available or linked.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the connection string can't be parsed or is a Smart connection string.
+     *
+     * With a connection string, the Streaming type is the loaded type with its prefix.
+     * A connection string with an address is set as the config's connection string.
+     * Without a connection string, the Streaming type is chosen by `selectStreamingType` from the owner's available Streaming types.
+     * Without an owner, it is chosen from all loaded types.
+     * When none is chosen, the loaded type linked to the owner's mirrored device type is used.
+     * The transport options are listed as `IAddTransportConfig` describes, for the owner's server capability with the type's prefix.
+     */
+    virtual ErrCode INTERFACE_FUNC createAddStreamingConfig(IAddStreamingConfig** config,
+                                                            IString* connectionString = nullptr,
+                                                            IDevice* owner = nullptr) = 0;
 };
 /*!@}*/
 

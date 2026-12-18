@@ -6,6 +6,7 @@
 #include <coreobjects/authentication_provider_factory.h>
 #include <coreobjects/user_factory.h>
 #include <opendaq/device_impl.h>
+#include <opendaq/connection_params_ptr.h>
 #include <opendaq/module_info_factory.h>
 #include <opendaq/device_type_factory.h>
 #include <opendaq/sdk_package_version.h>
@@ -14,6 +15,18 @@
 #include "test_helpers/device_modules.h"
 
 using OpcuaDeviceModulesTest = testing::Test;
+
+// True when the credentials are supplied through the legacy OPC UA device type config
+class OpcuaDeviceModulesCredentialsTest : public testing::TestWithParam<bool>
+{
+protected:
+    // TODO: remove once the OPC UA module supports authentication
+    void SetUp() override
+    {
+        if (!GetParam())
+            GTEST_SKIP() << "Needs the OPC UA module authentication support";
+    }
+};
 
 using namespace daq;
 
@@ -54,6 +67,36 @@ static InstancePtr CreateServerInstance(const AuthenticationProviderPtr& authent
 static InstancePtr CreateServerInstance()
 {
     return CreateServerInstance(AuthenticationProvider());
+}
+
+// The legacy config is the OPC UA device type config, which has "Username" and "Password" properties
+static PropertyObjectPtr CreateAddDeviceConfig(const InstancePtr& instance, bool useLegacyConfig)
+{
+    if (useLegacyConfig)
+        return instance.getAvailableDeviceTypes().get("OpenDAQOPCUAConfiguration").createDefaultConfig();
+    return test_helpers::createAddDeviceConfig(instance, "daq.opcua://127.0.0.1", false);
+}
+
+// An empty user name connects anonymously
+static void SetCredentials(const PropertyObjectPtr& config, const std::string& username, const std::string& password, bool useLegacyConfig)
+{
+    if (useLegacyConfig)
+    {
+        config.setPropertyValue("Username", username);
+        config.setPropertyValue("Password", password);
+        return;
+    }
+
+    const auto authConfig = config.asPtr<IAddDeviceConfig>().getAuthenticationConfig();
+    if (username.empty())
+        authConfig.setAuthenticationMethod("Anonymous");
+    else
+        test_helpers::supplyUserNamePassword(authConfig, username, password);
+}
+
+static std::string ConfigModeName(const testing::TestParamInfo<bool>& info)
+{
+    return info.param ? "LegacyTypeConfig" : "AddDeviceConfig";
 }
 
 static InstancePtr CreateClientInstance(const InstanceBuilderPtr& builder = test_helpers::instanceBuilder())
@@ -1103,7 +1146,7 @@ TEST_F(OpcuaDeviceModulesTest, FunctionBlocksOnClient)
         addOpcuaServerModule(server);
 
         addRefDeviceModule(server);
-        server.setRootDevice("daqref://device1");
+        server.setRootDevice("daqref.root://device1");
 
         addRefFBModule(server);
         const auto statistics = server.addFunctionBlock("RefFBModuleStatistics");
@@ -1130,7 +1173,7 @@ TEST_F(OpcuaDeviceModulesTest, AddedRemovedSignalsStreaming)
         addNativeServerModule(instance);
         addOpcuaServerModule(instance);
 
-        instance.setRootDevice("daqref://device1");
+        instance.setRootDevice("daqref.root://device1");
         instance.addServer("OpenDAQNativeStreaming", nullptr);
         instance.addServer("OpenDAQOPCUA", nullptr);        
     }
@@ -1186,7 +1229,7 @@ TEST_F(OpcuaDeviceModulesTest, SdkPackageVersion1)
     ASSERT_EQ(info.getPropertyValue("sdkVersion"), OPENDAQ_PACKAGE_VERSION);
 }
 
-TEST_F(OpcuaDeviceModulesTest, AuthenticationDefault)
+TEST_P(OpcuaDeviceModulesCredentialsTest, AuthenticationDefault)
 {
     auto serverInstance = CreateServerInstance();
     auto clientInstance = test_helpers::instanceBuilder()
@@ -1194,15 +1237,14 @@ TEST_F(OpcuaDeviceModulesTest, AuthenticationDefault)
         .build();
 
     addOpcuaClientModule(clientInstance);
-    auto config = clientInstance.getAvailableDeviceTypes().get("OpenDAQOPCUAConfiguration").createDefaultConfig();
-    config.setPropertyValue("Username", "");
-    config.setPropertyValue("Password", "");
+    auto config = CreateAddDeviceConfig(clientInstance, GetParam());
+    SetCredentials(config, "", "", GetParam());
 
-    auto device = clientInstance.addDevice("daq.opcua://127.0.0.1", config);
+    auto device = clientInstance.addDevice(GetParam() ? "daq.opcua://127.0.0.1" : "", config);
     ASSERT_TRUE(device.assigned());
 }
 
-TEST_F(OpcuaDeviceModulesTest, AuthenticationDefinedUsers)
+TEST_P(OpcuaDeviceModulesCredentialsTest, AuthenticationDefinedUsers)
 {
     auto users = List<IUser>();
     users.pushBack(User("jure", "jure123"));
@@ -1217,35 +1259,28 @@ TEST_F(OpcuaDeviceModulesTest, AuthenticationDefinedUsers)
 
     addOpcuaClientModule(clientInstance);
 
-    auto config = clientInstance
-        .getAvailableDeviceTypes()
-        .get("OpenDAQOPCUAConfiguration")
-        .createDefaultConfig();
+    auto config = CreateAddDeviceConfig(clientInstance, GetParam());
 
+    ASSERT_THROW(clientInstance.addDevice(GetParam() ? "daq.opcua://127.0.0.1" : "", config), AuthenticationFailedException);
+
+    SetCredentials(config, "jure", "wrongPass", GetParam());
     ASSERT_THROW(clientInstance.addDevice("daq.opcua://127.0.0.1", config), AuthenticationFailedException);
 
-    config.setPropertyValue("Username", "jure");
-    config.setPropertyValue("Password", "wrongPass");
+    SetCredentials(config, "andrej", "andrej123", GetParam());
     ASSERT_THROW(clientInstance.addDevice("daq.opcua://127.0.0.1", config), AuthenticationFailedException);
 
-    config.setPropertyValue("Username", "andrej");
-    config.setPropertyValue("Password", "andrej123");
-    ASSERT_THROW(clientInstance.addDevice("daq.opcua://127.0.0.1", config), AuthenticationFailedException);
-
-    config.setPropertyValue("Username", "jure");
-    config.setPropertyValue("Password", "jure123");
+    SetCredentials(config, "jure", "jure123", GetParam());
     auto device = clientInstance.addDevice("daq.opcua://127.0.0.1", config);
     ASSERT_TRUE(device.assigned());
     clientInstance.removeDevice(device);
 
-    config.setPropertyValue("Username", "tomaz");
-    config.setPropertyValue("Password", "tomaz123");
+    SetCredentials(config, "tomaz", "tomaz123", GetParam());
     device = clientInstance.addDevice("daq.opcua://127.0.0.1", config);
     ASSERT_TRUE(device.assigned());
     clientInstance.removeDevice(device);
 }
 
-TEST_F(OpcuaDeviceModulesTest, AuthenticationAllowNoOne)
+TEST_P(OpcuaDeviceModulesCredentialsTest, AuthenticationAllowNoOne)
 {
     auto authenticationProvider = AuthenticationProvider(false);
     auto serverInstance = CreateServerInstance(authenticationProvider);
@@ -1255,15 +1290,11 @@ TEST_F(OpcuaDeviceModulesTest, AuthenticationAllowNoOne)
         .build();
     addOpcuaClientModule(clientInstance);
 
-    auto config = clientInstance
-        .getAvailableDeviceTypes()
-        .get("OpenDAQOPCUAConfiguration")
-        .createDefaultConfig();
+    auto config = CreateAddDeviceConfig(clientInstance, GetParam());
 
-    ASSERT_THROW(clientInstance.addDevice("daq.opcua://127.0.0.1", config), AuthenticationFailedException);
+    ASSERT_THROW(clientInstance.addDevice(GetParam() ? "daq.opcua://127.0.0.1" : "", config), AuthenticationFailedException);
 
-    config.setPropertyValue("Username", "jure");
-    config.setPropertyValue("Password", "jure123");
+    SetCredentials(config, "jure", "jure123", GetParam());
     ASSERT_THROW(clientInstance.addDevice("daq.opcua://127.0.0.1", config), AuthenticationFailedException);
 }
 
@@ -1353,7 +1384,7 @@ TEST_F(OpcuaDeviceModulesTest, TestAddressInfoIPv4)
         .build();
     {
         addRefDeviceModule(server);
-        server.setRootDevice("daqref://device0");
+        server.setRootDevice("daqref.root://device0");
 
         addNativeServerModule(server);
         server.addServer("OpenDAQNativeStreaming", nullptr);
@@ -1425,7 +1456,7 @@ TEST_F(OpcuaDeviceModulesTest, TestAddressInfoIPv6)
         .build();
     {
         addRefDeviceModule(server);
-        server.setRootDevice("daqref://device0");
+        server.setRootDevice("daqref.root://device0");
 
         addNativeServerModule(server);
         server.addServer("OpenDAQNativeStreaming", nullptr);
@@ -1479,7 +1510,7 @@ TEST_F(OpcuaDeviceModulesTest, TestAddressInfoIPv6)
 
 TEST_F(OpcuaDeviceModulesTest, DISABLED_TestAddressInfoGatewayDevice)
 {
-    auto server = test_helpers::instanceBuilder().setRootDevice("daqref://device0").build();
+    auto server = test_helpers::instanceBuilder().setRootDevice("daqref.root://device0").build();
     server.addServer("OpenDAQNativeStreaming", nullptr);
     server.addServer("OpenDAQLTStreaming", nullptr);
     server.addServer("OpenDAQOPCUA", nullptr);
@@ -1651,18 +1682,25 @@ public:
         return OPENDAQ_SUCCESS;
     }
 
-    daq::ErrCode INTERFACE_FUNC createDevice(daq::IDevice** device, daq::IString* connectionString, daq::IComponent* parent, daq::IPropertyObject* config) override
+    daq::ErrCode INTERFACE_FUNC createDevice2(daq::IDevice** device, daq::IComponent* parent, daq::IConnectionParams* params) override
     {
         OPENDAQ_PARAM_NOT_NULL(device);
-        OPENDAQ_PARAM_NOT_NULL(connectionString);
+        OPENDAQ_PARAM_NOT_NULL(params);
 
-        StringPtr connStr = connectionString;
-        if (connStr == "daqtest://test_device")
+        const auto paramsPtr = daq::ConnectionParamsPtr::Borrow(params);
+        if (paramsPtr.getConnectionString() == "daqtest://test_device")
         {
-            *device = daq::createWithImplementation<daq::IDevice, TestDevice>(ctx, parent, config).detach();
+            *device = daq::createWithImplementation<daq::IDevice, TestDevice>(ctx, parent, paramsPtr.getConfig()).detach();
             return OPENDAQ_SUCCESS;
         }
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDPARAMETER);
+    }
+    daq::ErrCode INTERFACE_FUNC getCanonicalConnectionString(daq::IString* connectionString, daq::IString** canonicalConnectionString) override
+    {
+        OPENDAQ_PARAM_NOT_NULL(canonicalConnectionString);
+
+        *canonicalConnectionString = StringPtr(connectionString).addRefAndReturn();
+        return OPENDAQ_SUCCESS;
     }
 
     daq::ErrCode INTERFACE_FUNC getAvailableFunctionBlockTypes(daq::IDict**) override
@@ -1682,6 +1720,14 @@ public:
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);
     }
     daq::ErrCode INTERFACE_FUNC createStreaming(daq::IStreaming**, daq::IString*, daq::IPropertyObject*) override
+    {
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);
+    }
+    daq::ErrCode INTERFACE_FUNC createDevice(daq::IDevice**, daq::IString*, daq::IComponent*, daq::IPropertyObject*) override
+    {
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);
+    }
+    daq::ErrCode INTERFACE_FUNC createStreaming2(daq::IStreaming**, daq::IConnectionParams*) override
     {
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);
     }
@@ -1853,5 +1899,8 @@ TEST_F(OpcuaDeviceModulesTest, SaveLoadFunctionBlockConfig)
     ASSERT_TRUE(fbConfig.hasProperty("UseMultiThreadedScheduler"));
     ASSERT_FALSE(fbConfig.getPropertyValue("UseMultiThreadedScheduler"));
 }
+
+INSTANTIATE_TEST_SUITE_P(ConfigModes, OpcuaDeviceModulesCredentialsTest, testing::Bool(), ConfigModeName);
+
 }
 // namespace test_opcua_device_modules

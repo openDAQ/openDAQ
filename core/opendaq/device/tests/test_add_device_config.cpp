@@ -360,7 +360,7 @@ TEST_F(AddDeviceConfigTest, ConnectionStringSetsDefaults)
     ASSERT_EQ(advertisedPort.getTransportOption().getId(), "plain");
     ASSERT_EQ(advertisedPort.getPort(), 7500);
     ASSERT_FALSE(IsExplicit(advertisedPort, "Port"));
-    ASSERT_FALSE(IsExplicit(advertisedPort, "TransportOption"));
+    ASSERT_TRUE(IsExplicit(advertisedPort, "TransportOption"));
 
     const auto otherAdvertisedPort = transportConfigFor("dev://127.0.0.1:8421", capabilities);
     ASSERT_EQ(otherAdvertisedPort.getTransportOption().getId(), "ws-tls");
@@ -752,7 +752,7 @@ TEST_F(AddDeviceConfigTest, StreamingTransportConfigListsTypeOptionsTheCapabilit
     ASSERT_EQ(transportConfig.getPort(), 8421);
 }
 
-TEST_F(AddDeviceConfigTest, OnlyPortOfOtherAdvertisedTransportOptionSetsIt)
+TEST_F(AddDeviceConfigTest, ConnectionStringSetsAdvertisedTransportOption)
 {
     const auto deviceType = createDeviceType(DeviceKind::Mirrored, 7420, typeTransportOptions());
     const auto streamingType = createStreamingTypeWithTransportOptions("a");
@@ -770,13 +770,14 @@ TEST_F(AddDeviceConfigTest, OnlyPortOfOtherAdvertisedTransportOptionSetsIt)
     };
 
     const auto config = AddDeviceConfig(deviceType, streamingTypes, true, createDeviceInfo("dev://h:8421", capabilities));
-    expectOption(config.getTransportConfig(), "ws-tls", false);
+    // A config created with a connection string keeps the option; without one, the option stays implicit until the add
+    expectOption(config.getTransportConfig(), "ws-tls", true);
     expectOption(config.getStreamingOptions().getAvailableStreamingConfigs().get("a").getTransportConfig(), "ws-tls", false);
     expectOption(AddDeviceConfig(deviceType, nullptr, true, createDeviceInfo("", capabilities)).getTransportConfig(), "ws-tls", false);
     expectOption(
         AddDeviceConfig(deviceType, nullptr, true, createDeviceInfo("dev://h:8420", capabilities)).getTransportConfig(), "plain", true);
 
-    expectOption(AddStreamingConfig(streamingType, capabilities, "a://h:8423").getTransportConfig(), "ws-tls", false);
+    expectOption(AddStreamingConfig(streamingType, capabilities, "a://h:8423").getTransportConfig(), "ws-tls", true);
     expectOption(AddStreamingConfig(streamingType, capabilities).getTransportConfig(), "ws-tls", false);
     expectOption(AddStreamingConfig(streamingType, capabilities, "a://h:8422").getTransportConfig(), "plain", true);
 }
@@ -1019,7 +1020,7 @@ TEST_F(AddDeviceConfigTest, BindListsAllTransportOptionsAtTypePorts)
     ASSERT_EQ(transportConfig.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "ws-tls"));
     ASSERT_EQ(transportConfig.getAvailableTransportOptions().get("ws-tls").getPort(), 7421);
     ASSERT_EQ(transportConfig.getPort(), 7420);
-    ASSERT_FALSE(IsExplicit(transportConfig, "TransportOption"));
+    ASSERT_TRUE(IsExplicit(transportConfig, "TransportOption"));
     const auto streamingTransportConfig = bound.getStreamingOptions().getStreamingConfig().getTransportConfig();
     ASSERT_EQ(streamingTransportConfig.getAvailableTransportOptions().getKeyList(), List<IString>("plain", "ws-tls"));
     ASSERT_EQ(streamingTransportConfig.getPort(), 7420);

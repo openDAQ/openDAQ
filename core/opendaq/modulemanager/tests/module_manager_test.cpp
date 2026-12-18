@@ -1576,13 +1576,14 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceIgnoresCapabilitiesOfUndiscovered
     ASSERT_EQ(module->lastTransportOption.getId(), "ws-tls");
     ASSERT_EQ(module->lastTransportOption.getPort(), 7421);
 
+    // The option a config was created with stays at the port it was advertised at
     utils.createDevice("", parent, create(deviceInfo("tlsdev://y:8421", {{"tlsdev", cfg, "", advertised}})));
     ASSERT_EQ(module->lastTransportOption.getId(), "ws-tls");
-    ASSERT_EQ(module->lastTransportOption.getPort(), 7421);
+    ASSERT_EQ(module->lastTransportOption.getPort(), 8421);
 
     const auto onlyOtherOption = TransportOptionsById({TestTransportOption("ws-tls", 8421)});
     utils.createDevice("", parent, create(deviceInfo("tlsdev://y:8421", {{"tlsdev", cfg, "", onlyOtherOption}})));
-    ASSERT_EQ(module->lastTransportOption.getId(), "plain");
+    ASSERT_EQ(module->lastTransportOption.getId(), "ws-tls");
     ASSERT_EQ(module->lastTransportOption.getPort(), 8421);
 }
 

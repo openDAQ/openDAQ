@@ -6,7 +6,7 @@ BEGIN_NAMESPACE_OPENDAQ
 
 TransportOptionBuilderImpl::TransportOptionBuilderImpl(IString* id)
     : id(id)
-    , port(0)
+    , port(-1)
     , securityMode(SecurityMode::None)
     , certificateRequired(False)
     , description("")

@@ -14,7 +14,7 @@
 #include <opendaq/exceptions.h>
 #include <opendaq/mirrored_device_config_ptr.h>
 #include <opendaq/address_info_factory.h>
-#include <opendaq/transport_selection_utils.h>
+#include <opendaq/utils/connection_string_fields.h>
 #include <native_streaming_protocol/native_streaming_client_handler.h>
 
 BEGIN_NAMESPACE_OPENDAQ_NATIVE_STREAMING_CLIENT_MODULE
@@ -42,6 +42,7 @@ NativeDeviceHelper::NativeDeviceHelper(const ContextPtr& context,
     , transportClientHandler(transportProtocolClient)
     , connectionStatus(Enumeration("ConnectionStatusType", "Connected", context.getTypeManager()))
     , acceptNotificationPackets(false) // ignore notification packets by default until the device is connected
+    , notificationsWhileConnecting(std::in_place)
     , configProtocolRequestTimeout(std::chrono::milliseconds(configProtocolRequestTimeout))
     , restoreClientConfigOnReconnect(restoreClientConfigOnReconnect)
     , configProtocolReconnectionRetryTimer(std::make_shared<boost::asio::steady_timer>(*reconnectionProcessingIOContextPtr))
@@ -59,9 +60,41 @@ DevicePtr NativeDeviceHelper::connectAndGetDevice(const ComponentPtr& parent, ui
 {
     auto device = configProtocolClient->connect(parent, protocolVersion);
     protocolVersion = configProtocolClient->getProtocolVersion();
-    startAcceptNotificationPackets();
-    deviceRef = device;    
+    deviceRef = device;
     return device;
+}
+
+void NativeDeviceHelper::holdNotificationsWhileConnecting()
+{
+    // Posted ahead of the reconnect's requests, so it runs before their replies; drops what an earlier failed attempt held
+    boost::asio::post(*processingIOContextPtr,
+                      [deviceHelperWeak = weak_from_this()]
+                      {
+                          if (const auto deviceHelperSelf = deviceHelperWeak.lock())
+                          {
+                              // An apply left over from a failed attempt may have started accepting
+                              deviceHelperSelf->stopAcceptNotificationPackets();
+                              deviceHelperSelf->notificationsWhileConnecting.emplace();
+                          }
+                      });
+}
+
+void NativeDeviceHelper::applyNotificationsReceivedWhileConnecting()
+{
+    // The tree may predate the notifications received while connecting; applying them on the processing thread keeps their order
+    boost::asio::post(*processingIOContextPtr,
+                      [deviceHelperWeak = weak_from_this()]
+                      {
+                          const auto deviceHelperSelf = deviceHelperWeak.lock();
+                          if (!deviceHelperSelf || !deviceHelperSelf->notificationsWhileConnecting)
+                              return;
+
+                          auto notifications = std::move(*deviceHelperSelf->notificationsWhileConnecting);
+                          deviceHelperSelf->notificationsWhileConnecting.reset();
+                          deviceHelperSelf->startAcceptNotificationPackets();
+                          for (auto& notification : notifications)
+                              deviceHelperSelf->processConfigPacket(std::move(notification));
+                      });
 }
 
 void NativeDeviceHelper::closeConnectionOnRemoval()
@@ -120,8 +153,9 @@ void NativeDeviceHelper::tryConfigProtocolReconnect()
 {
     try
     {
-        startAcceptNotificationPackets();
-        configProtocolClient->reconnect(restoreClientConfigOnReconnect);
+        holdNotificationsWhileConnecting();
+        // The held notifications are applied to the server's tree, before the restore's own changes notify
+        configProtocolClient->reconnect(restoreClientConfigOnReconnect, [this] { applyNotificationsReceivedWhileConnecting(); });
     }
     catch(const std::exception& e)
     {
@@ -350,7 +384,7 @@ void NativeDeviceHelper::processConfigPacket(PacketBuffer&& packet)
 {
     if (packet.getPacketType() == ServerNotification)
     {
-        // allow server notifications only if connected / reconnection started
+        // notifications are applied once connected, held while connecting or reconnecting, and dropped otherwise
         if (acceptNotificationPackets)
         {
             // a malformed or unsupported notification must not tear down the client,
@@ -373,6 +407,10 @@ void NativeDeviceHelper::processConfigPacket(PacketBuffer&& packet)
                 throw;
 #endif
             }
+        }
+        else if (notificationsWhileConnecting)
+        {
+            notificationsWhileConnecting->push_back(std::move(packet));
         }
         else
         {
@@ -468,6 +506,9 @@ void NativeDeviceImpl::completeInitialization(std::shared_ptr<NativeDeviceHelper
     const auto statusInitValue = Enumeration("ConnectionStatusType", "Connected", this->context.getTypeManager());
     this->statusContainer.asPtr<IComponentStatusContainerPrivate>().addStatus("ConnectionStatus", statusInitValue);
     this->connectionStatusContainer.addConfigurationConnectionStatus(deviceInfo.getConnectionString(), statusInitValue);
+
+    // Only a fully initialized device applies notifications
+    this->deviceHelper->applyNotificationsReceivedWhileConnecting();
 }
 
 void NativeDeviceImpl::removed()
@@ -519,8 +560,12 @@ void NativeDeviceImpl::onRemoteUpdate(const SerializedObjectPtr& serialized)
     Super::onRemoteUpdate(serialized);
 
     // A remote update replaces the device info with the server's; restore this client's connection to it.
-    if (connectionString.assigned())
-        updateDeviceInfo(connectionString);
+    if (!connectionString.assigned())
+        return;
+
+    // A reconnect may go through an alternative address, which the connection info then reports
+    const auto transport = deviceHelper ? deviceHelper->getTransportClientHandler() : nullptr;
+    updateDeviceInfo(transport ? ConnectionStringUtils::ReplaceHost(connectionString, transport->getHost()) : connectionString);
 }
 
 void NativeDeviceImpl::attachDeviceHelper(std::shared_ptr<NativeDeviceHelper> deviceHelper)
@@ -585,7 +630,7 @@ void NativeDeviceImpl::updateDeviceInfo(const StringPtr& connectionString)
     // Set the connection info for the device, at the port the connection uses, which the device config may have changed
     const TransportOptionPtr transportOption = deviceHelper ? deviceHelper->getTransportOption() : nullptr;
     const StringPtr connectedString =
-        transportOption.assigned() ? transport_selection::WithConnectionPort(connectionString, transportOption.getPort()) : connectionString;
+        transportOption.assigned() ? ConnectionStringUtils::ReplacePort(connectionString, transportOption.getPort()) : connectionString;
     const auto host = ConnectionStringUtils::GetHost(connectionString);
     const auto addressInfo = AddressInfoBuilder().setAddress(host)
                                     .setReachabilityStatus(AddressReachabilityStatus::Reachable)
@@ -614,8 +659,19 @@ void NativeDeviceImpl::updateDeviceInfo(const StringPtr& connectionString)
     connectionInfo.freeze();
 
     auto deviceInfoProtected = deviceInfo.asPtr<IPropertyObjectProtected>(true);
-    deviceInfoProtected.setProtectedPropertyValue("connectionString", connectionString);
+    // The connection string stays the one the device was added with, so a saved configuration does not follow a failover
+    deviceInfoProtected.setProtectedPropertyValue("connectionString", this->connectionString);
     deviceInfoProtected.setProtectedPropertyValue("configurationConnectionInfo", connectionInfo);
+}
+
+StringPtr ConnectionStringUtils::ReplaceHost(const StringPtr& url, const std::string& host)
+{
+    const std::string urlString = url;
+    const std::string oldHost = GetHost(url);
+    const auto pos = urlString.find(oldHost, urlString.find("://") + 3);
+    const bool needsBrackets = host.find(':') != std::string::npos && host.front() != '[';
+    const std::string newHost = needsBrackets ? "[" + host + "]" : host;
+    return urlString.substr(0, pos) + newHost + urlString.substr(pos + oldHost.size());
 }
 
 StringPtr ConnectionStringUtils::GetHostType(const StringPtr& url)
@@ -674,6 +730,16 @@ StringPtr ConnectionStringUtils::GetPath(const StringPtr& url)
     {
         return String("/");
     }
+}
+
+StringPtr ConnectionStringUtils::ReplacePort(const StringPtr& url, Int port)
+{
+    auto fields = utils::ConnectionStringFields::tryParse(url.toStdString());
+    if (!fields.has_value() || !fields->port.has_value())
+        return url;
+
+    fields->port = static_cast<uint16_t>(port);
+    return String(fields->toString());
 }
 
 END_NAMESPACE_OPENDAQ_NATIVE_STREAMING_CLIENT_MODULE

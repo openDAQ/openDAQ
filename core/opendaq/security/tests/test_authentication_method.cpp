@@ -221,7 +221,7 @@ TEST_P(AuthenticationMethodImmutabilityTest, KeepsValues)
 
 TEST_P(AuthenticationMethodImmutabilityTest, IsFrozenWithReadOnlyProperties)
 {
-    const PropertyObjectPtr methodObject = obtainMethod().asPtr<IPropertyObject>();
+    const PropertyObjectPtr methodObject = obtainMethod();
 
     ASSERT_TRUE(methodObject.isFrozen());
     for (const auto& property : methodObject.getAllProperties())
@@ -230,7 +230,7 @@ TEST_P(AuthenticationMethodImmutabilityTest, IsFrozenWithReadOnlyProperties)
 
 TEST_P(AuthenticationMethodImmutabilityTest, SettersThrow)
 {
-    const PropertyObjectPtr methodObject = obtainMethod().asPtr<IPropertyObject>();
+    const PropertyObjectPtr methodObject = obtainMethod();
 
     ASSERT_THROW(methodObject.setPropertyValue("Description", "OtherTestMethodDescription"), FrozenException);
     ASSERT_THROW(methodObject.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue("Description", "OtherTestMethodDescription"), FrozenException);
@@ -239,7 +239,7 @@ TEST_P(AuthenticationMethodImmutabilityTest, SettersThrow)
 
 TEST_P(AuthenticationMethodImmutabilityTest, FieldsObjectIsFrozenWithReadOnlyFieldsInDeclarationOrder)
 {
-    const PropertyObjectPtr fieldsObject = obtainMethod().asPtr<IPropertyObject>().getPropertyValue("Fields");
+    const PropertyObjectPtr fieldsObject = obtainMethod().getPropertyValue("Fields");
 
     ASSERT_TRUE(fieldsObject.isFrozen());
     const auto fieldProperties = fieldsObject.getAllProperties();
@@ -259,7 +259,7 @@ TEST_P(AuthenticationMethodImmutabilityTest, FieldsAreFrozen)
 
     ASSERT_THROW(fields.remove("TestFieldA"), FrozenException);
     for (const auto& [fieldId, field] : fields)
-        ASSERT_TRUE(field.asPtr<IPropertyObject>().isFrozen()) << fieldId;
+        ASSERT_TRUE(field.isFrozen()) << fieldId;
 }
 
 INSTANTIATE_TEST_SUITE_P(ObjectOrigins,

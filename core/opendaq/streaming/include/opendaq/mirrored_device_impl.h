@@ -358,14 +358,15 @@ template <typename... Interfaces>
 StreamingPtr MirroredDeviceBase<Interfaces...>::onAddStreaming(const StringPtr& connectionString, const PropertyObjectPtr& config)
 {
     auto lock = this->getRecursiveConfigLock2();
-    checkDuplicateStreamingSource(connectionString);
 
     // Manufacturer/serial number/model all come from this device's own `IDeviceInfo` - handing the device
     // itself down lets the module resolve them.
     const auto thisPtr = this->template borrowPtr<DevicePtr>();
 
     const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
-    return registerStreamingSource(managerUtils.createStreaming(connectionString, config, thisPtr));
+    const StreamingPtr streaming = managerUtils.createStreaming(connectionString, config, thisPtr);
+    checkDuplicateStreamingSource(streaming.getConnectionString());
+    return registerStreamingSource(streaming);
 }
 
 template <typename... Interfaces>
@@ -388,36 +389,8 @@ DictPtr<IString, IStreamingType> MirroredDeviceBase<Interfaces...>::onGetAvailab
 template <typename... Interfaces>
 AddStreamingConfigPtr MirroredDeviceBase<Interfaces...>::onCreateAddStreamingConfig(const StringPtr& connectionString)
 {
-    auto lock = this->getRecursiveConfigLock2();
     const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
-    const auto loadedTypes = managerUtils.getAvailableStreamingTypes();
-    if (connectionString.assigned())
-    {
-        const auto findTypeByConnectionString = [&loadedTypes](const std::string& str) -> StreamingTypePtr
-        {
-            const StringPtr prefix = str.substr(0, str.find("://"));
-            for (const auto& [_, type] : loadedTypes)
-                if (type.getConnectionStringPrefix() == prefix)
-                    return type;
-            return nullptr;
-        };
-
-        const auto streamingType = findTypeByConnectionString(connectionString);
-        if (!streamingType.assigned())
-        {
-            DAQ_THROW_EXCEPTION(NotFoundException, R"(No loaded streaming type for the connection string "{}")", connectionString);
-        }
-        return AddStreamingConfig(streamingType);
-    }
-
-    auto streamingType = selectStreamingType(onGetAvailableStreamingTypes(), mirroredDeviceType);
-    if (!streamingType.assigned())
-        streamingType = findLinkedStreamingType(loadedTypes, mirroredDeviceType);
-    if (!streamingType.assigned())
-    {
-        DAQ_THROW_EXCEPTION(NotFoundException, "The device has no available or linked streaming type");
-    }
-    return AddStreamingConfig(streamingType);
+    return managerUtils.createAddStreamingConfig(connectionString, this->template borrowPtr<DevicePtr>());
 }
 
 template <typename... Interfaces>

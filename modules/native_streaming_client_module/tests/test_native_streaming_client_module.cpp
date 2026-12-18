@@ -8,6 +8,7 @@
 #include <opendaq/module_ptr.h>
 #include <opendaq/login_parameters_factory.h>
 #include <opendaq/authentication_method_factory.h>
+#include <opendaq/connection_params_factory.h>
 #include <coretypes/common.h>
 
 #include <opendaq/context_factory.h>
@@ -75,9 +76,15 @@ TEST_F(NativeStreamingClientModuleTest, EnumerateDevices)
     ASSERT_NO_THROW(deviceInfo = module.getAvailableDevices());
 }
 
-static LoginParametersPtr anonymousLogin()
+static ConnectionParamsBuilderPtr anonymousParamsBuilder(const ComponentTypePtr& type, const StringPtr& connectionString)
 {
-    return LoginParametersBuilder().setAuthenticationMethod(StandardAnonymousAuthenticationMethod()).build();
+    const auto loginParameters = LoginParametersBuilder().setAuthenticationMethod(StandardAnonymousAuthenticationMethod()).build();
+    return ConnectionParamsBuilder().setComponentType(type).setConnectionString(connectionString).setLoginParameters(loginParameters);
+}
+
+static ConnectionParamsPtr anonymousParams(const ComponentTypePtr& type, const StringPtr& connectionString)
+{
+    return anonymousParamsBuilder(type, connectionString).setTransportOption(TestTransportOption("ws", 7420)).build();
 }
 
 TEST_F(NativeStreamingClientModuleTest, CreateDeviceConnectionStringNull)
@@ -92,8 +99,11 @@ TEST_F(NativeStreamingClientModuleTest, CreateDeviceConnectionFailed)
 {
     auto module = CreateModule();
 
-    ASSERT_THROW(module.createAuthenticatedDevice("daq.ns://127.0.0.1", nullptr, nullptr, anonymousLogin()), NotFoundException);
-    ASSERT_THROW(module.createAuthenticatedDevice("daq.nd://127.0.0.1", nullptr, nullptr, anonymousLogin()), NotFoundException);
+    const auto deviceTypes = module.getAvailableDeviceTypes();
+    ASSERT_THROW(module.createDevice2(nullptr, anonymousParams(deviceTypes.get("OpenDAQNativeStreaming"), "daq.ns://127.0.0.1")),
+                 NotFoundException);
+    ASSERT_THROW(module.createDevice2(nullptr, anonymousParams(deviceTypes.get("OpenDAQNativeConfiguration"), "daq.nd://127.0.0.1")),
+                 NotFoundException);
 }
 
 TEST_F(NativeStreamingClientModuleTest, PlainCreateNotImplemented)
@@ -290,19 +300,57 @@ TEST_F(NativeStreamingClientModuleTest, TypesListTransportOptions)
 #endif
     }
 
-    // The default config selects the first option, at its port, and takes only the options the type lists
+    // The type config has no TransportOption, and its Port is deprecated
     for (const auto& type : types)
     {
         const auto config = type.createDefaultConfig();
-        ASSERT_EQ(config.getPropertyValue("TransportOption"), "ws") << type.getId();
-        const ListPtr<IString> selectableIds = config.getProperty("TransportOption").getSelectionValues();
-        ASSERT_EQ(selectableIds, expectedIds) << type.getId();
+        ASSERT_FALSE(config.hasProperty("TransportOption")) << type.getId();
         ASSERT_EQ(config.getPropertyValue("Port"), 7420) << type.getId();
 
         const auto port = config.getProperty("Port");
+        ASSERT_NE(port.getDescription().toStdString().find("Deprecated"), std::string::npos) << type.getId();
         ASSERT_EQ(port.getMinValue(), 1) << type.getId();
         ASSERT_EQ(port.getMaxValue(), 65535) << type.getId();
     }
+}
+
+// The module manager always passes the transport option, so parameters without one are refused before connecting
+TEST_F(NativeStreamingClientModuleTest, ConnectionParamsWithoutTransportOptionAreRejected)
+{
+    auto module = CreateModule();
+    const auto deviceType = module.getAvailableDeviceTypes().get("OpenDAQNativeConfiguration");
+    const auto streamingType = module.getAvailableStreamingTypes().get("OpenDAQNativeStreaming");
+
+    const auto deviceParams = anonymousParamsBuilder(deviceType, "daq.nd://127.0.0.1").build();
+    const auto streamingParams = anonymousParamsBuilder(streamingType, "daq.ns://127.0.0.1").build();
+    ASSERT_THROW(module.createDevice2(nullptr, deviceParams), InvalidParameterException);
+    ASSERT_THROW(module.createStreaming2(streamingParams), InvalidParameterException);
+}
+
+TEST_F(NativeStreamingClientModuleTest, ChangedPortDifferentFromExplicitPortIsRejected)
+{
+    auto module = CreateModule();
+    const auto deviceType = module.getAvailableDeviceTypes().get("OpenDAQNativeConfiguration");
+    const auto streamingType = module.getAvailableStreamingTypes().get("OpenDAQNativeStreaming");
+
+    const auto params = [](const ComponentTypePtr& type, const StringPtr& connectionString, Int configPort, Bool portExplicit)
+    {
+        const PropertyObjectPtr config = type.createDefaultConfig();
+        config.setPropertyValue("Port", configPort);
+        return anonymousParamsBuilder(type, connectionString)
+            .setConfig(config)
+            .setTransportOption(TestTransportOption("ws", 7500))
+            .setPortExplicit(portExplicit)
+            .build();
+    };
+
+    ASSERT_THROW(module.createDevice2(nullptr, params(deviceType, "daq.nd://127.0.0.1:7500", 7421, True)), InvalidParameterException);
+    ASSERT_THROW(module.createStreaming2(params(streamingType, "daq.ns://127.0.0.1:7500", 7421, True)), InvalidParameterException);
+
+    // Nothing listens, so a port that passes the check fails at the connection
+    ASSERT_THROW(module.createDevice2(nullptr, params(deviceType, "daq.nd://127.0.0.1:7500", 7421, False)), NotFoundException);
+    ASSERT_THROW(module.createDevice2(nullptr, params(deviceType, "daq.nd://127.0.0.1:7500", 7500, True)), NotFoundException);
+    ASSERT_THROW(module.createStreaming2(params(streamingType, "daq.ns://127.0.0.1:7500", 7421, False)), NotFoundException);
 }
 
 // the capability of another protocol of the same server, which gives the native capabilities their address
@@ -419,7 +467,8 @@ TEST_P(ConnectionStringTest, CreateDeviceWrongConnectionString)
 
     StringPtr connectionString = GetParam();
 
-    ASSERT_THROW(module.createAuthenticatedDevice(connectionString, nullptr, nullptr, anonymousLogin()), InvalidParameterException);
+    const ComponentTypePtr type = module.getAvailableDeviceTypes().get("OpenDAQNativeStreaming");
+    ASSERT_THROW(module.createDevice2(nullptr, anonymousParams(type, connectionString)), InvalidParameterException);
 }
 
 TEST_P(ConnectionStringTest, CreateStreamingWrongConnectionString)
@@ -428,7 +477,8 @@ TEST_P(ConnectionStringTest, CreateStreamingWrongConnectionString)
 
     StringPtr connectionString = GetParam();
 
-    ASSERT_THROW(module.createAuthenticatedStreaming(connectionString, nullptr, anonymousLogin()), InvalidParameterException);
+    const ComponentTypePtr type = module.getAvailableStreamingTypes().get("OpenDAQNativeStreaming");
+    ASSERT_THROW(module.createStreaming2(anonymousParams(type, connectionString)), InvalidParameterException);
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -439,7 +489,7 @@ INSTANTIATE_TEST_SUITE_P(
         "drfrfgt",
         "daq.opcua://device8",
         "daqref://devicett3axxr1",
-        "daq.opcua://devicett3axxr1"
+        "daq.opcua://devicett3axxr1",
         "daq.ns://",
         "daq.ns:///",
         "daq.opcua://[::1]"

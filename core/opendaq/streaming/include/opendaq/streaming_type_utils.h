@@ -16,10 +16,13 @@
 
 #pragma once
 #include <opendaq/streaming_type_ptr.h>
+#include <opendaq/add_device_config_ptr.h>
 #include <opendaq/server_capability_ptr.h>
 #include <opendaq/logger_component_ptr.h>
 #include <opendaq/custom_log.h>
 #include <coretypes/dictobject_factory.h>
+#include <coretypes/json_serializer_factory.h>
+#include <coretypes/json_deserializer_factory.h>
 #include <algorithm>
 #include <string>
 #include <vector>
@@ -42,12 +45,17 @@ inline constexpr const char* None = "None";
 inline constexpr const char* Auto = "Auto";
 
 /*!
+ * @brief Connects the linked Streaming type with the settings and credentials of the device.
+ */
+inline constexpr const char* Inherit = "Inherit";
+
+/*!
  * @brief Checks whether an ID is one of the selection values that are not Streaming type IDs.
  * @param id The ID
  */
 inline bool isPseudoTypeId(const StringPtr& id)
 {
-    return id == None || id == Auto;
+    return id == None || id == Auto || id == Inherit;
 }
 }
 
@@ -58,12 +66,13 @@ inline bool isPseudoTypeId(const StringPtr& id)
  * Add streaming options can't list a Streaming type with a reserved ID.
  * An empty ID is reserved.
  * An ID that contains `.` or `'` is reserved.
- * `StreamingType`, `StreamingTopology`, `None` and `Auto` are reserved.
+ * `StreamingType`, `StreamingTopology`, `NestedStreamingReuse`, `NestedStreamingFallback`, `None`, `Auto` and `Inherit` are reserved.
  */
 inline bool isStreamingTypeIdReserved(const StringPtr& id)
 {
     const std::string value = id;
-    return value.empty() || value == "StreamingType" || value == "StreamingTopology" || streaming_selection::isPseudoTypeId(id) ||
+    return value.empty() || value == "StreamingType" || value == "StreamingTopology" || value == "NestedStreamingReuse" ||
+           value == "NestedStreamingFallback" || streaming_selection::isPseudoTypeId(id) ||
            value.find_first_of(".'") != std::string::npos;
 }
 
@@ -119,6 +128,24 @@ inline bool isStreamingCapability(const ServerCapabilityPtr& capability)
 }
 
 /*!
+ * @brief Finds the server capability with a type's connection string prefix.
+ * @param capabilities The server capabilities of a device, or null
+ * @param typePrefix The connection string prefix of the type
+ *
+ * The capability's prefix is given by `getServerCapabilityPrefix`.
+ * The result is null when no capability has the prefix.
+ */
+inline ServerCapabilityPtr findCapabilityWithPrefix(const ListPtr<IServerCapability>& capabilities, const StringPtr& typePrefix)
+{
+    if (capabilities.assigned())
+        for (const auto& capability : capabilities)
+            if (getServerCapabilityPrefix(capability) == typePrefix)
+                return capability;
+
+    return nullptr;
+}
+
+/*!
  * @brief Gets the streaming types advertised by streaming capabilities.
  * @param capabilities The server capabilities of a device
  * @param streamingTypes The available streaming types, keyed by ID
@@ -163,6 +190,64 @@ inline StreamingTypePtr findLinkedStreamingType(const DictPtr<IString, IStreamin
     };
     const auto it = std::find_if(streamingTypes.begin(), streamingTypes.end(), isLinked);
     return (it != streamingTypes.end()) ? (*it).second : nullptr;
+}
+
+/*!
+ * @brief Checks whether `Inherit` is selected in an add device config.
+ * @param config The add device config
+ */
+inline bool isInheritSelected(const AddDeviceConfigPtr& config)
+{
+    const AddStreamingOptionsPtr options = config.getStreamingOptions();
+    const StringPtr selected = options.assigned() ? options.getStreamingType() : nullptr;
+    return selected.assigned() && selected == streaming_selection::Inherit;
+}
+
+/*!
+ * @brief Gets the streaming config that the added device connects its streaming with.
+ * @param config The add device config
+ * @returns The selected config. With `Inherit`, the config of the linked Streaming type. Null with `None` or `Auto`.
+ */
+inline AddStreamingConfigPtr getSelectedStreamingConfig(const AddDeviceConfigPtr& config)
+{
+    const AddStreamingOptionsPtr options = config.getStreamingOptions();
+    if (!options.assigned())
+        return nullptr;
+    if (!isInheritSelected(config))
+        return options.getStreamingConfig();
+
+    const DictPtr<IString, IAddStreamingConfig> configs = options.getAvailableStreamingConfigs();
+    auto listedTypes = Dict<IString, IStreamingType>();
+    for (const auto& [typeId, streamingConfig] : configs)
+        if (streamingConfig.assigned())
+            listedTypes.set(typeId, streamingConfig.getStreamingType());
+
+    const auto linkedType = findLinkedStreamingType(listedTypes, config.getDeviceType());
+    return linkedType.assigned() ? configs.get(linkedType.getId()) : nullptr;
+}
+
+/*!
+ * @brief Copies connection settings into an add streaming config.
+ * @param config The config to copy into
+ * @param typeConfig The type config to copy the values from
+ * @param transportOption The transport option to select, or null
+ * @param authenticationConfig The authentication config to copy the method from, or null
+ */
+inline void applyStreamingSettings(const AddStreamingConfigPtr& config,
+                                   const PropertyObjectPtr& typeConfig,
+                                   const TransportOptionPtr& transportOption,
+                                   const AuthenticationConfigPtr& authenticationConfig = nullptr)
+{
+    // Copied through JSON, as the bind of an add config does
+    const auto serializer = JsonSerializer();
+    checkErrorInfo(typeConfig.asPtr<IUpdatable>()->serializeForUpdate(serializer));
+    JsonDeserializer().update(config.getTypeConfig(), serializer.getOutput());
+
+    if (const auto transportConfig = config.getTransportConfig(); transportConfig.assigned() && transportOption.assigned())
+        transportConfig.setTransportOption(transportOption.getId());
+
+    if (const auto target = config.getAuthenticationConfig(); target.assigned() && authenticationConfig.assigned())
+        target.setAuthenticationMethod(authenticationConfig.getAuthenticationMethod().getId());
 }
 
 /*!

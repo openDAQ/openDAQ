@@ -19,6 +19,7 @@
 #if NATIVE_STREAMING_ENABLE_TLS
 
 #include <native_streaming_protocol/native_streaming_constants.h>
+#include <native_streaming_protocol/native_streaming_transport_options.h>
 #include <opendaq/opendaq.h>
 
 #include <string>
@@ -61,14 +62,11 @@ namespace test_helpers::native_tls
         return config;
     }
 
-    /// @brief selects the TLS option at the given port in the config of a native client type
+    /// @brief the TLS option of the native client types at the given port
     [[maybe_unused]]
-    inline PropertyObjectPtr selectTls(const PropertyObjectPtr& config, uint16_t port = TlsPort)
+    inline TransportOptionPtr tlsOption(uint16_t port = TlsPort)
     {
-        config.setPropertyValue("TransportOption", WssOption);
-        config.setPropertyValue("Port", port);
-
-        return config;
+        return NativeTransportOption(WssOption, port);
     }
 
     [[maybe_unused]]

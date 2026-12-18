@@ -32,10 +32,10 @@ daqErrCode daqDeviceType_getDeviceKind(daqDeviceType* self, daqDeviceKind* kind)
     return reinterpret_cast<daq::IDeviceType*>(self)->getDeviceKind(reinterpret_cast<daq::DeviceKind*>(kind));
 }
 
-daqErrCode daqDeviceType_createDeviceType(daqDeviceType** obj, daqString* id, daqString* name, daqString* description, daqPropertyObject* defaultConfig, daqString* prefix, daqDict* supportedAuthenticationMethods)
+daqErrCode daqDeviceType_createDeviceType(daqDeviceType** obj, daqString* id, daqString* name, daqString* description, daqPropertyObject* defaultConfig, daqString* prefix)
 {
     daq::IDeviceType* ptr = nullptr;
-    daqErrCode err = daq::createDeviceType(&ptr, reinterpret_cast<daq::IString*>(id), reinterpret_cast<daq::IString*>(name), reinterpret_cast<daq::IString*>(description), reinterpret_cast<daq::IPropertyObject*>(defaultConfig), reinterpret_cast<daq::IString*>(prefix), reinterpret_cast<daq::IDict*>(supportedAuthenticationMethods));
+    daqErrCode err = daq::createDeviceType(&ptr, reinterpret_cast<daq::IString*>(id), reinterpret_cast<daq::IString*>(name), reinterpret_cast<daq::IString*>(description), reinterpret_cast<daq::IPropertyObject*>(defaultConfig), reinterpret_cast<daq::IString*>(prefix));
     *obj = reinterpret_cast<daqDeviceType*>(ptr);
     return err;
 }

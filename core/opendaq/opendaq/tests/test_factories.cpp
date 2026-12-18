@@ -8,10 +8,6 @@
 #include <gtest/gtest.h>
 #include <coreobjects/property_object_factory.h>
 #include <coreobjects/property_factory.h>
-#include <opendaq/streaming_type_factory.h>
-#include <opendaq/transport_option_impl.h>
-#include <opendaq/transport_selection_properties.h>
-#include <coreobjects/property_object_internal_ptr.h>
 #include <coretypes/json_serializer_factory.h>
 #include <coretypes/json_deserializer_factory.h>
 
@@ -55,6 +51,7 @@ TEST_F(OpenDaqFactoriesTest, DeviceTypeBuilder)
     ASSERT_EQ(type.getName(), "Name");
     ASSERT_EQ(type.getDescription(), "Desc");
     ASSERT_EQ(type.getConnectionStringPrefix(), "Prefix");
+    ASSERT_EQ(type.asPtr<IStruct>().get("Prefix"), "Prefix");
     ASSERT_EQ(type.createDefaultConfig().getPropertyValue("foo"), "bar");
     ASSERT_EQ(type.getDeviceKind(), DeviceKind::Mirrored);
 }
@@ -79,13 +76,32 @@ TEST_F(OpenDaqFactoriesTest, FBTypeBuilder)
                                .setId("Id")
                                .setName("Name")
                                .setDescription("Desc")
+                               .setInputPolicy(FunctionBlockInputPolicy::OneAlwaysEmpty)
+                               .setSingleton(True)
+                               .setCommonSettingsTypeId("SettingsId")
                                .setDefaultConfig(defConfig)
                                .build();
 
     ASSERT_EQ(type.getId(), "Id");
     ASSERT_EQ(type.getName(), "Name");
     ASSERT_EQ(type.getDescription(), "Desc");
+    ASSERT_EQ(type.getInputPolicy(), FunctionBlockInputPolicy::OneAlwaysEmpty);
+    ASSERT_TRUE(type.getSingleton());
+    ASSERT_EQ(type.getCommonSettingsTypeId(), "SettingsId");
     ASSERT_EQ(type.createDefaultConfig().getPropertyValue("foo"), "bar");
+}
+
+TEST_F(OpenDaqFactoriesTest, FBTypeBuilderDefaults)
+{
+    const FunctionBlockTypePtr type = FunctionBlockTypeBuilder()
+                               .setId("Id")
+                               .setName("Name")
+                               .setDescription("Desc")
+                               .build();
+
+    ASSERT_EQ(type.getInputPolicy(), FunctionBlockInputPolicy::Unspecified);
+    ASSERT_FALSE(type.getSingleton());
+    ASSERT_FALSE(type.getCommonSettingsTypeId().assigned());
 }
 
 TEST_F(OpenDaqFactoriesTest, StreamingTypeBuilder)
@@ -105,6 +121,7 @@ TEST_F(OpenDaqFactoriesTest, StreamingTypeBuilder)
     ASSERT_EQ(type.getName(), "Name");
     ASSERT_EQ(type.getDescription(), "Desc");
     ASSERT_EQ(type.getConnectionStringPrefix(), "Prefix");
+    ASSERT_EQ(type.asPtr<IStruct>().get("Prefix"), "Prefix");
     ASSERT_EQ(type.createDefaultConfig().getPropertyValue("foo"), "bar");
     ASSERT_FALSE(type.getLinkedDeviceType().assigned());
 }
@@ -324,41 +341,110 @@ TEST_F(OpenDaqFactoriesTest, DeviceTypeWithNoMethodsAddedDoesNotSupportAuthentic
     ASSERT_FALSE(deviceType.createAuthenticationConfig().assigned());
 }
 
-TEST_F(OpenDaqFactoriesTest, StreamingTypeTransportOptions)
+static DictPtr<IString, IAuthenticationMethod> AnonymousAndUserNamePasswordMethods()
 {
-    ASSERT_EQ(StreamingType("Id", "Name", "Desc", "Prefix").getAvailableTransportOptions().getCount(), 0u);
-
-    const StreamingTypePtr type = StreamingTypeBuilder()
-                                      .setId("Id")
-                                      .setConnectionStringPrefix("Prefix")
-                                      .setAvailableTransportOptions(TransportOptionsById(
-                                          {TestTransportOption("tls", 7421, SecurityMode::Encrypted), TestTransportOption("plain", 7420)}))
-                                      .build();
-    ASSERT_FALSE(type.createDefaultConfig().hasProperty(TransportOptionConfigProperty));
-
-    const auto serializer = JsonSerializer();
-    type.serialize(serializer);
-    const StreamingTypePtr newType = JsonDeserializer().deserialize(serializer.getOutput(), nullptr, nullptr);
-    ASSERT_EQ(newType.getAvailableTransportOptions().getKeyList(), List<IString>("tls", "plain"));
-    ASSERT_EQ(newType.getAvailableTransportOptions().get("tls").getSecurityMode(), SecurityMode::Encrypted);
+    auto methods = Dict<IString, IAuthenticationMethod>();
+    methods.set(StandardAnonymousId, StandardAnonymousAuthenticationMethod());
+    methods.set(StandardUserNamePasswordId, StandardUserNamePasswordAuthenticationMethod());
+    return methods;
 }
 
-TEST_F(OpenDaqFactoriesTest, ServerTypeTransportOptions)
+TEST_F(OpenDaqFactoriesTest, DeviceTypeFactoryDoesNotSupportAuthentication)
 {
-    ASSERT_EQ(ServerTypeBuilder().setId("Id").build().getAvailableTransportOptions().getCount(), 0u);
+    const auto deviceType = DeviceType("Id", "Name", "Desc", "daq.prefix");
 
-    const ServerTypePtr type = ServerTypeBuilder()
-                                   .setId("Id")
-                                   .setAvailableTransportOptions(TransportOptionsById(
-                                       {TestTransportOption("https", 443, SecurityMode::Encrypted), TestTransportOption("plain", 7420)}))
-                                   .build();
-    ASSERT_FALSE(type.createDefaultConfig().hasProperty(TransportOptionConfigProperty));
+    ASSERT_FALSE(deviceType.createAuthenticationConfig().assigned());
+}
 
+TEST_F(OpenDaqFactoriesTest, StreamingTypeFactoryDoesNotSupportAuthentication)
+{
+    const auto streamingType = StreamingType("Id", "Name", "Desc", "daq.prefix");
+
+    ASSERT_FALSE(streamingType.createAuthenticationConfig().assigned());
+    ASSERT_FALSE(streamingType.getLinkedDeviceType().assigned());
+}
+
+TEST_F(OpenDaqFactoriesTest, DeviceTypeWithAuthenticationMethodsFactory)
+{
+    auto defaultConfig = PropertyObject();
+    defaultConfig.addProperty(StringProperty("foo", "bar"));
+
+    const auto deviceType =
+        DeviceTypeWithAuthenticationMethods("Id", "Name", "Desc", "daq.prefix", AnonymousAndUserNamePasswordMethods(), defaultConfig);
+
+    ASSERT_EQ(deviceType.getId(), "Id");
+    ASSERT_EQ(deviceType.getConnectionStringPrefix(), "daq.prefix");
+
+    const auto authConfig = deviceType.createAuthenticationConfig();
+    ASSERT_EQ(authConfig.getAvailableAuthenticationMethods().getKeyList(), List<IString>(StandardAnonymousId, StandardUserNamePasswordId));
+    ASSERT_EQ(authConfig.getAuthenticationMethod().getId(), StandardAnonymousId);
+
+    ASSERT_EQ(deviceType.createDefaultConfig().getPropertyValue("foo"), "bar");
+}
+
+TEST_F(OpenDaqFactoriesTest, DeviceTypeWithAuthenticationMethodsFactoryDefaultConfigOmitted)
+{
+    const auto deviceType = DeviceTypeWithAuthenticationMethods("Id", "Name", "Desc", "daq.prefix", AnonymousAndUserNamePasswordMethods());
+
+    ASSERT_EQ(deviceType.createDefaultConfig().getAllProperties().getCount(), 0u);
+    ASSERT_EQ(deviceType.createAuthenticationConfig().getAuthenticationMethod().getId(), StandardAnonymousId);
+}
+
+TEST_F(OpenDaqFactoriesTest, StreamingTypeWithAuthenticationMethodsFactory)
+{
+    auto defaultConfig = PropertyObject();
+    defaultConfig.addProperty(StringProperty("foo", "bar"));
+
+    const auto streamingType =
+        StreamingTypeWithAuthenticationMethods("Id", "Name", "Desc", "daq.prefix", AnonymousAndUserNamePasswordMethods(), defaultConfig);
+
+    ASSERT_EQ(streamingType.getId(), "Id");
+    ASSERT_EQ(streamingType.getConnectionStringPrefix(), "daq.prefix");
+    ASSERT_FALSE(streamingType.getLinkedDeviceType().assigned());
+
+    const auto authConfig = streamingType.createAuthenticationConfig();
+    ASSERT_EQ(authConfig.getAvailableAuthenticationMethods().getKeyList(), List<IString>(StandardAnonymousId, StandardUserNamePasswordId));
+    ASSERT_EQ(authConfig.getAuthenticationMethod().getId(), StandardAnonymousId);
+
+    ASSERT_EQ(streamingType.createDefaultConfig().getPropertyValue("foo"), "bar");
+}
+
+TEST_F(OpenDaqFactoriesTest, StreamingTypeWithAuthenticationMethodsFactoryDefaultConfigOmitted)
+{
+    const auto streamingType = StreamingTypeWithAuthenticationMethods("Id", "Name", "Desc", "daq.prefix", AnonymousAndUserNamePasswordMethods());
+
+    ASSERT_EQ(streamingType.createDefaultConfig().getAllProperties().getCount(), 0u);
+    ASSERT_EQ(streamingType.createAuthenticationConfig().getAuthenticationMethod().getId(), StandardAnonymousId);
+}
+
+TEST_F(OpenDaqFactoriesTest, SerializeTypeTransportOptions)
+{
+    const auto options =
+        TransportOptionsById({TestTransportOption("wss", 7443, SecurityMode::Encrypted, True), TestTransportOption("plain", 7420)});
     const auto serializer = JsonSerializer();
-    type.serialize(serializer);
-    const ServerTypePtr newType = JsonDeserializer().deserialize(serializer.getOutput(), nullptr, nullptr);
-    ASSERT_EQ(newType.getAvailableTransportOptions().getKeyList(), List<IString>("https", "plain"));
-    ASSERT_EQ(newType.getAvailableTransportOptions().get("plain").getPort(), 7420);
+
+    for (const auto& builder : {DeviceTypeBuilder(), StreamingTypeBuilder(), ServerTypeBuilder()})
+    {
+        builder.setId("Id").setConnectionStringPrefix("Prefix");
+
+        serializer.reset();
+        builder.build().serialize(serializer);
+        const auto serializedWithoutOptions = serializer.getOutput();
+        ASSERT_EQ(serializedWithoutOptions.toStdString().find("availableTransportOptions"), std::string::npos);
+        const ComponentTypePtr typeWithoutOptions = JsonDeserializer().deserialize(serializedWithoutOptions, nullptr, nullptr);
+        ASSERT_EQ(typeWithoutOptions.getAvailableTransportOptions().getCount(), 0u);
+
+        serializer.reset();
+        builder.setAvailableTransportOptions(options).build().serialize(serializer);
+        const auto serializedType = serializer.getOutput();
+        const ComponentTypePtr newType = JsonDeserializer().deserialize(serializedType, nullptr, nullptr);
+        ASSERT_EQ(newType.getAvailableTransportOptions().getKeyList(), List<IString>("wss", "plain"));
+        ASSERT_EQ(newType.getAvailableTransportOptions().get("wss").getPort(), 7443);
+
+        serializer.reset();
+        newType.serialize(serializer);
+        ASSERT_EQ(serializedType, serializer.getOutput());
+    }
 }
 
 TEST_F(OpenDaqFactoriesTest, FBTypeHasNoTransportOptions)
@@ -366,8 +452,6 @@ TEST_F(OpenDaqFactoriesTest, FBTypeHasNoTransportOptions)
     const auto options = TransportOptionsById({TestTransportOption("plain", 7420)});
 
     ASSERT_THROW(FunctionBlockTypeBuilder().setAvailableTransportOptions(options), NotSupportedException);
-    ASSERT_THROW(DeviceTypeBuilder().setTypeSort(ComponentTypeSort::Undefined).setAvailableTransportOptions(options),
-                 NotSupportedException);
     ASSERT_EQ(FunctionBlockTypeBuilder().setId("Id").build().getAvailableTransportOptions().getCount(), 0u);
 }
 

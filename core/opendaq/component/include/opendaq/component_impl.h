@@ -72,9 +72,6 @@ public:
                   const StringPtr& className = nullptr,
                   const StringPtr& name = nullptr);
 
-    // IPropertyObjectInternal
-    ErrCode INTERFACE_FUNC enableCoreEventTrigger() override;
-
     // IComponent
     ErrCode INTERFACE_FUNC getLocalId(IString** localId) override;
     ErrCode INTERFACE_FUNC getGlobalId(IString** globalId) override;
@@ -286,23 +283,6 @@ ComponentImpl<Intf, Intfs...>::ComponentImpl(
 }
 
 template <class Intf, class ... Intfs>
-ErrCode ComponentImpl<Intf, Intfs...>::enableCoreEventTrigger()
-{
-    LockingStrategy ls;
-    OPENDAQ_RETURN_IF_FAILED(this->getLockingStrategy(&ls));
-    if (ls == LockingStrategy::InheritLock)
-    {
-        PropertyObjectInternalPtr lockOwnerPtr;
-        OPENDAQ_RETURN_IF_FAILED(this->getMutexOwner(&lockOwnerPtr));
-
-        this->setLockOwner(lockOwnerPtr);
-        this->setMutex(lockOwnerPtr.getMutex());
-    }
-
-    return Super::enableCoreEventTrigger();
-}
-
-template <class Intf, class ... Intfs>
 ErrCode ComponentImpl<Intf, Intfs ...>::getLocalId(IString** localId)
 {
     OPENDAQ_PARAM_NOT_NULL(localId);
@@ -434,15 +414,9 @@ ErrCode ComponentImpl<Intf, Intfs...>::setParentActive(Bool parentActive, Bool o
         if (static_cast<bool>(parentActive) == this->parentActive)
             return OPENDAQ_IGNORED;
 
-        bool oldActive = active;
         this->parentActive = parentActive;
-        this->active = this->localActive && this->parentActive;
-
-        if (oldActive != this->active)
-        {
-            auto errCode = daqTry([this] { notifyActiveChanged(true); });
-            OPENDAQ_RETURN_IF_FAILED(errCode);
-        }
+        auto errCode = daqTry([this] { if (updateActive()) notifyActiveChanged(true); });
+        OPENDAQ_RETURN_IF_FAILED(errCode);
 
         return OPENDAQ_SUCCESS;
     }
@@ -1257,23 +1231,25 @@ void ComponentImpl<Intf, Intfs...>::updateObject(const SerializedObjectPtr& obj,
 {
     if (!lockedAttributes.count("Active"))
     {
-        bool oldActive = active;
         if (obj.hasKey("active"))
             localActive = obj.readBool("active");
         else
             localActive = true;
 
-        active = parentActive && localActive;
-        if (oldActive != this->active)
+        if (updateActive())
             notifyActiveChanged(true);
     }
 
     if (!lockedAttributes.count("Visible"))
     {
+        const bool oldVisible = visible;
         if (obj.hasKey("visible"))
             visible = obj.readBool("visible");
         else
             visible = true;
+
+        if (visible != oldVisible)
+            visibleChanged();
     }
 
     if (!lockedAttributes.count("Description"))

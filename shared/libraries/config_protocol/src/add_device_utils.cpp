@@ -1,6 +1,5 @@
 #include <config_protocol/add_device_utils.h>
 #include <opendaq/add_device_config_ptr.h>
-#include <opendaq/add_device_config_private_ptr.h>
 #include <opendaq/add_streaming_config_ptr.h>
 #include <opendaq/add_streaming_options_ptr.h>
 #include <opendaq/authentication_config_ptr.h>
@@ -89,12 +88,6 @@ void setSuppliedCredentials(const PropertyObjectPtr& config, const DictPtr<IStri
         }
         details::resupplyRemoteCredential(streamingConfig.getAuthenticationConfig(), credentials.get(details::Streaming));
     }
-}
-
-void markRemoteAdd(const PropertyObjectPtr& config)
-{
-    if (const auto addDeviceConfig = config.asPtrOrNull<IAddDeviceConfigPrivate>(true); addDeviceConfig.assigned())
-        addDeviceConfig.setRemote(true);
 }
 
 }

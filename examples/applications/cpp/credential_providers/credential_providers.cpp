@@ -53,7 +53,7 @@ AddDeviceConfigPtr CreateAddDeviceConfig(const InstancePtr& instance)
 // is needed at all, only a generic selection write.
 void SelectAuthenticationMethod(const AuthenticationConfigPtr& authConfig, const StringPtr& authenticationMethodId)
 {
-    authConfig.asPtr<IPropertyObject>().setPropertySelectionValue("AuthenticationMethod", authenticationMethodId);
+    authConfig.setPropertySelectionValue("AuthenticationMethod", authenticationMethodId);
 }
 
 // Not every device/streaming type supports every authentication method - in particular, the credential demo
@@ -63,7 +63,7 @@ void SelectAuthenticationMethod(const AuthenticationConfigPtr& authConfig, const
 // method id is always valid to select.
 bool SupportsAuthenticationMethod(const AuthenticationConfigPtr& authConfig, const StringPtr& authenticationMethodId)
 {
-    ListPtr<IString> candidates = authConfig.asPtr<IPropertyObject>().getProperty("AuthenticationMethod").getSelectionValues();
+    ListPtr<IString> candidates = authConfig.getProperty("AuthenticationMethod").getSelectionValues();
     for (const auto& candidate : candidates)
         if (candidate == authenticationMethodId)
             return true;
@@ -86,7 +86,7 @@ void demoPrivateKeyFileAuthentication(const InstancePtr& instance)
 
     std::cout << "When prompted for the private-key path, enter: " << CREDENTIAL_DEMO_KEYS_DIR << "/private_key.pem" << std::endl;
     SelectAuthenticationMethod(privateKeyFileConfig, "PrivateKeyFile");
-    auto device = instance.addDevice(DeviceConnectionString, config);
+    auto device = instance.addDevice("", config);
     std::cout << "Connected to \"" << device.getInfo().getName() << "\" with private-key challenge authentication. Press \"enter\" to continue..." << std::endl;
     std::cin.get();
     instance.removeDevice(device);
@@ -106,7 +106,7 @@ void demoUserNamePasswordAuthentication(const InstancePtr& instance)
 {
     auto config = CreateAddDeviceConfig(instance);
     SelectAuthenticationMethod(config.getAuthenticationConfig(), "UserNamePassword");
-    auto device = instance.addDevice(DeviceConnectionString, config);
+    auto device = instance.addDevice("", config);
     std::cout << "Connected to \"" << device.getInfo().getName() << "\" with UserName/Password authentication. Press \"enter\" to continue..." << std::endl;
     std::cin.get();
     instance.removeDevice(device);
@@ -125,11 +125,11 @@ void demoAuthenticationConfigAsPropertyObject(const InstancePtr& instance)
     auto authConfig = config.getAuthenticationConfig();
     SelectAuthenticationMethod(authConfig, "Pin");
 
-    StringPtr authenticationMethodId = authConfig.asPtr<IPropertyObject>().getPropertySelectionValue("AuthenticationMethod");
+    StringPtr authenticationMethodId = authConfig.getPropertySelectionValue("AuthenticationMethod");
     std::cout << "Authentication method id, read as a plain property object selection value: " << authenticationMethodId << std::endl;
 
     std::cout << "When prompted for the PIN, enter: 1234" << std::endl;
-    auto device = instance.addDevice(DeviceConnectionString, config);
+    auto device = instance.addDevice("", config);
     std::cout << "Connected to \"" << device.getInfo().getName()
               << "\" with PIN authentication, configured entirely via plain property object calls on the authentication config itself. "
                  "Press \"enter\" to continue..."
@@ -162,7 +162,7 @@ void demoDeviceAndStreamingAuthentication(const InstancePtr& instance)
     }
 
     std::cout << "Device authentication (UserName/Password):" << std::endl;
-    auto device = instance.addDevice(DeviceConnectionString, config);
+    auto device = instance.addDevice("", config);
     std::cout << "Connected to \"" << device.getInfo().getName() << "\" with UserName/Password authentication." << std::endl;
     std::cout << "Attached a streaming connection authenticated independently of the device. Streaming sources: "
               << device.asPtr<IMirroredDevice>().getStreamingSources().getCount() << std::endl;
@@ -178,7 +178,7 @@ void demoPinAuthenticationAndReload(const InstancePtr& instance)
 {
     auto config = CreateAddDeviceConfig(instance);
     SelectAuthenticationMethod(config.getAuthenticationConfig(), "Pin");
-    auto device = instance.addDevice(DeviceConnectionString, config);
+    auto device = instance.addDevice("", config);
     std::cout << "Connected to \"" << device.getInfo().getName() << "\" with PIN authentication." << std::endl;
 
     std::cout << "Press \"enter\" to save the configuration and reload it into a new instance..." << std::endl;

@@ -52,7 +52,7 @@ BEGIN_NAMESPACE_OPENDAQ
  * implementation also supports; `"SuppliedCredential"` and `"AuthenticationMethod"` can both equally be read
  * and set through either.
  */
-DECLARE_OPENDAQ_INTERFACE(IAuthenticationConfig, IBaseObject)
+DECLARE_OPENDAQ_INTERFACE(IAuthenticationConfig, IPropertyObject)
 {
     /*!
      * @brief Gets the selected authentication method - the one of `getAvailableAuthenticationMethods()` whose own id

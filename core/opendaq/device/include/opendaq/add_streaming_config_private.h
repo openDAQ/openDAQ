@@ -38,9 +38,11 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingConfigPrivate, IBaseObject)
      * @brief Creates a config bound by type ID to the given types, with the values of this config.
      * @param streamingTypes The available Streaming types, keyed by ID
      * @param[out] bound The bound config
-     * @retval OPENDAQ_ERR_NOTFOUND when the Streaming type is not among the given types.
+     * @retval OPENDAQ_ERR_NOTFOUND when the Streaming type is not among the given types or lacks the selected transport option.
      *
-     * The bound config is created from the default configs of the given type, with the values of this config applied.
+     * The bound config is created from the default configs of the given type, with the saved values of this config applied.
+     * `ConnectionString` is not saved, so the bound config has none.
+     * The transport config lists all of the type's options at the type's ports.
      * Unset values take the current defaults of the given type.
      * The supplied credential of the authentication config is not kept.
      * The deprecated `Username` and `Password` of the type config are reset to their defaults when the authentication config
@@ -49,6 +51,17 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingConfigPrivate, IBaseObject)
      * still reads them from the type config.
      */
     virtual ErrCode INTERFACE_FUNC bind(IDict* streamingTypes, IAddStreamingConfig** bound) = 0;
+
+    /*!
+     * @brief Sets the config's `ConnectionString` and the config's values from a connection string.
+     * @param connectionString The connection string
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the connection string can't be parsed, has another prefix than the Streaming type, is empty
+     * or is only a prefix.
+     *
+     * The rules are those of `IAddDeviceConfigPrivate::setConnectionString`, with the Streaming type's prefix and without
+     * `PrimaryAddressType`.
+     */
+    virtual ErrCode INTERFACE_FUNC setConnectionString(IString* connectionString) = 0;
 };
 
 /*!@}*/

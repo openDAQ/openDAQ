@@ -2,54 +2,31 @@
 #include <opendaq/address_info_utils.h>
 #include <opendaq/add_streaming_config_impl.h>
 #include <opendaq/add_streaming_options_impl.h>
+#include <opendaq/add_transport_config_impl.h>
 #include <opendaq/add_device_config_legacy.h>
-#include <opendaq/transport_option_impl.h>
-#include <opendaq/container_utils.h>
-#include <opendaq/add_config_transport_selection.h>
-#include <opendaq/streaming_type_utils.h>
+#include <opendaq/connection_string_config.h>
 #include <coreobjects/property_factory.h>
 #include <coretypes/json_serializer_factory.h>
 #include <coretypes/json_deserializer_factory.h>
 #include <opendaq/authentication_config_ptr.h>
+#include <opendaq/utils/connection_string_fields.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
 namespace add_device_config
 {
 static const char* DeviceType = "DeviceType";
+static const char* ConnectionString = "ConnectionString";
 static const char* TypeConfig = "TypeConfig";
 static const char* PrimaryAddressType = "PrimaryAddressType";
 static const char* ScanOnAdd = "ScanOnAdd";
 static const char* Streaming = "Streaming";
 static const char* AuthenticationConfig = "AuthenticationConfig";
+static const char* SettingsVersion = "SettingsVersion";
 
 static const char* DeviceTypeKey = "deviceType";
 static const char* DeviceTypeIdKey = "deviceTypeId";
 static const char* PropValuesKey = "propValues";
-
-// The transport options that `capabilities` announce for a type and the type lists as well.
-// Returns the type's own options when the server announces none, and an empty dict when the type knows none of them.
-DictPtr<IString, ITransportOption> announcedTransportOptions(const ListPtr<IServerCapability>& capabilities,
-                                                             const StringPtr& prefix,
-                                                             const DictPtr<IString, ITransportOption>& typeOptions)
-{
-    if (!capabilities.assigned())
-        return typeOptions;
-
-    for (const auto& capability : capabilities)
-    {
-        if (getServerCapabilityPrefix(capability) != prefix)
-            continue;
-
-        const auto announced = capability.getAvailableTransportOptions();
-        if (!announced.assigned() || announced.getCount() == 0)
-            continue;
-
-        return transport_selection::KnownTransportOptions(announced, typeOptions);
-    }
-
-    return typeOptions;
-}
 
 DictPtr<Int, IString> addressTypeNames()
 {
@@ -60,22 +37,52 @@ DictPtr<Int, IString> addressTypeNames()
 }
 }
 
+AuthenticationConfigPtr AddDeviceConfigImpl::LegacyAuthenticationConfig(const PropertyObjectPtr& typeConfig)
+{
+    const auto methods = getLegacyAuthenticationMethods(typeConfig);
+    if (methods.getCount() == 0)
+        return nullptr;
+    return AuthenticationConfigPtr(AuthenticationConfig_Create(methods));
+}
+
 AddDeviceConfigImpl::AddDeviceConfigImpl(const DeviceTypePtr& deviceType,
                                          const DictPtr<IString, IStreamingType>& streamingTypes,
-                                         const ListPtr<IServerCapability>& capabilities,
-                                         Bool scanOnAdd)
+                                         Bool scanOnAdd,
+                                         const DeviceInfoPtr& deviceInfo,
+                                         Int settingsVersion)
     : AddDeviceConfigImpl(deviceType, Partial())
 {
-    const auto streamingOptions = [&capabilities](const StreamingTypePtr& streamingType)
+    const StringPtr prefix = deviceType.getConnectionStringPrefix();
+    const StringPtr connectionString = selectConnectionString(deviceType, deviceInfo);
+    const auto capabilities = deviceInfo.assigned() ? deviceInfo.getServerCapabilities() : ListPtr<IServerCapability>();
+
+    Super::addProperty(StringPropertyBuilder(add_device_config::DeviceType, deviceType.getId()).setReadOnly(true).build());
+    Super::addProperty(StringPropertyBuilder(add_device_config::ConnectionString, "").setReadOnly(true).build());
+    Super::addProperty(IntPropertyBuilder(add_device_config::SettingsVersion, settingsVersion).setReadOnly(true).setVisible(false).build());
+    const auto typeConfig = deviceType.createDefaultConfig();
+    Super::addProperty(ObjectProperty(add_device_config::TypeConfig, typeConfig));
+    Super::addProperty(SparseSelectionProperty(
+        add_device_config::PrimaryAddressType, add_device_config::addressTypeNames(), static_cast<Int>(AddressType::IPv4)));
+    Super::addProperty(BoolProperty(add_device_config::ScanOnAdd, scanOnAdd));
+    const auto authenticationConfig =
+        (settingsVersion > LegacySettingsVersion) ? deviceType.createAuthenticationConfig() : LegacyAuthenticationConfig(typeConfig);
+    if (authenticationConfig.assigned())
+        Super::addProperty(ObjectProperty(add_device_config::AuthenticationConfig, authenticationConfig));
+    nested_transport_config::add(objPtr, deviceType, findCapabilityWithPrefix(capabilities, prefix), getAddressPort(connectionString));
+
+    if (takesStreamings(deviceType))
     {
-        return add_device_config::announcedTransportOptions(
-            capabilities, streamingType.getConnectionStringPrefix(), streamingType.getAvailableTransportOptions());
-    };
-    addConfigProperties(add_device_config::announcedTransportOptions(
-                            capabilities, deviceType.getConnectionStringPrefix(), deviceType.getAvailableTransportOptions()),
-                        streamingTypes,
-                        streamingOptions,
-                        scanOnAdd);
+        const auto listedTypes = (streamingTypes.assigned() && capabilities.assigned() && capabilities.getCount() > 0)
+                                     ? getAdvertisedStreamingTypes(capabilities, streamingTypes)
+                                     : streamingTypes;
+        const auto options =
+            createWithImplementation<IAddStreamingOptions, AddStreamingOptionsImpl>(listedTypes, capabilities, deviceType, settingsVersion);
+        Super::addProperty(ObjectProperty(add_device_config::Streaming, options));
+    }
+
+    const auto fields = initConnectionString(objPtr, prefix, connectionString, capabilities);
+    if (const auto addressType = toAddressType(fields.addressKind); addressType.has_value())
+        checkErrorInfo(setPrimaryAddressType(addressType.value()));
 }
 
 AddDeviceConfigImpl::AddDeviceConfigImpl(const DeviceTypePtr& deviceType, Partial)
@@ -84,34 +91,19 @@ AddDeviceConfigImpl::AddDeviceConfigImpl(const DeviceTypePtr& deviceType, Partia
 {
 }
 
-void AddDeviceConfigImpl::addConfigProperties(const DictPtr<IString, ITransportOption>& transportOptions,
-                                              const DictPtr<IString, IStreamingType>& streamingTypes,
-                                              const StreamingTransportOptions& streamingOptions,
-                                              Bool scanOnAdd)
-{
-    Super::addProperty(StringPropertyBuilder(add_device_config::DeviceType, deviceType.getId()).setReadOnly(true).build());
-    Super::addProperty(ObjectProperty(add_device_config::TypeConfig, deviceType.createDefaultConfig()));
-    Super::addProperty(SparseSelectionProperty(
-        add_device_config::PrimaryAddressType, add_device_config::addressTypeNames(), static_cast<Int>(AddressType::IPv4)));
-    Super::addProperty(BoolProperty(add_device_config::ScanOnAdd, scanOnAdd));
-    if (const auto authenticationConfig = deviceType.createAuthenticationConfig(); authenticationConfig.assigned())
-        Super::addProperty(ObjectProperty(add_device_config::AuthenticationConfig, authenticationConfig));
-
-    add_config::AddTransportSelection(objPtr, transportOptions);
-
-    if (!takesStreamings(deviceType))
-        return;
-
-    const auto options = createWithImplementation<IAddStreamingOptions, AddStreamingOptionsImpl>(streamingTypes, streamingOptions);
-    Super::addProperty(ObjectProperty(add_device_config::Streaming, options));
-}
-
 ErrCode AddDeviceConfigImpl::getDeviceType(IDeviceType** type)
 {
     OPENDAQ_PARAM_NOT_NULL(type);
 
     *type = deviceType.addRefAndReturn();
     return OPENDAQ_SUCCESS;
+}
+
+ErrCode AddDeviceConfigImpl::getConnectionString(IString** connectionString)
+{
+    OPENDAQ_PARAM_NOT_NULL(connectionString);
+
+    return daqTry([&] { *connectionString = objPtr.getPropertyValue(add_device_config::ConnectionString).asPtr<IString>().detach(); });
 }
 
 ErrCode AddDeviceConfigImpl::getTypeConfig(IPropertyObject** config)
@@ -134,7 +126,10 @@ ErrCode AddDeviceConfigImpl::getPrimaryAddressType(AddressType* type)
 
 ErrCode AddDeviceConfigImpl::setPrimaryAddressType(AddressType type)
 {
-    return Super::setPropertyValue(String(add_device_config::PrimaryAddressType), Integer(static_cast<Int>(type)));
+    const auto value = static_cast<Int>(type);
+    return toNotSupportedIfUnlisted(Super::setPropertyValue(String(add_device_config::PrimaryAddressType), Integer(value)),
+                                    add_device_config::PrimaryAddressType,
+                                    value);
 }
 
 ErrCode AddDeviceConfigImpl::getScanOnAdd(Bool* scanOnAdd)
@@ -177,6 +172,18 @@ ErrCode AddDeviceConfigImpl::getAuthenticationConfig(IAuthenticationConfig** con
     });
 }
 
+ErrCode AddDeviceConfigImpl::getTransportConfig(IAddTransportConfig** config)
+{
+    return nested_transport_config::get(objPtr, config);
+}
+
+ErrCode AddDeviceConfigImpl::getSettingsVersion(Int* version)
+{
+    OPENDAQ_PARAM_NOT_NULL(version);
+
+    return daqTry([&] { *version = objPtr.getPropertyValue(add_device_config::SettingsVersion); });
+}
+
 ErrCode AddDeviceConfigImpl::clone(IPropertyObject** cloned)
 {
     OPENDAQ_PARAM_NOT_NULL(cloned);
@@ -187,8 +194,6 @@ ErrCode AddDeviceConfigImpl::clone(IPropertyObject** cloned)
         auto obj = createWithImplementation<IPropertyObject, AddDeviceConfigImpl>(deviceType, Partial());
         const auto clonedImpl = dynamic_cast<AddDeviceConfigImpl*>(obj.getObject());
         clonedImpl->configureClonedMembers(getCloneParameters());
-        clonedImpl->remote = remote;
-        add_config::FreezeAvailableTransportOptions(obj);
         *cloned = obj.detach();
     });
 }
@@ -201,13 +206,13 @@ ErrCode AddDeviceConfigImpl::bind(IDict* deviceTypes, IDict* streamingTypes, IAd
     {
         // A JSON round trip through the save form reuses the bind of a saved config instead of a separate copy path.
         const auto serializer = JsonSerializer();
-        checkErrorInfo(serializeForUpdate(serializer));
+        checkErrorInfo(objPtr.asPtr<IUpdatable>()->serializeForUpdate(serializer));
 
         const Bool scanOnAddDefault = objPtr.getProperty(add_device_config::ScanOnAdd).getDefaultValue();
         AddDeviceConfigPtr config;
         const auto bindSaved = [&](const SerializedObjectPtr& saved)
         {
-            config = BindSaved(saved, deviceTypes, streamingTypes, scanOnAddDefault, objPtr.asPtr<IAddDeviceConfig>());
+            config = Bind(saved, deviceTypes, streamingTypes, scanOnAddDefault);
         };
         JsonDeserializer().callCustomProc(bindSaved, serializer.getOutput());
 
@@ -220,18 +225,22 @@ ErrCode AddDeviceConfigImpl::bind(IDict* deviceTypes, IDict* streamingTypes, IAd
     });
 }
 
-ErrCode AddDeviceConfigImpl::setRemote(Bool remote)
+ErrCode AddDeviceConfigImpl::setConnectionString(IString* connectionString)
 {
-    this->remote = remote;
-    return OPENDAQ_SUCCESS;
+    OPENDAQ_PARAM_NOT_NULL(connectionString);
+
+    return daqTry([&]
+    {
+        const StringPtr prefix = deviceType.getConnectionStringPrefix();
+        applyConnectionString(objPtr, prefix, connectionString);
+    });
 }
 
-ErrCode AddDeviceConfigImpl::getRemote(Bool* remote)
+ErrCode AddDeviceConfigImpl::updateInternal(ISerializedObject* obj, IBaseObject* context)
 {
-    OPENDAQ_PARAM_NOT_NULL(remote);
-
-    *remote = this->remote;
-    return OPENDAQ_SUCCESS;
+    // Checked first, so that an unlisted option in the device's own transport config changes nothing
+    OPENDAQ_RETURN_IF_FAILED(nested_transport_config::checkSavedOption(obj, objPtr, deviceType));
+    return Super::updateInternal(obj, context);
 }
 
 ErrCode AddDeviceConfigImpl::serialize(ISerializer* serializer)
@@ -240,7 +249,7 @@ ErrCode AddDeviceConfigImpl::serialize(ISerializer* serializer)
 
     Int version;
     OPENDAQ_RETURN_IF_FAILED(serializer->getVersion(&version));
-    if (version < 4)
+    if (version < 5)
         return daqTry([&] { toLegacyAddDeviceConfig(objPtr.asPtr<IAddDeviceConfig>()).serialize(serializer); });
     return Super::serialize(serializer);
 }
@@ -281,15 +290,6 @@ AddDeviceConfigPtr AddDeviceConfigImpl::Bind(const SerializedObjectPtr& saved,
                                              const DictPtr<IString, IStreamingType>& streamingTypes,
                                              Bool scanOnAdd)
 {
-    return BindSaved(saved, deviceTypes, streamingTypes, scanOnAdd, nullptr);
-}
-
-AddDeviceConfigPtr AddDeviceConfigImpl::BindSaved(const SerializedObjectPtr& saved,
-                                                  const DictPtr<IString, IDeviceType>& deviceTypes,
-                                                  const DictPtr<IString, IStreamingType>& streamingTypes,
-                                                  Bool scanOnAdd,
-                                                  const AddDeviceConfigPtr& source)
-{
     if (!saved.hasKey("__type") || saved.readString("__type") != SerializeId())
         return nullptr;
 
@@ -307,34 +307,17 @@ AddDeviceConfigPtr AddDeviceConfigImpl::BindSaved(const SerializedObjectPtr& sav
         {
             const auto savedOptions = savedValues.readSerializedObject(add_device_config::Streaming);
             const auto typeId = AddStreamingOptionsImpl::SavedStreamingType(savedOptions);
-            if (!isStreamingTypeIdReserved(typeId) && givenStreamingTypes.hasKey(typeId))
+            // Inherit uses the config of the linked streaming type, so that type is listed
+            if (typeId == streaming_selection::Inherit)
+            {
+                if (const auto linkedType = findLinkedStreamingType(givenStreamingTypes, deviceType); linkedType.assigned())
+                    selectedStreamingType.set(linkedType.getId(), linkedType);
+            }
+            else if (!isStreamingTypeIdReserved(typeId) && givenStreamingTypes.hasKey(typeId))
                 selectedStreamingType.set(typeId, givenStreamingTypes.get(typeId));
         }
 
-        auto sourceStreamingConfigs = Dict<IString, IAddStreamingConfig>();
-        if (source.assigned())
-        {
-            if (const auto sourceOptions = source.getStreamingOptions(); sourceOptions.assigned())
-                sourceStreamingConfigs = sourceOptions.getAvailableStreamingConfigs();
-        }
-
-        const auto streamingOptions = [&sourceStreamingConfigs](const StreamingTypePtr& streamingType)
-        {
-            const auto typeOptions = streamingType.getAvailableTransportOptions();
-            if (!sourceStreamingConfigs.hasKey(streamingType.getId()))
-                return typeOptions;
-
-            return transport_selection::KnownTransportOptions(
-                sourceStreamingConfigs.get(streamingType.getId()).getAvailableTransportOptions(), typeOptions);
-        };
-
-        const auto typeOptions = deviceType.getAvailableTransportOptions();
-        const auto deviceOptions =
-            source.assigned() ? transport_selection::KnownTransportOptions(source.getAvailableTransportOptions(), typeOptions) : typeOptions;
-
-        auto config = createWithImplementation<IAddDeviceConfig, AddDeviceConfigImpl>(deviceType, Partial());
-        dynamic_cast<AddDeviceConfigImpl*>(config.getObject())
-            ->addConfigProperties(deviceOptions, selectedStreamingType, streamingOptions, scanOnAdd);
+        auto config = createWithImplementation<IAddDeviceConfig, AddDeviceConfigImpl>(deviceType, selectedStreamingType, scanOnAdd);
         checkErrorInfo(config.asPtr<IUpdatable>()->updateInternal(saved, nullptr));
         return config;
     }
@@ -368,36 +351,32 @@ ErrCode AddDeviceConfigImpl::serializePropertyValue(const StringPtr& name,
                                                     ISerializer* serializer,
                                                     bool forUpdate)
 {
-    // A load takes the options from the type, a bind from the source config
-    if (forUpdate && name == add_config::AvailableTransportOptionsProperty)
+    if (forUpdate && name == add_device_config::ConnectionString)
         return OPENDAQ_SUCCESS;
 
     return Super::serializePropertyValue(name, value, serializer, forUpdate);
 }
 
-ErrCode AddDeviceConfigImpl::getAvailableTransportOptions(IDict** transportOptions)
+StringPtr AddDeviceConfigImpl::selectConnectionString(const DeviceTypePtr& deviceType, const DeviceInfoPtr& deviceInfo)
 {
-    return add_config::GetAvailableTransportOptions(objPtr, transportOptions);
-}
+    if (!deviceInfo.assigned())
+        return nullptr;
 
-ErrCode AddDeviceConfigImpl::setTransportOption(IString* id)
-{
-    return add_config::SetTransportOption(objPtr, id);
-}
+    // A device discovered under another prefix is reached at the address of the capability with the type's prefix
+    const StringPtr prefix = deviceType.getConnectionStringPrefix();
+    const StringPtr infoConnectionString = deviceInfo.getConnectionString();
+    const auto fields = utils::ConnectionStringFields::tryParse(infoConnectionString.toStdString());
+    if (!fields.has_value() || fields->isSmart() || fields->prefix == prefix.toStdString())
+        return infoConnectionString;
 
-ErrCode AddDeviceConfigImpl::getTransportOption(ITransportOption** transportOption)
-{
-    return add_config::GetTransportOption(objPtr, transportOption);
-}
-
-ErrCode AddDeviceConfigImpl::setPort(Int port)
-{
-    return add_config::SetPort(objPtr, port);
-}
-
-ErrCode AddDeviceConfigImpl::getPort(Int* port)
-{
-    return add_config::GetPort(objPtr, port);
+    for (const auto& capability : deviceInfo.getServerCapabilities())
+        if (getServerCapabilityPrefix(capability) == prefix && capability.getConnectionString().getLength() > 0)
+            return capability.getConnectionString();
+    DAQ_THROW_EXCEPTION(InvalidParameterException,
+                        R"(Prefix "{}" of the device info's connection string differs from the prefix "{}" of the Device type, )"
+                        R"(and no server capability with the type's prefix has a connection string)",
+                        fields->prefix,
+                        prefix);
 }
 
 bool AddDeviceConfigImpl::takesStreamings(const DeviceTypePtr& deviceType)
@@ -420,10 +399,17 @@ bool AddDeviceConfigImpl::takesStreamings(const DeviceTypePtr& deviceType)
 extern "C" ErrCode PUBLIC_EXPORT createAddDeviceConfig(IAddDeviceConfig** objTmp,
                                                        IDeviceType* deviceType,
                                                        IDict* streamingTypes,
-                                                       IList* capabilities,
-                                                       Bool scanOnAdd)
+                                                       Bool scanOnAdd,
+                                                       IDeviceInfo* deviceInfo,
+                                                       Bool legacyForm)
 {
-    return daq::createObject<IAddDeviceConfig, AddDeviceConfigImpl>(objTmp, deviceType, streamingTypes, capabilities, scanOnAdd);
+    return daq::createObject<IAddDeviceConfig, AddDeviceConfigImpl>(
+        objTmp,
+        deviceType,
+        streamingTypes,
+        scanOnAdd,
+        DeviceInfoPtr::Borrow(deviceInfo),
+        legacyForm ? AddDeviceConfigImpl::LegacySettingsVersion : AddDeviceConfigImpl::CurrentSettingsVersion);
 }
 
 extern "C" ErrCode PUBLIC_EXPORT createBoundAddDeviceConfig(IAddDeviceConfig** objTmp,

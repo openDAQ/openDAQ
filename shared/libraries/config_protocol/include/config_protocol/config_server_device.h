@@ -143,7 +143,6 @@ inline BaseObjectPtr ConfigServerDevice::addDevice(const RpcContext& context,
     const auto connectionString = params.get("ConnectionString");
     PropertyObjectPtr config = params.getOrDefault("Config");
     add_device_utils::setSuppliedCredentials(config, params.getOrDefault("Credentials", nullptr));
-    add_device_utils::markRemoteAdd(config);
 
     const auto dev = device.addDevice(connectionString, config);
     return ComponentHolder(dev);
@@ -179,8 +178,6 @@ inline BaseObjectPtr ConfigServerDevice::addDevices(const RpcContext& context,
                 add_device_utils::setSuppliedCredentials(connectionsConfigs.get(connectionString), configCredentials);
             }
         }
-        for (const auto& [_, config] : connectionsConfigs)
-            add_device_utils::markRemoteAdd(config);
         ErrCode errorCode = device->addDevices(&devices, connectionsConfigs, errCodes, errorInfos);
         if (errCodes.assigned())
         {

@@ -73,13 +73,13 @@ namespace test_helpers::lt_tls
     {
         if (config.getDeviceType().getId() == ProtocolId)
         {
-            config.setTransportOption(WssOption);
-            config.setPort(devicePort);
+            config.getTransportConfig().setTransportOption(WssOption);
+            config.getTransportConfig().setPort(devicePort);
             return;
         }
 
         const AddStreamingConfigPtr streamingConfig = config.getStreamingOptions().getAvailableStreamingConfigs().get(ProtocolId);
-        streamingConfig.setTransportOption(WssOption);
+        streamingConfig.getTransportConfig().setTransportOption(WssOption);
     }
 }
 

@@ -88,6 +88,22 @@ TEST_F(ComponentStatusContainerTest, SetStatus)
     ASSERT_EQ(statusValue, statusNewValue);
 }
 
+TEST_F(ComponentStatusContainerTest, RemoveStatus)
+{
+    const auto typeManager = TypeManager();
+    typeManager.addType(EnumerationType("ComponentStatusContainerType", List<IString>("On", "Off")));
+    const auto statusValue = Enumeration("ComponentStatusContainerType", "On", typeManager);
+
+    const auto componentStatusContainer = ComponentStatusContainer();
+    auto componentStatusContainerPrivate = componentStatusContainer.asPtr<IComponentStatusContainerPrivate>();
+    componentStatusContainerPrivate.addStatusWithMessage("testStatus", statusValue, "msg");
+
+    ASSERT_THROW(componentStatusContainerPrivate.removeStatus("notExist"), NotFoundException);
+    componentStatusContainerPrivate.removeStatus("testStatus");
+    ASSERT_EQ(componentStatusContainer.getStatuses().getCount(), 0u);
+    ASSERT_THROW(componentStatusContainer.getStatusMessage("testStatus"), NotFoundException);
+}
+
 TEST_F(ComponentStatusContainerTest, SerializeDeserialize)
 {
     const auto ctx = NullContext();

@@ -1,17 +1,15 @@
 # LT streaming over TLS — `lt_tls_server.py` / `lt_tls_client.py`
 
-A pair of examples demonstrating the TLS channel of the LT streaming module: the `wss` transport
-option of `daq.lt://`.
+A pair of examples demonstrating the `wss` (TLS) transport option of the LT streaming module.
 
-* **`lt_tls_server.py`** — publishes the signals of a reference device over the TLS channel only. The
-  plaintext channel and the control port stay closed.
-* **`lt_tls_client.py`** — discovers the server over mDNS, prints its LT server capability (prefix,
-  port, connection string), connects to it over the `wss` option and reads a signal.
-* **`generate_certificates.sh`** — creates the throwaway certificate and key the server needs.
+* **`lt_tls_server.py`** — publishes the signals of a reference device over the `wss` option only.
+  The plaintext `ws` option and the control port stay closed.
+* **`lt_tls_client.py`** — discovers the server over mDNS, prints its LT server capability with the
+  transport options it lists, connects over `wss` and reads a signal.
+* **`generate_certificates.sh`** — creates the throwaway server certificate and key.
 
-The TLS channel authenticates neither side: the client does not verify the server certificate, and
-the server does not ask the client for one. The connection is encrypted, but not protected against
-an active man-in-the-middle.
+The channel is encrypted, but neither side is authenticated: the client does not verify the server
+certificate and sends none of its own.
 
 ## 1. Certificates
 
@@ -19,9 +17,9 @@ an active man-in-the-middle.
 ./generate_certificates.sh
 ```
 
-Writes `secrets/` next to the script: `server` and the `ca` that signs it. Existing files are kept;
-use `--force` to regenerate and `--out DIR` to write elsewhere. These are development certificates —
-never use them anywhere else.
+Writes `secrets/` next to the script: `ca` and the `server` certificate it signs. Existing files are
+kept; use `--force` to regenerate and `--out DIR` to write elsewhere. These are development
+certificates — never use them anywhere else.
 
 ## 2. Server (terminal 1)
 
@@ -33,8 +31,7 @@ python3 lt_tls_server.py --cert secrets/server.crt --key secrets/server.key
 | --- | --- |
 | `--cert`, `--key` | server certificate and private key (required) |
 
-The channel always listens on the default TLS port, 7415. The server announces it over mDNS as the
-`_streaming-lt._tcp` service at that port.
+The `wss` option always listens on the default TLS port, 7415. The server announces it over mDNS as the `_opendaq-lt-wss._tcp` service.
 
 Stop it with `Ctrl+C`. The device is always published as `LT TLS streaming server` with local ID
 `LtTlsServer` and serial number `lt-tls-01`, so only one instance may run at a time — a second one

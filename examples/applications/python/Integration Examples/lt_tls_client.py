@@ -1,16 +1,16 @@
 ##
-# Connects to an LT streaming server over the TLS channel and reads a Signal from it.
+# Connects to an LT streaming server over its "wss" (TLS) transport option and reads a Signal.
 #
-# The example first looks the server up through mDNS discovery and prints the LT Server Capability it
-# advertises. The client selects the TLS channel with the "wss" transport option of its config,
-# connects at the port of the capability and reads the Signal for a few seconds.
-#
-# The client does not verify the server certificate and presents none of its own: the connection is
-# encrypted, but the server is not authenticated.
+# The example first looks the server up through mDNS discovery and prints the LT Server Capability
+# with the transport options it lists: "ws" (plaintext) and "wss" (TLS). The client selects "wss",
+# connects at its port and reads the Signal for a few seconds.
 #
 # Start "lt_tls_server.py" in another terminal first:
 #
 #     python lt_tls_client.py
+#
+# The channel is encrypted, but neither side is authenticated: the client does not verify the
+# server certificate and sends none of its own.
 #
 # Pass --host to skip discovery and connect to a known address instead.
 ##
@@ -23,7 +23,7 @@ import opendaq as daq
 
 PROTOCOL_ID = 'OpenDAQLTStreaming'
 PREFIX = 'daq.lt'
-TLS_OPTION = 'wss'
+WSS_OPTION = 'wss'
 DEFAULT_TLS_PORT = 7415
 
 # The server publishes its Signals asynchronously right after the connection is established, so they
@@ -33,10 +33,9 @@ SIGNAL_WAIT_TIMEOUT = 5.0
 
 def parse_arguments():
     parser = argparse.ArgumentParser(
-        description='Connects to an openDAQ LT streaming server over the TLS channel.')
+        description='Connects to an openDAQ LT streaming server over its wss (TLS) transport option.')
     parser.add_argument('--host', metavar='HOST[:PORT]',
-                        help='connect to this address directly instead of discovering the server '
-                             f'(default port: {DEFAULT_TLS_PORT})')
+                        help='connect to this address directly instead of discovering the server')
     parser.add_argument('--duration', type=float, default=10.0, metavar='SECONDS',
                         help='how long to read the signal (default: %(default)s)')
     return parser.parse_args()
@@ -64,13 +63,11 @@ def create_client_config(instance, port):
                            'The LT streaming client module is missing.')
 
     device_type = daq.IDeviceType.cast_from(instance.available_device_types[PROTOCOL_ID])
-    if TLS_OPTION not in list(device_type.available_transport_options.keys()):
-        raise RuntimeError(f'The "{PROTOCOL_ID}" device type has no "{TLS_OPTION}" transport option. '
-                           'The LT streaming client module is either too old or built without TLS.')
+    if WSS_OPTION not in device_type.available_transport_options:
+        raise RuntimeError('The LT streaming client module was built without the TLS transport.')
 
-    # The client connects at the Port of its config, not at the port of the connection string
     config = device_type.create_default_config()
-    config.set_property_value('TransportOption', TLS_OPTION)
+    config.set_property_value('TransportOption', WSS_OPTION)
     config.set_property_value('Port', port)
     return config
 
@@ -83,50 +80,41 @@ def to_int(value, default=-1):
 
 def print_capability(capability, indent='    '):
     print(f'{indent}{capability.protocol_id}')
-    print(f'{indent}  prefix:            {capability.prefix}')
-    print(f'{indent}  port:              {to_int(capability.port)}')
     print(f'{indent}  connection string: {capability.connection_string}')
+    for option_id, option in capability.available_transport_options.items():
+        print(f'{indent}  {option_id:4s} port {to_int(option.port)}')
 
 
-def lt_capabilities(device_info):
-    return [capability for capability in device_info.server_capabilities
-            if capability.protocol_id == PROTOCOL_ID]
-
-
-def discover_capability(instance):
-    """Finds an LT streaming server through mDNS and returns its connection string and port.
-
-    The server announces the port of its first channel. "lt_tls_server.py" serves the TLS channel
-    only, so that is the TLS port.
-    """
+def discover(instance):
+    """Finds an LT streaming server with the wss option through mDNS; returns (connection string, port)."""
     print('Discovering LT streaming servers...')
 
     selected = None
     for device_info in instance.available_devices:
-        capabilities = lt_capabilities(device_info)
-        if not capabilities:
+        if not device_info.has_server_capability(PROTOCOL_ID):
             continue
 
+        capability = device_info.get_server_capability(PROTOCOL_ID)
         print(f'\n  {device_info.name} (serial number: {device_info.serial_number})')
-        for capability in capabilities:
-            print_capability(capability)
+        print_capability(capability)
 
-        if selected is None:
-            selected = capabilities[0]
+        options = capability.available_transport_options
+        if selected is None and WSS_OPTION in options:
+            selected = (capability.connection_string, to_int(options[WSS_OPTION].port))
 
     if selected is None:
-        raise RuntimeError('No LT streaming server was discovered. Start "lt_tls_server.py" first, '
-                           'or pass --host to connect to a known address.')
+        raise RuntimeError('No LT streaming server with the wss option was discovered. Start '
+                           '"lt_tls_server.py" first, or pass --host to connect to a known address.')
 
-    return selected.connection_string, to_int(selected.port)
+    return selected
 
 
-def connection_from_host(host):
+def from_host(host):
     remainder = host[host.rindex(']') + 1:] if ']' in host else host
     port = DEFAULT_TLS_PORT
     if ':' in remainder:
-        port = int(remainder[remainder.rindex(':') + 1:])
-        host = host[:len(host) - len(remainder)] + remainder[:remainder.rindex(':')]
+        host, port = host.rsplit(':', 1)
+        port = int(port)
     return f'{PREFIX}://{host}/', port
 
 
@@ -166,16 +154,15 @@ def read_signal(signal, duration):
     return total
 
 
-def connect_and_read(instance, connection_string, config, args):
-    print(f'\nConnecting to {connection_string} over "{TLS_OPTION}" at port {to_int(config.get_property_value("Port"))}')
-    device = instance.add_device(connection_string, config)
+def connect_and_read(instance, connection_string, port, duration):
+    print(f'\nConnecting to {connection_string} over {WSS_OPTION} at port {port}')
+    device = instance.add_device(connection_string, create_client_config(instance, port))
 
     connection_info = device.info.configuration_connection_info
     options = list(connection_info.available_transport_options.keys())
-    print(f'Connected over "{connection_info.protocol_id}", option {options} '
-          f'(port {to_int(connection_info.port)})')
-    if TLS_OPTION not in options:
-        raise RuntimeError(f'The device is not connected over the TLS channel: {options}')
+    print(f'Connected over "{connection_info.protocol_id}" ({", ".join(options)}, port {to_int(connection_info.port)})')
+    if WSS_OPTION not in options:
+        raise RuntimeError(f'The device is not connected over the {WSS_OPTION} option: {options}')
 
     signals = wait_for_signals(device)
     if not signals:
@@ -191,9 +178,9 @@ def connect_and_read(instance, connection_string, config, args):
 
     print(f'Active streaming source: {source}')
 
-    total = read_signal(signal, args.duration)
+    total = read_signal(signal, duration)
 
-    print(f'\nRead {total} samples over the TLS channel.')
+    print(f'\nRead {total} samples over TLS.')
     instance.remove_device(device)
 
 
@@ -202,14 +189,11 @@ def main():
 
     try:
         instance = create_instance()
-
         if args.host is not None:
-            connection_string, port = connection_from_host(args.host)
+            connection_string, port = from_host(args.host)
         else:
-            connection_string, port = discover_capability(instance)
-
-        config = create_client_config(instance, port)
-        connect_and_read(instance, connection_string, config, args)
+            connection_string, port = discover(instance)
+        connect_and_read(instance, connection_string, port, args.duration)
     except KeyboardInterrupt:
         print('\nInterrupted')
 

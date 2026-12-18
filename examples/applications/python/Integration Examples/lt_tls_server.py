@@ -1,13 +1,15 @@
 ##
 # Starts an openDAQ(TM) LT streaming server that publishes the Signals of a reference Device over
-# the TLS channel only. The plaintext channel is left disabled, so clients can reach the Device only
-# over the "wss" transport option of "daq.lt://".
+# the "wss" (TLS) transport option only. The plaintext "ws" option is left disabled.
 #
-# The server needs its own certificate and private key. It does not ask clients for a certificate.
-# The "generate_certificates.sh" script next to this example creates a self-signed set:
+# The server needs its own certificate and private key. The "generate_certificates.sh" script next
+# to this example creates a self-signed pair:
 #
 #     ./generate_certificates.sh
 #     python lt_tls_server.py --cert secrets/server.crt --key secrets/server.key
+#
+# The channel is encrypted, but neither side is authenticated: the client does not verify the
+# server certificate, and the server asks for no client certificate.
 #
 # Connect to the running server with "lt_tls_client.py" from another terminal.
 #
@@ -22,8 +24,6 @@ import time
 
 import opendaq as daq
 
-# The LT streaming server serves both the plaintext and the TLS channel. Which of the two are
-# actually opened is decided by the EnablePlainTransport / EnableTlsTransport properties.
 SERVER_TYPE_ID = 'OpenDAQLTStreaming'
 DEFAULT_TLS_PORT = 7415
 
@@ -34,7 +34,7 @@ DEVICE_SERIAL_NUMBER = 'lt-tls-01'
 
 def parse_arguments():
     parser = argparse.ArgumentParser(
-        description='openDAQ LT streaming server serving the TLS channel only.')
+        description='openDAQ LT streaming server serving the wss (TLS) transport option only.')
     parser.add_argument('--cert', required=True, metavar='PATH',
                         help='server certificate in PEM format')
     parser.add_argument('--key', required=True, metavar='PATH',
@@ -81,15 +81,15 @@ def create_instance():
 def create_server_config(instance, args):
     if SERVER_TYPE_ID not in instance.available_server_types:
         raise RuntimeError(f'The "{SERVER_TYPE_ID}" server type is not available. '
-                           'The LT streaming server module is either missing or too old to '
-                           'support the TLS channel.')
+                           'The LT streaming server module is missing.')
 
     server_type = daq.IServerType.cast_from(instance.available_server_types[SERVER_TYPE_ID])
     config = server_type.create_default_config()
+    if not config.has_property('EnableTlsTransport'):
+        raise RuntimeError('The LT streaming server module was built without the TLS transport.')
 
-    # Serve the TLS channel only. The plaintext streaming port stays closed, and so must the
-    # control port: the module rejects a configuration that enables the control port without the
-    # plaintext streaming port.
+    # Serve the TLS transport only. The control port must close with the plaintext one: the module
+    # rejects a configuration that enables the control port without the plaintext transport.
     config.set_property_value('EnableTlsTransport', True)
     config.set_property_value('EnablePlainTransport', False)
     config.set_property_value('EnableControlPort', False)
@@ -105,8 +105,8 @@ def print_summary(instance, config):
     print('LT streaming server started')
     print(f'  device:            {instance.root_device.name}')
     port = config.get_property_value('TlsWebsocketStreamingPort')
-    print(f'  TLS channel:       daq.lt:// over "wss" on port {port}')
-    print('  plaintext channel: disabled')
+    print(f'  wss option:        daq.lt:// on port {port}')
+    print('  ws option:         disabled')
     print(f'  certificate:       {config.get_property_value("TlsCertificatePath")}')
     print(f'  private key:       {config.get_property_value("TlsPrivateKeyPath")}')
     print(f'  signals served:    {len(instance.root_device.signals_recursive)}')
@@ -118,8 +118,7 @@ def main():
 
     instance = create_instance()
     server_config = create_server_config(instance, args)
-    # enable_discovery() advertises the server as the "_streaming-lt._tcp" mDNS service at the port of
-    # its first channel, here the TLS one
+    # enable_discovery() announces the wss option as the "_opendaq-lt-wss._tcp" mDNS service
     instance.add_server(SERVER_TYPE_ID, server_config).enable_discovery()
 
     print_summary(instance, server_config)

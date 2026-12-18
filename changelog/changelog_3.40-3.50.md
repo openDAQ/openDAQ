@@ -26,7 +26,8 @@ Adds one typed config for adding a device or a streaming connection (`IAddDevice
 
 - [#1311](https://github.com/openDAQ/openDAQ/pull/1311) Add the `ScanOnAdd` option. Turning it off makes `addDevice` faster by skipping the network scan, which suits applications that already know the address of the device. It is set in the add config for one device, or with `ModuleManager.ScanOnAdd` for the whole instance.
 - [#1372](https://github.com/openDAQ/openDAQ/pull/1372) Added IPv6 ping and removed root privilages for connection wherever possible. Devices that are reachable only over IPv6 get a working connection string.
-- [#1251](https://github.com/openDAQ/openDAQ/pull/1251), [#1278](https://github.com/openDAQ/openDAQ/pull/1278) Add TLS encryption to LT streaming, with mutual authentication by default. The server offers the encrypted `daq.lts://` channel next to the plain one when `EnableTlsStreamingPort` is set.
+- [#1251](https://github.com/openDAQ/openDAQ/pull/1251), [#1278](https://github.com/openDAQ/openDAQ/pull/1278) Add TLS encryption to LT streaming as its `wss` transport option, next to the plain `ws`. The server offers it when `EnableTlsTransport` is set, and a client selects it with the `wss` transport option. The channel encrypts but does not authenticate either side.
+- [#PR_NUMBER](https://github.com/openDAQ/openDAQ/pull/PR_NUMBER) LT devices are discovered with their transport options, as native devices are since #1422. The LT server announces an mDNS service per transport option, `_opendaq-lt-ws._tcp` and `_opendaq-lt-wss._tcp`, and still announces the legacy `_streaming-lt._tcp` for older clients.
 - [#1262](https://github.com/openDAQ/openDAQ/pull/1262) Server capabilities can group protocols that are variants of one another, such as the plain and TLS transports of one protocol, and state a security level for each.
 
 ### Signals and readers

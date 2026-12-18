@@ -305,7 +305,9 @@ TEST_P(WebsocketModulesChannelTest, DiscoveringServer)
             {
                 continue;
             }
-            if (capability.getProtocolName() == "OpenDAQLTStreaming")
+            // Without manufacturer and serial number each announced service is a device of its own
+            if (capability.getProtocolName() == "OpenDAQLTStreaming" &&
+                (!secure() || capability.getAvailableTransportOptions().hasKey("wss")))
             {
                 device = client.addDevice(capability.getConnectionString(), deviceConfig(client));
                 return;
@@ -445,8 +447,8 @@ TEST_P(WebsocketModulesChannelTest, TestDiscoveryReachability)
 }
 
 #ifdef OPENDAQ_ENABLE_WEBSOCKET_STREAMING_WITH_TLS
-// A server with the TLS channel enabled keeps serving the plaintext one. It announces one _streaming-lt._tcp
-// service at the port of its first option, the plaintext one, and the client selects the TLS channel by its config
+// A server with both channels announces _opendaq-lt-ws, _opendaq-lt-wss and the legacy _streaming-lt. The client
+// joins them by the manufacturer and serial number into one capability with a transport option per channel.
 TEST_F(WebsocketModulesTest, DiscoveringBothChannels)
 {
     const std::string path = "/test/streaming_lt/discovery/both_channels/";
@@ -476,25 +478,23 @@ TEST_F(WebsocketModulesTest, DiscoveringBothChannels)
     DeviceInfoPtr discovered;
     for (const auto& deviceInfo : client.getAvailableDevices())
     {
-        for (const auto& capability : deviceInfo.getServerCapabilities())
-        {
-            if (test_helpers::isSufix(capability.getConnectionString(), path))
-            {
-                discovered = deviceInfo;
-                break;
-            }
-        }
-        if (discovered.assigned())
-            break;
+        if (deviceInfo.getConnectionString() == "daq://TestManufacturer_TestSerialNumberBothChannels")
+            discovered = deviceInfo;
     }
     ASSERT_TRUE(discovered.assigned()) << "Device not found";
 
-    ASSERT_TRUE(discovered.hasServerCapability(test_helpers::lt_tls::ProtocolId));
-
+    ASSERT_EQ(discovered.getServerCapabilities().getCount(), 1u);
     const auto cap = discovered.getServerCapability(test_helpers::lt_tls::ProtocolId);
     ASSERT_EQ(cap.getProtocolType(), ProtocolType::Streaming);
     ASSERT_EQ(cap.getPrefix(), "daq.lt");
     ASSERT_EQ(cap.getPort(), test_helpers::lt_tls::PlainPort);
+    ASSERT_TRUE(test_helpers::isSufix(cap.getConnectionString(), path));
+
+    const auto options = cap.getAvailableTransportOptions();
+    ASSERT_EQ(options.getKeyList(), List<IString>("ws", test_helpers::lt_tls::WssOption));
+    ASSERT_EQ(options.get("ws").getPort(), test_helpers::lt_tls::PlainPort);
+    ASSERT_EQ(options.get(test_helpers::lt_tls::WssOption).getPort(), test_helpers::lt_tls::TlsPort);
+    ASSERT_EQ(options.get(test_helpers::lt_tls::WssOption).getSecurityMode(), SecurityMode::Encrypted);
 
     auto device = client.addDevice(cap.getConnectionString(), test_helpers::lt_tls::secureDeviceConfig(client));
     const auto connectionInfo = device.getInfo().getConfigurationConnectionInfo();

@@ -2,15 +2,19 @@
 #include <opendaq/add_device_config_legacy.h>
 #include <opendaq/add_device_config_private_ptr.h>
 #include <opendaq/add_component_config_factory.h>
+#include <opendaq/streaming_type_utils.h>
 #include <opendaq/component_type_builder_factory.h>
 #include <opendaq/authentication_method_factory.h>
 #include <opendaq/logger_factory.h>
 #include <opendaq/device_info_factory.h>
 #include <opendaq/device_info_internal_ptr.h>
+#include <coreobjects/property_object_internal_ptr.h>
 #include <opendaq/logger_sink_last_message_private_ptr.h>
 #include <coreobjects/property_object_factory.h>
 #include <coreobjects/property_factory.h>
 #include <coretypes/json_serializer_factory.h>
+#include <coretypes/json_deserializer_factory.h>
+#include <coretypes/updatable_ptr.h>
 #include <vector>
 
 BEGIN_NAMESPACE_OPENDAQ
@@ -205,6 +209,9 @@ TEST_P(AddDeviceConfigLegacyIdentityTest, NewToOldToNew)
     {
         options.setStreamingType(param.selected.empty() ? nullptr : String(param.selected));
         options.setStreamingTopology(param.mode);
+        options.setNestedStreamingReuse(NestedStreamingReuse::SettingsAndAuthentication);
+        // A selected type becomes the only prioritized protocol, which allows no fallback
+        options.setNestedStreamingFallback(param.selected.empty());
         options.getAvailableStreamingConfigs().get(LtId).getTypeConfig().setPropertyValue("Port", param.port);
     }
 
@@ -231,11 +238,25 @@ TEST_F(AddDeviceConfigLegacyTest, AutoPrioritizesListedTypes)
                                                                {NativeId, createStreamingType(NativeId)},
                                                                {"linked", createLinkedStreamingType("linked")}});
     const auto config = AddDeviceConfig(createDeviceType(), streamingTypes, True);
+    config.getStreamingOptions().setStreamingType("Auto");
 
     const auto general = section(toLegacyAddDeviceConfig(config), "General");
     ASSERT_EQ(general.getPropertyValue("PrioritizedStreamingProtocols"), toList({"linked", NativeId, OtherId, LtId}));
     ASSERT_EQ(general.getPropertyValue("AutomaticallyConnectStreaming"), True);
     ASSERT_EQ(general.getPropertyValue("AllowedStreamingProtocols"), toList({}));
+}
+
+TEST_F(AddDeviceConfigLegacyTest, InheritGivesTheLinkedTypeTheDeviceConfig)
+{
+    const auto streamingTypes =
+        Dict<IString, IStreamingType>({{NativeId, createStreamingType(NativeId)}, {"linked", createLinkedStreamingType("linked")}});
+    const auto config = AddDeviceConfig(createDeviceType(), streamingTypes, True);
+    ASSERT_EQ(config.getStreamingOptions().getStreamingType(), "Inherit");
+    config.getTypeConfig().setPropertyValue("Port", 1);
+
+    const auto legacyConfig = toLegacyAddDeviceConfig(config);
+    ASSERT_EQ(section(legacyConfig, "General").getPropertyValue("PrioritizedStreamingProtocols"), toList({"linked", NativeId, LtId}));
+    ASSERT_EQ(section(section(legacyConfig, "Streaming"), "linked").getPropertyValue("Port"), 1);
 }
 
 TEST_F(AddDeviceConfigLegacyTest, AutoComesBackAsTheFirstPrioritizedType)
@@ -244,7 +265,7 @@ TEST_F(AddDeviceConfigLegacyTest, AutoComesBackAsTheFirstPrioritizedType)
                                                                {NativeId, createStreamingType(NativeId)},
                                                                {"linked", createLinkedStreamingType("linked")}});
     const auto config = AddDeviceConfig(createDeviceType(), streamingTypes, True);
-    ASSERT_EQ(config.getStreamingOptions().getStreamingType(), "Auto");
+    config.getStreamingOptions().setStreamingType("Auto");
 
     const auto roundTrip =
         fromLegacyAddDeviceConfig(toLegacyAddDeviceConfig(config), createDeviceType(), streamingTypes, True, loggerComponent);
@@ -274,6 +295,17 @@ TEST_F(AddDeviceConfigLegacyTest, OldToNewToOldIsStableAfterOnePass)
     const auto twice = toLegacyAddDeviceConfig(fromLegacy(once));
 
     ASSERT_EQ(serialize(twice), serialize(once));
+}
+
+TEST_F(AddDeviceConfigLegacyTest, NestedFallbackNeedsMoreThanOneAllowedProtocol)
+{
+    const auto legacy = createLegacyConfig();
+    const auto general = section(legacy, "General");
+    general.setPropertyValue("PrioritizedStreamingProtocols", List<IString>(NativeId, LtId));
+    ASSERT_TRUE(fromLegacy(legacy).getStreamingOptions().getNestedStreamingFallback());
+
+    general.setPropertyValue("AllowedStreamingProtocols", List<IString>(NativeId));
+    ASSERT_FALSE(fromLegacy(legacy).getStreamingOptions().getNestedStreamingFallback());
 }
 
 struct StreamingCase
@@ -840,6 +872,106 @@ TEST_F(AddDeviceConfigLegacyTest, BindKeepsCredPropsOfTypesWithoutModernAuth)
     const auto boundStreamingTypeConfig = bound.getStreamingOptions().getStreamingConfig().getTypeConfig();
     ASSERT_EQ(boundStreamingTypeConfig.getPropertyValue("Username"), "streaminguser");
     ASSERT_EQ(boundStreamingTypeConfig.getPropertyValue("Password"), "streamingpw");
+}
+
+static AddDeviceConfigPtr createLegacyFormConfig(const DeviceTypePtr& deviceType, const DictPtr<IString, IStreamingType>& streamingTypes)
+{
+    return AddDeviceConfig(deviceType, streamingTypes, True, nullptr, True);
+}
+
+TEST_F(AddDeviceConfigLegacyTest, LegacyConfigHasNoNestedStreamingSettings)
+{
+    const auto config = createLegacyFormConfig(createDeviceType(), streamingTypes);
+    ASSERT_EQ(config.getSettingsVersion(), 1);
+    ASSERT_EQ(createConfig().getSettingsVersion(), 2);
+    ASSERT_EQ(config.asPtr<IPropertyObjectInternal>().clone().asPtr<IAddDeviceConfig>().getSettingsVersion(), 1);
+    const auto options = config.getStreamingOptions();
+
+    ASSERT_FALSE(options.hasProperty("NestedStreamingReuse"));
+    ASSERT_FALSE(options.hasProperty("NestedStreamingFallback"));
+    ASSERT_EQ(options.getAvailableStreamingConfigs().getCount(), streamingTypes.getCount());
+}
+
+TEST_F(AddDeviceConfigLegacyTest, UnlistedEnumValuesAreNotSupported)
+{
+    const auto config = createConfig();
+    const auto options = config.getStreamingOptions();
+
+    ASSERT_THROW(config.setPrimaryAddressType(static_cast<AddressType>(99)), NotSupportedException);
+    ASSERT_THROW(options.setStreamingTopology(static_cast<StreamingTopology>(99)), NotSupportedException);
+    ASSERT_THROW(options.setNestedStreamingReuse(static_cast<NestedStreamingReuse>(99)), NotSupportedException);
+    ASSERT_EQ(options.getStreamingTopology(), StreamingTopology::MinConnections);
+
+    const auto legacyOptions = createLegacyFormConfig(createDeviceType(), streamingTypes).getStreamingOptions();
+    ASSERT_THROW(legacyOptions.setNestedStreamingReuse(static_cast<NestedStreamingReuse>(99)), NotSupportedException);
+}
+
+TEST_F(AddDeviceConfigLegacyTest, LegacyConfigReportsEnforcedNestedStreamingSettings)
+{
+    const auto options = createLegacyFormConfig(createDeviceType(), streamingTypes).getStreamingOptions();
+
+    ASSERT_EQ(options.getNestedStreamingReuse(), NestedStreamingReuse::SettingsAndAuthentication);
+    ASSERT_NO_THROW(options.setNestedStreamingReuse(NestedStreamingReuse::SettingsAndAuthentication));
+    ASSERT_THROW(options.setNestedStreamingReuse(NestedStreamingReuse::Defaults), NotSupportedException);
+
+    options.setStreamingType(streaming_selection::Auto);
+    ASSERT_TRUE(options.getNestedStreamingFallback());
+    ASSERT_THROW(options.setNestedStreamingFallback(False), NotSupportedException);
+
+    options.setStreamingType(NativeId);
+    ASSERT_FALSE(options.getNestedStreamingFallback());
+    ASSERT_NO_THROW(options.setNestedStreamingFallback(False));
+    ASSERT_THROW(options.setNestedStreamingFallback(True), NotSupportedException);
+}
+
+TEST_F(AddDeviceConfigLegacyTest, LegacyConfigIgnoresSavedNestedStreamingSettings)
+{
+    const auto saved = createConfig();
+    saved.getStreamingOptions().setNestedStreamingReuse(NestedStreamingReuse::Defaults);
+    saved.getStreamingOptions().setStreamingTopology(StreamingTopology::MinHops);
+    const auto serializer = JsonSerializer();
+    saved.asPtr<IUpdatable>().serializeForUpdate(serializer);
+
+    const auto config = createLegacyFormConfig(createDeviceType(), streamingTypes);
+    const auto update = [&](const SerializedObjectPtr& obj) { config.asPtr<IUpdatable>().update(obj, nullptr); };
+    JsonDeserializer().callCustomProc(update, serializer.getOutput());
+
+    ASSERT_EQ(config.getStreamingOptions().getStreamingTopology(), StreamingTopology::MinHops);
+    ASSERT_FALSE(config.getStreamingOptions().hasProperty("NestedStreamingReuse"));
+}
+
+TEST_F(AddDeviceConfigLegacyTest, LegacyConfigOffersOnlyUserNamePassword)
+{
+    const auto authenticationConfig = createLegacyFormConfig(createAuthenticatedDeviceType(), nullptr).getAuthenticationConfig();
+    ASSERT_EQ(authenticationConfig.getAvailableAuthenticationMethods().getKeyList(), List<IString>(StandardUserNamePasswordId));
+
+    auto withoutPassword = PropertyObject();
+    withoutPassword.addProperty(StringProperty("Username", ""));
+    const auto withoutPasswordType =
+        DeviceTypeBuilder().setId("dev").setName("dev").setConnectionStringPrefix("dev").setDefaultConfig(withoutPassword).build();
+    ASSERT_FALSE(createLegacyFormConfig(withoutPasswordType, nullptr).getAuthenticationConfig().assigned());
+}
+
+TEST_F(AddDeviceConfigLegacyTest, LegacyConfigCarriesCredentialsInLegacyForm)
+{
+    const auto legacy = createLegacyConfig();
+    auto withoutCredential = PropertyObject();
+    withoutCredential.addProperty(IntProperty("Port", 7000));
+    section(legacy, "Streaming").addProperty(ObjectProperty("plain", withoutCredential));
+    const auto types = getLegacyStreamingTypes(legacy, List<IServerCapability>());
+    ASSERT_FALSE(types.get("plain").createAuthenticationConfig().assigned());
+
+    const auto config = createLegacyFormConfig(createDeviceType(), types);
+    config.getAuthenticationConfig().setSuppliedCredential(credential("user", "pw"));
+    const auto streamingConfig = config.getStreamingOptions().getAvailableStreamingConfigs().get(NativeId);
+    assertCredential(config.getAuthenticationConfig(), credential("user", "pw"));
+    streamingConfig.getAuthenticationConfig().setSuppliedCredential(credential("streaminguser", "streamingpw"));
+
+    const auto translated = toLegacyAddDeviceConfig(config);
+    ASSERT_EQ(typeSection(translated, "Device", "dev").getPropertyValue("Username"), "user");
+    ASSERT_EQ(typeSection(translated, "Device", "dev").getPropertyValue("Password"), "pw");
+    ASSERT_EQ(typeSection(translated, "Streaming", NativeId).getPropertyValue("Username"), "streaminguser");
+    ASSERT_EQ(typeSection(translated, "Streaming", NativeId).getPropertyValue("Password"), "streamingpw");
 }
 
 END_NAMESPACE_OPENDAQ

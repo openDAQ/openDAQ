@@ -163,7 +163,7 @@ protected:
     // Sets the device type the serialized info carries; an info from a peer that writes none keeps no type.
     static void DeserializeDeviceType(const SerializedObjectPtr& serialized, const PropertyObjectPtr& info);
     ErrCode serializePropertyValue(const StringPtr& name, const ObjectPtr<IBaseObject>& value, ISerializer* serializer, bool forUpdate) override;
-    ErrCode serializeProperty(const PropertyPtr& property, ISerializer* serializer) override;
+    Int getMinSerializerVersion(const StringPtr& propertyName) override;
 
     std::set<std::string> changeableDefaultPropertyNames;
     DeviceTypePtr deviceType;
@@ -1088,29 +1088,15 @@ ErrCode DeviceInfoConfigImpl<TInterface, Interfaces...>::serializePropertyValue(
     if (getOwnerOfProperty(name).assigned())
         return OPENDAQ_IGNORED;
 
-    Int version;
-    ErrCode err = serializer->getVersion(&version);
-    OPENDAQ_RETURN_IF_FAILED(err);
-
-    // skip object-type property which cannot be properly handled by older version
-    if (name == "activeClientConnections" && version < 3)
-        return OPENDAQ_IGNORED;
     return Super::serializePropertyValue(name, value, serializer, forUpdate);
 }
 
 template <typename TInterface, typename ... Interfaces>
-ErrCode DeviceInfoConfigImpl<TInterface, Interfaces...>::serializeProperty(const PropertyPtr& property, ISerializer* serializer)
+Int DeviceInfoConfigImpl<TInterface, Interfaces...>::getMinSerializerVersion(const StringPtr& propertyName)
 {
-    Int version;
-    ErrCode err = serializer->getVersion(&version);
-    OPENDAQ_RETURN_IF_FAILED(err);
-
-    const auto name = property.getName();
-
-    // skip object-type property which cannot be properly handled by older version
-    if (name == "activeClientConnections" && version < 3)
-        return OPENDAQ_IGNORED;
-    return Super::serializeProperty(property, serializer);
+    if (propertyName == "activeClientConnections")
+        return 3;
+    return Super::getMinSerializerVersion(propertyName);
 }
 
 template <typename TInterface, typename ... Interfaces>

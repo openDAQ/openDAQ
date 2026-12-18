@@ -736,6 +736,9 @@ ErrCode ModuleManagerImpl::getAvailableDevices(IList** availableDevices)
                     for (const auto & capability : deviceInfo.getServerCapabilities())
                         if (!value.hasServerCapability(capability.getProtocolId()))
                             valueInternal.addServerCapability(capability);
+                    // A device stays visible when any module reports it visible
+                    if (!deviceInfo.hasProperty("hidden") || !deviceInfo.getPropertyValue("hidden"))
+                        value.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue("hidden", False);
                 }
                 else
                 {
@@ -1101,9 +1104,25 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     const auto paramsBuilder = CreateConnectionParams(connectionStringPtr, deviceType, deviceTypeConfig, transportOption)
                                    .setPortExplicit(IsPortExplicit(addDeviceConfig.getTransportConfig()));
 
+    // With Inherit, the linked streaming connects with the settings of the device
+    const AddStreamingConfigPtr inheritedConfig =
+        isInheritSelected(addDeviceConfig) ? getSelectedStreamingConfig(addDeviceConfig) : nullptr;
+    if (inheritedConfig.assigned())
+    {
+        applyStreamingSettings(inheritedConfig, deviceTypeConfig, transportOption, authenticationConfig);
+        const AddTransportConfigPtr inheritedTransportConfig = inheritedConfig.getTransportConfig();
+        if (inheritedTransportConfig.assigned() && IsPortExplicit(addDeviceConfig.getTransportConfig()))
+            inheritedTransportConfig.setPort(addDeviceConfig.getTransportConfig().getPort());
+    }
+
     const DevicePtr device = connectDevice(paramsBuilder, parent, deviceType, authenticationConfig, deviceCredentials);
     if (device.assigned())
     {
+        // The inherited streaming logs in with the credentials of the device
+        const LoginParametersPtr loginParameters = paramsBuilder.build().getLoginParameters();
+        if (inheritedConfig.assigned() && loginParameters.assigned())
+            streamingCredentials = loginParameters.getCredentials();
+
         onCompleteCapabilities(device, discoveredDeviceInfo);
         if (const auto& componentPrivate = device.asPtrOrNull<IComponentPrivate>(true); componentPrivate.assigned())
             componentPrivate.setComponentConfig(addDeviceConfig);
@@ -1615,7 +1634,7 @@ ErrCode ModuleManagerImpl::createAddDeviceConfig(IAddDeviceConfig** config,
                                                  IDeviceInfo* info,
                                                  IString* prefix,
                                                  IDevice* parent,
-                                                 IDict* streamingTypes)
+                                                 IPropertyObject* legacyConfig)
 {
     OPENDAQ_PARAM_NOT_NULL(config);
     OPENDAQ_PARAM_NOT_NULL(info);
@@ -1627,12 +1646,21 @@ ErrCode ModuleManagerImpl::createAddDeviceConfig(IAddDeviceConfig** config,
 
         DictPtr<IString, IDeviceType> deviceTypes;
         checkErrorInfo((parent != nullptr) ? parent->getAvailableDeviceTypes(&deviceTypes) : getAvailableDeviceTypes(&deviceTypes));
-        DictPtr<IString, IStreamingType> candidateTypes = streamingTypes;
-        if (!candidateTypes.assigned())
-            checkErrorInfo(getAvailableStreamingTypes(&candidateTypes));
-
         const auto deviceType = chooseDeviceType(infoPtr, prefixPtr, deviceTypes);
-        *config = createAddDeviceConfigForType(deviceType, infoPtr, candidateTypes).detach();
+
+        if (legacyConfig == nullptr)
+        {
+            DictPtr<IString, IStreamingType> streamingTypes;
+            checkErrorInfo(getAvailableStreamingTypes(&streamingTypes));
+            *config = createAddDeviceConfigForType(deviceType, infoPtr, streamingTypes).detach();
+            return;
+        }
+
+        const auto legacyConfigPtr = PropertyObjectPtr::Borrow(legacyConfig);
+        const auto legacyTypes = getLegacyStreamingTypes(legacyConfigPtr, infoPtr.getServerCapabilities());
+        const auto streamingTypes = getListableStreamingTypes(legacyTypes, loggerComponent);
+        const Bool legacyScanOnAdd = getLegacyScanOnAdd(legacyConfigPtr, scanOnAdd);
+        *config = AddDeviceConfig(deviceType, streamingTypes, legacyScanOnAdd, infoPtr, True).detach();
     });
 }
 

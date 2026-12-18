@@ -172,6 +172,23 @@ TEST_F(PacketStreamingTest, DataPacket)
     ASSERT_TRUE(client.areReferencesCleared());
 }
 
+TEST_F(PacketStreamingTest, RemoveSignalForgetsDescriptor)
+{
+    const auto valueDescriptor = DataDescriptorBuilder().setSampleType(SampleType::Float32).build();
+    server.addDaqPacket(1, DataDescriptorChangedEventPacket(valueDescriptor, nullptr));
+    server.addDaqPacket(2, DataDescriptorChangedEventPacket(valueDescriptor, nullptr));
+
+    server.removeSignal(1);
+
+    ASSERT_THROW(server.addDaqPacket(1, DataPacket(valueDescriptor, 1, 0)), PacketStreamingException);
+    ASSERT_NO_THROW(server.addDaqPacket(2, DataPacket(valueDescriptor, 1, 0)));
+}
+
+TEST_F(PacketStreamingTest, RemoveUnknownSignal)
+{
+    ASSERT_NO_THROW(server.removeSignal(1));
+}
+
 TEST_F(PacketStreamingTest, StringDataPacket)
 {
     constexpr uint32_t signalId = 1;

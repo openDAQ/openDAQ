@@ -18,6 +18,7 @@
 #include <opendaq/module_manager_utils_ptr.h>
 #include <opendaq/add_streaming_options_ptr.h>
 #include <opendaq/authentication_method_factory.h>
+#include <opendaq/add_device_config_legacy.h>
 #include <opendaq/streaming_type_utils.h>
 #include <opendaq/device_info_internal_ptr.h>
 #include <opendaq/device_impl.h>
@@ -538,6 +539,43 @@ TEST_F(ModuleManagerTest, ParallelDeviceCreationFailure)
 //    StringPtr message;
 //    errorInfo->getMessage(&message);
 //    ASSERT_TRUE(message.toStdString().find("abc123") != std::string::npos);
+}
+
+// Reports the same device as other instances, through a protocol of its own and hidden or not, as two discovery modules can.
+class GroupedDeviceModule : public MockModuleImpl
+{
+public:
+    GroupedDeviceModule(std::string protocolId, bool hidden)
+        : protocolId(std::move(protocolId))
+        , hidden(hidden)
+    {
+    }
+
+    daq::ErrCode INTERFACE_FUNC getAvailableDevices(daq::IList** availableDevices) override
+    {
+        auto info = DeviceInfo("daq" + protocolId + "://dev");
+        info.setManufacturer("openDAQ");
+        info.setSerialNumber("grouped");
+        info.setPropertyValue("hidden", hidden);
+        info.asPtr<IDeviceInfoInternal>().addServerCapability(ServerCapability(protocolId, protocolId, ProtocolType::Configuration));
+        *availableDevices = List<IDeviceInfo>(info).detach();
+        return OPENDAQ_SUCCESS;
+    }
+
+private:
+    std::string protocolId;
+    bool hidden;
+};
+
+// A device that the first module reports as hidden stays available when the second module reports it as visible
+TEST_F(ModuleManagerTest, GroupedDeviceIsVisibleWhenOneModuleReportsItVisible)
+{
+    auto manager = ModuleManager("[[none]]");
+    const auto context = Context(nullptr, Logger(), nullptr, manager, nullptr);
+    manager.addModule(createWithImplementation<IModule, GroupedDeviceModule>("first", true));
+    manager.addModule(createWithImplementation<IModule, GroupedDeviceModule>("second", false));
+
+    ASSERT_EQ(manager.asPtr<IModuleManagerUtils>().getAvailableDevices().getCount(), 1u);
 }
 
 class TypesTestModule : public MockModuleImpl
@@ -1319,7 +1357,7 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceResolvesSmartForConfigType)
     daqClearErrorInfo();
 }
 
-TEST_F(ModuleManagerAddConfigTest, CreateDeviceStoresAuto)
+TEST_F(ModuleManagerAddConfigTest, CreateDeviceStoresTheSelection)
 {
     module->returnDevices = true;
 
@@ -1331,13 +1369,32 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceStoresAuto)
         return device.asPtr<IComponentPrivate>(true).getComponentConfig().asPtr<IAddDeviceConfig>();
     };
 
-    ASSERT_EQ(storedConfig().getStreamingOptions().getStreamingType(), streaming_selection::Auto);
+    ASSERT_EQ(storedConfig().getStreamingOptions().getStreamingType(), streaming_selection::Inherit);
 
     const AddDeviceConfigPtr config = utils.createAddDeviceConfig(deviceInfo("x://discovered", {{"mockdev", cfg}, {"free", streaming}}));
     ASSERT_EQ(config.getStreamingOptions().getStreamingType(), streaming_selection::Auto);
     const auto stored = storedConfig(config);
     ASSERT_EQ(stored.getStreamingOptions().getStreamingType(), streaming_selection::Auto);
     ASSERT_TRUE(listed(stored).empty());
+}
+
+TEST_F(ModuleManagerAddConfigTest, CreateAddDeviceConfigFromLegacyConfig)
+{
+    auto streamingSection = PropertyObject();
+    streamingSection.addProperty(ObjectProperty("legacy_streaming", streamingConfig()));
+    auto legacyConfig = PropertyObject();
+    legacyConfig.addProperty(ObjectProperty("Device", PropertyObject()));
+    legacyConfig.addProperty(ObjectProperty("Streaming", streamingSection));
+    legacyConfig.addProperty(ObjectProperty("General", createLegacyGeneralConfig(False)));
+
+    const ModuleManagerUtilsPtr utils = manager;
+    const auto config = utils.createAddDeviceConfig(deviceInfo("mockdev://dev"), nullptr, nullptr, legacyConfig);
+
+    ASSERT_FALSE(config.getScanOnAdd());
+    const auto options = config.getStreamingOptions();
+    ASSERT_EQ(options.getAvailableStreamingConfigs().getKeyList(), List<IString>("legacy_streaming"));
+    ASSERT_FALSE(options.hasProperty("NestedStreamingReuse"));
+    ASSERT_TRUE(utils.createAddDeviceConfig(deviceInfo("mockdev://dev")).getStreamingOptions().hasProperty("NestedStreamingReuse"));
 }
 
 TEST_F(ModuleManagerAddConfigTest, CreateDeviceSuppliesCredentialsOfConnectionString)
@@ -1519,13 +1576,14 @@ TEST_F(ModuleManagerAddConfigTest, CreateDeviceIgnoresCapabilitiesOfUndiscovered
     ASSERT_EQ(module->lastTransportOption.getId(), "ws-tls");
     ASSERT_EQ(module->lastTransportOption.getPort(), 7421);
 
+    // The option a config was created with stays at the port it was advertised at
     utils.createDevice("", parent, create(deviceInfo("tlsdev://y:8421", {{"tlsdev", cfg, "", advertised}})));
     ASSERT_EQ(module->lastTransportOption.getId(), "ws-tls");
-    ASSERT_EQ(module->lastTransportOption.getPort(), 7421);
+    ASSERT_EQ(module->lastTransportOption.getPort(), 8421);
 
     const auto onlyOtherOption = TransportOptionsById({TestTransportOption("ws-tls", 8421)});
     utils.createDevice("", parent, create(deviceInfo("tlsdev://y:8421", {{"tlsdev", cfg, "", onlyOtherOption}})));
-    ASSERT_EQ(module->lastTransportOption.getId(), "plain");
+    ASSERT_EQ(module->lastTransportOption.getId(), "ws-tls");
     ASSERT_EQ(module->lastTransportOption.getPort(), 8421);
 }
 

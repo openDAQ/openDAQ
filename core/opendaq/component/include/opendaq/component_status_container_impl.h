@@ -120,6 +120,7 @@ public:
     ErrCode INTERFACE_FUNC addStatusWithMessage(IString* name, IEnumeration* initialValue, IString* message) override;
     ErrCode INTERFACE_FUNC setStatus(IString* name, IEnumeration* value) override;
     ErrCode INTERFACE_FUNC setStatusWithMessage(IString* name, IEnumeration* value, IString* message) override;
+    ErrCode INTERFACE_FUNC removeStatus(IString* name) override;
 
     // ISerializable
     ErrCode INTERFACE_FUNC serialize(ISerializer* serializer) override;
@@ -154,21 +155,31 @@ inline ErrCode ComponentStatusContainerImpl::addStatusWithMessage(IString* name,
     if (nameObj == "")
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDPARAMETER);
 
-    std::scoped_lock lock(sync);
-
-    if (statuses.hasKey(name))
-        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_ALREADYEXISTS);
-
-    auto errCode = statuses->set(name, initialValue);
-    OPENDAQ_RETURN_IF_FAILED(errCode);
-
-    errCode = messages->set(name, message);
-    if (OPENDAQ_FAILED(errCode))
     {
-        // Rollback
-        statuses.remove(name);
-        // Return error
-        return DAQ_EXTEND_ERROR_INFO(errCode);
+        std::scoped_lock lock(sync);
+
+        if (statuses.hasKey(name))
+            return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_ALREADYEXISTS);
+
+        auto errCode = statuses->set(name, initialValue);
+        OPENDAQ_RETURN_IF_FAILED(errCode);
+
+        errCode = messages->set(name, message);
+        if (OPENDAQ_FAILED(errCode))
+        {
+            // Rollback
+            statuses.remove(name);
+            // Return error
+            return DAQ_EXTEND_ERROR_INFO(errCode);
+        }
+    }
+
+    if (triggerCoreEvent.assigned())
+    {
+        const CoreEventArgsPtr args = createWithImplementation<ICoreEventArgs, CoreEventArgsImpl>(
+            CoreEventId::StatusAdded,
+            Dict<IString, IBaseObject>({{"StatusName", name}, {"StatusValue", initialValue}, {"Message", message}}));
+        triggerCoreEvent(args);
     }
 
     return OPENDAQ_SUCCESS;
@@ -237,6 +248,30 @@ inline ErrCode ComponentStatusContainerImpl::setStatusWithMessage(IString* name,
     {
         const CoreEventArgsPtr args = createWithImplementation<ICoreEventArgs, CoreEventArgsImpl>(
             CoreEventId::StatusChanged, Dict<IString, IBaseObject>({{name, value}, {"Message", message}}));
+        triggerCoreEvent(args);
+    }
+
+    return OPENDAQ_SUCCESS;
+}
+
+inline ErrCode ComponentStatusContainerImpl::removeStatus(IString* name)
+{
+    OPENDAQ_PARAM_NOT_NULL(name);
+
+    {
+        std::scoped_lock lock(sync);
+
+        if (!statuses.hasKey(name))
+            return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTFOUND, "Status \"%s\" not found", StringPtr::Borrow(name).toStdString().c_str());
+
+        statuses.remove(name);
+        messages.remove(name);
+    }
+
+    if (triggerCoreEvent.assigned())
+    {
+        const CoreEventArgsPtr args = createWithImplementation<ICoreEventArgs, CoreEventArgsImpl>(
+            CoreEventId::StatusRemoved, Dict<IString, IBaseObject>({{"StatusName", name}}));
         triggerCoreEvent(args);
     }
 

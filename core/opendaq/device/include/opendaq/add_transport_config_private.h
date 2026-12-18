@@ -43,7 +43,7 @@ DECLARE_OPENDAQ_INTERFACE(IAddTransportConfigPrivate, IBaseObject)
      * @retval OPENDAQ_ERR_INVALIDPARAMETER when a port is given for the type's first option, which has none.
      *
      * The option and port are chosen as `IAddTransportConfig` describes.
-     * An implicit option becomes explicit when the capability advertises it at `addressPort` and that isn't the capability's own port.
+     * With a capability that advertises options, an implicit option becomes explicit and the port is saved.
      * The config has to list all options of the type at the type's ports, or be created with the same capability and address port.
      */
     virtual ErrCode INTERFACE_FUNC resolve(IServerCapability* capability, Int addressPort, ITransportOption** resolved) = 0;

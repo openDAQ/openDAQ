@@ -44,10 +44,6 @@ void defineIStreamingType(pybind11::module_ m, PyDaqIntf<daq::IStreamingType, da
         return daq::StreamingType_Create(getVariantValue<daq::IString*>(id), getVariantValue<daq::IString*>(name), getVariantValue<daq::IString*>(description), getVariantValue<daq::IString*>(prefix), defaultConfig);
     }, py::arg("id"), py::arg("name"), py::arg("description"), py::arg("prefix"), py::arg("default_config"));
 
-    m.def("StreamingTypeWithAuthenticationMethods", [](std::variant<daq::IString*, py::str, daq::IEvalValue*>& id, std::variant<daq::IString*, py::str, daq::IEvalValue*>& name, std::variant<daq::IString*, py::str, daq::IEvalValue*>& description, std::variant<daq::IString*, py::str, daq::IEvalValue*>& prefix, daq::IPropertyObject* defaultConfig, std::variant<daq::IDict*, py::dict>& supportedAuthenticationMethods){
-        return daq::StreamingTypeWithAuthenticationMethods_Create(getVariantValue<daq::IString*>(id), getVariantValue<daq::IString*>(name), getVariantValue<daq::IString*>(description), getVariantValue<daq::IString*>(prefix), defaultConfig, getVariantValue<daq::IDict*>(supportedAuthenticationMethods));
-    }, py::arg("id"), py::arg("name"), py::arg("description"), py::arg("prefix"), py::arg("default_config"), py::arg("supported_authentication_methods"));
-
 
     cls.def_property_readonly("connection_string_prefix",
         [](daq::IStreamingType *object)

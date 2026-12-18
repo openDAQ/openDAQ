@@ -1,513 +1,804 @@
 import tkinter as tk
-from tkinter import ttk
-from dataclasses import dataclass
+from tkinter import ttk, filedialog
+import tkinter.font as tkfont
 
 import opendaq as daq
 
-from .. import utils
+from .. import add_config_helpers as helpers
+from ..add_config_helpers import AUTO_STREAMING, INHERIT_STREAMING
 from ..app_context import AppContext
 from .dialog import Dialog
-from .checkbox_list import CheckboxList
-from .add_device_configuration_view import AddDeviceConfigView
+from .generic_properties_treeview import PropertiesTreeview
+from ..utils import Color
 
-_NO_CONFIG_STR = "-- Streaming only --"
-_DEVICE = "Device"
-_STREAMING = "Streaming"
-_GENERAL = "General"
-_ASP = "AllowedStreamingProtocols"
-_ACS = "AutomaticallyConnectStreaming"
-_PAT = "PrimaryAddressType"
-_DEFAULT_ADDR = "-- Default --"
-_IPV4 = "IPv4"
-_IPV6 = "IPv6"
+NONE_SELECTED = 'None'
+# The widest fixed labels; every card's label column is this wide, so the fields of all cards line up
+ALIGNED_LABELS = ('User name (optional)', 'Allow other streaming')
+CONNECT_ROWS_SHOWN = 3
 
-@dataclass
-class ServerCapabilityInternal:
-    connection_string: str
-    ipv4_connection_string: str
-    ipv6_connection_string: str
+# Plain texts for the core StreamingTopology and NestedStreamingReuse values
+STREAMS_VIA = {'This device': daq.StreamingTopology.MinConnections,
+               'Each device directly': daq.StreamingTopology.MinHops}
+NESTED_REUSE = {'Nothing': daq.NestedStreamingReuse.Defaults,
+                'Settings': daq.NestedStreamingReuse.Settings,
+                'Settings and login': daq.NestedStreamingReuse.SettingsAndAuthentication}
 
-class AddConfigDialog(Dialog):
-    @classmethod
-    def for_discoverable(cls, parent, context: AppContext, parent_device, device_info):
-        """Populate server capabilities and tcp/ip and streaming from device_info."""
-        discoverable = True
-        server_capabilities = {}
+SECURITY_TEXT = {
+    'None': ('Not encrypted', Color.WARNING),
+    'Signed': ('Signed, not encrypted', Color.WARNING),
+    'Encrypted': ('Encrypted', Color.OK),
+}
 
-        # Find TCP/IP and streaming capabilities
-        has_tcp_ip = False
-        has_streaming = False
-        for c in device_info.server_capabilities:
-            capability = ServerCapabilityInternal(c.connection_string, None, None)
 
-            if c.has_property("AddressInfo"):
-                address_info = c.get_property_value("AddressInfo")
-                for p in address_info.visible_properties:
-                    address = p.value
-                    address_type = address.get_property_value("Type")
-                    address_string = address.get_property_value("ConnectionString")
+def toggle_icon(parent, opened, size):
+    toggle = tk.Canvas(parent, width=size, height=size, background=Color.WHITE, highlightthickness=0, cursor='hand2')
+    toggle.create_line(0, size // 2, size, size // 2, fill=Color.DIM, width=2)
+    if not opened:
+        toggle.create_line(size // 2, 0, size // 2, size, fill=Color.DIM, width=2)
+    return toggle
 
-                    if address_type == "IPv4":
-                        capability.ipv4_connection_string = address_string
-                    elif address_type == "IPv6":
-                        capability.ipv6_connection_string = address_string
 
-            server_capabilities[c.protocol_id] = capability
+def text_of(texts, value):
+    return next(t for t, v in texts.items() if v == value)
 
-            if c.get_property_value("ConnectionType") == "TCP/IP":
-                has_tcp_ip = True
-            if c.get_property_value("ProtocolType") in ["Streaming", "ConfigurationAndStreaming"]:
-                has_streaming = True
 
-        daq_connection_string = device_info.connection_string
-        return cls(
-            parent,
-            context,
-            parent_device,
-            discoverable,
-            server_capabilities,
-            daq_connection_string,
-            has_streaming,
-            has_tcp_ip)
+def transports_text(transports, ports=False):
+    return ', '.join(f'{name} {port}' if ports and port else name for name, port in transports.items())
 
-    @classmethod
-    def from_connection_string(cls, parent, context: AppContext, parent_device, connection_string, implied_protocol):
-        """Show user sensible settings based on entered connection string with minimal assumptions."""
-        discoverable = False
-        server_capabilities = {}
-        server_capabilities[implied_protocol] = ServerCapabilityInternal(connection_string, None, None)
 
-        streaming_protocols = []
-        module_manager: daq.IModuleManager = parent_device.context.module_manager
-        for _module in module_manager.modules:
-            # Reporting streaming types is optional: a module may return OPENDAQ_ERR_NOTIMPLEMENTED.
-            # Skip such modules instead of letting one of them break the whole dialog.
-            try:
-                available_streaming_types = _module.available_streaming_types
-            except RuntimeError:
-                continue
-            for streaming in available_streaming_types:
-                streaming_protocols.append(streaming)
+def parse_port(text):
+    port = int((text or '').strip())
+    if not 0 < port < 65536:
+        raise ValueError(text)
+    return port
 
-        if implied_protocol not in streaming_protocols:
-            # When connection string implies non-streaming protocol, the user can select streaming protocols
-            for streaming in streaming_protocols:
-                server_capabilities[streaming] = ServerCapabilityInternal(None, None, None)
-        # else: the only server capability is the streaming protocol implied by the connection string
 
-        # We can't know, must assume true
-        has_streaming = True
-        has_tcp_ip = True
-        return cls(
-            parent,
-            context,
-            parent_device,
-            discoverable,
-            server_capabilities,
-            connection_string,
-            has_streaming,
-            has_tcp_ip)
+def wrap_to_width(label):
+    label.bind('<Configure>', lambda e: label.configure(wraplength=max(1, e.width - 4)), add='+')
 
-    def __init__(
-            self,
-            parent,
-            context: AppContext,
-            parent_device,
-            discoverable,
-            server_capabilities,
-            connection_string,
-            has_streaming,
-            has_tcp_ip):
-        super().__init__(parent, 'Add with config', context)
-        self.context = context
-        self.parent_device = parent_device
 
-        self.discoverable = discoverable
-        self.server_capabilities = server_capabilities
-        self.default_connection_string = connection_string
-        self.has_streaming = has_streaming
-        self.has_tcp_ip = has_tcp_ip
+def elided(text, font, width):
+    if font.measure(text) <= width:
+        return text
+    while text and font.measure(text + '…') > width:
+        text = text[:-1]
+    return text + '…'
 
-        self.geometry('{}x{}'.format(
-            int(1200 * self.context.ui_scaling_factor * self.context.dpi_factor), int(600 * self.context.ui_scaling_factor * self.context.dpi_factor)))
 
-        self.protocol('WM_DELETE_WINDOW', self.cancel)
+MARKED, UNMARKED = '◉', '○'
 
-        # MARK: Layout creation
-        self.rowconfigure(0, weight=1)
-        self.columnconfigure(0, weight=1, uniform='column')
-        self.columnconfigure(1, weight=3, uniform='column')
+CONNECT_COLUMNS = {
+    'mark': ('', 28, False),
+    'type': ('Type', 220, False),
+    'kind': ('Kind', 80, False),
+    'accepts': ('Transports', 140, False),
+    'address': ('Address', 220, True),
+    'reachable': ('Reachable', 80, False),
+}
 
-        left_frame = ttk.Frame(self)
 
-        self.protocol_combobox = self.add_combobox(left_frame, "Configuration protocols:")
-        self.protocol_combobox.bind("<<ComboboxSelected>>", self.handle_device_protocol_select)
-        self.address_combobox = self.add_combobox(left_frame, "Address type:")
-        self.address_combobox.bind("<<ComboboxSelected>>", self.handle_address_type_select)
-        self.streaming_checklist = self.add_checkbox_list(left_frame, "Streaming protocols:")
-        self.streaming_checklist.register_callback(self.handle_checklist_changed)
+class ConnectList(ttk.Frame):
 
-        left_frame.grid(row=0, column=0)
-        left_frame.grid_configure(sticky=tk.NSEW)
+    def __init__(self, parent, rows, current, on_select, columns, dpi_factor=1.0):
+        super().__init__(parent)
+        self.on_select = on_select
+        self.current = current
+        self.tree = ttk.Treeview(self, columns=columns, show='headings', selectmode=tk.BROWSE,
+                                 height=max(1, min(len(rows), CONNECT_ROWS_SHOWN)))
+        for column in columns:
+            heading, width, stretch = CONNECT_COLUMNS[column]
+            self.tree.heading(column, text=heading, anchor=tk.W)
+            self.tree.column(column, width=int(width * dpi_factor), minwidth=int(min(width, 60) * dpi_factor),
+                             stretch=stretch, anchor=tk.CENTER if column == 'mark' else tk.W)
+        self.tree.tag_configure('unreachable', foreground=Color.ERROR)
+        for value, title, kind, accepts, address, reachable in rows:
+            cells = {'mark': UNMARKED, 'type': title, 'kind': kind, 'accepts': accepts, 'address': address,
+                     'reachable': '' if reachable is None else 'yes' if reachable else 'no'}
+            self.tree.insert('', tk.END, iid=value, values=[cells[c] for c in columns],
+                             tags=('unreachable',) if reachable is False else ())
+        self.columns = list(columns)
+        if len(rows) > CONNECT_ROWS_SHOWN:
+            scrollbar = ttk.Scrollbar(self, orient=tk.VERTICAL, command=self.tree.yview)
+            self.tree.configure(yscrollcommand=scrollbar.set)
+            scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        self.tree.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        self.select(current)
+        self.tree.bind('<<TreeviewSelect>>', self.handle_selected)
 
-        right_frame = ttk.Frame(self)
+    def select(self, value):
+        self.current = value
+        self.mark(value)
+        if value is not None and self.tree.exists(value):
+            self.tree.selection_set(value)
+            self.tree.focus(value)
+            self.tree.see(value)
+        else:
+            self.tree.selection_set(())
 
-        self.tabs = ttk.Notebook(right_frame)
-        self.tabs.pack(fill=tk.BOTH, expand=True)
+    def handle_selected(self, event):
+        selection = self.tree.selection()
+        if not selection or selection[0] == self.current:
+            return
+        previous = self.current
+        self.current = selection[0]
+        self.mark(selection[0])
+        self.on_select(selection[0], lambda: self.select(previous))
 
-        bottom_frame = ttk.Frame(right_frame)
-        bottom_frame.pack(side=tk.BOTTOM, fill=tk.X)
+    def mark(self, value):
+        if 'mark' not in self.columns:
+            return
+        for iid in self.tree.get_children():
+            self.tree.set(iid, 'mark', MARKED if iid == value else UNMARKED)
 
-        self.status_label = ttk.Label(bottom_frame, text="")
-        self.status_label.pack(side=tk.LEFT, anchor=tk.W, fill=tk.X, expand=True)
 
-        self.add_device_button = ttk.Button(bottom_frame, text='Add device', command=self.handle_add_button_clicked)
-        self.add_device_button.pack(side=tk.RIGHT, anchor=tk.E, padx=5, pady=5)
+def connect_row_data(p):
+    rows = []
+    for row in helpers.connect_rows(p.parent, p.info, p.typed):
+        if row.type_id == (p.row.type_id if p.row else None):
+            address = helpers.connects_to(p)
+        elif row.capability is not None:
+            address = helpers.address_of(row.capability, p.cfg.primary_address_type.name if p.cfg else 'IPv4')
+        else:
+            address = helpers.connection_string(p)
+        rows.append((row.type_id, row.type_id, row.kind, transports_text(row.transports), address,
+                     helpers.reachable(row.capability)))
+    return rows
 
-        right_frame.grid(row=0, column=1)
-        right_frame.grid_configure(sticky=tk.NSEW)
 
-        # Filter and save config, initialize left panel
-        self.connection_string = None
-        self.config = self.create_add_device_config()
-        self.update_selection_widgets()
+class Card(tk.Frame):
 
-        # Initialize members related to editor tabs
-        self.selected_device_config = self.protocol_combobox.get()
-        self.selected_streaming_configs = []
+    def __init__(self, parent, dialog, title, summary=''):
+        super().__init__(parent, background=Color.WHITE, highlightthickness=1, highlightbackground=Color.CARD_BORDER)
+        self.dialog = dialog
+        self.title = title
+        opened = dialog.opened.get(title, True)
 
-        self.general_tab = self.create_general_tab()
-        self.device_tab = self.create_device_tab()
-        self.streaming_tabs = []
+        top = tk.Frame(self, background=Color.WHITE)
+        top.pack(fill=tk.X, padx=(4, 8), pady=6)
+        toggle = toggle_icon(top, opened, int(10 * dialog.context.dpi_factor))
+        toggle.pack(side=tk.LEFT, padx=(4, 8))
+        name = tk.Label(top, text=title, background=Color.WHITE, font=('TkDefaultFont', 10, 'bold'), cursor='hand2')
+        name.pack(side=tk.LEFT)
+        if not opened and summary:
+            label = tk.Label(top, text=summary, background=Color.WHITE, foreground=Color.MUTED, anchor=tk.W)
+            label.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(10, 0))
+            font = tkfont.Font(font=label.cget('font'))
+            label.bind('<Configure>', lambda e: label.configure(text=elided(summary, font, e.width)))
+        for widget in (top, toggle, name):
+            widget.bind('<Button-1>', lambda e: dialog.card_toggle(title))
 
-        self.selected_address_type = self.address_combobox.get()
+        self.body = None
+        if opened:
+            tk.Frame(self, height=1, background=Color.CARD_BORDER).pack(fill=tk.X)
+            self.body = ttk.Frame(self, style='AddConfigCard.TFrame', padding=(12, 8, 12, 10))
+            self.body.pack(fill=tk.BOTH, expand=True)
+            label_width = max(map(tkfont.nametofont('TkDefaultFont').measure, ALIGNED_LABELS)) + 12
+            self.body.columnconfigure(0, minsize=label_width)
+            self.body.columnconfigure(1, weight=1)
+            self.row = 0
 
-        self.update_connection_string()
+    def pack_in_column(self):
+        self.pack(fill=tk.BOTH, expand=True)
 
-        self.update_general_tab()
-        self.update_device_tab()
-        self.update_streaming_tabs()
+    def label(self, text):
+        ttk.Label(self.body, text=text, style='AddConfigMuted.TLabel').grid(
+            row=self.row, column=0, sticky=tk.W, padx=(0, 12), pady=2)
 
-        # Update streaming tabs and general section as all available streamings are checked
-        self.handle_checklist_changed(self.streaming_checklist.get_checked())
-        self.tabs.select(self.general_tab)
+    def section(self, title, default):
+        opened = self.dialog.opened.get(title, default)
+        top = tk.Frame(self.body, background=Color.WHITE, cursor='hand2')
+        top.grid(row=self.row, column=0, columnspan=2, sticky=tk.W, pady=(8, 2))
+        toggle = toggle_icon(top, opened, int(8 * self.dialog.context.dpi_factor))
+        toggle.pack(side=tk.LEFT, padx=(0, 6))
+        name = tk.Label(top, text=title, background=Color.WHITE, font=('TkDefaultFont', 9, 'bold'), cursor='hand2')
+        name.pack(side=tk.LEFT)
+        for widget in (top, toggle, name):
+            widget.bind('<Button-1>', lambda e: self.dialog.card_toggle(title, default))
+        self.row += 1
+        return opened
 
-    def handle_add_button_clicked(self):
-        self.sync_device_and_streaming_configs()
-        self.destroy()
+    def combo(self, text, values, current, on_select, state='readonly'):
+        self.label(text)
+        var = tk.StringVar(value=current)
+        combo = ttk.Combobox(self.body, textvariable=var, values=values, state=state, width=30)
+        combo.bind('<<ComboboxSelected>>', lambda e: on_select(var.get()))
+        combo.grid(row=self.row, column=1, sticky=tk.W, pady=2)
+        self.row += 1
+        return combo
 
-    def cancel(self):
-        self.config = None
+    def entry(self, text, value, on_change, state='normal', show='', width=34):
+        self.label(text)
+        var = tk.StringVar(value=value)
+        var.trace_add('write', lambda *_: on_change(var.get()))
+        entry = ttk.Entry(self.body, textvariable=var, width=width, state=state, show=show)
+        entry.grid(row=self.row, column=1, sticky=tk.W, pady=2)
+        self.row += 1
+        return entry
+
+    def corner_button(self, text, command, row=None):
+        button = ttk.Button(self.body, text=text, command=command)
+        if row is not None:
+            button.grid(row=row, column=1, sticky=tk.E, pady=2)
+            return button
+        button.grid(row=self.row, column=0, columnspan=2, sticky=tk.E, pady=(8, 0))
+        self.row += 1
+        return button
+
+    def value(self, text, value, color, extra=''):
+        self.label(text)
+        row = ttk.Frame(self.body, style='AddConfigCard.TFrame')
+        row.grid(row=self.row, column=1, sticky=tk.EW, pady=2)
+        ttk.Label(row, text=value, style='AddConfigCard.TLabel', foreground=color).pack(side=tk.LEFT, anchor=tk.N)
+        if extra:
+            label = ttk.Label(row, text=extra, style='AddConfigMuted.TLabel', anchor=tk.W, justify=tk.LEFT)
+            label.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(8, 0))
+            wrap_to_width(label)
+        self.row += 1
+
+    def note(self, text, color=Color.MUTED, mono=False, span=False):
+        label = ttk.Label(self.body, text=text, style='AddConfigCard.TLabel', foreground=color,
+                          font=('Consolas', 8) if mono else ('TkDefaultFont', 8), anchor=tk.W, justify=tk.LEFT,
+                          wraplength=int(260 * self.dialog.context.dpi_factor))
+        label.grid(row=self.row, column=0 if span else 1, columnspan=2 if span else 1, sticky=tk.EW, pady=(0, 4))
+        wrap_to_width(label)
+        self.row += 1
+        return label
+
+    def check(self, text, value, on_change, state='normal', label=None):
+        var = tk.BooleanVar(value=value)
+        button = ttk.Checkbutton(self.body, text=text, variable=var, style='AddConfigCard.TCheckbutton',
+                                 command=lambda: on_change(var.get()))
+        if label:
+            self.label(label)
+            button.grid(row=self.row, column=1, sticky=tk.W, pady=2)
+        else:
+            button.grid(row=self.row, column=0, columnspan=2, sticky=tk.W, pady=(6, 0))
+        button.state([state] if state == 'disabled' else ['!disabled'])
+        self.row += 1
+
+
+ASK_ON_CONNECT_CHANGE = True
+
+
+class ConnectChangeDialog(Dialog):
+
+    def __init__(self, parent, context: AppContext, type_id):
+        super().__init__(parent, 'Change Connect with', context)
+        self.result = False
+        body = ttk.Frame(self, padding=(4, 10, 4, 0))
+        body.pack(fill=tk.X)
+        ttk.Label(body, image='::tk::icons::warning').grid(row=0, column=0, rowspan=2, sticky=tk.N, padx=(0, 12))
+        ttk.Label(body, text=f'Connecting with {type_id} will result in the loss of your changes, are you sure?',
+                  wraplength=int(360 * context.dpi_factor)).grid(row=0, column=1, sticky=tk.W)
+        self.dont_ask = tk.BooleanVar(value=False)
+        ttk.Checkbutton(body, text="Don't ask again", variable=self.dont_ask).grid(row=1, column=1, sticky=tk.W,
+                                                                                   pady=(10, 0))
+        buttons = ttk.Frame(self, padding=(0, 12, 0, 4))
+        buttons.pack(fill=tk.X)
+        ttk.Button(buttons, text='Cancel', command=self.close).pack(side=tk.RIGHT)
+        change = ttk.Button(buttons, text='Change', command=self.ok)
+        change.pack(side=tk.RIGHT, padx=(0, 8))
+        self.bind('<Return>', lambda e: self.ok())
+        self.after_idle(change.focus_set)
+
+    def ok(self):
+        global ASK_ON_CONNECT_CHANGE
+        if self.dont_ask.get():
+            ASK_ON_CONNECT_CHANGE = False
+        self.result = True
         self.destroy()
 
     def close(self):
-        # When escape is pressed adding the device is cancelled
-        self.cancel()
+        self.result = False
+        self.destroy()
 
-    def to_error_state(self, message):
-        self.add_device_button.config(state="disabled")
-        self.set_status_label(f"[ERROR] {message}", style="StatusError.TLabel")
 
-    def to_warning_state(self, message):
-        self.add_device_button.config(state="disabled")
-        self.set_status_label(f"[WARNING] {message}", style="StatusWarning.TLabel")
+def ask_connect_change(parent, context, type_id):
+    if not ASK_ON_CONNECT_CHANGE:
+        return True
+    dialog = ConnectChangeDialog(parent, context, type_id)
+    dialog.show()
+    return dialog.result
 
-    def to_valid_state(self, message):
-        self.add_device_button.config(state="!disabled")
-        self.set_status_label(f"[OK] {message}", style="StatusOk.TLabel")
 
-    def set_status_label(self, message, style):
-        self.status_label.configure(text=message, style=style)
+class AddConfigDialog(Dialog):
 
-    # MARK: Add widgets
-    def add_combobox(self, frame, title):
-        sub_frame = ttk.Frame(frame)
-        sub_frame.pack(fill=tk.BOTH, pady=(0, 5))
-        ttk.Label(sub_frame, text=title, font=("Arial", 10, "bold")).pack(side=tk.TOP, fill=tk.X, anchor=tk.W, pady=5)
-        var = tk.StringVar()
-        cbox = ttk.Combobox(sub_frame, state="readonly", textvariable=var)
-        cbox.pack(side=tk.TOP, fill=tk.X, anchor=tk.W, padx=(0, 25))
+    def __init__(self, parent, context: AppContext, pendings, confirm_text=None):
+        self.p = pendings[0]
+        self.count = len(pendings)
+        if self.count > 1:
+            title = f'Add {self.count} devices with config'
+        else:
+            title = f'Add {self.p.name} with config'
+        super().__init__(parent, title, context)
+        self.confirmed = False
+        self.opened = {}
+        self.show_secrets = tk.BooleanVar(value=False)
+        self.port_errors = {}
+        self.port_notes = {}
+        self.port_rows = {}
+        self.default_buttons = {}
+        self.device_warning = self.streaming_warning = None
 
-        return cbox
+        scale = self.context.ui_scaling_factor * self.context.dpi_factor
+        self.geometry('{}x{}'.format(int(1300 * scale), int(760 * scale)))
+        self.protocol('WM_DELETE_WINDOW', self.close)
 
-    def add_checkbox_list(self, frame, title):
-        sub_frame = ttk.Frame(frame)
-        sub_frame.pack(fill=tk.BOTH, expand=True, pady=(5, 10))
-        ttk.Label(sub_frame, text=title, font=("Arial", 10, "bold")).pack(side=tk.TOP, fill=tk.X, anchor=tk.W)
+        style = ttk.Style(self)
+        style.configure('AddConfigCard.TFrame', background=Color.WHITE)
+        style.configure('AddConfigCard.TLabel', background=Color.WHITE)
+        style.configure('AddConfigMuted.TLabel', background=Color.WHITE, foreground=Color.MUTED)
+        style.configure('AddConfigCard.TCheckbutton', background=Color.WHITE)
+        style.configure('AddConfigSettings.Treeview', background=Color.WHITE, fieldbackground=Color.WHITE, borderwidth=0)
+        style.layout('AddConfigSettings.Treeview', [('Treeview.treearea', {'sticky': 'nswe'})])
 
-        checkbox_list = CheckboxList(sub_frame, items=None)
-        checkbox_list.pack(fill=tk.BOTH, expand=True)
+        footer = ttk.Frame(self, padding=(0, 8, 0, 4))
+        footer.pack(side=tk.BOTTOM, fill=tk.X)
+        if confirm_text is None:
+            confirm_text = 'Add device' if self.count == 1 else f'Add {self.count} devices'
+        self.add_button = ttk.Button(footer, text=confirm_text, command=self.handle_add_clicked)
+        self.add_button.pack(side=tk.RIGHT)
+        ttk.Button(footer, text='Cancel', command=self.close).pack(side=tk.RIGHT, padx=(0, 8))
+        self.status_label = ttk.Label(footer, text='', wraplength=int(600 * scale))
+        self.status_label.pack(side=tk.LEFT, fill=tk.X, expand=True)
 
-        return checkbox_list
+        self.header = tk.Frame(self, background=Color.WHITE, highlightthickness=1, highlightbackground=Color.CARD_BORDER)
+        self.header.pack(fill=tk.X, pady=(5, 10))
 
-    # MARK: Handle widget events
-    def handle_device_protocol_select(self, event=None):
-        value = self.protocol_combobox.get()
-        if not value or len(value) == 0:
-            self.selected_device_config = None
+        self.body = ttk.Frame(self)
+        self.body.pack(fill=tk.BOTH, expand=True)
+        self.body.rowconfigure(0, weight=1)
+        self.columns = []
+        for column, padx in enumerate(((0, 5), 5, (5, 0))):
+            self.body.columnconfigure(column, weight=1, uniform='third')
+            frame = ttk.Frame(self.body)
+            frame.grid(row=0, column=column, sticky=tk.NSEW, padx=padx)
+            frame.columnconfigure(0, weight=1)
+            self.columns.append(frame)
+        self.left = self.middle = self.right = None
+        self.header_key = None
+        self.device_settings = self.streaming_settings = None
+        self.device_settings_key = self.streaming_settings_key = None
+
+        self.refresh()
+
+    @property
+    def cfg(self):
+        return self.p.cfg
+
+    def refresh(self):
+        rows = connect_row_data(self.p)
+        if (rows, self.p.row.type_id) != self.header_key:
+            self.header_key = (rows, self.p.row.type_id)
+            self.header_draw(rows)
+        old = [self.left, self.middle, self.right]
+        self.left, self.middle, self.right = (ttk.Frame(column) for column in self.columns)
+        self.device_warning = self.streaming_warning = None
+        self.port_notes = {}
+        self.port_rows = {}
+        self.default_buttons = {}
+        streaming = helpers.selected_streaming(self.cfg)
+        self.device_card_draw()
+        self.streaming_card_draw(streaming)
+        self.login_cards_draw(streaming)
+        self.settings_update(streaming)
+        for column, frame in zip(self.columns, (self.left, self.middle, self.right)):
+            fills = frame is self.middle or (frame is self.right and self.streaming_settings is None)
+            column.rowconfigure(0, weight=1 if fills else 0)
+            column.rowconfigure(1, weight=0 if fills else 1)
+            frame.grid(row=0, column=0, sticky=tk.NSEW if fills else tk.EW)
+        for frame in old:
+            if frame is not None:
+                frame.destroy()
+        self.warnings_update()
+        self.status_update()
+
+    def header_draw(self, rows):
+        old = self.header.winfo_children()
+        inner = tk.Frame(self.header, background=Color.WHITE)
+        tk.Label(inner, text='Connect with', background=Color.WHITE, font=('TkDefaultFont', 10, 'bold')).pack(
+            anchor=tk.W, pady=(0, 6))
+        ConnectList(inner, rows, self.p.row.type_id, self.connect_selected,
+                    ('mark', 'type', 'kind', 'accepts', 'address', 'reachable'), self.context.dpi_factor).pack(fill=tk.X)
+        inner.pack(fill=tk.X, padx=12, pady=8)
+        for child in old:
+            child.destroy()
+
+    def device_card_draw(self):
+        cfg = self.cfg
+        option = helpers.selected_option(cfg)
+        summary = ', '.join(v for v in (cfg.primary_address_type.name, option.id if option else '') if v)
+        card = Card(self.left, self, 'Device connection', summary)
+        card.pack(fill=tk.X)
+        if card.body is None:
             return
 
-        self.selected_device_config = value
+        has_addresses = self.p.row.capability is not None and len(self.p.row.capability.address_info) > 0
+        card.combo('Address', list(daq.AddressType.__members__), cfg.primary_address_type.name, self.address_changed,
+                   'readonly' if has_addresses else 'disabled')
+        self.transport_draw(card, 'device', cfg)
+        self.default_draw(card, 'device', cfg)
 
-        self.update_connection_string()
-        self.update_device_tab()
+    def transport_draw(self, card, key, config):
+        option = helpers.selected_option(config)
+        if option is None:
+            type_config = config.type_config
+            port = helpers.port_override(type_config)
+            set_port = lambda text: type_config.set_property_value('Port', parse_port(text))
+        else:
+            transport = helpers.transport_of(config)
+            card.combo('Transport', [o.id for o in helpers.transport_options(transport)], option.id,
+                       lambda v: self.transport_changed(key, config, v))
+            text, color = SECURITY_TEXT[option.security_mode.name]
+            card.value('Security', text, color, option.description)
+            if option.certificate_required:
+                card.note('Needs a client certificate, entered under login')
+            port = helpers.port_of(config)
+            set_port = lambda text: setattr(transport, 'port', parse_port(text) if text.strip() else -1)
 
-    def handle_address_type_select(self, event=None):
-        self.selected_address_type = self.address_combobox.get()
-        self.update_connection_string()
+        if port is not None:
+            text = self.port_errors.get(key, str(port))
+            self.port_rows[key] = card.row
+            card.entry('Port', text, lambda v: self.port_changed(key, set_port, v), width=8)
+            self.port_notes[key] = card.note('')
+            self.port_note_update(key, text)
 
-    def handle_checklist_changed(self, checked_labels: list):
-        self.selected_streaming_configs = checked_labels
-        self.update_connection_string()
-        self.update_streaming_tabs()
+    def port_note_update(self, key, text):
+        label = self.port_notes.get(key)
+        if label is None:
+            return
+        if key in self.port_errors:
+            label.configure(text='Not a port: a number from 1 to 65535', foreground=Color.ERROR)
+        else:
+            label.grid_remove()
+            return
+        label.grid()
 
-        general_section = self.config.get_property_value(_GENERAL)
-        if general_section.has_property(_ASP):
-            allowed_protocols = general_section.get_property(_ASP)
-            allowed = daq.List()
-            for label in self.selected_streaming_configs:
-                allowed.append(utils.value_to_coretype(
-                    label, allowed_protocols.item_type))
-            allowed_protocols.value = allowed
-            self.general_tab.editor.refresh()
+    def login_fields_draw(self, card, method, credentials, on_change):
+        has_secret = False
+        for field in method.fields.values():
+            card.label(field.name if field.required else f'{field.name} (optional)')
+            row = ttk.Frame(card.body, style='AddConfigCard.TFrame')
+            row.grid(row=card.row, column=1, sticky=tk.W, pady=2)
+            var = tk.StringVar(value=credentials.get(field.id, ''))
+            var.trace_add('write', lambda *_, f=field.id, v=var: on_change(f, v.get()))
+            kind = field.kind.name
+            entry = ttk.Entry(row, textvariable=var, width=32,
+                              show='*' if kind == 'Secret' and not self.show_secrets.get() else '')
+            entry.pack(side=tk.LEFT)
+            if kind == 'FilePath':
+                ttk.Button(row, text='…', width=3, command=lambda v=var, f=field: self.browse_file(v, f)).pack(
+                    side=tk.LEFT, padx=(4, 0))
+            has_secret = has_secret or kind == 'Secret'
+            card.row += 1
+        return has_secret
 
-    # MARK: Update notebook tabs
-    def create_device_tab(self):
-        device_tab = AddDeviceConfigView(self.tabs)
-        device_tab.pack(fill=tk.BOTH, expand=True)
+    def show_draw(self, card):
+        ttk.Checkbutton(card.body, text='Show', variable=self.show_secrets, style='AddConfigCard.TCheckbutton',
+                        command=self.refresh).grid(row=card.row, column=1, sticky=tk.W)
+        card.row += 1
 
-        self.tabs.add(device_tab, text=_DEVICE)
-        self.tabs.insert(1, device_tab)
-        self.tabs.hide(device_tab)
-        return device_tab
+    def plain_login(self):
+        type_config = self.cfg.type_config
+        return self.p.auth is None and type_config is not None and type_config.has_property('Username')
 
-    def update_device_tab(self):
-        if len(self.selected_device_config) == 0 or self.selected_device_config == _NO_CONFIG_STR:
-            if self.device_tab:
-                self.device_tab.clear()
-                self.tabs.hide(self.device_tab)
+    def login_cards_draw(self, streaming):
+        streaming_login = streaming is not None and streaming.authentication_config is not None
+        self.device_login_draw(fill=not streaming_login)
+        if streaming_login:
+            self.streaming_login_draw(streaming)
+
+    def device_login_draw(self, fill):
+        p = self.p
+        method = helpers.login_method(p)
+        type_config = self.cfg.type_config
+        plain_login = self.plain_login()
+        summary = method.id if method is not None else 'Username and password' if plain_login else 'none'
+        card = Card(self.middle, self, 'Device login', summary)
+        if fill:
+            card.pack_in_column()
+        else:
+            card.pack(fill=tk.X, pady=(0, 10))
+        if card.body is None:
             return
 
-        tab_title = self.selected_device_config.replace("OpenDAQ", "").replace("Configuration", " Configuration")
-        self.tabs.tab(self.device_tab, text=tab_title)
+        has_secret = False
+        methods = helpers.offered_methods(p.auth, p.row.capability)
+        if methods:
+            self.method_draw(card, methods, method, self.login_changed)
+            has_secret = self.login_fields_draw(card, method, p.credentials, self.credential_changed)
+        elif plain_login:
+            card.entry('User name (optional)', type_config.get_property_value('Username'),
+                       lambda v: self.plain_login_changed('Username', v))
+            card.entry('Password (optional)', type_config.get_property_value('Password'),
+                       lambda v: self.plain_login_changed('Password', v),
+                       show='' if self.show_secrets.get() else '*')
+            has_secret = True
+        else:
+            card.note('No login methods')
 
-        device_section = self.config.get_property_value(_DEVICE)
-        self.device_tab.edit(device_section.get_property(self.selected_device_config), self.context)
-        self.tabs.add(self.device_tab) # unhide
+        if has_secret:
+            self.show_draw(card)
+        if plain_login:
+            card.note('Left empty, connects anonymously')
+        self.device_warning = card.note('')
 
-    def update_streaming_tabs(self):
-        for tab in self.streaming_tabs:
-            self.tabs.forget(tab)
-            tab.destroy()
-
-        streaming_section = self.config.get_property_value(_STREAMING)
-
-        self.streaming_tabs = []
-        for property_name in self.selected_streaming_configs:
-            new_tab = AddDeviceConfigView(self)
-            new_tab.edit(streaming_section.get_property(property_name), self.context)
-
-            tab_title = property_name.replace("OpenDAQ", "").replace("Streaming", " Streaming")
-            self.tabs.add(new_tab, text=tab_title)
-            self.tabs.insert(tk.END, new_tab)
-            self.streaming_tabs.append(new_tab)
-
-    def create_general_tab(self):
-        general_tab = AddDeviceConfigView(self.tabs)
-        general_tab.pack(fill=tk.BOTH, expand=True)
-
-        self.tabs.add(general_tab, text=_GENERAL)
-        self.tabs.insert(0, general_tab)
-        self.tabs.hide(general_tab)
-        return general_tab
-
-    def update_general_tab(self):
-        self.general_tab.edit(self.config.get_property(_GENERAL), self.context, self.hidden_general_entries)
-        self.tabs.add(self.general_tab)
-
-    def update_selection_widgets(self):
-        self.update_device_combobox()
-        self.update_primary_address_combobox()
-        self.update_checklist(self.config.get_property_value(_STREAMING), True)
-
-    def update_device_combobox(self):
-        # Lookup streaming options
-        streaming_section = self.config.get_property_value(_STREAMING)
-        streaming_options = []
-        for property in self.context.properties_of_component(streaming_section):
-            streaming_options.append(property.name)
-
-        device_section = self.config.get_property_value(_DEVICE)
-        device_options = []
-
-        for property in self.context.properties_of_component(device_section):
-            # Avoid duplication in device combobox and streaming checklist
-            if property.name not in streaming_options:
-                device_options.append(property.name)
-
-        # -- Streaming only -- option when streaming is available and for streaming connections to non-discoverable devices
-        if len(streaming_options) > 0 and (self.discoverable or len(device_options) == 0):
-            device_options.insert(0, _NO_CONFIG_STR)
-
-        self.protocol_combobox["values"] = device_options
-
-        default_idx = min(1, len(device_options) - 1)
-        self.protocol_combobox.set(device_options[default_idx])
-
-    def update_primary_address_combobox(self):
-        vals = [_DEFAULT_ADDR]
-        if self.discoverable and len(self.server_capabilities) > 0:
-            vals += [_IPV4, _IPV6]
-        self.address_combobox["values"] = vals
-        self.address_combobox.set(_DEFAULT_ADDR)
-
-    def update_checklist(self, streaming_section, select_all):
-        for property in self.context.properties_of_component(streaming_section):
-            self.streaming_checklist.insert(property.name, select_all)
-
-    def update_connection_string(self):
-        """Update connection string used to add device. This function also
-        performs a quick validation of the UI state and sets the status message."""
-
-        def choose_connection_string(address_type: str, server_capability: ServerCapabilityInternal):
-            if address_type == _IPV4 and server_capability.ipv4_connection_string:
-                return server_capability.ipv4_connection_string
-            elif address_type == _IPV6 and server_capability.ipv6_connection_string:
-                return server_capability.ipv6_connection_string
-            elif address_type == _DEFAULT_ADDR and server_capability.connection_string:
-                return server_capability.connection_string
-            return None
-
-        # A configuration protocol is selected
-        if self.selected_device_config != _NO_CONFIG_STR:
-            if len(self.server_capabilities) == 0:
-                self.connection_string = self.default_connection_string
-                self.to_valid_state(f"Connecting to local device: {self.connection_string}")
-                return
-
-            # Remote devices have protocol IDs defined in server capabilities
-            sc_match = None
-            for protocol_id, sc_internal in self.server_capabilities.items():
-                if protocol_id == self.selected_device_config:
-                    sc_match = sc_internal
-                    break
-
-            if sc_match is None:
-                self.to_error_state("Selected protocol unavailable.")
-
-            s = choose_connection_string(self.selected_address_type, sc_match)
-
-            if s is not None:
-                self.connection_string = s
-                self.to_valid_state(f"Configuration connection to: {self.connection_string}")
-            else:
-                self.to_error_state(f"Connection string not available for address type: {self.selected_address_type}.")
+    def streaming_login_draw(self, streaming):
+        p = self.p
+        auth = streaming.authentication_config
+        shared = helpers.login_shared(p)
+        method = auth.authentication_method
+        summary = 'same as the device login' if shared else method.id
+        card = Card(self.middle, self, 'Streaming login', summary)
+        card.pack_in_column()
+        if card.body is None:
             return
 
-        # No config and 0 or >= 2 streaming connections selected, unclear how to connect
-        if len(self.selected_streaming_configs) != 1:
-            self.connection_string = None
-            self.to_error_state("Select a configuration protocol or exactly one streaming protocol.")
+        if helpers.can_share_login(p):
+            card.check('Same as the device login', p.streaming_same, self.streaming_same_changed)
+        if shared:
+            card.note(f'{streaming.streaming_type.id} logs in with the device login', span=True)
+        else:
+            methods = list(auth.available_authentication_methods.values())
+            self.method_draw(card, methods, method, self.streaming_login_changed)
+            if self.login_fields_draw(card, method, p.streaming_credentials, self.streaming_credential_changed):
+                self.show_draw(card)
+        self.streaming_warning = card.note('')
+
+    def method_draw(self, card, methods, method, on_select):
+        card.combo('Method', [m.id for m in methods], method.id, on_select)
+        if method.description and method.description != method.id:
+            card.note(method.description)
+
+    def device_secret_typed(self):
+        if self.plain_login():
+            return bool(self.cfg.type_config.get_property_value('Password'))
+        return self.secret_typed(helpers.login_method(self.p), self.p.credentials)
+
+    def secret_typed(self, method, credentials):
+        if method is None:
+            return False
+        return any(f.kind.name == 'Secret' and credentials.get(f.id) for f in method.fields.values())
+
+    def secret_warning(self, label, config, typed):
+        if label is None:
+            return
+        option = helpers.selected_option(config)
+        if option is None or not typed:
+            label.configure(text='', foreground=Color.MUTED)
+        elif helpers.encrypted(option):
+            label.configure(text=f'Encrypted with {option.id}', foreground=Color.MUTED)
+        else:
+            better = helpers.encrypted_option(config)
+            text = f'Sent unencrypted over {option.id}'
+            label.configure(text=text + (f'; {better.id} encrypts it' if better else ''), foreground=Color.WARNING)
+
+    def warnings_update(self):
+        device_typed = self.device_secret_typed()
+        self.secret_warning(self.device_warning, self.cfg, device_typed)
+        streaming = helpers.selected_streaming(self.cfg)
+        if streaming is None or streaming.authentication_config is None:
+            return
+        if helpers.login_shared(self.p):
+            typed = device_typed
+        else:
+            typed = self.secret_typed(streaming.authentication_config.authentication_method, self.p.streaming_credentials)
+        self.secret_warning(self.streaming_warning, streaming, typed)
+
+    def streaming_card_draw(self, streaming):
+        cfg = self.cfg
+        options = cfg.streaming_options
+        if options is None:
+            card = Card(self.right, self, 'Streaming connection', 'none')
+            card.pack_in_column()
+            if card.body is not None:
+                card.note(f'No streaming for {self.p.row.type_id}', span=True)
+            return
+        type_id = options.streaming_type
+        label = type_id if type_id is not None else NONE_SELECTED
+        via = text_of(STREAMS_VIA, options.streaming_topology).lower()
+        summary = label if type_id is None else f'{label}, nested via {via}'
+        card = Card(self.right, self, 'Streaming connection', summary)
+        if streaming is None:
+            card.pack_in_column()
+        else:
+            card.pack(fill=tk.X)
+        if card.body is None:
             return
 
-        streaming_protocol = self.selected_streaming_configs[0]
-        sc_match = None
-        for protocol_id, sc_internal in self.server_capabilities.items():
-            if protocol_id == streaming_protocol:
-                sc_match = sc_internal
-                break
-
-        if sc_match is None:
-            self.to_error_state("Selected streaming protocol unavailable.")
-
-        s = choose_connection_string(self.selected_address_type, sc_match)
-        if s is not None:
-            self.connection_string = s
-            self.to_valid_state(f"Streaming connection to: {self.connection_string}")
+        card.combo('Streaming', helpers.streaming_choices(cfg), label, self.streaming_changed)
+        if type_id == AUTO_STREAMING:
+            card.note('Transport, login and settings follow the type picked when connecting')
+        elif type_id == INHERIT_STREAMING:
+            card.note(f'Connects {helpers.linked_streaming(cfg)} with the transport, login and settings of the device')
+        elif type_id is None:
+            card.note('Added without streaming')
+        if streaming is not None:
+            self.transport_draw(card, 'streaming', streaming)
+            self.default_draw(card, 'streaming', streaming)
+        if type_id is None or not card.section('Nested device settings', default=False):
             return
+        card.combo('Streams via', list(STREAMS_VIA), text_of(STREAMS_VIA, options.streaming_topology),
+                   lambda v: self.streaming_topology_changed(STREAMS_VIA[v]))
+        if helpers.nested_options_visible(cfg):
+            card.combo('Reused settings', list(NESTED_REUSE), text_of(NESTED_REUSE, options.nested_streaming_reuse),
+                       lambda v: self.nested_reuse_changed(NESTED_REUSE[v]))
+            card.check('', options.nested_streaming_fallback, self.nested_fallback_changed,
+                       label='Allow other streaming')
 
-        # Should not have reached this
-        self.to_warning_state("Invalid configuration.")
+    def settings_update(self, streaming):
+        if self.device_settings_key is not self.cfg:
+            if self.device_settings is not None:
+                self.device_settings.destroy()
+            self.device_settings_key = self.cfg
+            self.device_settings = self.settings_draw(self.columns[0], f'{self.p.row.type_id} settings',
+                                                      self.cfg.type_config)
+        key = (self.cfg, streaming.streaming_type.id) if streaming is not None else None
+        if key != self.streaming_settings_key:
+            if self.streaming_settings is not None:
+                self.streaming_settings.destroy()
+            self.streaming_settings_key = key
+            self.streaming_settings = None
+            if streaming is not None:
+                self.streaming_settings = self.settings_draw(self.columns[2], f'{streaming.streaming_type.id} settings',
+                                                             streaming.type_config)
 
-    def create_add_device_config(self):
-        supported_protocols = self.compute_supported_protocols()
+    def settings_draw(self, column, title, config):
+        card = tk.Frame(column, background=Color.WHITE, highlightthickness=1, highlightbackground=Color.CARD_BORDER)
+        card.grid(row=1, column=0, sticky=tk.NSEW, pady=(10, 0))
+        tk.Label(card, text=title, background=Color.WHITE, font=('TkDefaultFont', 10, 'bold'), anchor=tk.W).pack(
+            fill=tk.X, padx=12, pady=6)
+        tk.Frame(card, height=1, background=Color.CARD_BORDER).pack(fill=tk.X)
+        frame = ttk.Frame(card, style='AddConfigCard.TFrame', padding=(8, 0, 0, 0))
+        frame.pack(fill=tk.BOTH, expand=True)
+        hidden = ['TransportOption', 'Port', 'Username', 'Password']
+        shown = [] if config is None else [p for p in config.visible_properties if p.name not in hidden]
+        if not shown:
+            ttk.Label(frame, text='No settings', style='AddConfigMuted.TLabel').pack(anchor=tk.W, pady=6)
+        else:
+            PropertiesTreeview(frame, config, self.context, hidden=hidden,
+                               style='AddConfigSettings.Treeview').pack(fill=tk.BOTH, expand=True)
+        return card
 
-        # Default add device config assumes all kinds of server capabilities
-        config = self.context.instance.create_default_add_device_config()
+    def status_errors(self):
+        errors = []
+        if self.port_errors:
+            errors.append('A Port is not a number from 1 to 65535')
+        missing = helpers.missing_credentials(self.p)
+        if missing:
+            errors.append('Enter ' + ', '.join(missing))
+        return errors
 
-        self.filter_device_section(config, supported_protocols)
-        self.filter_streaming_section(config, supported_protocols)
-        self.hidden_general_entries = self.filter_general_section(config, supported_protocols)
+    def status_update(self):
+        errors = self.status_errors()
+        if errors:
+            self.status_label.configure(text='[ERROR] ' + '; '.join(errors), foreground=Color.ERROR)
+            self.add_button.state(['disabled'])
+            return
+        self.add_button.state(['!disabled'])
+        text = f'Connects to {helpers.connects_to(self.p)}'
+        option = helpers.selected_option(self.cfg)
+        if option is not None:
+            text += f' over {option.id}'
+        self.status_label.configure(text='[OK] ' + text, foreground=Color.OK)
 
-        return config
+    def card_toggle(self, title, default=True):
+        self.opened[title] = not self.opened.get(title, default)
+        self.refresh()
 
-    def compute_supported_protocols(self):
-        # Remote devices have protocol IDs defined in server capabilities
-        if len(self.server_capabilities) > 0:
-            supported_protocols = list()
-            for protocol_id in self.server_capabilities:
-                supported_protocols.append(protocol_id)
-            return supported_protocols
+    def connect_selected(self, type_id, revert):
+        if type_id == self.p.row.type_id:
+            return
+        if helpers.edited(self.p) and not ask_connect_change(self, self.context, type_id):
+            revert()
+            return
+        self.connect_changed(type_id)
 
-        # For local devices
-        supported_prefix = self.default_connection_string.split("://")[0]
+    def connect_changed(self, type_id):
+        self.port_errors = {}
+        row = next(r for r in helpers.connect_rows(self.p.parent, self.p.info, self.p.typed) if r.type_id == type_id)
+        helpers.select_row(self.p, row)
+        self.refresh()
 
-        available_device_types = self.parent_device.available_device_types
+    def address_changed(self, value):
+        self.cfg.primary_address_type = daq.AddressType.__members__[value]
+        self.refresh()
 
-        # Find protocol ID matching the connection string prefix
-        for protocol_id, device_type in available_device_types.items():
-            dt_dict = device_type.as_dictionary
+    def transport_changed(self, key, config, name):
+        helpers.transport_of(config).transport_option = name
+        self.port_errors.pop(key, None)
+        self.refresh()
 
-            if dt_dict["Prefix"] == supported_prefix:
-                return [protocol_id]
-        return []
+    def default_draw(self, card, key, config):
+        if helpers.transport_of(config) is None:
+            return
+        button = card.corner_button('Default', lambda: self.default_clicked(key, config), self.port_rows.get(key))
+        self.default_buttons[key] = (button, config)
+        self.defaults_update()
 
-    def filter_device_section(self, config, supported_protocols):
-        device_section = config.get_property_value(_DEVICE)
-        for property in self.context.properties_of_component(device_section):
-            if property.name not in supported_protocols:
-                device_section.remove_property(property.name)
+    def default_clicked(self, key, config):
+        transport = helpers.transport_of(config)
+        if transport is not None:
+            daq.IPropertyObject.cast_from(transport).clear_property_values()
+        self.port_errors.pop(key, None)
+        self.refresh()
 
-    def filter_streaming_section(self, config, supported_protocols):
-        streaming_section = config.get_property_value(_STREAMING)
-        for property in self.context.properties_of_component(streaming_section):
-            if property.name not in supported_protocols:
-                streaming_section.remove_property(property.name)
+    def defaults_update(self):
+        for key, (button, config) in self.default_buttons.items():
+            changed = key in self.port_errors
+            option = helpers.selected_option(config)
+            if option is not None:
+                first = helpers.transport_options(helpers.transport_of(config))[0]
+                changed = changed or option.id != first.id or helpers.port_of(config) != int(option.port)
+            button.state(['!disabled' if changed else 'disabled'])
 
-    def filter_general_section(self, config, supported_protocols):
-        general_section = config.get_property_value(_GENERAL)
-        hidden_property_paths = []
+    def port_changed(self, key, set_port, text):
+        try:
+            set_port(text)
+            self.port_errors.pop(key, None)
+        except (ValueError, RuntimeError):
+            self.port_errors[key] = text
+        self.defaults_update()
+        self.port_note_update(key, text)
+        self.status_update()
 
-        def add_to_hidden(section, properties):
-            for p in properties:
-                if section.has_property(p):
-                    hidden_property_paths.append(p)
+    def streaming_changed(self, label):
+        self.cfg.streaming_options.streaming_type = None if label == NONE_SELECTED else label
+        self.port_errors.pop('streaming', None)
+        self.refresh()
 
-        # Hide options that are covered with the UI interaction
-        # The user edits allowed streaming protocols through checklist and
-        # automatically connect streaming will connect if any allowed
-        add_to_hidden(general_section, [_ASP, _ACS, _PAT])
+    def streaming_topology_changed(self, value):
+        self.cfg.streaming_options.streaming_topology = value
+        self.refresh()
 
-        if "OpenDAQNativeConfiguration" not in supported_protocols:
-            add_to_hidden(general_section, ["Username", "Password", "ClientType", "ExclusiveControlDropOthers"])
+    def nested_reuse_changed(self, value):
+        self.cfg.streaming_options.nested_streaming_reuse = value
+        self.refresh()
 
-        if not self.has_streaming:
-            add_to_hidden(
-                general_section,
-                ["StreamingConnectionHeuristic",
-                 "PrioritizedStreamingProtocols"])
+    def nested_fallback_changed(self, value):
+        self.cfg.streaming_options.nested_streaming_fallback = value
+        self.refresh()
 
-        return hidden_property_paths
+    def login_changed(self, method_id):
+        self.p.auth.authentication_method = method_id
+        self.p.credentials = {}
+        self.refresh()
 
-    def sync_device_and_streaming_configs(self):
-        device_section = self.config.get_property_value(_DEVICE)
-        streaming_section = self.config.get_property_value(_STREAMING)
+    def credential_changed(self, field_id, value):
+        self.p.credentials[field_id] = value
+        self.warnings_update()
+        self.status_update()
 
-        # Copy all the streaming configs from streaming to device, as they could only have been modified
-        # in the streaming section
-        for streaming in self.context.properties_of_component(streaming_section):
-            for device in self.context.properties_of_component(device_section):
-                if device.name == streaming.name:
-                    # Recursively update
-                    utils.update_properties(device.value, streaming.value)
-                    break
+    def plain_login_changed(self, name, value):
+        self.cfg.type_config.set_property_value(name, value)
+        self.warnings_update()
+
+    def streaming_same_changed(self, value):
+        self.p.streaming_same = value
+        self.p.streaming_credentials = {}
+        self.refresh()
+
+    def streaming_login_changed(self, method_id):
+        helpers.streaming_auth(self.cfg).authentication_method = method_id
+        self.p.streaming_credentials = {}
+        self.refresh()
+
+    def streaming_credential_changed(self, field_id, value):
+        self.p.streaming_credentials[field_id] = value
+        self.warnings_update()
+        self.status_update()
+
+    def browse_file(self, var, field):
+        path = filedialog.askopenfilename(parent=self, title=field.name, filetypes=helpers.file_types(field))
+        if path:
+            var.set(path)
+
+    def handle_add_clicked(self):
+        if self.status_errors():
+            return
+        self.confirmed = True
+        self.destroy()
+
+    def close(self):
+        self.confirmed = False
+        self.destroy()

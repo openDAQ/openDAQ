@@ -47,20 +47,25 @@ BEGIN_NAMESPACE_OPENDAQ
  * The device info sets the defaults of the config:
  * - Its connection string sets `ConnectionString` and the type config, as `IAddDeviceConfigPrivate::setConnectionString` does.
  * - An IPv4 or IPv6 address sets `PrimaryAddressType`.
- * - The transport options are listed as `IAddTransportConfig` describes. The port stays implicit.
+ * - The transport options are listed and selected as `IAddTransportConfig` describes. The port stays implicit.
  * - Only the Streaming types that its server capabilities advertise are listed, if it has any.
  *
  * For a connection string with another prefix, the first one set on a server capability with the type's prefix is used.
  * A `daq://` connection string is used as it is.
  *
- * Mirrored and Unspecified Device types always get streaming options, with `Auto` selected. Other types get none.
+ * Mirrored and Unspecified Device types always get streaming options. `Inherit` is selected if a given Streaming type is linked
+ * to the Device type, else `Auto`. Other types get none.
+ *
+ * With `legacyForm`, the config holds only the settings the legacy add config carries, as settings version 1 lists them.
+ * A credential supplied to its authentication config then replaces the type config's `Username` and `Password`.
  */
 inline AddDeviceConfigPtr AddDeviceConfig(const DeviceTypePtr& deviceType,
                                           const DictPtr<IString, IStreamingType>& streamingTypes,
                                           Bool scanOnAdd,
-                                          const DeviceInfoPtr& deviceInfo = nullptr)
+                                          const DeviceInfoPtr& deviceInfo = nullptr,
+                                          Bool legacyForm = False)
 {
-    AddDeviceConfigPtr obj(AddDeviceConfig_Create(deviceType, streamingTypes, scanOnAdd, deviceInfo));
+    AddDeviceConfigPtr obj(AddDeviceConfig_Create(deviceType, streamingTypes, scanOnAdd, deviceInfo, legacyForm));
     return obj;
 }
 

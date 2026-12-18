@@ -678,7 +678,7 @@ public:
         addOpcuaServer(gateway, OPCUA_PORT);
     }
 
-    void addGateway(const StringPtr& streamingType, StreamingTopology topology = StreamingTopology::MinHops)
+    void addGateway(const StringPtr& streamingType, StreamingTopology topology = StreamingTopology::MinHops, bool nestedFallback = true)
     {
         client = test_helpers::createInstance("[[none]]", "client");
         addOpcuaClientModule(client);
@@ -689,6 +689,7 @@ public:
         const auto config = client.createAddDeviceConfig(DeviceInfo(connectionString));
         config.getStreamingOptions().setStreamingType(streamingType);
         config.getStreamingOptions().setStreamingTopology(topology);
+        config.getStreamingOptions().setNestedStreamingFallback(nestedFallback);
         gatewayDevice = client.addDevice("", config);
         leafDevice = gatewayDevice.getDevices()[0];
 
@@ -702,12 +703,28 @@ public:
     }
 };
 
-TEST_F(SubDevicesStreamingTypeTest, NestedDeviceDoesNotFallBackToAnotherType)
+TEST_F(SubDevicesStreamingTypeTest, NestedDeviceFallsBackToAnotherType)
 {
     SKIP_TEST_MAC_CI;
     createLeaf(false);
     createGateway(true);
     addGateway("OpenDAQNativeStreaming");
+
+    const auto gatewaySources = gatewayDevice.getStreamingSources();
+    ASSERT_EQ(gatewaySources.getCount(), 1u);
+    assertProtocol(gatewaySources[0], "daq.ns");
+
+    const auto leafSources = leafDevice.getStreamingSources();
+    ASSERT_EQ(leafSources.getCount(), 1u);
+    assertProtocol(leafSources[0], "daq.lt");
+}
+
+TEST_F(SubDevicesStreamingTypeTest, NestedDeviceWithoutFallbackStreamsThroughGateway)
+{
+    SKIP_TEST_MAC_CI;
+    createLeaf(false);
+    createGateway(true);
+    addGateway("OpenDAQNativeStreaming", StreamingTopology::MinHops, false);
 
     const auto gatewaySources = gatewayDevice.getStreamingSources();
     ASSERT_EQ(gatewaySources.getCount(), 1u);

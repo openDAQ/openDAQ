@@ -49,6 +49,7 @@ BEGIN_NAMESPACE_OPENDAQ
  * It exists only for Mirrored and Unspecified Device types.
  * The `TransportConfig` child object selects the transport option and the port to connect at.
  * It exists only when the type has transport options.
+ * A setting the device that runs the add does not support is left out.
  */
 DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfig, IPropertyObject)
 {
@@ -82,6 +83,7 @@ DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfig, IPropertyObject)
     /*!
      * @brief Sets the preferred type of address used to connect to the device.
      * @param type The address type
+     * @retval OPENDAQ_ERR_NOT_SUPPORTED when the device that runs the add does not support the value.
      */
     virtual ErrCode INTERFACE_FUNC setPrimaryAddressType(AddressType type) = 0;
 
@@ -114,6 +116,16 @@ DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfig, IPropertyObject)
      * @param[out] config The transport config, or null when the config has no `TransportConfig` child object
      */
     virtual ErrCode INTERFACE_FUNC getTransportConfig(IAddTransportConfig** config) = 0;
+
+    /*!
+     * @brief Gets the version of the core settings that the device that runs the add supports.
+     * @param[out] version The version
+     *
+     * Each version adds to the previous one.
+     * 1: the legacy add config, without the nested streaming settings and with only the `UserNamePassword` method.
+     * 2: the nested streaming settings and the Device type's authentication methods.
+     */
+    virtual ErrCode INTERFACE_FUNC getSettingsVersion(Int* version) = 0;
 };
 
 /*!@}*/
@@ -136,7 +148,8 @@ OPENDAQ_DECLARE_CLASS_FACTORY(
     IDeviceType*, deviceType,
     IDict*, streamingTypes,
     Bool, scanOnAdd,
-    IDeviceInfo*, deviceInfo
+    IDeviceInfo*, deviceInfo,
+    Bool, legacyForm
 )
 
 /*!@}*/

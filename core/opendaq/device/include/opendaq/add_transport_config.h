@@ -62,17 +62,21 @@ BEGIN_NAMESPACE_OPENDAQ
  * The port is the first one that applies:
  * - The explicit port.
  * - The port the option is advertised at.
+ * - The port saved by the last add with a discovered device, when the connection string has that port.
  * - The port of the connection string, when none of the type's options is advertised and the option is the type's first.
  * - The type's port of the option.
  *
  * A server capability without transport options advertises the type's first option at its port.
  * A server capability is ignored when the connection string has a port that is none of its ports.
  *
- * When the option is implicit and the connection string has the port of an advertised option other than the first, that option is
- * selected explicitly. This applies to a config created with the string and to the one an added device keeps.
+ * When connecting to a discovered device, the used option is stored as explicit, and will be used on subsequent loads,
+ * even if the device then does not advertise the option.
+ * The port is different - the port of the discovered device will be prioritized,
+ * but the used port will be saved as fallback in case the device is not visible on load.
+ * Selecting an option drops the saved port, and `IDevice::getAddDeviceConfig` returns the config without it.
  * A resolved port never becomes explicit, and an add never changes the given config.
  *
- * The saved form of a config holds only the explicit option and the explicit port.
+ * The saved form of a config holds only the explicit option, the explicit port and the saved port.
  * Loading a saved option that the config doesn't list fails with `OPENDAQ_ERR_NOTFOUND` and leaves the config unchanged.
  */
 DECLARE_OPENDAQ_INTERFACE(IAddTransportConfig, IPropertyObject)

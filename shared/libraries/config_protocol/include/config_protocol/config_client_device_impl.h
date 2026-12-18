@@ -363,13 +363,11 @@ AddDeviceConfigPtr GenericConfigClientDeviceImpl<TDeviceBase>::onCreateAddDevice
         DAQ_THROW_EXCEPTION(ServerVersionTooLowException);
     }
 
-    const PropertyObjectPtr legacyConfig = this->clientComm->getDefaultAddDeviceConfig(this->remoteGlobalId);
-    const auto streamingTypes = getLegacyStreamingTypes(legacyConfig, info.getServerCapabilities());
-
+    PropertyObjectPtr legacyConfig = this->clientComm->getDefaultAddDeviceConfig(this->remoteGlobalId);
+    if (!legacyConfig.assigned())
+        legacyConfig = PropertyObject();
     const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
-    auto config = managerUtils.createAddDeviceConfig(info, prefix, this->template borrowPtr<DevicePtr>(), streamingTypes);
-    config.setScanOnAdd(getLegacyScanOnAdd(legacyConfig, config.getScanOnAdd()));
-    return config;
+    return managerUtils.createAddDeviceConfig(info, prefix, this->template borrowPtr<DevicePtr>(), legacyConfig);
 }
 
 template <class TDeviceBase>
@@ -392,8 +390,6 @@ ErrCode GenericConfigClientDeviceImpl<TDeviceBase>::lock(IUser* user)
         DAQLOGF_I(this->loggerComponent, "The specified user was ignored when locking a remote device. A session user was used instead.");
     }
 
-    auto lock = this->getRecursiveConfigLock2();
-
     const ErrCode errCode = daqTry([this] { this->clientComm->lock(this->remoteGlobalId); });
     OPENDAQ_RETURN_IF_FAILED(errCode);
     return errCode;
@@ -406,8 +402,6 @@ ErrCode GenericConfigClientDeviceImpl<TDeviceBase>::unlock(IUser* user)
     {
         DAQLOGF_I(this->loggerComponent, "The specified user was ignored when unlocking a remote device. A session user was used instead.");
     }
-
-    auto lock = this->getRecursiveConfigLock2();
 
     auto parentDevice = this->getParentDevice();
 
@@ -422,8 +416,6 @@ ErrCode GenericConfigClientDeviceImpl<TDeviceBase>::unlock(IUser* user)
 template <class TDeviceBase>
 inline ErrCode GenericConfigClientDeviceImpl<TDeviceBase>::forceUnlock()
 {
-    auto lock = this->getRecursiveConfigLock2();
-
     auto parentDevice = this->getParentDevice();
 
     if (parentDevice.assigned() && parentDevice.template asPtr<IDevicePrivate>().isLockedInternal())

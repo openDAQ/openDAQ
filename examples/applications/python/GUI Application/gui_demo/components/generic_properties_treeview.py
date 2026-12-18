@@ -29,16 +29,20 @@ class PropertiesTreeview(ttk.Treeview):
 
         style = ttk.Style(self)
         style.configure('Selection.TCombobox',
-                        fieldbackground='white',
-                        background='white',
-                        foreground='#1a1a1a',
-                        selectbackground='white',
-                        selectforeground='#1a1a1a')
+                        fieldbackground=utils.Color.WHITE,
+                        background=utils.Color.WHITE,
+                        foreground=utils.Color.TEXT,
+                        selectbackground=utils.Color.WHITE,
+                        selectforeground=utils.Color.TEXT)
         style.configure('Editable.TCombobox',
-                        fieldbackground='white',
-                        background='white',
-                        foreground='#1a1a1a')
-        style.configure('Overlay.TCheckbutton', background='white')
+                        fieldbackground=utils.Color.WHITE,
+                        background=utils.Color.WHITE,
+                        foreground=utils.Color.TEXT)
+        style.configure('Overlay.TCheckbutton', background=utils.Color.WHITE)
+        tree_style = self.cget('style')
+        self._checkbox_style = f'{tree_style}.Overlay.TCheckbutton' if tree_style else 'Overlay.TCheckbutton'
+        if tree_style:
+            style.configure(self._checkbox_style, background=style.lookup(tree_style, 'background'))
 
         self._scroll_bar = ttk.Scrollbar(
             self, orient=tk.VERTICAL, command=self.yview)
@@ -52,7 +56,7 @@ class PropertiesTreeview(ttk.Treeview):
         self._scroll_bar_x.pack(side=tk.BOTTOM, fill=tk.X)
         self.pack(fill=tk.BOTH, expand=True)
 
-        self.tag_configure('readonly', foreground='gray')
+        self.tag_configure('readonly', foreground=utils.Color.DIM)
 
         # define headings
         self.heading('#0', anchor=tk.W, text='Property name')
@@ -810,7 +814,7 @@ class PropertiesTreeview(ttk.Treeview):
             return
         x, y, width, height = self._get_overlay_place_geometry(bbox)
         var = tk.BooleanVar(value=bool(prop.value))
-        cb = ttk.Checkbutton(self, variable=var, takefocus=False, style='Overlay.TCheckbutton')
+        cb = ttk.Checkbutton(self, variable=var, takefocus=False, style=self._checkbox_style)
         cb.place(x=x, y=y, width=width, height=height)
 
         def on_change(_prop=prop, _var=var):

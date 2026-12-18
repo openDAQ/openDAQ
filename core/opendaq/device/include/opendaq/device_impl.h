@@ -224,6 +224,7 @@ protected:
                                   LockingStrategy lockingStrategy = LockingStrategy::OwnLock);
 
     void serializeCustomObjectValues(const SerializerPtr& serializer, bool forUpdate) override;
+    Int getMinSerializerVersion(const StringPtr& propertyName) override;
     void updateDevice(const std::string& deviceId,
                       const SerializedObjectPtr& serializedDevice,
                       const BaseObjectPtr& context);
@@ -1227,12 +1228,15 @@ ListPtr<ILockGuard> GenericDevice<TInterface, Interfaces...>::getTreeLockGuard()
 template <typename TInterface, typename... Interfaces>
 std::set<OperationModeType> GenericDevice<TInterface, Interfaces...>::onGetAvailableOperationModes()
 {
-    return {OperationModeType::SafeOperation};
+    return {OperationModeType::Operation};
 }
 
 template <typename TInterface, typename... Interfaces>
 OperationModeType GenericDevice<TInterface, Interfaces...>::onGetDefaultOperationMode()
 {
+    // Devices that do not list Operation start in SafeOperation
+    if (this->onGetAvailableOperationModes().count(OperationModeType::Operation))
+        return OperationModeType::Operation;
     return OperationModeType::SafeOperation;
 }
 
@@ -1791,7 +1795,11 @@ AddDeviceConfigPtr GenericDevice<TInterface, Interfaces...>::onGetAddDeviceConfi
     if (!addDeviceConfig.assigned())
         return nullptr;
 
-    return addDeviceConfig.template asPtr<IPropertyObjectInternal>().clone().template asPtr<IAddDeviceConfig>();
+    const AddDeviceConfigPtr cloned = addDeviceConfig.template asPtr<IPropertyObjectInternal>().clone().template asPtr<IAddDeviceConfig>();
+    // The port this device connected at is no hint for another device added with the copy
+    if (const auto transportConfig = cloned.getTransportConfig(); transportConfig.assigned())
+        transportConfig.template asPtr<IPropertyObjectProtected>().clearProtectedPropertyValue("UsedTransportPort");
+    return cloned;
 }
 
 template <typename TInterface, typename... Interfaces>
@@ -2157,8 +2165,9 @@ inline IoFolderConfigPtr GenericDevice<TInterface, Interfaces...>::addIoFolder(c
 
         if (!this->coreEventMuted && this->coreEvent.assigned())
         {
-             this->triggerCoreEvent(CoreEventArgsComponentAdded(folder));
-             folder.template asPtr<IPropertyObjectInternal>().enableCoreEventTrigger();
+            // Enabled before ComponentAdded is reported, so that a change a listener makes to the new component is reported as an event of its own
+            folder.template asPtr<IPropertyObjectInternal>().enableCoreEventTrigger();
+            this->triggerCoreEvent(CoreEventArgsComponentAdded(folder));
         }
 
         return folder;
@@ -2170,6 +2179,14 @@ inline IoFolderConfigPtr GenericDevice<TInterface, Interfaces...>::addIoFolder(c
 
     parent.addItem(folder);
     return folder;
+}
+
+template <typename TInterface, typename... Interfaces>
+Int GenericDevice<TInterface, Interfaces...>::getMinSerializerVersion(const StringPtr& propertyName)
+{
+    if (propertyName == "DaqDeviceInfo" || propertyName == "daqSynchronization")
+        return 4;
+    return Super::getMinSerializerVersion(propertyName);
 }
 
 template <typename TInterface, typename ... Interfaces>
@@ -2265,6 +2282,15 @@ void GenericDevice<TInterface, Interfaces...>::serializeCustomObjectValues(const
                 serializer.writeString(serialNumber);
             }
         }
+    }
+
+    if (deviceInfo.assigned() && serializer.getVersion() < 4)
+    {
+        serializer.key("deviceInfo");
+        if (forUpdate)
+            deviceInfo.template asPtr<IUpdatable>(true).serializeForUpdate(serializer);
+        else
+            deviceInfo.serialize(serializer);
     }
 
     if (syncComponent.assigned())

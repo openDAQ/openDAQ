@@ -225,6 +225,30 @@ BEGIN_NAMESPACE_OPENDAQ
  *
  * The ID of the event is 120, and the event name is "StatusChanged".
  *
+ * @subsubsection opendaq_core_event_types_component_status_added Component status added
+ *
+ * Triggered whenever a status is added to a component's status container.
+ *
+ * The sender of the event is the component.
+ *
+ * The event contains the following parameters:
+ *  - The name of the added status under the key "StatusName"
+ *  - The initial status value encapsulated within an Enumeration object under the key "StatusValue"
+ *  - The initial status message under the key "Message"
+ *
+ * The ID of the event is 210, and the event name is "StatusAdded".
+ *
+ * @subsubsection opendaq_core_event_types_component_status_removed Component status removed
+ *
+ * Triggered whenever a status is removed from a component's status container.
+ *
+ * The sender of the event is the component.
+ *
+ * The event contains the following parameters:
+ *  - The name of the removed status under the key "StatusName"
+ *
+ * The ID of the event is 200, and the event name is "StatusRemoved".
+ *
  * @subsubsection opendaq_core_event_types_type_added Type added/removed
  *
  * Triggered whenever a new "Type" is added to- or removed from the Type manager. Eg. when a new Struct or Enumeration type is

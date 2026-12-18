@@ -106,24 +106,5 @@ OPENDAQ_DECLARE_CLASS_FACTORY(
     IString*, prefix
 )
 
-/*!
- * @brief Creates a Device type object that supports the given authentication methods.
- * @param id The unique type ID of the device.
- * @param name The name of the device type.
- * @param description A short description of the device type.
- * @param defaultConfig The default config. `createDefaultConfig` returns a clone of it.
- * @param prefix The prefix of the connection string used when adding the device (the part before the "://" delimiter).
- * @param supportedAuthenticationMethods The authentication methods of the device type, keyed by ID. The first one is selected by default.
- */
-OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(
-    LIBRARY_FACTORY, DeviceTypeWithAuthenticationMethods, IDeviceType,
-    IString*, id,
-    IString*, name,
-    IString*, description,
-    IPropertyObject*, defaultConfig,
-    IString*, prefix,
-    IDict*, supportedAuthenticationMethods
-)
-
 /*!@}*/
 END_NAMESPACE_OPENDAQ

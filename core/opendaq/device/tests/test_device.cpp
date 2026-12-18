@@ -15,6 +15,7 @@
 #include <opendaq/io_folder_impl.h>
 #include <opendaq/gmock/function_block.h>
 #include <opendaq/device_type_factory.h>
+#include <opendaq/function_block_type_factory.h>
 #include <opendaq/component_type_builder_factory.h>
 #include <opendaq/component_type_private.h>
 #include <opendaq/module_info_factory.h>
@@ -30,6 +31,10 @@
 #include <opendaq/synchronization_private_ptr.h>
 #include <opendaq/sync_interface_base_impl.h>
 #include "testutils/testutils.h"
+
+#include <atomic>
+#include <string>
+#include <vector>
 
 using DeviceTest = testing::Test;
 
@@ -205,6 +210,22 @@ TEST_F(DeviceTest, DeviceInfoForwardCallbacks)
 
     // we are reading actualy the owner property
     ASSERT_EQ(readCounter, 2u);
+}
+
+TEST_F(DeviceTest, LoadConfigurationWithoutDeviceInfoKeepsDeviceInfo)
+{
+    // Saved from a device without DaqDeviceInfo, as are configurations saved before it existed
+    const auto oldDevice = daq::createWithImplementation<daq::IDevice, TestDevice>();
+    oldDevice.getInfo();
+    oldDevice.removeProperty("DaqDeviceInfo");
+    const auto config = oldDevice.saveConfiguration();
+    ASSERT_EQ(std::string(config).find("DaqDeviceInfo"), std::string::npos);
+
+    const auto device = daq::createWithImplementation<daq::IDevice, TestDevice>();
+    const auto info = device.getInfo();
+    device.loadConfiguration(config);
+
+    ASSERT_EQ(info.getSerialNumber(), "test");
 }
 
 TEST_F(DeviceTest, Folders)
@@ -789,6 +810,32 @@ TEST_F(DeviceTest, CheckNotSupportedOpMode)
     ASSERT_EQ(device.getOperationMode(), daq::OperationModeType::SafeOperation);
 }
 
+class AllOpModesDevice final : public daq::Device
+{
+public:
+    AllOpModesDevice()
+        : daq::Device(daq::NullContext(), nullptr, "dev")
+    {
+    }
+
+    std::set<daq::OperationModeType> onGetAvailableOperationModes() override
+    {
+        return {daq::OperationModeType::Idle, daq::OperationModeType::Operation, daq::OperationModeType::SafeOperation};
+    }
+};
+
+TEST_F(DeviceTest, DefaultOperationMode)
+{
+    const auto device = daq::createWithImplementation<daq::IDevice, daq::Device>(daq::NullContext(), nullptr, "dev");
+    device.asPtr<daq::IDevicePrivate>(true).setAsRoot();
+    ASSERT_EQ(device.getAvailableOperationModes(), daq::List<daq::IInteger>(static_cast<daq::Int>(daq::OperationModeType::Operation)));
+    ASSERT_EQ(device.getOperationMode(), daq::OperationModeType::Operation);
+
+    const auto allModesDevice = daq::createWithImplementation<daq::IDevice, AllOpModesDevice>();
+    allModesDevice.asPtr<daq::IDevicePrivate>(true).setAsRoot();
+    ASSERT_EQ(allModesDevice.getOperationMode(), daq::OperationModeType::Operation);
+}
+
 TEST_F(DeviceTest, DefaultFolderLockingStrategy)
 {
     auto device = daq::createWithImplementation<daq::IDevice, TestDevice>();
@@ -849,7 +896,7 @@ TEST_F(DeviceTest, GetSynchronization)
     ASSERT_EQ(device->getSynchronization(&synchronization), OPENDAQ_SUCCESS);
     ASSERT_TRUE(synchronization.assigned());
     ASSERT_EQ(synchronization.getInterfaces().getCount(), 2u);
-    ASSERT_EQ(synchronization.getSource().getId(), "ClockSyncInterface");
+    ASSERT_EQ(synchronization.getSource().getId(), "InternalClock");
 }
 
 class TestDeviceSettingSynchronizationTwice : public daq::Device
@@ -891,7 +938,7 @@ TEST_F(DeviceTest, SynchronizationSaveLoad)
     const auto config = device.saveConfiguration();
 
     const auto newDevice = daq::createWithImplementation<daq::IDevice, TestDeviceWithSynchronization>();
-    ASSERT_EQ(newDevice.getSynchronization().getSource().getId(), "ClockSyncInterface");
+    ASSERT_EQ(newDevice.getSynchronization().getSource().getId(), "InternalClock");
 
     newDevice.loadConfiguration(config);
 
@@ -899,7 +946,7 @@ TEST_F(DeviceTest, SynchronizationSaveLoad)
     const auto interfaces = synchronization.getInterfaces();
     ASSERT_EQ(synchronization.getSource().getId(), "TestInterface");
     ASSERT_EQ(interfaces.get("TestInterface").getMode(), daq::SyncMode::Auto);
-    ASSERT_EQ(interfaces.get("ClockSyncInterface").getMode(), daq::SyncMode::Off);
+    ASSERT_EQ(interfaces.get("InternalClock").getMode(), daq::SyncMode::Off);
 }
 
 TEST_F(DeviceTest, SynchronizationSaveLoadSourceMode)
@@ -916,7 +963,7 @@ TEST_F(DeviceTest, SynchronizationSaveLoadSourceMode)
     const auto interfaces = synchronization.getInterfaces();
     ASSERT_EQ(synchronization.getSource().getId(), "TestInterface");
     ASSERT_EQ(interfaces.get("TestInterface").getMode(), daq::SyncMode::Input) << "The saved mode of the source was not restored";
-    ASSERT_EQ(interfaces.get("ClockSyncInterface").getMode(), daq::SyncMode::Off);
+    ASSERT_EQ(interfaces.get("InternalClock").getMode(), daq::SyncMode::Off);
 }
 
 TEST_F(DeviceTest, SynchronizationLoadConfigurationWithoutSynchronization)
@@ -936,7 +983,7 @@ TEST_F(DeviceTest, SynchronizationLoadConfigurationWithoutSynchronization)
     ASSERT_EQ(synchronization.getSource().getId(), "TestInterface");
     ASSERT_EQ(synchronization.getInterfaces().get("TestInterface").getMode(), daq::SyncMode::Input);
     ASSERT_EQ(synchronization.getAvailableSources().getCount(), sourcesBefore) << "Loading cleared SourceSelection";
-    ASSERT_NO_THROW(synchronization.setSource("ClockSyncInterface"));
+    ASSERT_NO_THROW(synchronization.setSource("InternalClock"));
 }
 
 TEST_F(DeviceTest, SynchronizationUpdateSourceMode)
@@ -950,12 +997,12 @@ TEST_F(DeviceTest, SynchronizationUpdateSourceMode)
     ASSERT_ERROR_CODE_EQ(synchronization.asPtr<daq::IUpdatable>(true)->serializeForUpdate(serializer), OPENDAQ_SUCCESS);
     const auto serialized = serializer.getOutput();
 
-    synchronization.setSource("ClockSyncInterface");
+    synchronization.setSource("InternalClock");
     daq::JsonDeserializer().update(synchronization.asPtr<daq::IUpdatable>(true), serialized, nullptr);
 
     ASSERT_EQ(synchronization.getSource().getId(), "TestInterface");
     ASSERT_EQ(synchronization.getInterfaces().get("TestInterface").getMode(), daq::SyncMode::Input) << "update() did not restore the saved mode of the source";
-    ASSERT_EQ(synchronization.getInterfaces().get("ClockSyncInterface").getMode(), daq::SyncMode::Off);
+    ASSERT_EQ(synchronization.getInterfaces().get("InternalClock").getMode(), daq::SyncMode::Off);
 }
 
 TEST_F(DeviceTest, SynchronizationSaveLoadOutputMode)
@@ -969,8 +1016,8 @@ TEST_F(DeviceTest, SynchronizationSaveLoadOutputMode)
 
     const auto synchronization = newDevice.getSynchronization();
     const auto interfaces = synchronization.getInterfaces();
-    ASSERT_EQ(synchronization.getSource().getId(), "ClockSyncInterface");
-    ASSERT_EQ(interfaces.get("ClockSyncInterface").getMode(), daq::SyncMode::Input);
+    ASSERT_EQ(synchronization.getSource().getId(), "InternalClock");
+    ASSERT_EQ(interfaces.get("InternalClock").getMode(), daq::SyncMode::Input);
     ASSERT_EQ(interfaces.get("TestInterface").getMode(), daq::SyncMode::Output) << "The saved mode of a non-source interface was not restored";
 }
 
@@ -989,7 +1036,98 @@ TEST_F(DeviceTest, SynchronizationLoadSwitchesSourceBack)
 
     const auto synchronization = newDevice.getSynchronization();
     const auto interfaces = synchronization.getInterfaces();
-    ASSERT_EQ(synchronization.getSource().getId(), "ClockSyncInterface");
-    ASSERT_EQ(interfaces.get("ClockSyncInterface").getMode(), daq::SyncMode::Input);
+    ASSERT_EQ(synchronization.getSource().getId(), "InternalClock");
+    ASSERT_EQ(interfaces.get("InternalClock").getMode(), daq::SyncMode::Input);
     ASSERT_EQ(interfaces.get("TestInterface").getMode(), daq::SyncMode::Output);
+}
+
+class SingletonTestDevice final : public daq::Device
+{
+public:
+    SingletonTestDevice(const daq::ContextPtr& ctx, const daq::ComponentPtr& parent, const daq::StringPtr& localId, bool singleton)
+        : daq::Device(ctx, parent, localId)
+        , singleton(singleton)
+    {
+    }
+
+    daq::DictPtr<daq::IString, daq::IFunctionBlockType> onGetAvailableFunctionBlockTypes() override
+    {
+        const daq::FunctionBlockTypePtr singleType =
+            daq::FunctionBlockTypeBuilder().setId("Single").setName("Single").setSingleton(singleton).build();
+
+        return daq::Dict<daq::IString, daq::IFunctionBlockType>(
+            {{"Single", singleType}, {"Multi", daq::FunctionBlockType("Multi", "Multi", "")}});
+    }
+
+    daq::FunctionBlockPtr onAddFunctionBlock(const daq::StringPtr& typeId, const daq::PropertyObjectPtr& config) override
+    {
+        const daq::FunctionBlockTypePtr type = onGetAvailableFunctionBlockTypes().get(typeId);
+
+        daq::StringPtr localId = typeId.toStdString() + "_" + std::to_string(nextId++);
+        if (config.assigned() && config.hasProperty("LocalId"))
+            localId = config.getPropertyValue("LocalId");
+
+        auto lock = this->getRecursiveConfigLock2();
+        const auto fb = daq::createWithImplementation<daq::IFunctionBlock, daq::FunctionBlock>(type, this->context, this->functionBlocks, localId);
+        addNestedFunctionBlock(fb);
+        return fb;
+    }
+
+    void onRemoveFunctionBlock(const daq::FunctionBlockPtr& functionBlock) override
+    {
+        auto lock = this->getRecursiveConfigLock2();
+        removeNestedFunctionBlock(functionBlock);
+    }
+
+private:
+    bool singleton;
+    std::atomic<int> nextId = 0;
+};
+
+static daq::DevicePtr createSingletonTestDevice(bool singleton = true)
+{
+    return daq::createWithImplementation<daq::IDevice, SingletonTestDevice>(daq::NullContext(), nullptr, "dev", singleton);
+}
+
+static std::vector<std::string> functionBlockIds(const daq::DevicePtr& device)
+{
+    std::vector<std::string> ids;
+    for (const auto& fb : device.getFunctionBlocks())
+        ids.push_back(fb.getLocalId());
+    return ids;
+}
+
+TEST_F(DeviceTest, LoadConfigurationRestoresSingletonFunctionBlock)
+{
+    const auto device = createSingletonTestDevice();
+    device.addFunctionBlock("Single");
+    device.addFunctionBlock("Multi");
+    const auto configuration = device.saveConfiguration();
+
+    ASSERT_NO_THROW(device.loadConfiguration(configuration));
+    ASSERT_EQ(functionBlockIds(device), (std::vector<std::string>{"Single_0", "Multi_1"}));
+}
+
+TEST_F(DeviceTest, LoadConfigurationSkipsDuplicateSingleton)
+{
+    const auto source = createSingletonTestDevice(false);
+    source.addFunctionBlock("Single");
+    source.addFunctionBlock("Single");
+    source.addFunctionBlock("Multi");
+    const auto configuration = source.saveConfiguration();
+
+    const auto device = createSingletonTestDevice();
+    device.addFunctionBlock("Single");
+
+    ASSERT_NO_THROW(device.loadConfiguration(configuration));
+    ASSERT_EQ(functionBlockIds(device), (std::vector<std::string>{"Single_0", "Multi_2"}));
+}
+
+TEST_F(DeviceTest, AddSecondSingletonFunctionBlockToDeviceFails)
+{
+    const auto device = createSingletonTestDevice();
+    device.addFunctionBlock("Single");
+
+    ASSERT_THROW(device.addFunctionBlock("Single"), daq::AlreadyExistsException);
+    ASSERT_EQ(functionBlockIds(device), (std::vector<std::string>{"Single_0"}));
 }

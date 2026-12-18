@@ -38,7 +38,6 @@ extern "C"
     typedef struct daqString daqString;
     typedef struct daqDeviceType daqDeviceType;
     typedef struct daqPropertyObject daqPropertyObject;
-    typedef struct daqDict daqDict;
 
     EXPORTED extern const daqIntfID DAQ_STREAMING_TYPE_INTF_ID;
     void EXPORTED daqStreamingType_getInterfaceId(daqIntfID* intfId);
@@ -46,7 +45,6 @@ extern "C"
     daqErrCode EXPORTED daqStreamingType_getConnectionStringPrefix(daqStreamingType* self, daqString** prefix);
     daqErrCode EXPORTED daqStreamingType_getLinkedDeviceType(daqStreamingType* self, daqDeviceType** deviceType);
     daqErrCode EXPORTED daqStreamingType_createStreamingType(daqStreamingType** obj, daqString* id, daqString* name, daqString* description, daqString* prefix, daqPropertyObject* defaultConfig);
-    daqErrCode EXPORTED daqStreamingType_createStreamingTypeWithAuthenticationMethods(daqStreamingType** obj, daqString* id, daqString* name, daqString* description, daqString* prefix, daqPropertyObject* defaultConfig, daqDict* supportedAuthenticationMethods);
 
 #ifdef __cplusplus
 }

@@ -19,6 +19,7 @@
 #include <opendaq/streaming_type_ptr.h>
 #include <opendaq/server_capability_ptr.h>
 #include <opendaq/streaming_type_utils.h>
+#include <opendaq/add_device_config_impl.h>
 #include <coreobjects/property_object_impl.h>
 
 BEGIN_NAMESPACE_OPENDAQ
@@ -39,7 +40,9 @@ public:
     static constexpr StreamingTopology DefaultStreamingTopology = StreamingTopology::MinConnections;
 
     explicit AddStreamingOptionsImpl(const DictPtr<IString, IStreamingType>& streamingTypes,
-                                     const ListPtr<IServerCapability>& capabilities = nullptr);
+                                     const ListPtr<IServerCapability>& capabilities = nullptr,
+                                     const DeviceTypePtr& deviceType = nullptr,
+                                     Int settingsVersion = AddDeviceConfigImpl::CurrentSettingsVersion);
     explicit AddStreamingOptionsImpl(Partial);
 
     ErrCode INTERFACE_FUNC getAvailableStreamingConfigs(IDict** configs) override;
@@ -48,6 +51,10 @@ public:
     ErrCode INTERFACE_FUNC getStreamingConfig(IAddStreamingConfig** config) override;
     ErrCode INTERFACE_FUNC getStreamingTopology(StreamingTopology* topology) override;
     ErrCode INTERFACE_FUNC setStreamingTopology(StreamingTopology topology) override;
+    ErrCode INTERFACE_FUNC getNestedStreamingReuse(NestedStreamingReuse* reuse) override;
+    ErrCode INTERFACE_FUNC setNestedStreamingReuse(NestedStreamingReuse reuse) override;
+    ErrCode INTERFACE_FUNC getNestedStreamingFallback(Bool* fallback) override;
+    ErrCode INTERFACE_FUNC setNestedStreamingFallback(Bool fallback) override;
 
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
 
@@ -77,6 +84,8 @@ private:
 
     ListPtr<IString> offeredTypeIds(bool withConfig = false);
     bool isSelectable(const StringPtr& typeId);
+    bool hasNestedSettings();
+    Bool legacyNestedStreamingFallback();
     AddStreamingConfigPtr getConfig(const StringPtr& typeId);
 };
 

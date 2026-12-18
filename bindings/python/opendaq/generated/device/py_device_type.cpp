@@ -50,10 +50,6 @@ void defineIDeviceType(pybind11::module_ m, PyDaqIntf<daq::IDeviceType, daq::ICo
         return daq::DeviceType_Create(getVariantValue<daq::IString*>(id), getVariantValue<daq::IString*>(name), getVariantValue<daq::IString*>(description), defaultConfig, getVariantValue<daq::IString*>(prefix));
     }, py::arg("id"), py::arg("name"), py::arg("description"), py::arg("default_config"), py::arg("prefix"));
 
-    m.def("DeviceTypeWithAuthenticationMethods", [](std::variant<daq::IString*, py::str, daq::IEvalValue*>& id, std::variant<daq::IString*, py::str, daq::IEvalValue*>& name, std::variant<daq::IString*, py::str, daq::IEvalValue*>& description, daq::IPropertyObject* defaultConfig, std::variant<daq::IString*, py::str, daq::IEvalValue*>& prefix, std::variant<daq::IDict*, py::dict>& supportedAuthenticationMethods){
-        return daq::DeviceTypeWithAuthenticationMethods_Create(getVariantValue<daq::IString*>(id), getVariantValue<daq::IString*>(name), getVariantValue<daq::IString*>(description), defaultConfig, getVariantValue<daq::IString*>(prefix), getVariantValue<daq::IDict*>(supportedAuthenticationMethods));
-    }, py::arg("id"), py::arg("name"), py::arg("description"), py::arg("default_config"), py::arg("prefix"), py::arg("supported_authentication_methods"));
-
 
     cls.def_property_readonly("connection_string_prefix",
         [](daq::IDeviceType *object)

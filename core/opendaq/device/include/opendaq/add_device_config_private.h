@@ -48,6 +48,7 @@ DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfigPrivate, IBaseObject)
      * - `ConnectionString` and the supplied credentials are not kept.
      * - The transport config lists all of the type's options at the type's ports.
      * - Only the selected Streaming type is listed, and none for `Auto`. `None` is selected when it is not among the given types.
+     * - `Inherit` lists the Streaming type linked to the Device type. Without one, `Auto` is selected.
      * - The deprecated `Username` and `Password` of a type config are reset when its authentication config has the `UserNamePassword`
      *   method, which supplies the credential instead. Other types keep them, as their modules read the credential from the type config.
      */

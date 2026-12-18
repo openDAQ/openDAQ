@@ -51,6 +51,8 @@ public:
     {
         auto config = PropertyObject();
         config.addProperty(StringProperty("Host", "localhost"));
+        config.addProperty(StringProperty("Username", ""));
+        config.addProperty(StringProperty("Password", ""));
         const auto deviceType = DeviceTypeBuilder()
                                     .setId("mock_mirrored")
                                     .setName("Mock mirrored")
@@ -299,6 +301,21 @@ public:
     void serverNotificationReady(const PacketBuffer& notificationPacket) const
     {
         client->triggerNotificationPacket(notificationPacket);
+    }
+
+    std::unique_ptr<ConfigProtocolClient<ConfigClientDeviceImpl>> createClient(
+        const std::function<void(const PacketBuffer&)>& onReply = nullptr)
+    {
+        const auto sendRequest = [this, onReply](const PacketBuffer& requestPacket)
+        {
+            auto replyPacket = server->processRequestAndGetReply(requestPacket);
+            if (onReply)
+                onReply(replyPacket);
+            return replyPacket;
+        };
+        const auto sendNoReplyRequest = [](const PacketBuffer& /*requestPacket*/) {};
+        return std::make_unique<ConfigProtocolClient<ConfigClientDeviceImpl>>(
+            NullContext(), sendRequest, sendNoReplyRequest, nullptr, nullptr, nullptr);
     }
 
 protected:
@@ -1262,6 +1279,7 @@ TEST_F(ConfigProtocolIntegrationTest, CreateAddDeviceConfig)
     ASSERT_EQ(clientOptions.getAvailableStreamingConfigs().getKeyList(), serverOptions.getAvailableStreamingConfigs().getKeyList());
     ASSERT_EQ(clientOptions.getStreamingType(), serverOptions.getStreamingType());
     ASSERT_FALSE(clientConfig.getTypeConfig().supportsInterface<IConfigClientObject>());
+    ASSERT_EQ(clientConfig.getSettingsVersion(), 2);
 }
 
 TEST_F(ConfigProtocolIntegrationTest, CreateAddDeviceConfigOnOldServer)
@@ -1284,6 +1302,11 @@ TEST_F(ConfigProtocolIntegrationTest, CreateAddDeviceConfigOnOldServer)
     const auto options = config.getStreamingOptions();
     ASSERT_EQ(options.getAvailableStreamingConfigs().getKeyList(), List<IString>("mock_streaming_c"));
     ASSERT_EQ(options.getStreamingType(), "Auto");
+    ASSERT_EQ(config.getSettingsVersion(), 1);
+    ASSERT_FALSE(options.hasProperty("NestedStreamingReuse"));
+    ASSERT_EQ(options.getNestedStreamingReuse(), NestedStreamingReuse::SettingsAndAuthentication);
+    ASSERT_THROW(options.setNestedStreamingReuse(NestedStreamingReuse::Defaults), NotSupportedException);
+    ASSERT_EQ(config.getAuthenticationConfig().getAvailableAuthenticationMethods().getKeyList(), List<IString>(StandardUserNamePasswordId));
 }
 
 TEST_F(ConfigProtocolIntegrationTest, CreateAddDeviceConfigFailsBelowProtocol19)
@@ -1759,13 +1782,7 @@ TEST_F(ConfigProtocolIntegrationTest, ComponentTypesCarriedWithoutDefaultConfig)
 
     // The carried module info is kept; the serialized module version does not replace it with a placeholder.
     serverFbType.asPtr<IComponentTypePrivate>()->setModuleInfo(ModuleInfo(VersionInfo(1, 2, 3), "ServerModule", "server_module"));
-    auto secondClient = std::make_unique<ConfigProtocolClient<ConfigClientDeviceImpl>>(
-        NullContext(),
-        [this](const PacketBuffer& requestPacket) { return server->processRequestAndGetReply(requestPacket); },
-        [](const PacketBuffer& /*requestPacket*/) {},
-        nullptr,
-        nullptr,
-        nullptr);
+    auto secondClient = createClient();
     const auto secondClientFbType = secondClient->connect().getDevices()[0].getFunctionBlocks()[0].getFunctionBlockType();
     ASSERT_EQ(secondClientFbType.getModuleInfo().getName(), "ServerModule");
     ASSERT_EQ(secondClientFbType.getModuleInfo().getId(), "server_module");
@@ -1845,17 +1862,34 @@ TEST_F(ConfigProtocolIntegrationTest, ServerFunctionBlockAddedOnServerSide)
 
 TEST_F(ConfigProtocolIntegrationTest, ServerFunctionBlocksNeedProtocolVersion26)
 {
-    auto oldClient = std::make_unique<ConfigProtocolClient<ConfigClientDeviceImpl>>(
-        NullContext(),
-        [this](const PacketBuffer& requestPacket) { return server->processRequestAndGetReply(requestPacket); },
-        [](const PacketBuffer& /*requestPacket*/) {},
-        nullptr,
-        nullptr,
-        nullptr);
+    auto oldClient = createClient();
     const auto oldClientDevice = oldClient->connect(nullptr, 25);
     const auto oldClientSrv = oldClientDevice.getServers()[0];
 
     ASSERT_EQ(oldClientSrv.getAvailableFunctionBlockTypes().getCount(), 0u);
     ASSERT_THROW(oldClientSrv.addFunctionBlock("mockfb1"), ServerVersionTooLowException);
     ASSERT_EQ(serverDevice.getServers()[0].getFunctionBlocks().getCount(), 0u);
+}
+
+TEST_F(ConfigProtocolIntegrationTest, ServerWritesOnlyDeviceInfoKeyBelowProtocolVersion26)
+{
+    const auto serverReplies = [this](uint16_t protocolVersion)
+    {
+        std::string replies;
+        const auto onReply = [&replies](const PacketBuffer& replyPacket)
+        {
+            if (replyPacket.getPacketType() == config_protocol::PacketType::Rpc)
+                replies += replyPacket.parseRpcRequestOrReply().toStdString();
+        };
+        createClient(onReply)->connect(nullptr, protocolVersion);
+        return replies;
+    };
+
+    const auto oldReplies = serverReplies(24);
+    ASSERT_THAT(oldReplies, HasSubstr("\"deviceInfo\":"));
+    ASSERT_THAT(oldReplies, Not(HasSubstr("DaqDeviceInfo")));
+
+    const auto newReplies = serverReplies(26);
+    ASSERT_THAT(newReplies, Not(HasSubstr("\"deviceInfo\":")));
+    ASSERT_THAT(newReplies, HasSubstr("DaqDeviceInfo"));
 }

@@ -444,7 +444,8 @@ DECLARE_OPENDAQ_INTERFACE(IDevice, IFolder)
      * The native configuration capability is preferred, then the first one with a Mirrored Device type, then the first one.
      * An info without server capabilities uses the prefix of its connection string.
      * The listed Streaming types are the loaded ones the info advertises, or all loaded ones for an info without server capabilities.
-     * `Auto` is selected as the Streaming type.
+     * `Inherit` is selected if a listed Streaming type is linked to the Device type, else `Auto`.
+     * A device that takes only the legacy add config gives a config with only the settings the legacy form carries.
      */
     virtual ErrCode INTERFACE_FUNC createAddDeviceConfig(IAddDeviceConfig** config, IDeviceInfo* info, IString* prefix = nullptr) = 0;
 

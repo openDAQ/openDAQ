@@ -18,15 +18,14 @@ class TestDeviceType(opendaq_test.TestCase):
         default_config = opendaq.PropertyObject()
         default_config.add_property(opendaq.StringProperty(opendaq.String(
             'property'), opendaq.String('value'), opendaq.Boolean(True)))
-        methods = {'Anonymous': opendaq.AuthenticationMethod('Anonymous', {}, 'No authentication')}
-        device_type = opendaq.DeviceTypeWithAuthenticationMethods('id', 'name', 'description', default_config, 'prefix', methods)
+        device_type = opendaq.DeviceType('id', 'name', 'description', default_config, 'prefix')
 
         self.assertEqual(device_type.id, 'id')
         self.assertEqual(device_type.name, 'name')
         self.assertEqual(device_type.description, 'description')
         self.assertEqual(device_type.connection_string_prefix, 'prefix')
         self.assertEqual(device_type.create_default_config().get_property_value('property'), 'value')
-        self.assertEqual(list(device_type.create_authentication_config().available_authentication_methods.keys()), ['Anonymous'])
+        self.assertIsNone(device_type.create_authentication_config())
 
     def test_module_types(self):
         instance = opendaq.Instance()
@@ -70,6 +69,10 @@ class TestAddDeviceConfig(opendaq_test.TestCase):
         self.assertIsNotNone(options.streaming_config.transport_config)
         options.streaming_topology = opendaq.StreamingTopology.MinHops
         self.assertEqual(options.streaming_topology, opendaq.StreamingTopology.MinHops)
+        options.nested_streaming_reuse = opendaq.NestedStreamingReuse.SettingsAndAuthentication
+        self.assertEqual(options.nested_streaming_reuse, opendaq.NestedStreamingReuse.SettingsAndAuthentication)
+        options.nested_streaming_fallback = False
+        self.assertFalse(options.nested_streaming_fallback)
 
     def test_transport_config(self):
         instance = opendaq.Instance()
@@ -135,6 +138,7 @@ class TestDeviceAddConfig(opendaq_test.TestCase):
 
         config = instance.create_add_device_config(info, 'daqref')
         self.assertEqual(config.device_type.id, 'daqref')
+        self.assertEqual(config.settings_version, 2)
 
     def test_create_add_streaming_config_of_root_device(self):
         instance = opendaq.Instance()

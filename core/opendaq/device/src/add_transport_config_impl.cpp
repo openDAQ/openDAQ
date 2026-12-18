@@ -12,6 +12,7 @@ namespace add_transport_config
 {
 static const char* TransportOption = "TransportOption";
 static const char* Port = "Port";
+static const char* UsedTransportPort = "UsedTransportPort";
 static const char* PropValuesKey = "propValues";
 
 static constexpr const char* UnsetTransportOption = "";
@@ -108,6 +109,11 @@ AddTransportConfigImpl::AddTransportConfigImpl(const DictPtr<IString, ITransport
                            .setVisible(EvalValue(fmt::format("${} >= 0", add_transport_config::Port)))
                            .build());
     Super::addProperty(ObjectPropertyBuilder(nested_transport_options::AvailableTransportOptions, container).setReadOnly(true).build());
+    // The port the last add with discovery connected at, used for the option when the device isn't discovered
+    Super::addProperty(IntPropertyBuilder(add_transport_config::UsedTransportPort, add_transport_config::UnsetPort)
+                           .setVisible(false)
+                           .setReadOnly(true)
+                           .build());
     addEventHandlers();
 }
 
@@ -183,19 +189,26 @@ ErrCode AddTransportConfigImpl::resolve(IServerCapability* capability, Int addre
         const StringPtr explicitOption = option.assigned() ? option.asPtr<IString, StringPtr>() : nullptr;
         const Int explicitPort = port.assigned() ? static_cast<Int>(port) : add_transport_config::UnsetPort;
 
-        auto connected = add_transport_config::resolveOption(
-            nested_transport_options::get(objPtr), capability, addressPort, explicitOption, explicitPort);
+        BaseObjectPtr usedPort;
+        checkErrorInfoExcept(readLocalValue(add_transport_config::UsedTransportPort, usedPort), OPENDAQ_ERR_NOTFOUND);
 
+        const auto options = nested_transport_options::get(objPtr);
         const auto server = ServerCapabilityPtr::Borrow(capability);
-        // The connection string names the port of a non-default option, so make that option explicit
-        if (!explicitOption.assigned() && addressPort != add_transport_config::UnsetPort && server.assigned() &&
-            addressPort != static_cast<Int>(server.getPort()))
+        // Without discovery, connect at the saved port, but only if the connection string still has that port (`addressPort`)
+        const bool fallback = !server.assigned() && explicitPort == add_transport_config::UnsetPort && usedPort.assigned() &&
+                              addressPort != add_transport_config::UnsetPort && static_cast<Int>(usedPort) == addressPort;
+        auto connected =
+            add_transport_config::resolveOption(options, server, addressPort, explicitOption, fallback ? addressPort : explicitPort);
+
+        // With discovery, the option is kept for later adds and the port is saved for adds without discovery
+        if (server.assigned() && add_transport_config::advertisedOptions(options, server, addressPort).getCount() > 0)
         {
-            const auto advertised = server.getAvailableTransportOptions();
-            const auto id = connected.getId();
-            if (advertised.hasKey(id) && advertised.get(id).getPort() == addressPort)
-                checkErrorInfo(setTransportOption(id));
+            if (!explicitOption.assigned())
+                checkErrorInfo(setTransportOption(connected.getId()));
+            checkErrorInfo(Super::setProtectedPropertyValue(String(add_transport_config::UsedTransportPort), Integer(connected.getPort())));
         }
+        else if (server.assigned())
+            checkErrorInfo(Super::clearProtectedPropertyValue(String(add_transport_config::UsedTransportPort)));
 
         *resolved = connected.detach();
     });
@@ -334,6 +347,8 @@ void AddTransportConfigImpl::addEventHandlers()
 
         if (args.getPropertyEventType() == PropertyEventType::Clear || !hasPort())
             sender.clearPropertyValue(add_transport_config::Port);
+        // The saved port belongs to the option it was saved with
+        sender.asPtr<IPropertyObjectProtected>().clearProtectedPropertyValue(add_transport_config::UsedTransportPort);
     };
 }
 

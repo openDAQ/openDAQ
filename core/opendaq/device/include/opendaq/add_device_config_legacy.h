@@ -22,6 +22,7 @@
 #include <opendaq/logger_component_ptr.h>
 #include <opendaq/add_streaming_config_ptr.h>
 #include <opendaq/authentication_config_ptr.h>
+#include <opendaq/authentication_method_ptr.h>
 #include <coreobjects/property_object_ptr.h>
 #include <coretypes/dict_ptr.h>
 
@@ -82,6 +83,8 @@ PUBLIC_EXPORT PropertyObjectPtr createLegacyAddDeviceConfig(const DictPtr<IStrin
  * - `NotConnected` or a false `AutomaticallyConnectStreaming` selects no type.
  * - Otherwise the first listed type in `PrioritizedStreamingProtocols` is selected, or the one `selectStreamingType` gives.
  * - Only types in `AllowedStreamingProtocols` are selected. An empty list allows all.
+ * - `NestedStreamingReuse` is SettingsAndAuthentication, so nested devices use the legacy config with its credentials.
+ * - `NestedStreamingFallback` is true if more than one prioritized protocol is listed and allowed.
  */
 PUBLIC_EXPORT AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectPtr& legacyConfig,
                                                            const DeviceTypePtr& deviceType,
@@ -109,10 +112,18 @@ PUBLIC_EXPORT Bool getLegacyScanOnAdd(const PropertyObjectPtr& legacyConfig, Boo
  *
  * Each entry of the `Streaming` section gives a type with the entry's key as ID and name, and the entry as its default config.
  * A type takes the prefix of the capability whose protocol ID is its ID, and an empty prefix without one.
+ * A type whose entry has `Username` and `Password` supports the `UserNamePassword` method, and others support none.
  * A null legacy config, or one without a `Streaming` section, gives no types.
  */
 PUBLIC_EXPORT DictPtr<IString, IStreamingType> getLegacyStreamingTypes(const PropertyObjectPtr& legacyConfig,
                                                                        const ListPtr<IServerCapability>& capabilities);
+
+/*!
+ * @brief Gets the authentication methods the legacy add config carries for a type config.
+ * @param typeConfig The type config
+ * @returns `UserNamePassword` when the type config has `Username` and `Password`, else no methods
+ */
+PUBLIC_EXPORT DictPtr<IString, IAuthenticationMethod> getLegacyAuthenticationMethods(const PropertyObjectPtr& typeConfig);
 
 /*!
  * @brief Translates a legacy config into an Add streaming config.
@@ -149,11 +160,13 @@ PUBLIC_EXPORT AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyO
  *
  * The streaming options set the `General` keys:
  * - `StreamingConnectionHeuristic` is the topology of the same name.
- * - `PrioritizedStreamingProtocols` holds the selected Streaming type. For `Auto`, it holds the listed types in the order of
- *   `orderStreamingTypes`, followed by `OpenDAQNativeStreaming` and `OpenDAQLTStreaming` when they are not listed.
+ * - `PrioritizedStreamingProtocols` holds the selected Streaming type. For `Auto` and `Inherit`, it holds the listed types in the
+ *   order of `orderStreamingTypes`, followed by `OpenDAQNativeStreaming` and `OpenDAQLTStreaming` when they are not listed.
+ * - For `Inherit`, the copy of the linked Streaming type holds the type config values and the credential of the device.
  * - `AllowedStreamingProtocols` is empty.
  * - `AutomaticallyConnectStreaming` is off when `None` is selected, or when a Mirrored or Unspecified Device type has
  *   no streaming options.
+ * - `NestedStreamingReuse` and `NestedStreamingFallback` have no legacy form. A legacy config applies to nested devices in full.
  */
 PUBLIC_EXPORT PropertyObjectPtr toLegacyAddDeviceConfig(const AddDeviceConfigPtr& config);
 

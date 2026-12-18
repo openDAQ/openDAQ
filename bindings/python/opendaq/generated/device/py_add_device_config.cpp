@@ -121,4 +121,12 @@ void defineIAddDeviceConfig(pybind11::module_ m, PyDaqIntf<daq::IAddDeviceConfig
         },
         py::return_value_policy::take_ownership,
         "Gets the transport config used when adding the device.");
+    cls.def_property_readonly("settings_version",
+        [](daq::IAddDeviceConfig *object)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::AddDeviceConfigPtr::Borrow(object);
+            return objectPtr.getSettingsVersion();
+        },
+        "Gets the version of the core settings that the device that runs the add supports.");
 }

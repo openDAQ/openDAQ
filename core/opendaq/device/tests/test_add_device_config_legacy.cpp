@@ -205,6 +205,9 @@ TEST_P(AddDeviceConfigLegacyIdentityTest, NewToOldToNew)
     {
         options.setStreamingType(param.selected.empty() ? nullptr : String(param.selected));
         options.setStreamingTopology(param.mode);
+        options.setNestedStreamingReuse(NestedStreamingReuse::SettingsAndAuthentication);
+        // A selected type becomes the only prioritized protocol, which allows no fallback
+        options.setNestedStreamingFallback(param.selected.empty());
         options.getAvailableStreamingConfigs().get(LtId).getTypeConfig().setPropertyValue("Port", param.port);
     }
 
@@ -231,11 +234,25 @@ TEST_F(AddDeviceConfigLegacyTest, AutoPrioritizesListedTypes)
                                                                {NativeId, createStreamingType(NativeId)},
                                                                {"linked", createLinkedStreamingType("linked")}});
     const auto config = AddDeviceConfig(createDeviceType(), streamingTypes, True);
+    config.getStreamingOptions().setStreamingType("Auto");
 
     const auto general = section(toLegacyAddDeviceConfig(config), "General");
     ASSERT_EQ(general.getPropertyValue("PrioritizedStreamingProtocols"), toList({"linked", NativeId, OtherId, LtId}));
     ASSERT_EQ(general.getPropertyValue("AutomaticallyConnectStreaming"), True);
     ASSERT_EQ(general.getPropertyValue("AllowedStreamingProtocols"), toList({}));
+}
+
+TEST_F(AddDeviceConfigLegacyTest, InheritGivesTheLinkedTypeTheDeviceConfig)
+{
+    const auto streamingTypes =
+        Dict<IString, IStreamingType>({{NativeId, createStreamingType(NativeId)}, {"linked", createLinkedStreamingType("linked")}});
+    const auto config = AddDeviceConfig(createDeviceType(), streamingTypes, True);
+    ASSERT_EQ(config.getStreamingOptions().getStreamingType(), "Inherit");
+    config.getTypeConfig().setPropertyValue("Port", 1);
+
+    const auto legacyConfig = toLegacyAddDeviceConfig(config);
+    ASSERT_EQ(section(legacyConfig, "General").getPropertyValue("PrioritizedStreamingProtocols"), toList({"linked", NativeId, LtId}));
+    ASSERT_EQ(section(section(legacyConfig, "Streaming"), "linked").getPropertyValue("Port"), 1);
 }
 
 TEST_F(AddDeviceConfigLegacyTest, AutoComesBackAsTheFirstPrioritizedType)
@@ -244,7 +261,7 @@ TEST_F(AddDeviceConfigLegacyTest, AutoComesBackAsTheFirstPrioritizedType)
                                                                {NativeId, createStreamingType(NativeId)},
                                                                {"linked", createLinkedStreamingType("linked")}});
     const auto config = AddDeviceConfig(createDeviceType(), streamingTypes, True);
-    ASSERT_EQ(config.getStreamingOptions().getStreamingType(), "Auto");
+    config.getStreamingOptions().setStreamingType("Auto");
 
     const auto roundTrip =
         fromLegacyAddDeviceConfig(toLegacyAddDeviceConfig(config), createDeviceType(), streamingTypes, True, loggerComponent);
@@ -274,6 +291,17 @@ TEST_F(AddDeviceConfigLegacyTest, OldToNewToOldIsStableAfterOnePass)
     const auto twice = toLegacyAddDeviceConfig(fromLegacy(once));
 
     ASSERT_EQ(serialize(twice), serialize(once));
+}
+
+TEST_F(AddDeviceConfigLegacyTest, NestedFallbackNeedsMoreThanOneAllowedProtocol)
+{
+    const auto legacy = createLegacyConfig();
+    const auto general = section(legacy, "General");
+    general.setPropertyValue("PrioritizedStreamingProtocols", List<IString>(NativeId, LtId));
+    ASSERT_TRUE(fromLegacy(legacy).getStreamingOptions().getNestedStreamingFallback());
+
+    general.setPropertyValue("AllowedStreamingProtocols", List<IString>(NativeId));
+    ASSERT_FALSE(fromLegacy(legacy).getStreamingOptions().getNestedStreamingFallback());
 }
 
 struct StreamingCase

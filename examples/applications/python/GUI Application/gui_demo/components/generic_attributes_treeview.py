@@ -27,7 +27,7 @@ class AttributesTreeview(ttk.Treeview):
         scroll_bar_x.pack(side=tk.BOTTOM, fill=tk.X)
         self.pack(fill=tk.BOTH, expand=True)
 
-        self.tag_configure('readonly', foreground='gray')
+        self.tag_configure('readonly', foreground=utils.Color.DIM)
 
         # define headings
         self.heading('#0', anchor=tk.W, text='Name')

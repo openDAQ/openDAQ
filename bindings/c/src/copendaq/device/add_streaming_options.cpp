@@ -51,3 +51,23 @@ daqErrCode daqAddStreamingOptions_setStreamingTopology(daqAddStreamingOptions* s
 {
     return reinterpret_cast<daq::IAddStreamingOptions*>(self)->setStreamingTopology(static_cast<daq::StreamingTopology>(topology));
 }
+
+daqErrCode daqAddStreamingOptions_getNestedStreamingReuse(daqAddStreamingOptions* self, daqNestedStreamingReuse* reuse)
+{
+    return reinterpret_cast<daq::IAddStreamingOptions*>(self)->getNestedStreamingReuse(reinterpret_cast<daq::NestedStreamingReuse*>(reuse));
+}
+
+daqErrCode daqAddStreamingOptions_setNestedStreamingReuse(daqAddStreamingOptions* self, daqNestedStreamingReuse reuse)
+{
+    return reinterpret_cast<daq::IAddStreamingOptions*>(self)->setNestedStreamingReuse(static_cast<daq::NestedStreamingReuse>(reuse));
+}
+
+daqErrCode daqAddStreamingOptions_getNestedStreamingFallback(daqAddStreamingOptions* self, daqBool* fallback)
+{
+    return reinterpret_cast<daq::IAddStreamingOptions*>(self)->getNestedStreamingFallback(fallback);
+}
+
+daqErrCode daqAddStreamingOptions_setNestedStreamingFallback(daqAddStreamingOptions* self, daqBool fallback)
+{
+    return reinterpret_cast<daq::IAddStreamingOptions*>(self)->setNestedStreamingFallback(fallback);
+}

@@ -1108,9 +1108,25 @@ DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
     const auto paramsBuilder = CreateConnectionParams(connectionStringPtr, deviceType, deviceTypeConfig, transportOption)
                                    .setPortExplicit(IsPortExplicit(addDeviceConfig.getTransportConfig()));
 
+    // With Inherit, the linked streaming connects with the settings of the device
+    const AddStreamingConfigPtr inheritedConfig =
+        isInheritSelected(addDeviceConfig) ? getSelectedStreamingConfig(addDeviceConfig) : nullptr;
+    if (inheritedConfig.assigned())
+    {
+        applyStreamingSettings(inheritedConfig, deviceTypeConfig, transportOption, authenticationConfig);
+        const AddTransportConfigPtr inheritedTransportConfig = inheritedConfig.getTransportConfig();
+        if (inheritedTransportConfig.assigned() && IsPortExplicit(addDeviceConfig.getTransportConfig()))
+            inheritedTransportConfig.setPort(addDeviceConfig.getTransportConfig().getPort());
+    }
+
     const DevicePtr device = connectDevice(paramsBuilder, parent, deviceType, authenticationConfig, deviceCredentials);
     if (device.assigned())
     {
+        // The inherited streaming logs in with the credentials of the device
+        const LoginParametersPtr loginParameters = paramsBuilder.build().getLoginParameters();
+        if (inheritedConfig.assigned() && loginParameters.assigned())
+            streamingCredentials = loginParameters.getCredentials();
+
         onCompleteCapabilities(device, discoveredDeviceInfo);
         if (const auto& componentPrivate = device.asPtrOrNull<IComponentPrivate>(true); componentPrivate.assigned())
             componentPrivate.setComponentConfig(addDeviceConfig);

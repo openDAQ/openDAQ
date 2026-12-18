@@ -69,6 +69,10 @@ class TestAddDeviceConfig(opendaq_test.TestCase):
         self.assertIsNotNone(options.streaming_config.transport_config)
         options.streaming_topology = opendaq.StreamingTopology.MinHops
         self.assertEqual(options.streaming_topology, opendaq.StreamingTopology.MinHops)
+        options.nested_streaming_reuse = opendaq.NestedStreamingReuse.SettingsAndAuthentication
+        self.assertEqual(options.nested_streaming_reuse, opendaq.NestedStreamingReuse.SettingsAndAuthentication)
+        options.nested_streaming_fallback = False
+        self.assertFalse(options.nested_streaming_fallback)
 
     def test_transport_config(self):
         instance = opendaq.Instance()

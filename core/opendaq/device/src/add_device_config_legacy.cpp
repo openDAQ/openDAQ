@@ -269,6 +269,8 @@ AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectPtr& input,
     options.setStreamingTopology((heuristic == LegacyAddDeviceConfig::MinHops) ? StreamingTopology::MinHops
                                                                                : StreamingTopology::MinConnections);
     options.setStreamingType(nullptr);
+    // Nested devices use a legacy config with its credentials
+    options.setNestedStreamingReuse(NestedStreamingReuse::SettingsAndAuthentication);
     if (heuristic == LegacyAddDeviceConfig::NotConnected ||
         !static_cast<Bool>(general.getPropertyValue(LegacyAddDeviceConfig::AutomaticallyConnectStreaming)))
         return config;
@@ -288,6 +290,8 @@ AddDeviceConfigPtr fromLegacyAddDeviceConfig(const PropertyObjectPtr& input,
     const auto selected = (preferred != prioritized.end()) ? selectable.get(*preferred) : selectStreamingType(selectable, deviceType);
     if (selected.assigned())
         options.setStreamingType(selected.getId());
+    // A legacy config lets nested devices connect every prioritized protocol that is allowed
+    options.setNestedStreamingFallback(std::count_if(prioritized.begin(), prioritized.end(), isSelectable) > 1);
 
     return config;
 }
@@ -353,14 +357,26 @@ PropertyObjectPtr toLegacyAddDeviceConfig(const AddDeviceConfigPtr& config)
     const auto options = config.getStreamingOptions();
     if (options.assigned())
     {
+        // With Inherit, the section of the linked type holds the device's type config and credential
+        const AddStreamingConfigPtr inheritedConfig = isInheritSelected(config) ? getSelectedStreamingConfig(config) : nullptr;
+        const StringPtr inheritedTypeId = inheritedConfig.assigned() ? inheritedConfig.getStreamingType().getId() : nullptr;
+
         const auto streamingConfigs = options.getAvailableStreamingConfigs();
         for (const auto& [typeId, streamingConfig] : streamingConfigs)
-            if (streamingConfig.assigned())
-                streamingSection.addProperty(ObjectProperty(
-                    typeId, detail::toLegacyTypeConfig(streamingConfig.getTypeConfig(), streamingConfig.getAuthenticationConfig())));
+        {
+            if (!streamingConfig.assigned())
+                continue;
 
+            const bool inherited = typeId == inheritedTypeId;
+            streamingSection.addProperty(ObjectProperty(
+                typeId,
+                detail::toLegacyTypeConfig(inherited ? config.getTypeConfig() : streamingConfig.getTypeConfig(),
+                                           inherited ? config.getAuthenticationConfig() : streamingConfig.getAuthenticationConfig())));
+        }
+
+        // Auto and Inherit both try the listed types in order
         const StringPtr selectedTypeId = options.getStreamingType();
-        if (selectedTypeId.assigned() && selectedTypeId == streaming_selection::Auto)
+        if (selectedTypeId.assigned() && (selectedTypeId == streaming_selection::Auto || selectedTypeId == streaming_selection::Inherit))
         {
             auto listedTypes = Dict<IString, IStreamingType>();
             for (const auto& [typeId, streamingConfig] : streamingConfigs)

@@ -542,7 +542,7 @@ TEST_F(ConfigCoreEventTest, AddDeviceConfigReachesServerInFormOfProtocolVersion)
     const auto uploadedConfig = mock->lastAddDeviceConfig.asPtrOrNull<IAddDeviceConfig>();
     ASSERT_TRUE(uploadedConfig.assigned());
     ASSERT_TRUE(uploadedConfig.hasProperty("__AuthenticationConfig"));
-    ASSERT_EQ(uploadedConfig.getStreamingOptions().getStreamingType(), "Auto");
+    ASSERT_EQ(uploadedConfig.getStreamingOptions().getStreamingType(), "Inherit");
     ASSERT_EQ(uploadedConfig.getStreamingOptions().getAvailableStreamingConfigs().getKeyList(), List<IString>("other", "linked"));
 
     clientDevice.removeDevice(device);

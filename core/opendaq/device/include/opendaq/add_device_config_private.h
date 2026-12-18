@@ -50,6 +50,7 @@ DECLARE_OPENDAQ_INTERFACE(IAddDeviceConfigPrivate, IBaseObject)
      * Unset values take the current defaults of the given types.
      * A Mirrored Device type lists only the selected Streaming type.
      * It selects `None` when the selected Streaming type is not among the given types.
+     * `Inherit` lists the Streaming type linked to the Device type. Without one, `Auto` is selected.
      * The supplied credentials of the authentication configs are not kept.
      * The deprecated `Username` and `Password` of a type config are reset to their defaults when its authentication config
      * has the `UserNamePassword` method, as the credential of such a type is supplied through the authentication config.

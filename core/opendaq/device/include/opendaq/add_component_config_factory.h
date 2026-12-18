@@ -56,7 +56,7 @@ BEGIN_NAMESPACE_OPENDAQ
  * The resolved port is not set.
  * The streaming types are ignored unless the Device type is Mirrored or Unspecified.
  * Such a config has streaming options also when no streaming types are given.
- * Its streaming options select `Auto`.
+ * Its streaming options select `Inherit` if a given Streaming type is linked to the Device type, else `Auto`.
  */
 inline AddDeviceConfigPtr AddDeviceConfig(const DeviceTypePtr& deviceType,
                                           const DictPtr<IString, IStreamingType>& streamingTypes,

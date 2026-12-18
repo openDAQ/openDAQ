@@ -282,6 +282,18 @@ TEST_F(COpendaqDeviceTest, AddDeviceConfig)
     daqStreamingTopology mode = daqStreamingTopologyMinConnections;
     daqAddStreamingOptions_getStreamingTopology(options, &mode);
     ASSERT_EQ(mode, daqStreamingTopologyMinHops);
+
+    static_assert(daqNestedStreamingReuseSettingsAndAuthentication ==
+                  static_cast<int>(daq::NestedStreamingReuse::SettingsAndAuthentication));
+    daqAddStreamingOptions_setNestedStreamingReuse(options, daqNestedStreamingReuseDefaults);
+    daqNestedStreamingReuse reuse = daqNestedStreamingReuseSettings;
+    daqAddStreamingOptions_getNestedStreamingReuse(options, &reuse);
+    ASSERT_EQ(reuse, daqNestedStreamingReuseDefaults);
+
+    daqAddStreamingOptions_setNestedStreamingFallback(options, False);
+    daqBool fallback = True;
+    daqAddStreamingOptions_getNestedStreamingFallback(options, &fallback);
+    ASSERT_EQ(fallback, False);
 }
 
 TEST_F(COpendaqDeviceTest, AddDeviceConfigTransportConfig)

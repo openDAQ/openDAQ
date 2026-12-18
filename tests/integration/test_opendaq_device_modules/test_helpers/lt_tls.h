@@ -49,19 +49,16 @@ namespace test_helpers::lt_tls
         return config;
     }
 
-    /// @brief selects the TLS option at the given port in the config of the LT device or streaming type
+    /// @brief add-device config of the LT device at a daq.lt:// connection string, over the TLS option at the given port
+    /// The LT client takes the transport option from the transport config: its type config has no TransportOption.
+    /// The port is set as well, as a selected option connects at its own default port otherwise.
     [[maybe_unused]]
-    inline PropertyObjectPtr selectTls(const PropertyObjectPtr& config, Int port = TlsPort)
+    inline AddDeviceConfigPtr secureDeviceConfig(const InstancePtr& clientInstance, const StringPtr& connectionString, Int port = TlsPort)
     {
-        config.setPropertyValue("TransportOption", WssOption);
-        config.setPropertyValue("Port", port);
+        auto config = clientInstance.createAddDeviceConfig(DeviceInfo(connectionString));
+        config.getTransportConfig().setTransportOption(WssOption);
+        config.getTransportConfig().setPort(port);
         return config;
-    }
-
-    [[maybe_unused]]
-    inline PropertyObjectPtr secureDeviceConfig(const InstancePtr& clientInstance)
-    {
-        return selectTls(clientInstance.getAvailableDeviceTypes().get(ProtocolId).createDefaultConfig());
     }
 
     // Selects the TLS option in an add-device config:

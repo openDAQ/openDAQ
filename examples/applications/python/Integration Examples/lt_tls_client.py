@@ -57,7 +57,7 @@ def create_instance():
     return builder.build()
 
 
-def create_client_config(instance, port):
+def create_client_config(instance, connection_string, port):
     if PROTOCOL_ID not in instance.available_device_types:
         raise RuntimeError(f'The "{PROTOCOL_ID}" device type is not available. '
                            'The LT streaming client module is missing.')
@@ -66,9 +66,11 @@ def create_client_config(instance, port):
     if WSS_OPTION not in device_type.available_transport_options:
         raise RuntimeError('The LT streaming client module was built without the TLS transport.')
 
-    config = device_type.create_default_config()
-    config.set_property_value('TransportOption', WSS_OPTION)
-    config.set_property_value('Port', port)
+    # The LT client takes the transport option and the port from the transport config of the add-device
+    # config. The port is set as well, as a selected option connects at its own default port otherwise.
+    config = instance.create_add_device_config(daq.DeviceInfoConfig('LT streaming server', connection_string))
+    config.transport_config.transport_option = WSS_OPTION
+    config.transport_config.port = port
     return config
 
 
@@ -156,7 +158,7 @@ def read_signal(signal, duration):
 
 def connect_and_read(instance, connection_string, port, duration):
     print(f'\nConnecting to {connection_string} over {WSS_OPTION} at port {port}')
-    device = instance.add_device(connection_string, create_client_config(instance, port))
+    device = instance.add_device(connection_string, create_client_config(instance, connection_string, port))
 
     connection_info = device.info.configuration_connection_info
     options = list(connection_info.available_transport_options.keys())

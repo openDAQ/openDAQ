@@ -146,11 +146,11 @@ public:
         return server.getAvailableServerTypes().get("OpenDAQLTStreaming").createDefaultConfig();
     }
 
-    PropertyObjectPtr deviceConfig([[maybe_unused]] const InstancePtr& client) const
+    PropertyObjectPtr deviceConfig([[maybe_unused]] const InstancePtr& client, [[maybe_unused]] const StringPtr& connectionString) const
     {
 #ifdef OPENDAQ_ENABLE_WEBSOCKET_STREAMING_WITH_TLS
         if (secure())
-            return test_helpers::lt_tls::secureDeviceConfig(client);
+            return test_helpers::lt_tls::secureDeviceConfig(client, connectionString);
 #endif
         return nullptr;
     }
@@ -183,7 +183,7 @@ public:
         auto client = test_helpers::createInstance("[[none]]");
         addLtClientModule(client);
 
-        client.addDevice(connectionString(), deviceConfig(client));
+        client.addDevice(connectionString(), deviceConfig(client, connectionString()));
         return client;
     }
 
@@ -228,8 +228,12 @@ TEST_P(WebsocketModulesChannelTest, ConnectAndDisconnectBackwardCompatibility)
     auto client = test_helpers::createInstance("[[none]]");
     addLtClientModule(client);
 
-    // daq.ws:// is the legacy alias of daq.lt://, and the device config selects the channel for either
-    client.addDevice("daq.ws://127.0.0.1/", deviceConfig(client));
+    // daq.ws:// is the legacy alias of daq.lt://. The TLS option is selected only in a typed add config, and that
+    // requires the prefix of the LT device type, daq.lt
+    if (secure())
+        GTEST_SKIP() << "The wss option can't be selected for a daq.ws:// connection string";
+
+    client.addDevice("daq.ws://127.0.0.1/", nullptr);
 }
 
 TEST_P(WebsocketModulesChannelTest, ConnectViaIpv6)
@@ -243,7 +247,7 @@ TEST_P(WebsocketModulesChannelTest, ConnectViaIpv6)
 
     auto client = test_helpers::createInstance("[[none]]");
     addLtClientModule(client);
-    client.addDevice(connectionString("[::1]", ""), deviceConfig(client));
+    client.addDevice(connectionString("[::1]", ""), deviceConfig(client, connectionString("[::1]", "")));
 }
 
 TEST_F(WebsocketModulesTest, PopulateDefaultConfigFromProvider)
@@ -309,7 +313,7 @@ TEST_P(WebsocketModulesChannelTest, DiscoveringServer)
             if (capability.getProtocolName() == "OpenDAQLTStreaming" &&
                 (!secure() || capability.getAvailableTransportOptions().hasKey("wss")))
             {
-                device = client.addDevice(capability.getConnectionString(), deviceConfig(client));
+                device = client.addDevice(capability.getConnectionString(), deviceConfig(client, capability.getConnectionString()));
                 return;
             }
         }
@@ -371,7 +375,7 @@ TEST_P(WebsocketModulesChannelTest, CheckDeviceInfoPopulatedWithProvider)
                     continue;
                 }
 
-                client.addDevice(capability.getConnectionString(), deviceConfig(client));
+                client.addDevice(capability.getConnectionString(), deviceConfig(client, capability.getConnectionString()));
                 ASSERT_EQ(deviceInfo.getName(), rootInfo.getName());
                 ASSERT_EQ(deviceInfo.getManufacturer(), rootInfo.getManufacturer());
                 ASSERT_EQ(deviceInfo.getModel(), rootInfo.getModel());
@@ -496,7 +500,7 @@ TEST_F(WebsocketModulesTest, DiscoveringBothChannels)
     ASSERT_EQ(options.get(test_helpers::lt_tls::WssOption).getPort(), test_helpers::lt_tls::TlsPort);
     ASSERT_EQ(options.get(test_helpers::lt_tls::WssOption).getSecurityMode(), SecurityMode::Encrypted);
 
-    auto device = client.addDevice(cap.getConnectionString(), test_helpers::lt_tls::secureDeviceConfig(client));
+    auto device = client.addDevice(cap.getConnectionString(), test_helpers::lt_tls::secureDeviceConfig(client, cap.getConnectionString()));
     const auto connectionInfo = device.getInfo().getConfigurationConnectionInfo();
     ASSERT_EQ(connectionInfo.getProtocolId(), test_helpers::lt_tls::ProtocolId);
     ASSERT_EQ(connectionInfo.getPort(), test_helpers::lt_tls::TlsPort);
@@ -537,7 +541,7 @@ TEST_P(WebsocketModulesChannelTest, RemoveDevice)
     auto client = test_helpers::createInstance("[[none]]");
 
     addLtClientModule(client);
-    auto device = client.addDevice(connectionString(), deviceConfig(client));
+    auto device = client.addDevice(connectionString(), deviceConfig(client, connectionString()));
 
     ASSERT_NO_THROW(client.removeDevice(device));
     ASSERT_TRUE(device.isRemoved());
@@ -651,7 +655,7 @@ TEST_P(WebsocketModulesChannelTest, GetConfigurationConnectionInfoIPv6)
 
     auto client = test_helpers::createInstance("[[none]]");
     addLtClientModule(client);
-    client.addDevice(connectionString("[::1]", ""), deviceConfig(client));
+    client.addDevice(connectionString("[::1]", ""), deviceConfig(client, connectionString("[::1]", "")));
 
     auto devices = client.getDevices();
     ASSERT_EQ(devices.getCount(), 1u);

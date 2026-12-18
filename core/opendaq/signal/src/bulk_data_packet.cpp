@@ -2,7 +2,9 @@
 #include <coretypes/integer_impl.h>
 #include <opendaq/deleter_factory.h>
 #include <opendaq/bulk_data_packet.h>
+#include <algorithm>
 #include <atomic>
+#include <new>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -44,6 +46,7 @@ using BulkIntegerImpl = BulkImpl<IntegerImpl, BulkDestruct>;
 struct BulkDestruct
 {
     void* memory;
+    std::align_val_t align;
 
     void operator()() const
     {
@@ -75,7 +78,7 @@ struct BulkDestruct
             memPtr += sizeof(BulkDataPacketImpl);
         }
 
-        std::free(memory);
+        ::operator delete(memory, align);
     }
 };
 
@@ -140,8 +143,12 @@ extern "C" PUBLIC_EXPORT ErrCode daqBulkCreateDataPackets(
         memSize += dataSize;
     }
 
-    uint8_t* memory = static_cast<uint8_t*>(std::malloc(memSize));
-    BulkDestruct onDestruct{memory};
+    // Data offsets are multiples of dataAlign, so the block is aligned to its largest power-of-two factor
+    const std::align_val_t memAlign{std::max<size_t>(dataAlign & (~dataAlign + 1), __STDCPP_DEFAULT_NEW_ALIGNMENT__)};
+    uint8_t* memory = static_cast<uint8_t*>(::operator new(memSize, memAlign, std::nothrow));
+    if (memory == nullptr)
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOMEMORY, "Failed to allocate memory for bulk data packets");
+    BulkDestruct onDestruct{memory, memAlign};
 
     auto* memPtr = memory;
     new (memPtr) std::atomic<int>(static_cast<int>(count * (offsets != nullptr ? 3 : 2)));

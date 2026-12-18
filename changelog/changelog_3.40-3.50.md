@@ -1,260 +1,199 @@
 # Changes from 3.40 to 3.50
 
+Each entry describes what a change brings. The linked pull requests hold the details, the API changes and the usage examples.
+
 ## Features
 
-- [#1045](https://github.com/openDAQ/openDAQ/pull/1045) Implement ISynchronization and ISyncInterface
-- [#1242](https://github.com/openDAQ/openDAQ/pull/1242) Implement IContext::getRootDevice
-- [#1244](https://github.com/openDAQ/openDAQ/pull/1244) Static objects and object pool
-- [#1258](https://github.com/openDAQ/openDAQ/pull/1258) Make device info the nested device property
-- [#1262](https://github.com/openDAQ/openDAQ/pull/1262) Add protocol group ID and security level to server capabilities. Streaming protocols sharing a group ID are treated as variants of one another, so only the most preferred source of each group is attached. A single server can now advertise multiple discovery services.
-- [#1251](https://github.com/openDAQ/openDAQ/pull/1251) TLS encrypted channel for the LT streaming module, as the `wss` transport option of the `OpenDAQLTStreaming` protocol next to the plaintext `ws`. With `EnableTlsTransport` the server serves it at `TlsWebsocketStreamingPort` (7415) with the certificate and key of `TlsCertificatePath` and `TlsPrivateKeyPath`, alongside the plaintext channel, which `EnablePlainTransport` turns off. A client selects it with `TransportOption` = `wss` in its device or streaming config. The channel encrypts but authenticates neither side: the client does not verify the server certificate and sends none of its own. The channel is opt-in: without `EnableTlsTransport` the server behaves as before. It is opt-in at build time as well: see [#1278](https://github.com/openDAQ/openDAQ/pull/1278).
-- [#1278](https://github.com/openDAQ/openDAQ/pull/1278) Building the TLS channel of the LT streaming modules is controlled by the new CMake option `OPENDAQ_ENABLE_WEBSOCKET_STREAMING_WITH_TLS`, off by default and on in the `full`, `package` and `simulator_package` presets. With it off the LT streaming modules are built without their OpenSSL dependency and the `wss` transport option is absent. The option has no meaning for the legacy LT streaming modules (`DAQMODULES_LT_LEGACY_MODULES`) and is ignored there.
-- [#1311](https://github.com/openDAQ/openDAQ/pull/1311) Add the `ScanOnAdd` option to skip the network scan on `addDevice`; tests wait for state instead of sleeping; declare `RESOURCE_LOCK` for parallel ctest; write a minidump on access violations.
-- [#1361](https://github.com/openDAQ/openDAQ/pull/1361) Device types declare a kind with `setDeviceKind` on the device type builder. Root types can only be the root device, and Adapter and Mirrored types only sub-devices. Module load logs a message for each device type without a kind, and later releases raise its level.
-- [#1360](https://github.com/openDAQ/openDAQ/pull/1360) Add `FunctionModuleAuthenticator`, a module authenticator that forwards `authenticateModuleBinary` to a function, so a custom authenticator can be written in any binding. The function returns a dictionary with the mandatory `BinaryValid` and `VendorKey` keys. Available in C, Python and .NET.
-- [#1372](https://github.com/openDAQ/openDAQ/pull/1372) Ping discovered IPv6 addresses as well as IPv4 ones, without root or administrator rights where the operating system allows it.
-- [#1389](https://github.com/openDAQ/openDAQ/pull/1389) Device, Function Block and Servers send their `ComponentType` objects over native. Server types have a new field `ServerKind`
-- [#1389](https://github.com/openDAQ/openDAQ/pull/1389) Servers can own function blocks - they can be added/removed by applications.
-- [#1398](https://github.com/openDAQ/openDAQ/pull/1398) `createAddDeviceConfig` picks the default device type from the device's capabilities: native configuration first, else the first Mirrored type. The default streaming type is `Auto`: each device that streams on its own, nested devices under `MinHops` included, tries the types it advertises until one connects: the type linked to its device type, then native streaming, then the rest. The device also streams through a type that it advertises only after connecting. The device's add config keeps `Auto`. `addDevice` without a config uses the same defaults.
-- [#1407](https://github.com/openDAQ/openDAQ/pull/1407) `createAddDeviceConfig` works on a remote device. A server at protocol 27 or later builds the config. For a server at protocol 19 to 26, the client builds it from the server's device types and the streaming types of its default add device config. Older servers fail with `OPENDAQ_ERR_SERVER_VERSION_TOO_LOW`.
-- [#1422](https://github.com/openDAQ/openDAQ/pull/1422) Native devices are discovered with their transport options. The native server announces an mDNS service per transport option, `_opendaq-ns-ws._tcp` and `_opendaq-ns-wss._tcp`. The legacy `_opendaq-streaming-native._tcp` is deprecated: it is still announced for older clients, at the `ws` port and only while the plain channel is on. The native client joins the services of a device into one configuration and one streaming capability, with the options in the order of its types, so `ws` is the default when a device announces both. The connection info of a connected native device names the port of the connection. An mDNS service without a manufacturer or serial number is listed once with all its addresses instead of once per address.
-- [#PR_NUMBER](https://github.com/openDAQ/openDAQ/pull/PR_NUMBER) The LT streaming modules announce an mDNS service per transport option, `_opendaq-lt-ws._tcp` and `_opendaq-lt-wss._tcp`, and the LT client discovers them as the `ws` and `wss` options of one capability, as the native modules do since #1422. The legacy `_streaming-lt._tcp` is still announced for older clients, at the `ws` port and only while the plain channel is on. The client still discovers the legacy `_streaming-lt` and `_streaming-ws`.
+### Device connection rework ([#1446](https://github.com/openDAQ/openDAQ/pull/1446))
 
-## Python
+Adds one typed config for adding a device or a streaming connection (`IAddDeviceConfig`, `IAddStreamingConfig`), an authentication API with credential providers, and transport options with an optional TLS channel for the native protocols. Modules create devices through `createDevice2`, which receives the resolved transport option and credentials. Legacy add configs and `Username`/`Password` type configs keep working. The pull request description holds the overview and usage examples.
+
+- [#1361](https://github.com/openDAQ/openDAQ/pull/1361) Device types declare whether they create a root device, an adapter to hardware that doesn't run openDAQ, or a mirror of a remote openDAQ device. The kind limits where a device can be added, so that a wrong use fails with a clear error.
+- [#1370](https://github.com/openDAQ/openDAQ/pull/1370), [#1398](https://github.com/openDAQ/openDAQ/pull/1398), [#1407](https://github.com/openDAQ/openDAQ/pull/1407), [#1439](https://github.com/openDAQ/openDAQ/pull/1439) Add `IAddDeviceConfig` and `IAddStreamingConfig`, typed configs that hold everything needed to add a device or streaming: the device type, connection string, streaming, authentication and transport. They replace the untyped config with its `General`, `Device` and `Streaming` sections, and the untyped config keeps working. The typed configs can also be used to add devices on a remote device.
+- [#1359](https://github.com/openDAQ/openDAQ/pull/1359), [#1418](https://github.com/openDAQ/openDAQ/pull/1418) Automatic streaming connects one streaming source for each device instead of one per protocol. By default, the device picks a streaming type that it advertises and that connects, so streaming also works for devices and gateways where the preferred protocol is not available.
+- [#1457](https://github.com/openDAQ/openDAQ/pull/1457) Add the `Inherit` streaming selection, which connects the streaming of a device with the settings, transport option and credentials of the device connection, so that they are set only once. It is the default for device types that have a linked streaming type, such as native.
+- [#1459](https://github.com/openDAQ/openDAQ/pull/1459) Add the `NestedStreamingReuse` and `NestedStreamingFallback` streaming options for the devices below a gateway. They set which parts of the selected streaming config these devices use to connect their own streaming, and whether they may connect another streaming type. By default they use the settings but not the credentials, so the credentials are sent only to the added device.
+- [#1461](https://github.com/openDAQ/openDAQ/pull/1461) An add config created on a gateway that runs an openDAQ version before 3.50 offers only the settings that the gateway supports, and a user name and password set in it reach the gateway. `IAddDeviceConfig::getSettingsVersion` tells an application which settings a config supports.
+- [#1357](https://github.com/openDAQ/openDAQ/pull/1357), [#1394](https://github.com/openDAQ/openDAQ/pull/1394), [#1404](https://github.com/openDAQ/openDAQ/pull/1404) Add an authentication API for devices and streamings. Each device and streaming type declares the authentication methods it supports, such as a user name and password or a key file, and the application supplies the credentials in the add config or through one credential provider for the whole instance.
+- [#1396](https://github.com/openDAQ/openDAQ/pull/1396) Add `FunctionCredentialProvider`, so that an application can supply credentials from a plain function, for example to show its own login dialog. It is also available in Python.
+- [#1391](https://github.com/openDAQ/openDAQ/pull/1391), [#1422](https://github.com/openDAQ/openDAQ/pull/1422) Devices and servers list the ways to connect to them, such as plain or encrypted, with the port and security of each. Clients see these transport options when they discover a device and can select one before connecting.
+- [#1412](https://github.com/openDAQ/openDAQ/pull/1412) Add TLS encryption to the native configuration and streaming protocols. The server can offer an encrypted channel next to the plain one or on its own, and it is turned on in the server config.
+- [#1435](https://github.com/openDAQ/openDAQ/pull/1435) Add `createDevice2` and `createStreaming2`, a new entry point for modules that create devices and streamings. All connection parameters are in one `IConnectionParams` object, which gives modules access to the selected transport option and the credentials. Modules that use the existing methods keep working.
+- [#1455](https://github.com/openDAQ/openDAQ/pull/1455) Add the C++ helpers `DeviceTypeWithAuthenticationMethods` and `StreamingTypeWithAuthenticationMethods`, with which a module declares the authentication methods of its device and streaming types. C modules use the component type builder.
+
+### Connecting to devices
+
+- [#1311](https://github.com/openDAQ/openDAQ/pull/1311) Add the `ScanOnAdd` option. Turning it off makes `addDevice` faster by skipping the network scan, which suits applications that already know the address of the device. It is set in the add config for one device, or with `ModuleManager.ScanOnAdd` for the whole instance.
+- [#1372](https://github.com/openDAQ/openDAQ/pull/1372) Added IPv6 ping and removed root privilages for connection wherever possible. Devices that are reachable only over IPv6 get a working connection string.
+- [#1251](https://github.com/openDAQ/openDAQ/pull/1251), [#1278](https://github.com/openDAQ/openDAQ/pull/1278) Add TLS encryption to LT streaming as its `wss` transport option, next to the plain `ws`. The server offers it when `EnableTlsTransport` is set, and a client selects it with the `wss` transport option. The channel encrypts but does not authenticate either side.
+- [#PR_NUMBER](https://github.com/openDAQ/openDAQ/pull/PR_NUMBER) LT devices are discovered with their transport options, as native devices are since #1422. The LT server announces an mDNS service per transport option, `_opendaq-lt-ws._tcp` and `_opendaq-lt-wss._tcp`, and still announces the legacy `_streaming-lt._tcp` for older clients.
+- [#1262](https://github.com/openDAQ/openDAQ/pull/1262) Server capabilities can group protocols that are variants of one another, such as the plain and TLS transports of one protocol, and state a security level for each.
+
+### Signals and readers
+
+- [#1397](https://github.com/openDAQ/openDAQ/pull/1397) Add the experimental `MultiReader2`, a rework of the multi reader that is intended to replace `MultiReader`, with a focus on stability, performance and usability. It is set up with one params object, every read reports the state and error of each input, and a failing input can be set aside while the others are still read. `MultiReader` is unchanged.
+- [#1220](https://github.com/openDAQ/openDAQ/pull/1220) Add `ISignal::getLastValueWithTimestamp`, which returns the last value of a signal together with its time in microseconds since the UNIX epoch. Applications can show current values with their time without creating a reader.
+
+### Devices, function blocks and servers
+
+- [#1045](https://github.com/openDAQ/openDAQ/pull/1045) Add `ISynchronization` and `ISyncInterface`, a new API to see and configure how a device synchronizes its clock. It shows the available sources, such as the internal clock or PTP, lets the user select one, and reports the status of each. It replaces `ISyncComponent`, which is deprecated.
+- [#1389](https://github.com/openDAQ/openDAQ/pull/1389) Servers can have their own function blocks, which applications add and remove locally or from a remote client, `ServerKind` field was added. Server settings were already saved with a setup and are now also restored when it is loaded.
+- [#1389](https://github.com/openDAQ/openDAQ/pull/1389) Clients get the complete types of remote devices, function blocks and servers, with their name and description, instead of a placeholder built from the type ID. Server types also declare whether they mirror the openDAQ tree, adapt it to another protocol or only stream data.
+- [#1322](https://github.com/openDAQ/openDAQ/pull/1322) Function block types describe how their blocks are used, so that applications can present them correctly: how input ports are created, whether only one instance is allowed, and whether the block holds common settings for nested blocks. The limit of one instance is enforced by the core.
+- [#1401](https://github.com/openDAQ/openDAQ/pull/1401) Devices start in the `Operation` mode by default instead of `SafeOperation`, so a device that supports it is ready to use without changing the mode.
+- [#1429](https://github.com/openDAQ/openDAQ/pull/1429) Component statuses can be removed as well as added, and connected clients are notified of both. Clients no longer show statuses that a restarted device doesn't have.
+
+### Module development
+
+- [#1360](https://github.com/openDAQ/openDAQ/pull/1360) Add `FunctionModuleAuthenticator`, so that an application can decide with a plain function which modules may be loaded, in C++, C, Python or .NET. An error returned by a module authenticator now stops the module from loading.
+- [#1242](https://github.com/openDAQ/openDAQ/pull/1242) Add `IContext::getRootDevice`, which gives components access to the root device without walking up the tree.
+
+## Performance
+
+- [#1259](https://github.com/openDAQ/openDAQ/pull/1259) Sending and reading packets takes no locks, which lowers the cost per packet and keeps acquisition from waiting for configuration changes. This sets a new rule for modules, see the required module changes.
+- [#1386](https://github.com/openDAQ/openDAQ/pull/1386) The native streaming client spends much less CPU time per received packet, so it can keep up with servers that stream many signals.
+- [#1368](https://github.com/openDAQ/openDAQ/pull/1368) The native streaming server uses less CPU when clients subscribe to many signals.
+- [#1244](https://github.com/openDAQ/openDAQ/pull/1244) Lower the number of memory allocations by sharing common number and boolean objects. The CMake option `OPENDAQ_ENABLE_OBJECT_POOLS` also reuses other numbers, and is off by default.
+
+## Python and .NET
+
+- [#1417](https://github.com/openDAQ/openDAQ/pull/1417) Add Python 3.15 wheels. The bindings need Python 3.9 or newer and can't be built with MSVC 2017.
+- [#1356](https://github.com/openDAQ/openDAQ/pull/1356) Fix crashes and deadlocks when Python functions and objects are used from openDAQ threads. Python dictionaries passed to openDAQ are converted to openDAQ dictionaries.
+- [#1331](https://github.com/openDAQ/openDAQ/pull/1331) Fix getting enumeration types from the type manager in Python.
+- [#1346](https://github.com/openDAQ/openDAQ/pull/1346) The Python GUI demo app has a Synchronization tab, which shows how the devices are synchronized with each other and lets the user change the source.
+- [#1337](https://github.com/openDAQ/openDAQ/pull/1337) The .NET `ErrorInfo` reports the file and line where the error was created.
 
 ## Bug fixes
 
-- [#1349](https://github.com/openDAQ/openDAQ/pull/1349) Property getters take the object's lock, and nested property objects share their owner's lock, fixing crashes when properties are read while another thread adds, removes or reorders them
-- [#1326](https://github.com/openDAQ/openDAQ/pull/1326) Fix an exception in a native streaming handler aborting the process; it is logged instead
-- [#1326](https://github.com/openDAQ/openDAQ/pull/1326) Fix adding a sub-device failing when a property object class, enumeration or struct type of the same name is already registered on the client
-- [#1326](https://github.com/openDAQ/openDAQ/pull/1326) Native client logs a warning when a type received from the server differs from the local definition
-- [#1340](https://github.com/openDAQ/openDAQ/pull/1340) Saving and loading a setup no longer stores or restores the device user lock
-- [#1327](https://github.com/openDAQ/openDAQ/pull/1327) Fix events not being synchronized: `removeHandler` and `clear` now wait for a handler running on another thread, and handlers are called without the event lock held
-- [#1336](https://github.com/openDAQ/openDAQ/pull/1336) Config protocol client logs a child component that fails to apply the server's update
-- [#1308](https://github.com/openDAQ/openDAQ/pull/1308) Fixes a deadlock between mDNS query answering and server removal
-- [#1352](https://github.com/openDAQ/openDAQ/pull/1352) Fix process termination on mirrored signal teardown after a failed subscribe: a mirrored signal is marked as listened only once its subscribe succeeded, a failed teardown unsubscribe is logged instead of thrown, `ComponentImpl::remove` returns an error code instead of letting exceptions escape, and reader destructors no longer throw
-- [#1352](https://github.com/openDAQ/openDAQ/pull/1352) A streaming unsubscribes the value signal even when its domain signal is no longer in the streaming, so the value signal does not stay subscribed after its reader is gone
-- [#1305](https://github.com/openDAQ/openDAQ/pull/1305) Fix async races in native streaming shutdown process.
-- [#1381](https://github.com/openDAQ/openDAQ/pull/1381) The native streaming client replaces its streaming and config callbacks as one set and runs every call on a copy, so replacing or resetting them no longer destroys a callback while it runs.
-- [#1380](https://github.com/openDAQ/openDAQ/pull/1380) Raise the default native inactivity timeout from 1.5 s to 3 s, so a connection with the default 1 s heartbeat survives 2-3 missed heartbeats instead of 1.
-- [#1304](https://github.com/openDAQ/openDAQ/pull/1304) Fix flaky test NativeDeviceModulesTest.GetConnectedClientsInfo by periodically polling instead of racing asynchronous events.
-- [#1303](https://github.com/openDAQ/openDAQ/pull/1303) Stop the mDNS discovery server's service thread before an instance releases its root device. A request the thread was answering through the device could keep the device tree alive past the instance's destruction and then destroy the context from the service thread itself, which joined its own thread and terminated the process.
-- [#1299](https://github.com/openDAQ/openDAQ/pull/1299) Fix a deadlock when a scheduler worker releases the last reference to the context: the scheduler no longer waits on its own thread while destroying the executor. Such a shutdown could also crash at process exit, with Taskflow's node pool destroyed under live workers, which is what made `test_audio_device_module` fail intermittently on the gcc-7 32-bit CI lane.
-- [#1296](https://github.com/openDAQ/openDAQ/pull/1296) Module libraries are loaded with MSVC debug heap tracking off, so debug test runs no longer report their statics as memory leaks.
-- [#1295](https://github.com/openDAQ/openDAQ/pull/1295) Fix an intermittent deadlock between `setOperationModeRecursive` and a sub-device's acquisition thread. The device tree lock taken while the operation mode changes no longer locks signals and input ports.
-- [#1309](https://github.com/openDAQ/openDAQ/pull/1309) No longer throws `NotFound` on transport status change before connection statuses are published.
-- [#1321](https://github.com/openDAQ/openDAQ/pull/1321) Take the property object's lock while serializing its values and local properties, so serialization no longer reads containers that a concurrent property write is modifying.
-- [#1324](https://github.com/openDAQ/openDAQ/pull/1324) `setVisible` returns `OPENDAQ_IGNORED` and fires no `AttributeChanged` when the value is unchanged, as `setActive`, `setName` and `setDescription` already do.
-- [#1350](https://github.com/openDAQ/openDAQ/pull/1350) The client no longer sends requests while applying a server update.
-- [#1366](https://github.com/openDAQ/openDAQ/pull/1366) Components send their locked attributes to native configuration clients, so a client shows the same locked attributes as the device.
-- [#1374](https://github.com/openDAQ/openDAQ/pull/1374) Error messages list the error-info chain from the newest error down to the root cause in every build, capped at 4 KiB, so release builds no longer hide the root cause behind added context.
-- [#1374](https://github.com/openDAQ/openDAQ/pull/1374) An exception message containing `{` or `}` no longer turns into an `fmt::format_error`.
-- [#1367](https://github.com/openDAQ/openDAQ/pull/1367) Fix a crash when a device's info or domain, or a component's name, description or visibility, is read while the config client applies a server update or a domain change.
-- [#1387](https://github.com/openDAQ/openDAQ/pull/1387) Fix a process abort when a formatted error message is longer than 1024 bytes or its format string is malformed.
-- [#1385](https://github.com/openDAQ/openDAQ/pull/1385) `JsonSerializedList::readInt` reads 64-bit integers instead of failing on values above the 32-bit range, and `readSerializedObject`, `readList` and `readString` move past a `null` item instead of returning it again on every call. Code that stepped over such a `null` with an extra `readObject` call has to drop that call.
+### Native protocol
 
-## Misc
+- [#1428](https://github.com/openDAQ/openDAQ/pull/1428) Configuration changes that the server sends while a client connects or reconnects are applied instead of dropped.
+- [#1375](https://github.com/openDAQ/openDAQ/pull/1375), [#1428](https://github.com/openDAQ/openDAQ/pull/1428), [#1430](https://github.com/openDAQ/openDAQ/pull/1430) After a reconnect, the device info shows the address that the client is connected to. A saved setup keeps the original connection string.
+- [#1428](https://github.com/openDAQ/openDAQ/pull/1428) The configuration capability of a discovered device reports its port instead of -1.
+- [#1326](https://github.com/openDAQ/openDAQ/pull/1326), [#1336](https://github.com/openDAQ/openDAQ/pull/1336) Fix adding a sub-device failing when the client already has a type with the same name. The client logs a warning when its type differs from the server's, or when a component can't apply an update from the server.
+- [#1326](https://github.com/openDAQ/openDAQ/pull/1326), [#1309](https://github.com/openDAQ/openDAQ/pull/1309), [#1381](https://github.com/openDAQ/openDAQ/pull/1381), [#1402](https://github.com/openDAQ/openDAQ/pull/1402), [#1411](https://github.com/openDAQ/openDAQ/pull/1411) Fix client and server crashes when the connection status changes, an error occurs or a device is removed while data and events are still being processed.
+- [#1352](https://github.com/openDAQ/openDAQ/pull/1352) Fix the process terminating when a signal is removed after the client failed to subscribe to it, and signals staying subscribed after their reader was removed.
+- [#1305](https://github.com/openDAQ/openDAQ/pull/1305) Fix a server crash when it is shut down while a client disconnects.
+- [#1402](https://github.com/openDAQ/openDAQ/pull/1402), [#1416](https://github.com/openDAQ/openDAQ/pull/1416) Fix server deadlocks when a client disconnects or the device changes while events are sent, and client calls that stalled until the timeout.
+- [#1402](https://github.com/openDAQ/openDAQ/pull/1402) Fix the wrong property type on the client for properties whose selection values are provided by a callback.
+- [#1386](https://github.com/openDAQ/openDAQ/pull/1386) Fix a hang when removing a device that is still connecting or reconnecting to a host that doesn't answer.
+- [#1354](https://github.com/openDAQ/openDAQ/pull/1354) Calls made while the connection is lost fail immediately instead of after the request timeout.
+- [#1380](https://github.com/openDAQ/openDAQ/pull/1380) Raise the default inactivity timeout from 1.5 s to 3 s, so that a short network delay doesn't drop the connection.
+- [#1399](https://github.com/openDAQ/openDAQ/pull/1399) A slow, silent or malformed client can no longer keep other clients from connecting to the server.
+- [#1434](https://github.com/openDAQ/openDAQ/pull/1434) Fix the memory use of the server growing with every component update.
+- [#1366](https://github.com/openDAQ/openDAQ/pull/1366) Clients show the same locked attributes as the device, so users can see what they can't change.
+- [#1317](https://github.com/openDAQ/openDAQ/pull/1317), [#1428](https://github.com/openDAQ/openDAQ/pull/1428) Fix connecting to IPv6 addresses whose interface name contains a hyphen, and reconnecting over IPv6 on Linux.
 
-- [#1376](https://github.com/openDAQ/openDAQ/pull/1376) Fix the package build on macOS runners with OpenSSL 4, and when Apache's mirrors fail to serve Thrift
-- [#1339](https://github.com/openDAQ/openDAQ/pull/1339) Publish the core stagings tagged by the run that published them, with the revision on every package.
-- [#1343](https://github.com/openDAQ/openDAQ/pull/1343) Test the oldest and newest supported compilers on the newest GitHub runners (Visual Studio 2026, Ubuntu 26.04, macOS 27).
-- [#1323](https://github.com/openDAQ/openDAQ/pull/1323) Fix classifier FB flaky tests
-- [#1313](https://github.com/openDAQ/openDAQ/pull/1313) Bump libNativeStreaming to v1.0.21 (precompiled headers and unity builds).
-- [#1251](https://github.com/openDAQ/openDAQ/pull/1251), [#1269](https://github.com/openDAQ/openDAQ/pull/1269), [#1278](https://github.com/openDAQ/openDAQ/pull/1278) OpenSSL (>= 1.1.1) is a build dependency of the SDK when `OPENDAQ_ENABLE_WEBSOCKET_STREAMING_WITH_TLS` is on. Unlike most other dependencies it is not fetched automatically and has to be installed on the host system: `libssl-dev` on Debian/Ubuntu (`libssl-dev:i386` for 32-bit builds), `openssl-devel` on RHEL-based distributions. The build documentation and all CI, packaging and docs jobs were updated accordingly.
-- [#1307](https://github.com/openDAQ/openDAQ/pull/1307) Precompiled headers and unity builds through opendaq-cmake-utils v1.1.0, on by default.
-- [#1310](https://github.com/openDAQ/openDAQ/pull/1310) Provide `OPENDAQ_PACKAGE_VERSION` through a generated header. Use `/MP` for VS CI jobs.
-- [#1265](https://github.com/openDAQ/openDAQ/pull/1265) Publish the SDK staging weekly. Add ARM Linux and manylinux CI runners and pin the compilers.
-- [#1318](https://github.com/openDAQ/openDAQ/pull/1318) Runs the discovery-free device module tests as four gtest shards on separate ports so ctest can run them in parallel.
-- [#1342](https://github.com/openDAQ/openDAQ/pull/1342) Skip the macOS CI tests only on macOS instead of on every clang build.
-- [#1368](https://github.com/openDAQ/openDAQ/pull/1368) The native streaming server's read loop no longer looks up every subscribed signal by global ID on each polling cycle, lowering its CPU load with many subscribed signals.
+### Core
+
+- [#1321](https://github.com/openDAQ/openDAQ/pull/1321), [#1349](https://github.com/openDAQ/openDAQ/pull/1349), [#1367](https://github.com/openDAQ/openDAQ/pull/1367) Fix crashes when properties, device info or component attributes are read or saved while another thread changes them.
+- [#1410](https://github.com/openDAQ/openDAQ/pull/1410) Fix components and nested property objects that share the lock of their owner locking a different mutex than the owner, for example after the owner changed. The owner and its children are now always locked together.
+- [#1327](https://github.com/openDAQ/openDAQ/pull/1327) Fix crashes when an event handler is removed while it runs on another thread. Removing a handler now waits until it has finished.
+- [#1295](https://github.com/openDAQ/openDAQ/pull/1295) Fix an occasional deadlock when the operation mode is changed during acquisition.
+- [#1299](https://github.com/openDAQ/openDAQ/pull/1299), [#1303](https://github.com/openDAQ/openDAQ/pull/1303) Fix a deadlock and crashes when an instance is destroyed while its scheduler or discovery is still working.
+- [#1308](https://github.com/openDAQ/openDAQ/pull/1308) Fix a deadlock when a server is removed while it answers a discovery request.
+- [#1240](https://github.com/openDAQ/openDAQ/pull/1240) Fix wrong data when reading matrix signals with conversion to another sample type.
+- [#1257](https://github.com/openDAQ/openDAQ/pull/1257) Fix packets returning the scaled values of their previous data when they are reused.
+- [#1426](https://github.com/openDAQ/openDAQ/pull/1426) Packets created with `daqBulkCreateDataPackets` have the requested memory alignment; it was limited to 16 bytes.
+- [#1340](https://github.com/openDAQ/openDAQ/pull/1340) Saving and loading a setup no longer includes the user lock, so loading a setup doesn't lock or unlock devices.
+- [#1425](https://github.com/openDAQ/openDAQ/pull/1425) Fix a crash of modules on Android.
+- [#1425](https://github.com/openDAQ/openDAQ/pull/1425) A device discovered by several modules is listed when at least one of them shows it, independent of the order in which the modules are loaded.
+- [#1425](https://github.com/openDAQ/openDAQ/pull/1425) Modules are notified when loading a setup changes whether a component is active or visible.
+- [#1374](https://github.com/openDAQ/openDAQ/pull/1374), [#1387](https://github.com/openDAQ/openDAQ/pull/1387) Error messages show the root cause also in release builds, and long messages no longer terminate the process.
+- [#1324](https://github.com/openDAQ/openDAQ/pull/1324) Setting the visibility of a component to its current value no longer triggers an event.
+- [#1322](https://github.com/openDAQ/openDAQ/pull/1322) Fix a crash when comparing lists or structs that hold unassigned values.
+- [#1385](https://github.com/openDAQ/openDAQ/pull/1385) Fix reading 64-bit integers and `null` items from serialized lists.
+
+## Build
+
+- [#1251](https://github.com/openDAQ/openDAQ/pull/1251), [#1278](https://github.com/openDAQ/openDAQ/pull/1278), [#1412](https://github.com/openDAQ/openDAQ/pull/1412) TLS support is controlled by the CMake options `OPENDAQ_ENABLE_WEBSOCKET_STREAMING_WITH_TLS` for LT streaming and `OPENDAQ_ENABLE_NATIVE_STREAMING_WITH_TLS` for the native protocols. Both need OpenSSL installed on the build machine; they are off by default and on in the `full` and `package` presets.
+- [#1307](https://github.com/openDAQ/openDAQ/pull/1307) Builds are faster through precompiled headers and unity builds, which are on by default.
 
 ## Required application changes
 
-### [#1361](https://github.com/openDAQ/openDAQ/pull/1361) Device types limit where a device can be added
+### [#1361](https://github.com/openDAQ/openDAQ/pull/1361) Use `daqref.root://` to set the reference device as the root
 
-`setRootDevice` and `createDevice` without a parent reject Adapter and Mirrored device types, and `addDevice` rejects Root types, with `OPENDAQ_ERR_INVALIDPARAMETER`.
-Setting the reference device as the root with `daqref://` now fails, so existing code and config files that do this break.
-Use `daqref.root://` instead, also in `RootDevice.ConnectionString` of config files.
+The reference device has separate types for the root device and for sub-devices. `setRootDevice("daqref://...")` fails, so use `daqref.root://` in code and in `RootDevice.ConnectionString` of config files. `addDevice("daqref://...")` is unchanged. `getAvailableDevices` doesn't list devices whose type creates a root device.
 
-### [#1398](https://github.com/openDAQ/openDAQ/pull/1398) `General.PrimaryAddressType` is a preference
+### [#1359](https://github.com/openDAQ/openDAQ/pull/1359) A device gets one streaming source automatically
 
-A set `General.PrimaryAddressType` orders the addresses, the preferred type first, instead of dropping those of the other type.
-A reachable address comes before an unreachable one of the preferred type.
+In 3.40, a device that offers both native and LT streaming was connected over both. Now only one is connected, so an application that switches signals between them adds the second one with `IDevice::addStreaming`.
 
-### [#1398](https://github.com/openDAQ/openDAQ/pull/1398) `daq://` prefers IPv4 addresses
+### [#1439](https://github.com/openDAQ/openDAQ/pull/1439) Connection strings need an address
 
-A blank `General.PrimaryAddressType`, the default, now prefers IPv4 on `daq://`, also for an add without a config.
-Before, `daq://` connected to the first address the device lists, which could be IPv6.
+`addDevice` and `setRootDevice` fail when nothing follows `://`, also for devices that ignore the address. Use any address for them, such as `example://device` instead of `example://`.
 
-### [#1398](https://github.com/openDAQ/openDAQ/pull/1398) A legacy config connects another allowed streaming protocol
+### [#1327](https://github.com/openDAQ/openDAQ/pull/1327) Don't remove an event handler while holding a lock that it needs
 
-`General.PrioritizedStreamingProtocols` defaults to `OpenDAQNativeStreaming` alone.
-When no prioritized protocol is loaded and allowed, `addDevice` picks a protocol with the new streaming protocol selection logic. This can lead to an existing `addDevice` call producing a device with attached streaming, where it had none before.
-Set `General.AutomaticallyConnectStreaming` to false to add a device without streaming.
+`removeHandler` and `clear` wait until a handler that runs on another thread has finished. If that handler waits for a lock that the caller holds, neither of them continues. `daq::RecursiveMutex` is removed, so use `std::recursive_mutex` or `daq::mutex` instead. This also applies to modules.
 
-### [#1327](https://github.com/openDAQ/openDAQ/pull/1327) Event handler removal waits for running handlers
+### [#1332](https://github.com/openDAQ/openDAQ/pull/1332) Replace `setErrorInfoWithSource` with `makeErrorInfo`
 
-`IEvent::removeHandler` and `IEvent::clear` now return only once the removed handlers are no longer running on another thread. Don't call them while holding a lock that such a handler needs, or the call waits forever.
-
-`daq::RecursiveMutex` was removed from `coretypes/utility_sync.h`. Use `std::recursive_mutex` or `daq::mutex` instead.
-
-### [#1349](https://github.com/openDAQ/openDAQ/pull/1349) Property getters take the object's lock
-
-`getProperty`, `hasProperty`, `getAllProperties`, `getVisibleProperties` and `clone` now take the object's recursive lock, so they wait while another thread holds it (an `addDevice` on the parent, a slow write handler).
-
-Nested property objects share their owner's lock, so a handler on a nested object runs under the owning component's lock. To keep a separate lock, set `LockingStrategy::OwnLock` before the object is assigned; clones keep the strategy.
-
-### [#1360](https://github.com/openDAQ/openDAQ/pull/1360) Module authenticator errors fail module loading
-
-The module manager no longer ignores the error code returned by `IModuleAuthenticator::authenticateModuleBinary`. A failure code aborts loading of the module and is returned to the caller with the authenticator's error message.
-
-### [#1045](https://github.com/openDAQ/openDAQ/pull/1045) ISynchronization replaces ISyncComponent
-
-- `UsesOffset`, `IReferenceDomainInfo::getUsesOffset` and `IReferenceDomainInfoBuilder::setUsesOffset`/`getUsesOffset` are removed in C++, C, Python and .NET; `getReferenceDomainIds` lists the reference domains instead.
-- The reference device reports the reference domain ID `local:openDAQ_<serial>` instead of `openDAQ_<serial>`, the simulator device `local:<localId>` instead of `<localId>`, and both report the time protocol `Utc`.
-- The reference device's deprecated `SyncComponent` holds no interfaces; `IDevice::getSynchronization` replaces it.
-- Calls to `getSyncComponent` and the `SyncComponentPtr` methods produce deprecation warnings, which fail builds that treat warnings as errors.
-- Python: the `opendaq.SyncComponent` argument `parse_failed_exception` is renamed to `parent`.
-- Clients built before this change cannot add a device that exposes `ISynchronization`, which includes the reference and simulator devices.
-
-### [#1389](https://github.com/openDAQ/openDAQ/pull/1389) Loading a setup restores existing servers
-
-`loadConfiguration` now restores the saved attributes, properties and function blocks of servers that already exist; it does not add or remove servers. Setups saved by earlier versions already contain the server settings, so loading them now applies those settings too.
-
-### [#1407](https://github.com/openDAQ/openDAQ/pull/1407) A remote device's add config is an `IAddDeviceConfig`
-
-On a client connected with protocol 27 or later, `IComponentPrivate::getComponentConfig` of a remote device that its server added through the module manager returns an `IAddDeviceConfig`, not the old three-section config.
-Read its values through the `IAddDeviceConfig` getters instead of property names.
+`setErrorInfoWithSource`, deprecated since 3.30, is removed. `makeErrorInfo(errCode, source, message)` sets the same error info and returns the error code. This also applies to modules.
 
 ## Required module changes
 
-### [#1352](https://github.com/openDAQ/openDAQ/pull/1352) A public value signal cannot have a private domain signal
+All modules must be rebuilt, as for every minor release. A module that implements one of the extended interfaces itself, instead of deriving from the core implementation class, must also implement the methods added to it.
 
-`setDomainSignal` returns `OPENDAQ_ERR_INVALIDPARAMETER` when the signal is public and the domain signal is private, and `setPublic` returns it for either change that would create that pair. Make the domain signal public, or the value signal private. Such value signals could not subscribe over native streaming before this change; a client connected to an older server that still serves the pair subscribes the value signal alone and logs a warning.
+### [#1259](https://github.com/openDAQ/openDAQ/pull/1259) Send the packets of a signal from one thread at a time
 
-### [#1327](https://github.com/openDAQ/openDAQ/pull/1327) Event handler removal waits for running handlers
+In 3.40, a signal locked itself while sending. It no longer does, so `sendPacket`, `setDescriptor` and `setLastValue` of one signal must not run at the same time. Guard them with one lock if several threads call them, such as an acquisition thread that sends packets and a property handler that changes the descriptor. `setLastValue` fails with `OPENDAQ_ERR_INVALIDSTATE` while the signal keeps its last value automatically, so call `enableKeepLastValue(false)` on the signal first.
 
-`IEvent::removeHandler` and `IEvent::clear` now return only once the removed handlers are no longer running on another thread. Don't call them while holding a lock that such a handler needs, or the call waits forever.
+### [#1349](https://github.com/openDAQ/openDAQ/pull/1349), [#1367](https://github.com/openDAQ/openDAQ/pull/1367) Don't read properties or attributes under the acquisition lock
 
-`daq::RecursiveMutex` was removed from `coretypes/utility_sync.h`. Use `std::recursive_mutex` or `daq::mutex` instead.
+`getProperty`, `hasProperty`, `getAllProperties`, `getName`, `getDescription`, `getVisible`, `getInfo` and `getDomain` now lock the object, as `getPropertyValue` already did. They block forever when the same thread holds the `getAcquisitionLock` or `getUniqueLock` of that object, so read the values before locking.
 
-### [#1349](https://github.com/openDAQ/openDAQ/pull/1349) Property getters take the object's lock
+### [#1352](https://github.com/openDAQ/openDAQ/pull/1352) The domain signal of a public signal must be public
 
-`getProperty`, `hasProperty`, `getAllProperties`, `getVisibleProperties` and `clone` now take the object's recursive lock. Under the non-recursive `getLockGuard` use the `NoLock` variants. Under another mutex, such as the acquisition lock, they take the property lock second, which inverts the order of a write handler that takes that mutex under the property lock; read property metadata before taking the acquisition lock.
+Clients could not subscribe to a public signal with a private domain signal over native streaming. `setDomainSignal` and `setPublic` now refuse this combination, so make the domain signal public or the value signal private.
 
-Nested property objects share their owner's lock, so a handler on a nested object runs under the owning component's lock. To keep a separate lock, set `LockingStrategy::OwnLock` before the object is assigned; clones keep the strategy.
+### [#1401](https://github.com/openDAQ/openDAQ/pull/1401) Override the default operation mode to keep starting in `SafeOperation`
 
-### [#1366](https://github.com/openDAQ/openDAQ/pull/1366) Lock component attributes during construction
+A device that lists `Operation` among its modes now starts in it. If it must start in `SafeOperation`, override `onGetDefaultOperationMode`. A device that doesn't override `onGetAvailableOperationModes` now has `Operation` as its only mode instead of `SafeOperation`.
 
-Lock attributes when the component is constructed. After that, unlock an attribute only briefly to apply an internal change, and lock it again right after. Locking or unlocking does not trigger a core event, so locks changed later do not reach connected clients.
+### [#1333](https://github.com/openDAQ/openDAQ/pull/1333) Pass `IComponent` to `GenericSignalContainerImpl` to keep its base class
 
-### [#1367](https://github.com/openDAQ/openDAQ/pull/1367) Component and device getters take the component's lock
-
-`getName`, `getDescription`, `getVisible`, `IDevice::getInfo` and `IDevice::getDomain` now take the component's recursive lock. Don't call them on the same component while holding `getAcquisitionLock` or `getUniqueLock`: those lock the same mutex without the re-entry check, and the call blocks forever.
-
-### [#1045](https://github.com/openDAQ/openDAQ/pull/1045) ISynchronization replaces ISyncComponent
-
-- `IDevice` implementations not derived from `GenericDevice` implement `getSynchronization`.
-- Modules that set `UsesOffset` remove it and set `ReferenceDomainIds`.
-- `IReferenceDomainInfo::getReferenceDomainIds` takes the interface slot of the removed `getUsesOffset`; modules built against older headers must be rebuilt.
-
-### [#1398](https://github.com/openDAQ/openDAQ/pull/1398) A device stores its add config as an `IAddDeviceConfig`
-
-`IComponentPrivate::getComponentConfig` of a device added through the module manager now returns an `IAddDeviceConfig`, not the old three-section config.
-Read its values through the `IAddDeviceConfig` getters instead of property names.
+The default interface of `GenericSignalContainerImpl` is `IFolder` instead of `IComponent`. A class that derives from `GenericSignalContainerImpl<>` without template arguments now derives from `ComponentImpl<IFolder>`, so write `GenericSignalContainerImpl<IComponent>` to keep the old base class.
 
 ## Interface API changes
 
 ### New interfaces
 
-```diff
-+ [interface] ISynchronization
-+ [interface] ISynchronizationPrivate
-+ [interface] ISyncInterface
-+ [interface] ISyncInterfaceInternal
-+ [enum] SyncMode, SyncSourceStatus, SyncRoleStatus
-+ [enum] ServerKind
-```
+| Area | Interfaces | PR |
+| --- | --- | --- |
+| Add configs | `IAddDeviceConfig`, `IAddStreamingConfig`, `IAddStreamingOptions`, `IAddTransportConfig` | [#1370](https://github.com/openDAQ/openDAQ/pull/1370), [#1439](https://github.com/openDAQ/openDAQ/pull/1439) |
+| Authentication | `IAuthenticationConfig`, `IAuthenticationMethod`, `ICredentialField`, `ICredentialProvider`, `ICredentialRequest`, `ICredentialRequestBuilder`, `ILoginParameters`, `ILoginParametersBuilder` | [#1357](https://github.com/openDAQ/openDAQ/pull/1357), [#1394](https://github.com/openDAQ/openDAQ/pull/1394) |
+| Transport options | `ITransportOption`, `ITransportOptionBuilder` | [#1391](https://github.com/openDAQ/openDAQ/pull/1391) |
+| Module connections | `IConnectionParams`, `IConnectionParamsBuilder` | [#1435](https://github.com/openDAQ/openDAQ/pull/1435) |
+| Synchronization | `ISynchronization`, `ISynchronizationPrivate`, `ISyncInterface`, `ISyncInterfaceInternal` | [#1045](https://github.com/openDAQ/openDAQ/pull/1045) |
+| Multi reader | `IMultiReader2`, `IMultiReader2Params`, `IMultiReader2Status`, `IMultiReader2InputStatus` | [#1397](https://github.com/openDAQ/openDAQ/pull/1397) |
 
-### Removed interfaces
+### Removed members
 
-### Modified interfaces
-
-#### `IDevice`
-```diff
-+ IDevice::getSynchronization(ISynchronization** sync);
-```
-
-#### `IReferenceDomainInfo`
 ```diff
 - IReferenceDomainInfo::getUsesOffset(UsesOffset* usesOffset);
-+ IReferenceDomainInfo::getReferenceDomainIds(IList** referenceDomainIds);
-```
-
-#### `IReferenceDomainInfoBuilder`
-```diff
 - IReferenceDomainInfoBuilder::setUsesOffset(UsesOffset usesOffset);
 - IReferenceDomainInfoBuilder::getUsesOffset(UsesOffset* usesOffset);
-+ IReferenceDomainInfoBuilder::setReferenceDomainIds(IList* referenceDomainIds);
-+ IReferenceDomainInfoBuilder::getReferenceDomainIds(IList** referenceDomainIds);
 ```
 
-#### `Context`
-```diff
-+ IContext::getRootDevice(IBaseObject** device);
-```
+`getReferenceDomainIds` lists the reference domains instead ([#1045](https://github.com/openDAQ/openDAQ/pull/1045)).
 
-#### `IContextInternal`
-```diff
-+ IContextInternal::setRootDevice(IBaseObject* device);
-```
+### Extended interfaces
 
-#### `IPropertyObjectInternal`
-```diff
-+ IPropertyObjectInternal::getPropertyNoLock(IString* propertyName, IProperty** property);
-+ IPropertyObjectInternal::getAllPropertiesNoLock(IList** properties);
-+ IPropertyObjectInternal::hasPropertyNoLock(IString* propertyName, Bool* hasProperty);
-+ IPropertyObjectInternal::getVisiblePropertiesNoLock(IList** properties);
-```
-
-#### `IServerCapability`
-```diff
-+ IServerCapability::getProtocolGroupId(IString** protocolGroupId);
-+ IServerCapability::getProtocolSecurityLevel(IInteger** securityLevel);
-```
-
-#### `IServerCapabilityConfig`
-```diff
-+ IServerCapabilityConfig::setProtocolGroupId(IString* protocolGroupId);
-+ IServerCapabilityConfig::setProtocolSecurityLevel(IInteger* securityLevel);
-```
-
-#### `IStreaming`
-```diff
-+ IStreaming::getProtocolGroupId(IString** protocolGroupId);
-```
-
-#### `IServer`
-```diff
-+ IServer::getServerType(IServerType** type);
-+ IServer::getFunctionBlocks(IList** functionBlocks, ISearchFilter* searchFilter = nullptr);
-+ IServer::getAvailableFunctionBlockTypes(IDict** functionBlockTypes);
-+ IServer::addFunctionBlock(IFunctionBlock** functionBlock, IString* typeId, IPropertyObject* config = nullptr);
-+ IServer::removeFunctionBlock(IFunctionBlock* functionBlock);
-```
-
-#### `IServerType`
-```diff
-+ IServerType::getServerKind(ServerKind* kind);
-```
-
-#### `IComponentTypeBuilder`
-```diff
-+ IComponentTypeBuilder::setServerKind(ServerKind kind);
-+ IComponentTypeBuilder::getServerKind(ServerKind* kind);
-```
-
-#### `IComponentTypePrivate`
-```diff
-+ IComponentTypePrivate::serializeWithoutDefaultConfig(ISerializer* serializer);
-```
+| Interface | PR |
+| --- | --- |
+| `IComponentStatusContainerPrivate` | [#1429](https://github.com/openDAQ/openDAQ/pull/1429) |
+| `IComponentType`, `IComponentTypeBuilder` | [#1322](https://github.com/openDAQ/openDAQ/pull/1322), [#1357](https://github.com/openDAQ/openDAQ/pull/1357), [#1361](https://github.com/openDAQ/openDAQ/pull/1361), [#1389](https://github.com/openDAQ/openDAQ/pull/1389), [#1391](https://github.com/openDAQ/openDAQ/pull/1391) |
+| `IContext` | [#1242](https://github.com/openDAQ/openDAQ/pull/1242) |
+| `IDevice` | [#1045](https://github.com/openDAQ/openDAQ/pull/1045), [#1361](https://github.com/openDAQ/openDAQ/pull/1361), [#1370](https://github.com/openDAQ/openDAQ/pull/1370) |
+| `IDeviceType` | [#1361](https://github.com/openDAQ/openDAQ/pull/1361) |
+| `IFunctionBlockType` | [#1322](https://github.com/openDAQ/openDAQ/pull/1322) |
+| `IInstanceBuilder` | [#1357](https://github.com/openDAQ/openDAQ/pull/1357) |
+| `IModule` | [#1357](https://github.com/openDAQ/openDAQ/pull/1357), [#1435](https://github.com/openDAQ/openDAQ/pull/1435) |
+| `IMutex` | [#1410](https://github.com/openDAQ/openDAQ/pull/1410) |
+| `IPropertyObjectInternal` | [#1349](https://github.com/openDAQ/openDAQ/pull/1349) |
+| `IReferenceDomainInfo`, `IReferenceDomainInfoBuilder` | [#1045](https://github.com/openDAQ/openDAQ/pull/1045) |
+| `IServer`, `IServerType` | [#1389](https://github.com/openDAQ/openDAQ/pull/1389) |
+| `IServerCapability`, `IServerCapabilityConfig` | [#1357](https://github.com/openDAQ/openDAQ/pull/1357), [#1391](https://github.com/openDAQ/openDAQ/pull/1391) |
+| `ISignal` | [#1220](https://github.com/openDAQ/openDAQ/pull/1220) |
+| `IStreamingType` | [#1357](https://github.com/openDAQ/openDAQ/pull/1357) |

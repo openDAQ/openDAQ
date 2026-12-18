@@ -67,5 +67,5 @@ void defineICredentialProvider(pybind11::module_ m, PyDaqIntf<daq::ICredentialPr
             const auto objectPtr = daq::CredentialProviderPtr::Borrow(object);
             return objectPtr.getRemoteAddSupported();
         },
-        "Gets whether the provider may be asked for the credentials of an add that a remote client made, e.g. through the native config protocol.");
+        "Gets whether the provider may be asked for credentials while the server handles a call of a remote client, e.g. through the native config protocol.");
 }

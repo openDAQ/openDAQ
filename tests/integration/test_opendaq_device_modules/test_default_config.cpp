@@ -18,7 +18,6 @@ public:
             fromLegacyAddDeviceConfig(input,
                                       instance.getAvailableDeviceTypes().get(deviceTypeId),
                                       instance.getModuleManager().asPtr<IModuleManagerUtils>().getAvailableStreamingTypes(),
-                                      nullptr,
                                       True,
                                       instance.getContext().getLogger().getOrAddComponent("ModulesDefaultConfigTest"));
 

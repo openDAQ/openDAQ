@@ -6,6 +6,7 @@
 #include <opendaq/component_factory.h>
 #include <opendaq/component_type_builder_factory.h>
 #include <opendaq/context_factory.h>
+#include <opendaq/connection_params_ptr.h>
 #include <opendaq/device_impl.h>
 #include <opendaq/device_info_config_ptr.h>
 #include <opendaq/device_info_factory.h>
@@ -125,13 +126,11 @@ public:
         return OPENDAQ_SUCCESS;
     }
 
-    ErrCode INTERFACE_FUNC createDevice(IDevice** device,
-                                        IString* connectionString,
-                                        IComponent* /*parent*/,
-                                        IPropertyObject* config) override
+    ErrCode INTERFACE_FUNC createDevice2(IDevice** device, IComponent* /*parent*/, IConnectionParams* params) override
     {
-        connectionStrings.push_back(StringPtr(connectionString).toStdString());
-        configs.push_back(snapshot(PropertyObjectPtr(config)));
+        const auto paramsPtr = ConnectionParamsPtr::Borrow(params);
+        connectionStrings.push_back(paramsPtr.getConnectionString().toStdString());
+        configs.push_back(snapshot(paramsPtr.getConfig()));
         *device = createWithImplementation<IDevice, LegacyTestDevice>(NullContext(), nullptr, String("dev")).detach();
         return OPENDAQ_SUCCESS;
     }

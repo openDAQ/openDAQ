@@ -135,7 +135,7 @@ DECLARE_OPENDAQ_INTERFACE(IServerCapabilityConfig, IServerCapability)
      * @param transportOptions The served options, keyed by their own ids, the default one first in dict iteration
      * order: the one a client connects over when it selects none.
      * @retval OPENDAQ_ERR_INVALIDTYPE if a key is not a string or a value is not a transport option.
-     * @retval OPENDAQ_ERR_INVALIDVALUE if a key is not the id of its option.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER if a key is not the id of its option.
      * @retval OPENDAQ_ERR_INVALIDSTATE if the dictionary is not empty and the capability has a port set by setPort,
      * or a connection string or address info already set names a port other than the port of the first option.
      *

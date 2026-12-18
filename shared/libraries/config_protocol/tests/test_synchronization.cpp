@@ -14,8 +14,10 @@
 #include <opendaq/sync_interface_ptr.h>
 #include <opendaq/ptp_sync_interface_impl.h>
 #include <coreobjects/property_object_internal_ptr.h>
+#include <coreobjects/property_object_protected_ptr.h>
 #include <coreobjects/user_factory.h>
 #include <opendaq/component_deserialize_context_factory.h>
+#include <opendaq/component_status_container_private_ptr.h>
 #include <opendaq/mock/advanced_components_setup_utils.h>
 
 using namespace daq;
@@ -131,8 +133,9 @@ public:
         server->processNoReplyRequest(requestPacket);
     }
 
-    void serverNotificationReady(const PacketBuffer& notificationPacket) const
+    void serverNotificationReady(const PacketBuffer& notificationPacket)
     {
+        ++notificationCount;
         client->triggerNotificationPacket(notificationPacket);
     }
 
@@ -147,7 +150,7 @@ public:
     }
 
     // Connects another client, which deserializes the server device in its current state.
-    DevicePtr connectNewClient()
+    DevicePtr connectNewClient(uint16_t protocolVersion = GetLatestConfigProtocolVersion())
     {
         auto newClient = std::make_unique<ConfigProtocolClient<ConfigClientDeviceImpl>>(
             NullContext(),
@@ -157,7 +160,7 @@ public:
             nullptr,
             nullptr);
 
-        DevicePtr device = newClient->connect();
+        DevicePtr device = newClient->connect(nullptr, protocolVersion);
         extraClients.push_back(std::move(newClient));
         return device;
     }
@@ -170,6 +173,7 @@ protected:
     std::unique_ptr<ConfigProtocolServer> server;
     std::unique_ptr<ConfigProtocolClient<ConfigClientDeviceImpl>> client;
     std::vector<std::unique_ptr<ConfigProtocolClient<ConfigClientDeviceImpl>>> extraClients;
+    size_t notificationCount = 0;
 };
 
 TEST_F(ConfigSynchronizationTest, Connect)
@@ -179,6 +183,38 @@ TEST_F(ConfigSynchronizationTest, Connect)
 
     ASSERT_TRUE(serverSync.assigned());
     ASSERT_TRUE(clientSync.assigned());
+}
+
+TEST_F(ConfigSynchronizationTest, ClientBelowProtocolVersion26GetsNoSynchronization)
+{
+    ASSERT_FALSE(connectNewClient(24).getSynchronization().assigned());
+    ASSERT_TRUE(connectNewClient(26).getSynchronization().assigned());
+}
+
+TEST_F(ConfigSynchronizationTest, ServerSendsNoSynchronizationEventsBelowProtocolVersion26)
+{
+    const SyncInterfacePtr serverInterface = getServerSyncComponent().getInterfaces().get("TestInterface");
+    auto* impl = dynamic_cast<TestDeviceWithSync2Impl::TestSyncInterface*>(serverInterface.getObject());
+    ASSERT_NE(impl, nullptr);
+
+    const auto replaceSynchronization = [this]
+    {
+        const auto sync = Synchronization(serverContext.getTypeManager(), "dev");
+        serverDevice.asPtr<IPropertyObjectProtected>(true).setProtectedPropertyValue("daqSynchronization", sync);
+    };
+
+    server->setProtocolVersion(24);
+    notificationCount = 0;
+    getServerSyncComponent().setSource("TestInterface");
+    impl->setSyncSourceStatus(SyncSourceStatus::Error, "cable unplugged");
+    replaceSynchronization();
+    serverDevice.removeProperty("daqSynchronization");
+    serverDevice.addProperty(ObjectProperty("daqSynchronization", PropertyObject()));
+    ASSERT_EQ(notificationCount, 0u);
+
+    server->setProtocolVersion(26);
+    replaceSynchronization();
+    ASSERT_GT(notificationCount, 0u);
 }
 
 TEST_F(ConfigSynchronizationTest, getInterfaces)
@@ -226,17 +262,17 @@ TEST_F(ConfigSynchronizationTest, ReadOnlyUserCannotChangeSynchronization)
 
     const auto clientSync = getClientSyncComponent();
     ASSERT_THROW(clientSync.setSource("TestInterface"), AccessDeniedException);
-    ASSERT_THROW(clientSync.getInterfaces().get("PtpSyncInterface").setMode(SyncMode::Output), AccessDeniedException);
+    ASSERT_THROW(clientSync.getInterfaces().get("PTP").setMode(SyncMode::Output), AccessDeniedException);
 
     // The PTP config and each port set their own permissions to inherit, so each is written once
-    const PropertyObjectPtr clientConfig = clientSync.getInterfaces().get("PtpSyncInterface").getConfig();
+    const PropertyObjectPtr clientConfig = clientSync.getInterfaces().get("PTP").getConfig();
     ASSERT_THROW(clientConfig.setPropertyValue("DomainNumber", 5), AccessDeniedException);
     ASSERT_THROW(clientConfig.setPropertyValue("PortConfiguration.eth0.LogSyncInterval", 3), AccessDeniedException);
 
     const auto serverSync = getServerSyncComponent();
-    ASSERT_EQ(serverSync.getSource().getId(), "ClockSyncInterface");
-    ASSERT_EQ(serverSync.getInterfaces().get("PtpSyncInterface").getMode(), SyncMode::Off);
-    const auto serverConfig = serverSync.getInterfaces().get("PtpSyncInterface").getConfig();
+    ASSERT_EQ(serverSync.getSource().getId(), "InternalClock");
+    ASSERT_EQ(serverSync.getInterfaces().get("PTP").getMode(), SyncMode::Off);
+    const auto serverConfig = serverSync.getInterfaces().get("PTP").getConfig();
     ASSERT_EQ(serverConfig.getPropertyValue("DomainNumber"), 0);
     ASSERT_EQ(serverConfig.getPropertyValue("PortConfiguration.eth0.LogSyncInterval"), 0);
 }
@@ -260,7 +296,7 @@ TEST_F(ConfigSynchronizationTest, SyncInterfaceGetId)
     auto clientSync = getClientSyncComponent();
     auto clientSource = clientSync.getSource();
 
-    ASSERT_EQ(clientSource.getId(), "ClockSyncInterface");
+    ASSERT_EQ(clientSource.getId(), "InternalClock");
 }
 
 TEST_F(ConfigSynchronizationTest, SyncInterfaceGetSyncType)
@@ -271,8 +307,8 @@ TEST_F(ConfigSynchronizationTest, SyncInterfaceGetSyncType)
     auto serverSource = serverSync.getSource();
     auto clientSource = clientSync.getSource();
 
-    ASSERT_EQ(serverSource.getSyncType(), "local");
-    ASSERT_EQ(clientSource.getSyncType(), "local");
+    ASSERT_EQ(serverSource.getSyncType(), "internal");
+    ASSERT_EQ(clientSource.getSyncType(), "internal");
 }
 
 TEST_F(ConfigSynchronizationTest, SyncInterfaceGetReferenceDomainId)
@@ -290,10 +326,10 @@ TEST_F(ConfigSynchronizationTest, SyncInterfacePropertyAccess)
 {
     auto clientSync = getClientSyncComponent();
     auto clientSource = clientSync.getSource();
-    auto propObj = clientSource.asPtr<IPropertyObject>(true);
+    const PropertyObjectPtr propObj = clientSource;
 
     // Test reading properties via property object interface
-    ASSERT_EQ(propObj.getPropertyValue("Id"), "ClockSyncInterface");
+    ASSERT_EQ(propObj.getPropertyValue("Id"), "InternalClock");
     ASSERT_NO_THROW(propObj.getPropertyValue("Mode"));
     ASSERT_NO_THROW(propObj.getPropertyValue("ReferenceDomainId"));
 }
@@ -377,6 +413,39 @@ TEST_F(ConfigSynchronizationTest, ReconnectReadsChangedStatus)
     ASSERT_EQ(statusesAfter.getStatusMessage("SyncSourceStatus"), "cable unplugged");
 }
 
+TEST_F(ConfigSynchronizationTest, ReconnectRemovesStatusTheServerNoLongerHas)
+{
+    const SyncInterfacePtr serverInterface = getServerSyncComponent().getInterfaces().get("PTP");
+
+    // The client misses the removal and reads it only on reconnect
+    serverDevice.asPtr<IPropertyObjectInternal>().disableCoreEventTrigger();
+    serverInterface.getStatusContainer().asPtr<IComponentStatusContainerPrivate>(true).removeStatus("eth0");
+    serverDevice.asPtr<IPropertyObjectInternal>().enableCoreEventTrigger();
+
+    const auto clientStatuses = getClientSyncComponent().getInterfaces().get("PTP").getStatusContainer();
+    ASSERT_TRUE(clientStatuses.getStatuses().hasKey("eth0"));
+
+    client->reconnect(False);
+
+    const auto statusesAfter = getClientSyncComponent().getInterfaces().get("PTP").getStatusContainer();
+    ASSERT_FALSE(statusesAfter.getStatuses().hasKey("eth0"));
+    ASSERT_TRUE(statusesAfter.getStatuses().hasKey("SyncSourceStatus"));
+}
+
+TEST_F(ConfigSynchronizationTest, ReconnectRestoreClientConfigRestoresSynchronization)
+{
+    getClientSyncComponent().setSource("TestInterface");
+
+    serverDevice.asPtr<IPropertyObjectInternal>().disableCoreEventTrigger();
+    getServerSyncComponent().setSource("InternalClock");
+    serverDevice.asPtr<IPropertyObjectInternal>().enableCoreEventTrigger();
+    ASSERT_EQ(getClientSyncComponent().getSource().getId(), "TestInterface");
+
+    client->reconnect(True);
+
+    ASSERT_EQ(getServerSyncComponent().getSource().getId(), "TestInterface");
+}
+
 TEST_F(ConfigSynchronizationTest, StatusesAndSyncTypeReachClientBehindGateway)
 {
     // Server device -> gateway, which mirrors it and serves it again -> far client
@@ -447,8 +516,8 @@ TEST_F(ConfigSynchronizationTest, SaveLoadFromClient)
     auto clientSync = getClientSyncComponent();
     const auto clientSyncUpdatable = clientSync.asPtr<IUpdatable>(true);
 
-    ASSERT_EQ(clientSync.getSource().getId(), "ClockSyncInterface");
-    ASSERT_EQ(serverSync.getSource().getId(), "ClockSyncInterface");
+    ASSERT_EQ(clientSync.getSource().getId(), "InternalClock");
+    ASSERT_EQ(serverSync.getSource().getId(), "InternalClock");
 
     auto serializer = JsonSerializer();
     ASSERT_ERROR_CODE_EQ(clientSyncUpdatable->serializeForUpdate(serializer), OPENDAQ_SUCCESS);
@@ -462,8 +531,8 @@ TEST_F(ConfigSynchronizationTest, SaveLoadFromClient)
     const auto deserializer = JsonDeserializer();
     deserializer.update(clientSyncUpdatable, serializer.getOutput(), nullptr);
 
-    ASSERT_EQ(clientSync.getSource().getId(), "ClockSyncInterface");
-    ASSERT_EQ(serverSync.getSource().getId(), "ClockSyncInterface");
+    ASSERT_EQ(clientSync.getSource().getId(), "InternalClock");
+    ASSERT_EQ(serverSync.getSource().getId(), "InternalClock");
 }
 
 TEST_F(ConfigSynchronizationTest, SaveLoadSourceModeFromClient)
@@ -479,8 +548,8 @@ TEST_F(ConfigSynchronizationTest, SaveLoadSourceModeFromClient)
     auto serializer = JsonSerializer();
     ASSERT_ERROR_CODE_EQ(clientSyncUpdatable->serializeForUpdate(serializer), OPENDAQ_SUCCESS);
 
-    clientSync.setSource("ClockSyncInterface");
-    ASSERT_EQ(serverSync.getSource().getId(), "ClockSyncInterface");
+    clientSync.setSource("InternalClock");
+    ASSERT_EQ(serverSync.getSource().getId(), "InternalClock");
 
     const auto deserializer = JsonDeserializer();
     deserializer.update(clientSyncUpdatable, serializer.getOutput(), nullptr);
@@ -493,14 +562,14 @@ TEST_F(ConfigSynchronizationTest, SaveLoadSourceModeFromClient)
 TEST_F(ConfigSynchronizationTest, ConnectWithSourceInInputMode)
 {
     auto serverSync = getServerSyncComponent();
-    serverSync.setSource("PtpSyncInterface");
-    serverSync.getInterfaces().get("PtpSyncInterface").setMode(SyncMode::Input);
+    serverSync.setSource("PTP");
+    serverSync.getInterfaces().get("PTP").setMode(SyncMode::Input);
 
     const DevicePtr newClientDevice = connectNewClient();
     const auto newClientSync = newClientDevice.getSynchronization();
-    ASSERT_EQ(newClientSync.getSource().getId(), "PtpSyncInterface");
-    ASSERT_EQ(newClientSync.getInterfaces().get("PtpSyncInterface").getMode(), SyncMode::Input);
-    ASSERT_EQ(newClientSync.getInterfaces().get("ClockSyncInterface").getMode(), SyncMode::Off);
+    ASSERT_EQ(newClientSync.getSource().getId(), "PTP");
+    ASSERT_EQ(newClientSync.getInterfaces().get("PTP").getMode(), SyncMode::Input);
+    ASSERT_EQ(newClientSync.getInterfaces().get("InternalClock").getMode(), SyncMode::Off);
 }
 
 TEST_F(ConfigSynchronizationTest, RoleStatusChangedPropagatesToClient)
@@ -531,8 +600,8 @@ TEST_F(ConfigSynchronizationTest, PtpInterfaceNestedPropertiesVisibleOnClient)
     auto serverSync = getServerSyncComponent();
     auto clientSync = getClientSyncComponent();
 
-    const SyncInterfacePtr serverInterface = serverSync.getInterfaces().get("PtpSyncInterface");
-    const SyncInterfacePtr clientInterface = clientSync.getInterfaces().get("PtpSyncInterface");
+    const SyncInterfacePtr serverInterface = serverSync.getInterfaces().get("PTP");
+    const SyncInterfacePtr clientInterface = clientSync.getInterfaces().get("PTP");
 
     const auto serverConfig = serverInterface.getConfig();
     const auto clientConfig = clientInterface.getConfig();
@@ -549,8 +618,8 @@ TEST_F(ConfigSynchronizationTest, PtpInterfaceNestedPropertyChangeFromClientProp
     auto serverSync = getServerSyncComponent();
     auto clientSync = getClientSyncComponent();
 
-    const SyncInterfacePtr serverInterface = serverSync.getInterfaces().get("PtpSyncInterface");
-    const SyncInterfacePtr clientInterface = clientSync.getInterfaces().get("PtpSyncInterface");
+    const SyncInterfacePtr serverInterface = serverSync.getInterfaces().get("PTP");
+    const SyncInterfacePtr clientInterface = clientSync.getInterfaces().get("PTP");
 
     const auto serverConfig = serverInterface.getConfig();
     const auto clientConfig = clientInterface.getConfig();
@@ -564,12 +633,12 @@ TEST_F(ConfigSynchronizationTest, PtpInterfaceNestedPropertyChangeFromClientProp
 
 TEST_F(ConfigSynchronizationTest, ConnectWithNonDefaultSource)
 {
-    getServerSyncComponent().setSource("PtpSyncInterface");
+    getServerSyncComponent().setSource("PTP");
 
     // "Source" sorts before "SourceSelection", so the server sends SourceSelection first
     // for a new client to accept a source other than the clock.
     DevicePtr newClientDevice;
     ASSERT_NO_THROW(newClientDevice = connectNewClient()) << "A client failed to add a device whose source is PtpSyncInterface";
-    ASSERT_EQ(newClientDevice.getSynchronization().getSource().getId(), "PtpSyncInterface");
+    ASSERT_EQ(newClientDevice.getSynchronization().getSource().getId(), "PTP");
 }
 

@@ -41,11 +41,11 @@ inline SyncMode syncModeFromName(const StringPtr& name)
     DAQ_THROW_EXCEPTION(NotFoundException, "Unknown sync mode");
 }
 
-template <typename TInterface = IPropertyObject, typename... Interfaces>
-class GenericSyncInterfaceImpl : public GenericPropertyObjectImpl<TInterface, ISyncInterface, Interfaces...>
+template <typename TInterface = ISyncInterface, typename... Interfaces>
+class GenericSyncInterfaceImpl : public GenericPropertyObjectImpl<TInterface, Interfaces...>
 {
 public:
-    using Super = GenericPropertyObjectImpl<TInterface, ISyncInterface, Interfaces...>;
+    using Super = GenericPropertyObjectImpl<TInterface, Interfaces...>;
 
     GenericSyncInterfaceImpl(const TypeManagerPtr& manager);
 
@@ -61,6 +61,12 @@ public:
 
     // ISerializable
     ErrCode INTERFACE_FUNC getSerializeId(ConstCharPtr* id) const override;
+
+    // IInspectable
+    ErrCode INTERFACE_FUNC getInterfaceIds(SizeT* idCount, IntfID** ids) override
+    {
+        return Super::getNestableInterfaceIds(idCount, ids);
+    }
 
 private:
     void triggerCoreEvent(const CoreEventArgsPtr& args);
@@ -80,10 +86,10 @@ protected:
     #pragma warning(disable : 4275)
 #endif
 
-class PUBLIC_EXPORT SyncInterfaceBaseImpl : public GenericSyncInterfaceImpl<IPropertyObject, ISyncInterfaceInternal>
+class PUBLIC_EXPORT SyncInterfaceBaseImpl : public GenericSyncInterfaceImpl<ISyncInterface, ISyncInterfaceInternal>
 {
 public:
-    using Super = GenericSyncInterfaceImpl<IPropertyObject, ISyncInterfaceInternal>;
+    using Super = GenericSyncInterfaceImpl<ISyncInterface, ISyncInterfaceInternal>;
 
     // ISyncInterface
     ErrCode INTERFACE_FUNC getSyncType(IString** syncType) override = 0;

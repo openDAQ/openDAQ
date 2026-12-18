@@ -41,3 +41,8 @@ daqErrCode daqComponentStatusContainerPrivate_setStatusWithMessage(daqComponentS
 {
     return reinterpret_cast<daq::IComponentStatusContainerPrivate*>(self)->setStatusWithMessage(reinterpret_cast<daq::IString*>(name), reinterpret_cast<daq::IEnumeration*>(value), reinterpret_cast<daq::IString*>(message));
 }
+
+daqErrCode daqComponentStatusContainerPrivate_removeStatus(daqComponentStatusContainerPrivate* self, daqString* name)
+{
+    return reinterpret_cast<daq::IComponentStatusContainerPrivate*>(self)->removeStatus(reinterpret_cast<daq::IString*>(name));
+}

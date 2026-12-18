@@ -17,14 +17,14 @@
 #include <opendaq/add_streaming_options_ptr.h>
 #include <opendaq/add_streaming_config_ptr.h>
 #include <opendaq/streaming_type_ptr.h>
+#include <opendaq/server_capability_ptr.h>
 #include <opendaq/streaming_type_utils.h>
-#include <opendaq/transport_option_ptr.h>
+#include <opendaq/add_device_config_impl.h>
 #include <coreobjects/property_object_impl.h>
-#include <functional>
 
 BEGIN_NAMESPACE_OPENDAQ
 
-class AddStreamingOptionsImpl : public GenericPropertyObjectImpl<IPropertyObject, IAddStreamingOptions>
+class AddStreamingOptionsImpl : public GenericPropertyObjectImpl<IAddStreamingOptions>
 {
     class Partial
     {
@@ -35,13 +35,14 @@ class AddStreamingOptionsImpl : public GenericPropertyObjectImpl<IPropertyObject
     };
 
 public:
-    using Super = GenericPropertyObjectImpl<IPropertyObject, IAddStreamingOptions>;
+    using Super = GenericPropertyObjectImpl<IAddStreamingOptions>;
 
     static constexpr StreamingTopology DefaultStreamingTopology = StreamingTopology::MinConnections;
 
-    using TransportOptions = std::function<DictPtr<IString, ITransportOption>(const StreamingTypePtr&)>;
-
-    AddStreamingOptionsImpl(const DictPtr<IString, IStreamingType>& streamingTypes, const TransportOptions& transportOptions);
+    explicit AddStreamingOptionsImpl(const DictPtr<IString, IStreamingType>& streamingTypes,
+                                     const ListPtr<IServerCapability>& capabilities = nullptr,
+                                     const DeviceTypePtr& deviceType = nullptr,
+                                     Int settingsVersion = AddDeviceConfigImpl::CurrentSettingsVersion);
     explicit AddStreamingOptionsImpl(Partial);
 
     ErrCode INTERFACE_FUNC getAvailableStreamingConfigs(IDict** configs) override;
@@ -50,8 +51,18 @@ public:
     ErrCode INTERFACE_FUNC getStreamingConfig(IAddStreamingConfig** config) override;
     ErrCode INTERFACE_FUNC getStreamingTopology(StreamingTopology* topology) override;
     ErrCode INTERFACE_FUNC setStreamingTopology(StreamingTopology topology) override;
+    ErrCode INTERFACE_FUNC getNestedStreamingReuse(NestedStreamingReuse* reuse) override;
+    ErrCode INTERFACE_FUNC setNestedStreamingReuse(NestedStreamingReuse reuse) override;
+    ErrCode INTERFACE_FUNC getNestedStreamingFallback(Bool* fallback) override;
+    ErrCode INTERFACE_FUNC setNestedStreamingFallback(Bool fallback) override;
 
     ErrCode INTERFACE_FUNC clone(IPropertyObject** cloned) override;
+
+    // IInspectable
+    ErrCode INTERFACE_FUNC getInterfaceIds(SizeT* idCount, IntfID** ids) override
+    {
+        return Super::getNestableInterfaceIds(idCount, ids);
+    }
 
     // The base update fails on a saved streaming type that is not selectable and skips the values after it.
     // This one selects no streaming type instead and applies the rest.
@@ -74,6 +85,8 @@ private:
 
     ListPtr<IString> offeredTypeIds(bool withConfig = false);
     bool isSelectable(const StringPtr& typeId);
+    bool hasNestedSettings();
+    Bool legacyNestedStreamingFallback();
     AddStreamingConfigPtr getConfig(const StringPtr& typeId);
 };
 

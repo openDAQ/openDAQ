@@ -31,17 +31,17 @@
 #include "py_core_types/py_converter.h"
 #include "py_core_objects/py_variant_extractor.h"
 
-PyDaqIntf<daq::ICredentialField, daq::IBaseObject> declareICredentialField(pybind11::module_ m)
+PyDaqIntf<daq::ICredentialField, daq::IPropertyObject> declareICredentialField(pybind11::module_ m)
 {
     py::enum_<daq::CredentialFieldKind>(m, "CredentialFieldKind")
         .value("Text", daq::CredentialFieldKind::Text)
         .value("Secret", daq::CredentialFieldKind::Secret)
         .value("FilePath", daq::CredentialFieldKind::FilePath);
 
-    return wrapInterface<daq::ICredentialField, daq::IBaseObject>(m, "ICredentialField");
+    return wrapInterface<daq::ICredentialField, daq::IPropertyObject>(m, "ICredentialField");
 }
 
-void defineICredentialField(pybind11::module_ m, PyDaqIntf<daq::ICredentialField, daq::IBaseObject> cls)
+void defineICredentialField(pybind11::module_ m, PyDaqIntf<daq::ICredentialField, daq::IPropertyObject> cls)
 {
     cls.doc() = "Describes a single named credential field of an `IAuthenticationMethod`.";
 

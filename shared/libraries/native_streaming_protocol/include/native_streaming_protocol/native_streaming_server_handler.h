@@ -49,7 +49,7 @@ public:
                                           OnClientConnectedCallback clientConnectedHandler,
                                           OnClientDisconnectedCallback clientDisconnectedHandler,
                                           const PropertyObjectPtr& config = NativeStreamingServerHandler::createDefaultConfig());
-    ~NativeStreamingServerHandler() = default;
+    ~NativeStreamingServerHandler();
 
     void startServer(uint16_t port);
 
@@ -111,7 +111,9 @@ protected:
     void decrementConfigConnectionCount(std::shared_ptr<ServerSessionHandler> sessionHandler);
     void setUpStreamingInitCallback(std::shared_ptr<ServerSessionHandler> sessionHandler);
     void releaseSessionHandler(SessionPtr session);
-    std::shared_ptr<ServerSessionHandler> releaseSessionHandlerInternal(SessionPtr session, bool enableSyncLock);
+    std::shared_ptr<ServerSessionHandler> releaseSessionHandlerInternal(SessionPtr session,
+                                                                        bool enableSyncLock,
+                                                                        std::vector<std::string>& disconnectedClientIds);
     void handleStreamingInit(std::shared_ptr<ServerSessionHandler> sessionHandler);
     bool handleSignalSubscription(const SignalNumericIdType& signalNumericId,
                                   const SignalPtr& signal,
@@ -120,7 +122,8 @@ protected:
     bool onAuthenticate(const daq::native_streaming::Authentication& authentication, std::shared_ptr<void>& userContextOut);
     void onSessionError(const std::string &errorMessage, SessionPtr session);
     void releaseOtherControlConnectionsInternal(std::shared_ptr<ServerSessionHandler> currentSessionHandler,
-                                                std::vector<std::shared_ptr<ServerSessionHandler>>& releasedSessionHandlers);
+                                                std::vector<std::shared_ptr<ServerSessionHandler>>& releasedSessionHandlers,
+                                                std::vector<std::string>& disconnectedClientIds);
     ClientType parseClientTypeProp(const PropertyObjectPtr& propertyObject);
     bool parseExclusiveControlDropOthersProp(const PropertyObjectPtr& propertyObject);
 

@@ -153,7 +153,7 @@ class TestDocumentationArchitectureGuide(opendaq_test.TestCase):
 
     def test_function_credential_provider(self):
         builder = opendaq.CredentialRequestBuilder()
-        builder.component_type = opendaq.DeviceType('id', 'name', 'description', None, 'prefix', {})
+        builder.component_type = opendaq.DeviceType('id', 'name', 'description', None, 'prefix')
         builder.connection_string = 'daq://device1'
         builder.authentication_method = opendaq.AuthenticationMethod('UserNamePassword', {}, 'User name and password')
         request = builder.build()

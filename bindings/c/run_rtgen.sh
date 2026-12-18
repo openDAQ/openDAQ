@@ -177,6 +177,7 @@ run_rtgen copendaq/device opendaq/device opendaq add_device_config add_device_co
 # run_rtgen copendaq/device opendaq/device opendaq add_component_config_factory add_component_config_factory #C++
 run_rtgen copendaq/device opendaq/device opendaq add_streaming_config add_streaming_config
 run_rtgen copendaq/device opendaq/device opendaq add_streaming_options add_streaming_options #enum
+run_rtgen copendaq/device opendaq/device opendaq add_transport_config add_transport_config
 run_rtgen copendaq/device opendaq/device opendaq address_info address_info #enum
 run_rtgen copendaq/device opendaq/device opendaq address_info_builder address_info_builder
 run_rtgen copendaq/device opendaq/device opendaq address_info_private address_info_private
@@ -230,6 +231,8 @@ run_rtgen copendaq/logger opendaq/logger opendaq logger_thread_pool logger_threa
 # opendaq modulemanager
 
 run_rtgen copendaq/modulemanager opendaq/modulemanager opendaq context_internal context_internal
+run_rtgen copendaq/modulemanager opendaq/modulemanager opendaq connection_params connection_params
+run_rtgen copendaq/modulemanager opendaq/modulemanager opendaq connection_params_builder connection_params_builder
 run_rtgen copendaq/modulemanager opendaq/modulemanager opendaq discovery_server discovery_server
 run_rtgen copendaq/modulemanager opendaq/modulemanager opendaq module module
 run_rtgen copendaq/modulemanager opendaq/modulemanager opendaq module_info module_info
@@ -267,6 +270,10 @@ run_rtgen copendaq/reader opendaq/reader opendaq block_reader_status block_reade
 run_rtgen copendaq/reader opendaq/reader opendaq multi_reader multi_reader
 run_rtgen copendaq/reader opendaq/reader opendaq multi_reader_builder multi_reader_builder
 run_rtgen copendaq/reader opendaq/reader opendaq multi_reader_status multi_reader_status
+run_rtgen copendaq/reader opendaq/reader opendaq multi_reader2 multi_reader2
+run_rtgen copendaq/reader opendaq/reader opendaq multi_reader2_input_status multi_reader2_input_status
+run_rtgen copendaq/reader opendaq/reader opendaq multi_reader2_params multi_reader2_params
+run_rtgen copendaq/reader opendaq/reader opendaq multi_reader2_status multi_reader2_status
 run_rtgen copendaq/reader opendaq/reader opendaq packet_reader packet_reader
 run_rtgen copendaq/reader opendaq/reader opendaq reader reader
 run_rtgen copendaq/reader opendaq/reader opendaq reader_config reader_config

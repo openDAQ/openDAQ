@@ -36,6 +36,7 @@ set(SRC_Cpp
     generated/device/py_device_type.cpp
     generated/device/py_add_device_config.cpp
     generated/device/py_add_streaming_options.cpp
+    generated/device/py_add_transport_config.cpp
     generated/device/py_add_streaming_config.cpp
     generated/device/py_address_info.cpp
     generated/device/py_address_info_builder.cpp
@@ -53,6 +54,8 @@ set(SRC_Cpp
     generated/modulemanager/py_module.cpp
     generated/modulemanager/py_module_manager.cpp
     generated/modulemanager/py_discovery_server.cpp
+    generated/modulemanager/py_connection_params.cpp
+    generated/modulemanager/py_connection_params_builder.cpp
     generated/reader/py_block_reader.cpp
     generated/reader/py_packet_reader.cpp
     generated/reader/py_reader.cpp
@@ -69,6 +72,7 @@ set(SRC_Cpp
     generated/reader/py_multi_reader.cpp
     generated/reader/py_multi_reader_builder.cpp
     generated/reader/py_multi_reader_status.cpp
+    generated/reader/py_multi_reader2.cpp
     generated/scheduler/py_awaitable.cpp
     generated/scheduler/py_graph_visualization.cpp
     generated/scheduler/py_scheduler.cpp

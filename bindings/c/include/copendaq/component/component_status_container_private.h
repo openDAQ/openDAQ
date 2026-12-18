@@ -45,6 +45,7 @@ extern "C"
     daqErrCode EXPORTED daqComponentStatusContainerPrivate_setStatus(daqComponentStatusContainerPrivate* self, daqString* name, daqEnumeration* value);
     daqErrCode EXPORTED daqComponentStatusContainerPrivate_addStatusWithMessage(daqComponentStatusContainerPrivate* self, daqString* name, daqEnumeration* initialValue, daqString* message);
     daqErrCode EXPORTED daqComponentStatusContainerPrivate_setStatusWithMessage(daqComponentStatusContainerPrivate* self, daqString* name, daqEnumeration* value, daqString* message);
+    daqErrCode EXPORTED daqComponentStatusContainerPrivate_removeStatus(daqComponentStatusContainerPrivate* self, daqString* name);
 
 #ifdef __cplusplus
 }

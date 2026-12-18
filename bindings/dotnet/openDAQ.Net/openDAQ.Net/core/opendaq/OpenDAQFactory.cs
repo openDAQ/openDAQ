@@ -463,22 +463,45 @@ public static partial class OpenDAQFactory
     /// based on the current working directory.
     /// </summary>
     /// <param name="searchPath">The location of the module libraries.</param>
-    /// <param name="credentialProvider">The credential provider this manager consults when a module needs to authenticate a connection attempt, or <c>null</c> if it should never ask for credentials.</param>
     /// <returns>The ModuleManager instance.</returns>
     /// <remarks></remarks>
-    public static ModuleManager ModuleManager(string searchPath, CredentialProvider credentialProvider = null)
+    public static ModuleManager ModuleManager(string searchPath)
     {
         /*
-            inline ModuleManagerPtr ModuleManager(const StringPtr& searchPath, const CredentialProviderPtr& credentialProvider = nullptr)
+            inline ModuleManagerPtr ModuleManager(const StringPtr& searchPath)
             {
-                ModuleManagerPtr obj(ModuleManager_Create(searchPath, credentialProvider));
+                ModuleManagerPtr obj(ModuleManager_Create(searchPath));
                 return obj;
             }
         */
 
         using StringObject searchPathStr = string.IsNullOrWhiteSpace(searchPath) ? "." : searchPath;
 
-        return CreateModuleManager(searchPathStr, credentialProvider);
+        return CreateModuleManager(searchPathStr);
+    }
+
+    /// <summary>
+    /// Creates a ModuleManager that loads modules at a given search path and consults the given credential provider.
+    /// If the search path is empty, it searches the executable folder and its subfolders.Otherwise, it searches the
+    /// for the relative directory based on the current working directory.
+    /// </summary>
+    /// <param name="searchPath">The location of the module libraries.</param>
+    /// <param name="credentialProvider">The credential provider this manager consults when a module needs to authenticate a connection attempt, or <c>null</c> if it should never ask for credentials.</param>
+    /// <returns>The ModuleManager instance.</returns>
+    /// <remarks></remarks>
+    public static ModuleManager ModuleManagerWithCredentialProvider(string searchPath, CredentialProvider credentialProvider)
+    {
+        /*
+            inline ModuleManagerPtr ModuleManagerWithCredentialProvider(const StringPtr& searchPath, const CredentialProviderPtr& credentialProvider)
+            {
+                ModuleManagerPtr obj(ModuleManagerWithCredentialProvider_Create(searchPath, credentialProvider));
+                return obj;
+            }
+        */
+
+        using StringObject searchPathStr = string.IsNullOrWhiteSpace(searchPath) ? "." : searchPath;
+
+        return CreateModuleManagerWithCredentialProvider(searchPathStr, credentialProvider);
     }
 
     /// <summary>Creates a new Type manager.</summary>

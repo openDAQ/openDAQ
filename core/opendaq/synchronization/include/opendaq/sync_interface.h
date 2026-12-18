@@ -26,7 +26,8 @@ BEGIN_NAMESPACE_OPENDAQ
 
 /*#
  * [interfaceSmartPtr(IInteger, IntegerPtr, "<coretypes/integer.h>")]
- * [interfaceLibrary(IPropertyObject, CoreObjects)]
+ * [interfaceLibrary(IPropertyObject, "coreobjects")]
+ * [interfaceSmartPtr(IPropertyObject, GenericPropertyObjectPtr, "<coreobjects/property_object_ptr.h>", true)]
  */
 
 /*!
@@ -66,7 +67,7 @@ enum class SyncRoleStatus : EnumType
  *
  * A property object. Use the methods below; the property tree is for special cases only.
  */
-DECLARE_OPENDAQ_INTERFACE(ISyncInterface, IBaseObject)
+DECLARE_OPENDAQ_INTERFACE(ISyncInterface, IPropertyObject)
 {
     /*!
      * @brief Gets the ID of the synchronization interface.
@@ -81,7 +82,7 @@ DECLARE_OPENDAQ_INTERFACE(ISyncInterface, IBaseObject)
      * @brief Gets the reference type of the interface's reference domain ID.
      * @param[out] syncType The synchronization type string.
      *
-     * Lowercase. Known types are "local", "ptp", "ntp", "gps" and "irig"; others are allowed.
+     * Lowercase. Known types are "internal", "ptp", "ntp", "gps" and "irig"; others are allowed.
      * The reference domain ID is this value, or starts with it followed by ':'.
      */
     virtual ErrCode INTERFACE_FUNC getSyncType(IString** syncType) = 0;

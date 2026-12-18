@@ -250,6 +250,10 @@ void StreamingManager::removeSignal(const SignalPtr& signal)
     std::scoped_lock lock(sync);
     if (auto signalIter = registeredSignals.find(signalStringId); signalIter != registeredSignals.end())
     {
+        const auto signalNumericId = signalIter->second.numericId;
+        for (const auto& [_, packetStreamingServer] : packetStreamingServers)
+            packetStreamingServer->removeSignal(signalNumericId);
+
         registeredSignals.erase(signalIter);
     }
     else

@@ -1,6 +1,5 @@
 #include <opendaq/server_type_impl.h>
 #include <opendaq/server_type_factory.h>
-#include <opendaq/transport_option_impl.h>
 #include <coretypes/validation.h>
 
 BEGIN_NAMESPACE_OPENDAQ

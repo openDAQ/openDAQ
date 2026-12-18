@@ -31,6 +31,7 @@
 
 #include <opendaq/module_manager_factory.h>
 #include <opendaq/module_ptr.h>
+#include <opendaq/connection_params_factory.h>
 
 #include <opendaq/scheduler_ptr.h>
 #include <opendaq/task_ptr.h>
@@ -45,8 +46,8 @@
 #include <opendaq/device_info_factory.h>
 #include <opendaq/address_info_factory.h>
 #include <opendaq/add_component_config_factory.h>
+#include <opendaq/add_transport_config_ptr.h>
 #include <opendaq/transport_option_factory.h>
-#include <opendaq/transport_selection_properties.h>
 #include <opendaq/network_interface_factory.h>
 
 #include <opendaq/server_ptr.h>

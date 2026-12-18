@@ -210,6 +210,7 @@ set(SRC_OpenDAQ_Headers
     include/copendaq/device/add_device_config.h
     include/copendaq/device/add_streaming_config.h
     include/copendaq/device/add_streaming_options.h
+    include/copendaq/device/add_transport_config.h
     include/copendaq/device/address_info_builder.h
     include/copendaq/device/address_info.h
     include/copendaq/device/common.h
@@ -250,6 +251,8 @@ set(SRC_OpenDAQ_Headers
     include/copendaq/modulemanager/module_manager_errors.h
     include/copendaq/modulemanager/module_manager.h
     include/copendaq/modulemanager/module.h
+    include/copendaq/modulemanager/connection_params.h
+    include/copendaq/modulemanager/connection_params_builder.h
 
     include/copendaq/opendaq/common.h
     include/copendaq/opendaq/config_provider.h
@@ -265,6 +268,10 @@ set(SRC_OpenDAQ_Headers
     include/copendaq/reader/multi_reader_builder.h
     include/copendaq/reader/multi_reader_status.h
     include/copendaq/reader/multi_reader.h
+    include/copendaq/reader/multi_reader2.h
+    include/copendaq/reader/multi_reader2_input_status.h
+    include/copendaq/reader/multi_reader2_params.h
+    include/copendaq/reader/multi_reader2_status.h
     include/copendaq/reader/packet_reader.h
     include/copendaq/reader/reader_errors.h
     include/copendaq/reader/reader_status.h
@@ -343,6 +350,7 @@ set(SRC_OpenDAQ_Headers
     include/copendaq/synchronization/sync_interface.h
     include/copendaq/synchronization/synchronization.h
 	
+    include/copendaq/utility/common.h
     include/copendaq/utility/device_update_options.h
 )
 
@@ -369,6 +377,7 @@ set(SRC_OpenDAQ_Cpp
     src/copendaq/device/add_device_config.cpp
     src/copendaq/device/add_streaming_config.cpp
     src/copendaq/device/add_streaming_options.cpp
+    src/copendaq/device/add_transport_config.cpp
     src/copendaq/device/address_info.cpp
     src/copendaq/device/connected_client_info.cpp
     src/copendaq/device/connection_status_container_private.cpp
@@ -400,6 +409,8 @@ set(SRC_OpenDAQ_Cpp
     src/copendaq/modulemanager/module_info.cpp
     src/copendaq/modulemanager/module_manager.cpp
     src/copendaq/modulemanager/module.cpp
+    src/copendaq/modulemanager/connection_params.cpp
+    src/copendaq/modulemanager/connection_params_builder.cpp
 
     src/copendaq/opendaq/config_provider.cpp
     src/copendaq/opendaq/instance_builder.cpp
@@ -412,6 +423,10 @@ set(SRC_OpenDAQ_Cpp
     src/copendaq/reader/multi_reader_builder.cpp
     src/copendaq/reader/multi_reader_status.cpp
     src/copendaq/reader/multi_reader.cpp
+    src/copendaq/reader/multi_reader2.cpp
+    src/copendaq/reader/multi_reader2_input_status.cpp
+    src/copendaq/reader/multi_reader2_params.cpp
+    src/copendaq/reader/multi_reader2_status.cpp
     src/copendaq/reader/packet_reader.cpp
     src/copendaq/reader/reader_status.cpp
     src/copendaq/reader/reader.cpp

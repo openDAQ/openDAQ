@@ -74,9 +74,16 @@ inline StreamingTypePtr StreamingTypeWithAuthenticationMethods(const StringPtr& 
                                                                const DictPtr<IString, IAuthenticationMethod>& supportedAuthenticationMethods,
                                                                const PropertyObjectPtr& defaultConfig = PropertyObject())
 {
-    StreamingTypePtr obj(StreamingTypeWithAuthenticationMethods_Create(
-        id, name, description, prefix, defaultConfig, supportedAuthenticationMethods));
-    return obj;
+    auto builder = StreamingTypeBuilder()
+                       .setId(id)
+                       .setName(name)
+                       .setDescription(description)
+                       .setConnectionStringPrefix(prefix)
+                       .setDefaultConfig(defaultConfig);
+    for (const auto& [_, method] : supportedAuthenticationMethods)
+        builder.addAuthenticationMethod(method);
+
+    return builder.build();
 }
 
 /*!

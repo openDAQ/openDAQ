@@ -219,23 +219,4 @@ OPENDAQ_DEFINE_CLASS_FACTORY(
     defaultConfig
     )
 
-OPENDAQ_DEFINE_CLASS_FACTORY_WITH_INTERFACE_AND_CREATEFUNC(
-    LIBRARY_FACTORY,
-    StreamingType,
-    IStreamingType,
-    createStreamingTypeWithAuthenticationMethods,
-    IString*,
-    id,
-    IString*,
-    name,
-    IString*,
-    description,
-    IString*,
-    prefix,
-    IPropertyObject*,
-    defaultConfig,
-    IDict*,
-    supportedAuthenticationMethods
-    )
-
 END_NAMESPACE_OPENDAQ

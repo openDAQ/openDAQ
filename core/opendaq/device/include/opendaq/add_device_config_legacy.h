@@ -22,6 +22,7 @@
 #include <opendaq/logger_component_ptr.h>
 #include <opendaq/add_streaming_config_ptr.h>
 #include <opendaq/authentication_config_ptr.h>
+#include <opendaq/authentication_method_ptr.h>
 #include <coreobjects/property_object_ptr.h>
 #include <coretypes/dict_ptr.h>
 
@@ -111,10 +112,18 @@ PUBLIC_EXPORT Bool getLegacyScanOnAdd(const PropertyObjectPtr& legacyConfig, Boo
  *
  * Each entry of the `Streaming` section gives a type with the entry's key as ID and name, and the entry as its default config.
  * A type takes the prefix of the capability whose protocol ID is its ID, and an empty prefix without one.
+ * A type whose entry has `Username` and `Password` supports the `UserNamePassword` method, and others support none.
  * A null legacy config, or one without a `Streaming` section, gives no types.
  */
 PUBLIC_EXPORT DictPtr<IString, IStreamingType> getLegacyStreamingTypes(const PropertyObjectPtr& legacyConfig,
                                                                        const ListPtr<IServerCapability>& capabilities);
+
+/*!
+ * @brief Gets the authentication methods the legacy add config carries for a type config.
+ * @param typeConfig The type config
+ * @returns `UserNamePassword` when the type config has `Username` and `Password`, else no methods
+ */
+PUBLIC_EXPORT DictPtr<IString, IAuthenticationMethod> getLegacyAuthenticationMethods(const PropertyObjectPtr& typeConfig);
 
 /*!
  * @brief Translates a legacy config into an Add streaming config.

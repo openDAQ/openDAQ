@@ -363,13 +363,11 @@ AddDeviceConfigPtr GenericConfigClientDeviceImpl<TDeviceBase>::onCreateAddDevice
         DAQ_THROW_EXCEPTION(ServerVersionTooLowException);
     }
 
-    const PropertyObjectPtr legacyConfig = this->clientComm->getDefaultAddDeviceConfig(this->remoteGlobalId);
-    const auto streamingTypes = getLegacyStreamingTypes(legacyConfig, info.getServerCapabilities());
-
+    PropertyObjectPtr legacyConfig = this->clientComm->getDefaultAddDeviceConfig(this->remoteGlobalId);
+    if (!legacyConfig.assigned())
+        legacyConfig = PropertyObject();
     const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
-    auto config = managerUtils.createAddDeviceConfig(info, prefix, this->template borrowPtr<DevicePtr>(), streamingTypes);
-    config.setScanOnAdd(getLegacyScanOnAdd(legacyConfig, config.getScanOnAdd()));
-    return config;
+    return managerUtils.createAddDeviceConfig(info, prefix, this->template borrowPtr<DevicePtr>(), legacyConfig);
 }
 
 template <class TDeviceBase>

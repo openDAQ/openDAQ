@@ -74,7 +74,7 @@ public:
                                                  IDeviceInfo* info,
                                                  IString* prefix = nullptr,
                                                  IDevice* parent = nullptr,
-                                                 IDict* streamingTypes = nullptr) override;
+                                                 IPropertyObject* legacyConfig = nullptr) override;
     ErrCode INTERFACE_FUNC createBoundAddDeviceConfig(IAddDeviceConfig** config,
                                                       /* ISerializedObject */ IBaseObject* saved,
                                                       IDevice* parent = nullptr) override;

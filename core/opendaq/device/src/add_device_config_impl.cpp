@@ -22,6 +22,7 @@ static const char* PrimaryAddressType = "PrimaryAddressType";
 static const char* ScanOnAdd = "ScanOnAdd";
 static const char* Streaming = "Streaming";
 static const char* AuthenticationConfig = "AuthenticationConfig";
+static const char* SettingsVersion = "SettingsVersion";
 
 static const char* DeviceTypeKey = "deviceType";
 static const char* DeviceTypeIdKey = "deviceTypeId";
@@ -36,10 +37,19 @@ DictPtr<Int, IString> addressTypeNames()
 }
 }
 
+AuthenticationConfigPtr AddDeviceConfigImpl::LegacyAuthenticationConfig(const PropertyObjectPtr& typeConfig)
+{
+    const auto methods = getLegacyAuthenticationMethods(typeConfig);
+    if (methods.getCount() == 0)
+        return nullptr;
+    return AuthenticationConfigPtr(AuthenticationConfig_Create(methods));
+}
+
 AddDeviceConfigImpl::AddDeviceConfigImpl(const DeviceTypePtr& deviceType,
                                          const DictPtr<IString, IStreamingType>& streamingTypes,
                                          Bool scanOnAdd,
-                                         const DeviceInfoPtr& deviceInfo)
+                                         const DeviceInfoPtr& deviceInfo,
+                                         Int settingsVersion)
     : AddDeviceConfigImpl(deviceType, Partial())
 {
     const StringPtr prefix = deviceType.getConnectionStringPrefix();
@@ -48,11 +58,15 @@ AddDeviceConfigImpl::AddDeviceConfigImpl(const DeviceTypePtr& deviceType,
 
     Super::addProperty(StringPropertyBuilder(add_device_config::DeviceType, deviceType.getId()).setReadOnly(true).build());
     Super::addProperty(StringPropertyBuilder(add_device_config::ConnectionString, "").setReadOnly(true).build());
-    Super::addProperty(ObjectProperty(add_device_config::TypeConfig, deviceType.createDefaultConfig()));
+    Super::addProperty(IntPropertyBuilder(add_device_config::SettingsVersion, settingsVersion).setReadOnly(true).setVisible(false).build());
+    const auto typeConfig = deviceType.createDefaultConfig();
+    Super::addProperty(ObjectProperty(add_device_config::TypeConfig, typeConfig));
     Super::addProperty(SparseSelectionProperty(
         add_device_config::PrimaryAddressType, add_device_config::addressTypeNames(), static_cast<Int>(AddressType::IPv4)));
     Super::addProperty(BoolProperty(add_device_config::ScanOnAdd, scanOnAdd));
-    if (const auto authenticationConfig = deviceType.createAuthenticationConfig(); authenticationConfig.assigned())
+    const auto authenticationConfig =
+        (settingsVersion > LegacySettingsVersion) ? deviceType.createAuthenticationConfig() : LegacyAuthenticationConfig(typeConfig);
+    if (authenticationConfig.assigned())
         Super::addProperty(ObjectProperty(add_device_config::AuthenticationConfig, authenticationConfig));
     nested_transport_config::add(objPtr, deviceType, findCapabilityWithPrefix(capabilities, prefix), getAddressPort(connectionString));
 
@@ -62,7 +76,7 @@ AddDeviceConfigImpl::AddDeviceConfigImpl(const DeviceTypePtr& deviceType,
                                      ? getAdvertisedStreamingTypes(capabilities, streamingTypes)
                                      : streamingTypes;
         const auto options =
-            createWithImplementation<IAddStreamingOptions, AddStreamingOptionsImpl>(listedTypes, capabilities, deviceType);
+            createWithImplementation<IAddStreamingOptions, AddStreamingOptionsImpl>(listedTypes, capabilities, deviceType, settingsVersion);
         Super::addProperty(ObjectProperty(add_device_config::Streaming, options));
     }
 
@@ -112,7 +126,10 @@ ErrCode AddDeviceConfigImpl::getPrimaryAddressType(AddressType* type)
 
 ErrCode AddDeviceConfigImpl::setPrimaryAddressType(AddressType type)
 {
-    return Super::setPropertyValue(String(add_device_config::PrimaryAddressType), Integer(static_cast<Int>(type)));
+    const auto value = static_cast<Int>(type);
+    return toNotSupportedIfUnlisted(Super::setPropertyValue(String(add_device_config::PrimaryAddressType), Integer(value)),
+                                    add_device_config::PrimaryAddressType,
+                                    value);
 }
 
 ErrCode AddDeviceConfigImpl::getScanOnAdd(Bool* scanOnAdd)
@@ -158,6 +175,13 @@ ErrCode AddDeviceConfigImpl::getAuthenticationConfig(IAuthenticationConfig** con
 ErrCode AddDeviceConfigImpl::getTransportConfig(IAddTransportConfig** config)
 {
     return nested_transport_config::get(objPtr, config);
+}
+
+ErrCode AddDeviceConfigImpl::getSettingsVersion(Int* version)
+{
+    OPENDAQ_PARAM_NOT_NULL(version);
+
+    return daqTry([&] { *version = objPtr.getPropertyValue(add_device_config::SettingsVersion); });
 }
 
 ErrCode AddDeviceConfigImpl::clone(IPropertyObject** cloned)
@@ -376,10 +400,16 @@ extern "C" ErrCode PUBLIC_EXPORT createAddDeviceConfig(IAddDeviceConfig** objTmp
                                                        IDeviceType* deviceType,
                                                        IDict* streamingTypes,
                                                        Bool scanOnAdd,
-                                                       IDeviceInfo* deviceInfo)
+                                                       IDeviceInfo* deviceInfo,
+                                                       Bool legacyForm)
 {
     return daq::createObject<IAddDeviceConfig, AddDeviceConfigImpl>(
-        objTmp, deviceType, streamingTypes, scanOnAdd, DeviceInfoPtr::Borrow(deviceInfo));
+        objTmp,
+        deviceType,
+        streamingTypes,
+        scanOnAdd,
+        DeviceInfoPtr::Borrow(deviceInfo),
+        legacyForm ? AddDeviceConfigImpl::LegacySettingsVersion : AddDeviceConfigImpl::CurrentSettingsVersion);
 }
 
 extern "C" ErrCode PUBLIC_EXPORT createBoundAddDeviceConfig(IAddDeviceConfig** objTmp,

@@ -20,9 +20,21 @@
 #include <opendaq/streaming_type_ptr.h>
 #include <opendaq/device_info_ptr.h>
 #include <opendaq/server_capability_ptr.h>
+#include <opendaq/authentication_config_ptr.h>
+#include <opendaq/authentication_method_ptr.h>
 #include <coreobjects/property_object_impl.h>
 
 BEGIN_NAMESPACE_OPENDAQ
+
+// A selection value the device that runs the add does not list is a value it does not support
+inline ErrCode toNotSupportedIfUnlisted(ErrCode errCode, const char* name, Int value)
+{
+    OPENDAQ_RETURN_IF_FAILED_EXCEPT(errCode, OPENDAQ_ERR_NOTFOUND);
+    if (errCode != OPENDAQ_ERR_NOTFOUND)
+        return errCode;
+    return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOT_SUPPORTED,
+                               fmt::format(R"(Value {} of "{}" is not supported by the device that runs the add)", value, name));
+}
 
 class AddDeviceConfigImpl : public GenericPropertyObjectImpl<IAddDeviceConfig, IAddDeviceConfigPrivate>
 {
@@ -37,10 +49,15 @@ class AddDeviceConfigImpl : public GenericPropertyObjectImpl<IAddDeviceConfig, I
 public:
     using Super = GenericPropertyObjectImpl<IAddDeviceConfig, IAddDeviceConfigPrivate>;
 
+    static constexpr Int LegacySettingsVersion = 1;
+    // Raise with every core setting or enum value added, and list it in the getSettingsVersion doc
+    static constexpr Int CurrentSettingsVersion = 2;
+
     AddDeviceConfigImpl(const DeviceTypePtr& deviceType,
                         const DictPtr<IString, IStreamingType>& streamingTypes,
                         Bool scanOnAdd,
-                        const DeviceInfoPtr& deviceInfo = nullptr);
+                        const DeviceInfoPtr& deviceInfo = nullptr,
+                        Int settingsVersion = CurrentSettingsVersion);
     AddDeviceConfigImpl(const DeviceTypePtr& deviceType, Partial);
 
     // IAddDeviceConfig
@@ -54,6 +71,7 @@ public:
     ErrCode INTERFACE_FUNC getStreamingOptions(IAddStreamingOptions** options) override;
     ErrCode INTERFACE_FUNC getAuthenticationConfig(IAuthenticationConfig** config) override;
     ErrCode INTERFACE_FUNC getTransportConfig(IAddTransportConfig** config) override;
+    ErrCode INTERFACE_FUNC getSettingsVersion(Int* version) override;
 
     // IAddDeviceConfigPrivate
     ErrCode INTERFACE_FUNC bind(IDict* deviceTypes, IDict* streamingTypes, IAddDeviceConfig** bound) override;
@@ -90,6 +108,7 @@ protected:
 
 private:
     static bool takesStreamings(const DeviceTypePtr& deviceType);
+    static AuthenticationConfigPtr LegacyAuthenticationConfig(const PropertyObjectPtr& typeConfig);
     DeviceTypePtr deviceType;
 };
 

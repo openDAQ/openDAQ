@@ -51,6 +51,8 @@ public:
     {
         auto config = PropertyObject();
         config.addProperty(StringProperty("Host", "localhost"));
+        config.addProperty(StringProperty("Username", ""));
+        config.addProperty(StringProperty("Password", ""));
         const auto deviceType = DeviceTypeBuilder()
                                     .setId("mock_mirrored")
                                     .setName("Mock mirrored")
@@ -1277,6 +1279,7 @@ TEST_F(ConfigProtocolIntegrationTest, CreateAddDeviceConfig)
     ASSERT_EQ(clientOptions.getAvailableStreamingConfigs().getKeyList(), serverOptions.getAvailableStreamingConfigs().getKeyList());
     ASSERT_EQ(clientOptions.getStreamingType(), serverOptions.getStreamingType());
     ASSERT_FALSE(clientConfig.getTypeConfig().supportsInterface<IConfigClientObject>());
+    ASSERT_EQ(clientConfig.getSettingsVersion(), 2);
 }
 
 TEST_F(ConfigProtocolIntegrationTest, CreateAddDeviceConfigOnOldServer)
@@ -1299,6 +1302,11 @@ TEST_F(ConfigProtocolIntegrationTest, CreateAddDeviceConfigOnOldServer)
     const auto options = config.getStreamingOptions();
     ASSERT_EQ(options.getAvailableStreamingConfigs().getKeyList(), List<IString>("mock_streaming_c"));
     ASSERT_EQ(options.getStreamingType(), "Auto");
+    ASSERT_EQ(config.getSettingsVersion(), 1);
+    ASSERT_FALSE(options.hasProperty("NestedStreamingReuse"));
+    ASSERT_EQ(options.getNestedStreamingReuse(), NestedStreamingReuse::SettingsAndAuthentication);
+    ASSERT_THROW(options.setNestedStreamingReuse(NestedStreamingReuse::Defaults), NotSupportedException);
+    ASSERT_EQ(config.getAuthenticationConfig().getAvailableAuthenticationMethods().getKeyList(), List<IString>(StandardUserNamePasswordId));
 }
 
 TEST_F(ConfigProtocolIntegrationTest, CreateAddDeviceConfigFailsBelowProtocol19)

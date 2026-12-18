@@ -6198,8 +6198,9 @@ TEST_F(NativeDeviceModulesRemoteAddTest, LoadOf340Setup)
     testLoadAsksOnlySupportingProvider(setup);
 }
 
-// The legacy form of a server below protocol 27 has no place for a supplied PIN, so the add fails instead of connecting anonymously
-TEST_F(NativeDeviceModulesTest, RemoteAddDeviceWithSuppliedPinAtProtocol26Throws)
+// The legacy form of a server below protocol 27 has no place for a PIN: the server's config doesn't offer it,
+// and a config built elsewhere that selects it fails the add
+TEST_F(NativeDeviceModulesTest, RemoteAddDeviceAtProtocol26OffersNoPin)
 {
     const auto server = test_helpers::createInstance("[[none]]");
     AddCredentialDemoModule(server);
@@ -6209,10 +6210,17 @@ TEST_F(NativeDeviceModulesTest, RemoteAddDeviceWithSuppliedPinAtProtocol26Throws
     const auto client = test_helpers::createInstance("[[none]]");
     const auto serverDevice = AddServerDevice(client, "daq.nd://127.0.0.1", 26);
 
-    const auto pin = Dict<IString, IString>({{"Pin", "1234"}});
-    const auto config = CreateSuppliedCredentialConfig(serverDevice, CredentialDemoConnectionString, "Pin", pin);
-    ASSERT_THROW(serverDevice.addDevice("", config), NotSupportedException);
-    ASSERT_EQ(server.getDevices().getCount(), 0u);
+    const auto config = serverDevice.createAddDeviceConfig(DeviceInfo(CredentialDemoConnectionString));
+    ASSERT_EQ(config.getSettingsVersion(), 1);
+    ASSERT_FALSE(config.getAuthenticationConfig().assigned());
+
+    AddCredentialDemoModule(client);
+    const auto localConfig = client.createAddDeviceConfig(DeviceInfo(CredentialDemoConnectionString));
+    localConfig.getStreamingOptions().setStreamingType(nullptr);
+    localConfig.getAuthenticationConfig().setAuthenticationMethod("Pin");
+    localConfig.getAuthenticationConfig().setSuppliedCredential(Dict<IString, IString>({{"Pin", "1234"}}));
+    ASSERT_THROW(serverDevice.addDevice("", localConfig), NotSupportedException);
+    ASSERT_EQ(serverDevice.getDevices().getCount(), 0u);
 }
 
 // A server below protocol 27 takes the config in the legacy form, with the user name and password in the type config

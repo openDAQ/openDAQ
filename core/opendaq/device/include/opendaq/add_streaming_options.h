@@ -75,6 +75,7 @@ enum class NestedStreamingReuse : EnumType
  * `Auto` is the default otherwise. It tries the advertised Streaming types with their default configs.
  * `NestedStreamingReuse` selects what nested devices reuse of the selected or inherited config.
  * `NestedStreamingFallback` selects whether nested devices may connect another Streaming type than the selected one.
+ * Both are left out when the device that runs the add does not support them, and their getters then return the values it enforces.
  * A device is added without streaming while `None` is selected.
  * No config is visible while `Auto` or `Inherit` is selected.
  * `getStreamingType` returns null instead of `None`.
@@ -127,6 +128,7 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingOptions, IPropertyObject)
     /*!
      * @brief Sets the streaming topology.
      * @param topology The streaming topology
+     * @retval OPENDAQ_ERR_NOT_SUPPORTED when the device that runs the add does not support the value.
      */
     virtual ErrCode INTERFACE_FUNC setStreamingTopology(StreamingTopology topology) = 0;
 
@@ -141,6 +143,7 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingOptions, IPropertyObject)
     /*!
      * @brief Sets what nested devices reuse of the selected streaming config.
      * @param reuse The reused parts
+     * @retval OPENDAQ_ERR_NOT_SUPPORTED when the device that runs the add does not support the value.
      *
      * SettingsAndAuthentication sends the credentials to every nested device that connects the selected Streaming type.
      * The setting has no effect while `None` or `Auto` is selected.
@@ -158,6 +161,7 @@ DECLARE_OPENDAQ_INTERFACE(IAddStreamingOptions, IPropertyObject)
     /*!
      * @brief Sets whether nested devices may connect another Streaming type than the selected one.
      * @param fallback True to let nested devices connect another Streaming type
+     * @retval OPENDAQ_ERR_NOT_SUPPORTED when the device that runs the add does not support the value.
      *
      * If true, a nested device that does not advertise the selected Streaming type, or can't connect it,
      * tries its other Streaming types with their default configs.

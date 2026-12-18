@@ -55,6 +55,7 @@ extern "C"
     daqErrCode EXPORTED daqAddDeviceConfig_getStreamingOptions(daqAddDeviceConfig* self, daqAddStreamingOptions** options);
     daqErrCode EXPORTED daqAddDeviceConfig_getAuthenticationConfig(daqAddDeviceConfig* self, daqAuthenticationConfig** config);
     daqErrCode EXPORTED daqAddDeviceConfig_getTransportConfig(daqAddDeviceConfig* self, daqAddTransportConfig** config);
+    daqErrCode EXPORTED daqAddDeviceConfig_getSettingsVersion(daqAddDeviceConfig* self, daqInt* version);
 
 #ifdef __cplusplus
 }

@@ -227,7 +227,8 @@ DECLARE_OPENDAQ_INTERFACE(IModuleManagerUtils, IBaseObject)
      * @param info The device info, discovered or holding only a connection string
      * @param prefix The connection string prefix of the Device type to use
      * @param parent The device the config adds a device to
-     * @param streamingTypes The Streaming types to list instead of the loaded ones
+     * @param legacyConfig The legacy add config of a device that takes only the legacy form; any object, an empty one included,
+     * selects the legacy form
      * @retval OPENDAQ_ERR_NOTFOUND when no Device type has the prefix, or a discovered info has no capability with the prefix.
      * @retval OPENDAQ_ERR_INVALIDPARAMETER when the Device type is Root, or the prefix differs from that of an info without capabilities.
      * @retval OPENDAQ_ERR_INVALIDPARAMETER when the info's connection string has another prefix than the Device type and no server
@@ -237,15 +238,16 @@ DECLARE_OPENDAQ_INTERFACE(IModuleManagerUtils, IBaseObject)
      * Without a prefix, a server capability with a Device type that is not Root is chosen.
      * The native configuration capability is preferred, then the first one with a Mirrored Device type, then the first one.
      * An info without server capabilities uses the prefix of its connection string.
-     * The listed Streaming types are the loaded or given ones the info advertises, or all of them for an info without server capabilities.
+     * The listed Streaming types are the loaded ones the info advertises, or all of them for an info without server capabilities.
+     * With a legacy config, the Streaming types and `ScanOnAdd` come from it,
+     * and the config holds only the settings the legacy form carries.
      * `Inherit` is selected if a listed Streaming type is linked to the Device type, else `Auto`.
      */
-    // [templateType(streamingTypes, IString, IStreamingType)]
     virtual ErrCode INTERFACE_FUNC createAddDeviceConfig(IAddDeviceConfig** config,
                                                          IDeviceInfo* info,
                                                          IString* prefix = nullptr,
                                                          IDevice* parent = nullptr,
-                                                         IDict* streamingTypes = nullptr) = 0;
+                                                         IPropertyObject* legacyConfig = nullptr) = 0;
 
     /*!
      * @brief Creates an add device config from its saved form, bound to the Device types of the parent device.

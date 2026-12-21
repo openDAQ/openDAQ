@@ -39,21 +39,21 @@ void defineIDict(pybind11::module_ m, PyDaqIntf<daq::IDict> cls)
         {
             auto dictPtr = daq::DictPtr<daq::IBaseObject, daq::IBaseObject>::Borrow(dict);
             auto keyObject = pyObjectToBaseObject(key);
-            return dictPtr.remove(keyObject).detach();
+            return InterfaceWrapper(dictPtr.remove(keyObject).detach());
         });
     cls.def("keys",
         [](daq::IDict* dict)
         {
             const auto dictPtr = daq::DictPtr<daq::IBaseObject, daq::IBaseObject>::Borrow(dict);
             auto keysList = dictPtr.getKeys();
-            return keysList.detach();
+            return InterfaceWrapper(keysList.detach());
         });
     cls.def("values",
         [](daq::IDict* dict)
         {
             const auto dictPtr = daq::DictPtr<daq::IBaseObject, daq::IBaseObject>::Borrow(dict);
             auto valuesList = dictPtr.getValues();
-            return valuesList.detach();
+            return InterfaceWrapper(valuesList.detach());
         });
     cls.def("items",
         [](daq::IDict* dict)

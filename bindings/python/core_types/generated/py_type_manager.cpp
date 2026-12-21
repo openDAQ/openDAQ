@@ -92,7 +92,7 @@ void defineITypeManager(pybind11::module_ m, PyDaqIntf<daq::ITypeManager, daq::I
         [](daq::ITypeManager *object)
         {
             const auto objectPtr = daq::TypeManagerPtr::Borrow(object);
-            return objectPtr.getTypes().detach();
+            return InterfaceWrapper(objectPtr.getTypes().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a list of all added Types.");

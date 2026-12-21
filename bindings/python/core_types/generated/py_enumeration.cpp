@@ -44,7 +44,7 @@ void defineIEnumeration(pybind11::module_ m, PyDaqIntf<daq::IEnumeration, daq::I
         [](daq::IEnumeration *object)
         {
             const auto objectPtr = daq::EnumerationPtr::Borrow(object);
-            return objectPtr.getEnumerationType().detach();
+            return InterfaceWrapper(objectPtr.getEnumerationType().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Enumeration's type.");

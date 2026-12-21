@@ -35,7 +35,7 @@ void defineIList(pybind11::module_ m, PyDaqIntf<daq::IList> cls)
             for (size_t i = start; i < stop; i += step)
                 newList.pushBack(listPtr[i]);
 
-            return newList.detach();
+            return InterfaceWrapper(newList.detach());
         });
     cls.def("__setitem__",
         [](daq::IList* list, size_t index, const py::object& pyObject)

@@ -86,7 +86,9 @@ py::object baseObjectToPyObject(const daq::ObjectPtr<daq::IBaseObject>& baseObje
     if (baseObject == nullptr)
         return py::none();
 
-    switch (baseObject.getCoreType())
+    // A type object reports the core type it describes, not its own
+    const auto coreType = baseObject.supportsInterface<daq::IType>() ? daq::ctObject : baseObject.getCoreType();
+    switch (coreType)
     {
         case daq::ctBool:
         {

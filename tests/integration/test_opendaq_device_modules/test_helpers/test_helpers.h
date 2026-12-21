@@ -517,7 +517,7 @@ namespace test_helpers
         if (!useLegacyConfig)
             return instance.createAddDeviceConfig(DeviceInfo(connectionString));
         // The legacy config API is deprecated, but still supported
-        return instance.createDefaultAddDeviceConfig();
+        return OPENDAQ_SUPPRESS_DEPRECATED(instance.createDefaultAddDeviceConfig());
     }
 
     [[maybe_unused]]

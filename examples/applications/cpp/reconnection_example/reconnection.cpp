@@ -23,7 +23,7 @@ InstancePtr createServerInstance()
 // that can detect connection loss when the device does not gracefully disconnect.
 PropertyObjectPtr createConfigWithMonitoring(const InstancePtr& instance)
 {
-    auto config = instance.createDefaultAddDeviceConfig();
+    auto config = OPENDAQ_SUPPRESS_DEPRECATED(instance.createDefaultAddDeviceConfig());
     PropertyObjectPtr deviceConfig = config.getPropertyValue("Device");
     PropertyObjectPtr nativeDeviceConfig = deviceConfig.getPropertyValue("OpenDAQNativeConfiguration");
     PropertyObjectPtr transportLayerConfig = nativeDeviceConfig.getPropertyValue("TransportLayerConfig");

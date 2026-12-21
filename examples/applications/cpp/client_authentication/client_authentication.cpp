@@ -14,7 +14,7 @@ int main(int /*argc*/, const char* /*argv*/[])
     const InstancePtr instance = Instance(MODULE_PATH);
 
     // Set username and password
-    auto config = instance.createDefaultAddDeviceConfig();
+    auto config = OPENDAQ_SUPPRESS_DEPRECATED(instance.createDefaultAddDeviceConfig());
     PropertyObjectPtr generalConfig = config.getPropertyValue("General");
     generalConfig.setPropertyValue("Username", "root");
     generalConfig.setPropertyValue("Password", "root");

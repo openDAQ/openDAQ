@@ -369,7 +369,7 @@ TEST_F(ModuleManagerTest, ScanOnAddConfigProperty)
     auto utils = manager.asPtr<IModuleManagerUtils>();
 
     // the default config follows the option; the property overrides it per call
-    auto config = utils.createDefaultAddDeviceConfig();
+    auto config = OPENDAQ_SUPPRESS_DEPRECATED(utils.createDefaultAddDeviceConfig());
     PropertyObjectPtr general = config.getPropertyValue("General");
     ASSERT_EQ(static_cast<bool>(general.getPropertyValue("ScanOnAdd")), false);
 
@@ -391,7 +391,7 @@ TEST_F(ModuleManagerTest, ScanOnAddDefaultEnabled)
     auto impl = reinterpret_cast<MockModuleInternal*>(module.getObject());
     auto utils = manager.asPtr<IModuleManagerUtils>();
 
-    auto config = utils.createDefaultAddDeviceConfig();
+    auto config = OPENDAQ_SUPPRESS_DEPRECATED(utils.createDefaultAddDeviceConfig());
     PropertyObjectPtr general = config.getPropertyValue("General");
     ASSERT_EQ(static_cast<bool>(general.getPropertyValue("ScanOnAdd")), true);
 

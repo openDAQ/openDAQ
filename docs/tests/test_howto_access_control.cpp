@@ -59,7 +59,7 @@ TEST_F(HowToAccessControl, ConnectWithUsername)
 
     auto instance = Instance();
 
-    auto config = instance.createDefaultAddDeviceConfig();
+    auto config = OPENDAQ_SUPPRESS_DEPRECATED(instance.createDefaultAddDeviceConfig());
     PropertyObjectPtr generalConfig = config.getPropertyValue("General");
 
     generalConfig.setPropertyValue("Username", "opendaq");

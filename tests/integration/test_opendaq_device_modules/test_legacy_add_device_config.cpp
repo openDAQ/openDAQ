@@ -81,7 +81,7 @@ protected:
 
     PropertyObjectPtr legacyConfig(const GeneralValues& generalValues = {}) const
     {
-        const auto config = client.createDefaultAddDeviceConfig();
+        const auto config = OPENDAQ_SUPPRESS_DEPRECATED(client.createDefaultAddDeviceConfig());
         for (const auto& [name, value] : generalValues)
             general(config).setPropertyValue(name, value);
         return config;

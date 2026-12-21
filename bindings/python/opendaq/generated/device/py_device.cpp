@@ -285,11 +285,12 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
     cls.def("create_default_add_device_config",
         [](daq::IDevice *object)
         {
+            py::warnings::warn("create_default_add_device_config is deprecated: Use create_add_device_config instead.", PyExc_DeprecationWarning, 1);
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return InterfaceWrapper(objectPtr.createDefaultAddDeviceConfig().detach());
+            return InterfaceWrapper(OPENDAQ_SUPPRESS_DEPRECATED(objectPtr.createDefaultAddDeviceConfig()).detach());
         },
-        "Creates config object that can be used when adding a device. Contains Device and Streaming default configuration for all available Device/Streaming types. Also contains general add-device configuration settings.");
+        "Deprecated: Use create_add_device_config instead. Creates config object that can be used when adding a device. Contains Device and Streaming default configuration for all available Device/Streaming types. Also contains general add-device configuration settings.");
     cls.def_property_readonly("sync_component",
         [](daq::IDevice *object)
         {

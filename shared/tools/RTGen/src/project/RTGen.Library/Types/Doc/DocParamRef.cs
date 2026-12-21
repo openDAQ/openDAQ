@@ -1,8 +1,10 @@
 ﻿using RTGen.Interfaces.Doc;
+using System;
 
 namespace RTGen.Types.Doc
 {
     /// <summary>Represents an inline documentation attribute inside a description that refers to another parameter.</summary>
+    [Serializable]
     public class DocParamRef : DocTag, IDocParamRef
     {
         /// <summary>Initializes a new instance of the <see cref="DocParamRef" /> class.</summary>

@@ -1,8 +1,10 @@
 ﻿using RTGen.Interfaces.Doc;
+using System;
 
 namespace RTGen.Types.Doc
 {
     /// <summary>Represents a function's specific return value with its name and description.</summary>
+    [Serializable]
     public class DocRetVal : DocAttribute, IDocRetVal
     {
         /// <summary>Initializes a new instance of the <see cref="DocRetVal" /> class.</summary>

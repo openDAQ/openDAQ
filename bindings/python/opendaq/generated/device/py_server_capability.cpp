@@ -59,7 +59,7 @@ void defineIServerCapability(pybind11::module_ m, PyDaqIntf<daq::IServerCapabili
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ServerCapabilityPtr::Borrow(object);
-            return objectPtr.getConnectionStrings().detach();
+            return InterfaceWrapper(objectPtr.getConnectionStrings().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the connection string of the device with the current protocol.");
@@ -116,7 +116,7 @@ void defineIServerCapability(pybind11::module_ m, PyDaqIntf<daq::IServerCapabili
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ServerCapabilityPtr::Borrow(object);
-            return objectPtr.getAddresses().detach();
+            return InterfaceWrapper(objectPtr.getAddresses().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the device's list of addresses with the current protocol.");
@@ -125,7 +125,7 @@ void defineIServerCapability(pybind11::module_ m, PyDaqIntf<daq::IServerCapabili
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ServerCapabilityPtr::Borrow(object);
-            return objectPtr.getPort().detach();
+            return InterfaceWrapper(objectPtr.getPort().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the port of the capability.");
@@ -134,7 +134,7 @@ void defineIServerCapability(pybind11::module_ m, PyDaqIntf<daq::IServerCapabili
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ServerCapabilityPtr::Borrow(object);
-            return objectPtr.getAddressInfo().detach();
+            return InterfaceWrapper(objectPtr.getAddressInfo().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the list of address information objects.");
@@ -151,7 +151,7 @@ void defineIServerCapability(pybind11::module_ m, PyDaqIntf<daq::IServerCapabili
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ServerCapabilityPtr::Borrow(object);
-            return objectPtr.getAuthenticationMethods().detach();
+            return InterfaceWrapper(objectPtr.getAuthenticationMethods().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the list of supported authentication methods ids.");
@@ -160,7 +160,7 @@ void defineIServerCapability(pybind11::module_ m, PyDaqIntf<daq::IServerCapabili
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ServerCapabilityPtr::Borrow(object);
-            return objectPtr.getAvailableTransportOptions().detach();
+            return InterfaceWrapper(objectPtr.getAvailableTransportOptions().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the transport options the server accepts connections over, each with the port it is served on.");

@@ -104,7 +104,7 @@ void defineIPropertyObject(pybind11::module_ m, PyDaqIntf<daq::IPropertyObject, 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyObjectPtr::Borrow(object);
-            return objectPtr.getProperty(getVariantValue<daq::IString*>(propertyName)).detach();
+            return InterfaceWrapper(objectPtr.getProperty(getVariantValue<daq::IString*>(propertyName)).detach());
         },
         py::arg("property_name"),
         "Gets the Property with the given `propertyName`.");
@@ -131,7 +131,7 @@ void defineIPropertyObject(pybind11::module_ m, PyDaqIntf<daq::IPropertyObject, 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyObjectPtr::Borrow(object);
-            return objectPtr.getOnPropertyValueWrite(getVariantValue<daq::IString*>(propertyName)).getEventPtr().detach();
+            return InterfaceWrapper(objectPtr.getOnPropertyValueWrite(getVariantValue<daq::IString*>(propertyName)).getEventPtr().detach());
         },
         py::arg("property_name"),
         "Gets the Event that is triggered whenever a Property value is written to the Property named `propertyName`.");
@@ -140,7 +140,7 @@ void defineIPropertyObject(pybind11::module_ m, PyDaqIntf<daq::IPropertyObject, 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyObjectPtr::Borrow(object);
-            return objectPtr.getOnPropertyValueRead(getVariantValue<daq::IString*>(propertyName)).getEventPtr().detach();
+            return InterfaceWrapper(objectPtr.getOnPropertyValueRead(getVariantValue<daq::IString*>(propertyName)).getEventPtr().detach());
         },
         py::arg("property_name"),
         "Gets the Event that is triggered whenever a Property value of a Property named `propertyName` is read.");
@@ -149,7 +149,7 @@ void defineIPropertyObject(pybind11::module_ m, PyDaqIntf<daq::IPropertyObject, 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyObjectPtr::Borrow(object);
-            return objectPtr.getOnAnyPropertyValueWrite().getEventPtr().detach();
+            return InterfaceWrapper(objectPtr.getOnAnyPropertyValueWrite().getEventPtr().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Event that is triggered whenever any Property value is written. The event is triggered after the specific Property event.");
@@ -158,7 +158,7 @@ void defineIPropertyObject(pybind11::module_ m, PyDaqIntf<daq::IPropertyObject, 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyObjectPtr::Borrow(object);
-            return objectPtr.getOnAnyPropertyValueRead().getEventPtr().detach();
+            return InterfaceWrapper(objectPtr.getOnAnyPropertyValueRead().getEventPtr().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Event that is triggered whenever any Property value is read.The event is triggered after the specific Property event.");
@@ -167,7 +167,7 @@ void defineIPropertyObject(pybind11::module_ m, PyDaqIntf<daq::IPropertyObject, 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyObjectPtr::Borrow(object);
-            return objectPtr.getVisibleProperties().detach();
+            return InterfaceWrapper(objectPtr.getVisibleProperties().detach());
         },
         py::return_value_policy::take_ownership,
         "Returns a list of visible properties contained in the Property object.");
@@ -176,7 +176,7 @@ void defineIPropertyObject(pybind11::module_ m, PyDaqIntf<daq::IPropertyObject, 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyObjectPtr::Borrow(object);
-            return objectPtr.getAllProperties().detach();
+            return InterfaceWrapper(objectPtr.getAllProperties().detach());
         },
         py::return_value_policy::take_ownership,
         "Returns a list of all properties contained in the Property object.");
@@ -218,7 +218,7 @@ void defineIPropertyObject(pybind11::module_ m, PyDaqIntf<daq::IPropertyObject, 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyObjectPtr::Borrow(object);
-            return objectPtr.getOnEndUpdate().getEventPtr().detach();
+            return InterfaceWrapper(objectPtr.getOnEndUpdate().getEventPtr().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Event that is triggered whenever the batch configuration is applied.");
@@ -227,7 +227,7 @@ void defineIPropertyObject(pybind11::module_ m, PyDaqIntf<daq::IPropertyObject, 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyObjectPtr::Borrow(object);
-            return objectPtr.getPermissionManager().detach();
+            return InterfaceWrapper(objectPtr.getPermissionManager().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the permission manager of property object.");
@@ -236,7 +236,7 @@ void defineIPropertyObject(pybind11::module_ m, PyDaqIntf<daq::IPropertyObject, 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyObjectPtr::Borrow(object);
-            return objectPtr.findProperties(propertyFilter, componentFilter).detach();
+            return InterfaceWrapper(objectPtr.findProperties(propertyFilter, componentFilter).detach());
         },
         py::arg("property_filter"), py::arg("component_filter") = nullptr,
         "Retrieves a list of properties from the Property object that match the given property filter.");

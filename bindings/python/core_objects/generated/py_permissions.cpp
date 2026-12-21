@@ -53,7 +53,7 @@ void defineIPermissions(pybind11::module_ m, PyDaqIntf<daq::IPermissions, daq::I
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PermissionsPtr::Borrow(object);
-            return objectPtr.getAllowed().detach();
+            return InterfaceWrapper(objectPtr.getAllowed().detach());
         },
         py::return_value_policy::take_ownership,
         "Returns a dictionary of allowed permissions for each group.");
@@ -62,7 +62,7 @@ void defineIPermissions(pybind11::module_ m, PyDaqIntf<daq::IPermissions, daq::I
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PermissionsPtr::Borrow(object);
-            return objectPtr.getDenied().detach();
+            return InterfaceWrapper(objectPtr.getDenied().detach());
         },
         py::return_value_policy::take_ownership,
         "Returns a dictionary of denied permissions for each group.");

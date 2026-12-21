@@ -58,7 +58,7 @@ void defineICallableInfo(pybind11::module_ m, PyDaqIntf<daq::ICallableInfo, daq:
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::CallableInfoPtr::Borrow(object);
-            return objectPtr.getArguments().detach();
+            return InterfaceWrapper(objectPtr.getArguments().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the list of arguments the callable function/procedure expects.");

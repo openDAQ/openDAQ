@@ -53,7 +53,7 @@ void defineIMirroredInputPortConfig(pybind11::module_ m, PyDaqIntf<daq::IMirrore
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::MirroredInputPortConfigPtr::Borrow(object);
-            return objectPtr.getStreamingSources().detach();
+            return InterfaceWrapper(objectPtr.getStreamingSources().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a list of connection strings of all available streaming sources of the input port.");

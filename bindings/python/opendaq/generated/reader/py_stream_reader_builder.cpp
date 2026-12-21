@@ -47,7 +47,7 @@ void defineIStreamReaderBuilder(pybind11::module_ m, PyDaqIntf<daq::IStreamReade
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::StreamReaderBuilderPtr::Borrow(object);
-            return objectPtr.build().detach();
+            return InterfaceWrapper(objectPtr.build().detach());
         },
         "Builds and returns a Stream reader object using the currently set values of the Builder.");
     cls.def_property("signal",
@@ -55,7 +55,7 @@ void defineIStreamReaderBuilder(pybind11::module_ m, PyDaqIntf<daq::IStreamReade
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::StreamReaderBuilderPtr::Borrow(object);
-            return objectPtr.getSignal().detach();
+            return InterfaceWrapper(objectPtr.getSignal().detach());
         },
         [](daq::IStreamReaderBuilder *object, daq::ISignal* signal)
         {
@@ -70,7 +70,7 @@ void defineIStreamReaderBuilder(pybind11::module_ m, PyDaqIntf<daq::IStreamReade
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::StreamReaderBuilderPtr::Borrow(object);
-            return objectPtr.getInputPort().detach();
+            return InterfaceWrapper(objectPtr.getInputPort().detach());
         },
         [](daq::IStreamReaderBuilder *object, daq::IInputPort* port)
         {

@@ -47,7 +47,7 @@ void defineIComponentStatusContainer(pybind11::module_ m, PyDaqIntf<daq::ICompon
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ComponentStatusContainerPtr::Borrow(object);
-            return objectPtr.getStatus(getVariantValue<daq::IString*>(name)).detach();
+            return InterfaceWrapper(objectPtr.getStatus(getVariantValue<daq::IString*>(name)).detach());
         },
         py::arg("name"),
         "Gets the current value of Component status with a given name.");
@@ -56,7 +56,7 @@ void defineIComponentStatusContainer(pybind11::module_ m, PyDaqIntf<daq::ICompon
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ComponentStatusContainerPtr::Borrow(object);
-            return objectPtr.getStatuses().detach();
+            return InterfaceWrapper(objectPtr.getStatuses().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the current values of all Component statuses.");

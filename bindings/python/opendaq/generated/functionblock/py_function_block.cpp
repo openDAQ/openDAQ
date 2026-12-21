@@ -45,7 +45,7 @@ void defineIFunctionBlock(pybind11::module_ m, PyDaqIntf<daq::IFunctionBlock, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::FunctionBlockPtr::Borrow(object);
-            return objectPtr.getFunctionBlockType().detach();
+            return InterfaceWrapper(objectPtr.getFunctionBlockType().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets an information structure contain metadata of the function block type.");
@@ -54,7 +54,7 @@ void defineIFunctionBlock(pybind11::module_ m, PyDaqIntf<daq::IFunctionBlock, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::FunctionBlockPtr::Borrow(object);
-            return objectPtr.getInputPorts().detach();
+            return InterfaceWrapper(objectPtr.getInputPorts().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a list of the function block's input ports.");
@@ -63,7 +63,7 @@ void defineIFunctionBlock(pybind11::module_ m, PyDaqIntf<daq::IFunctionBlock, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::FunctionBlockPtr::Borrow(object);
-            return objectPtr.getInputPorts(searchFilter).detach();
+            return InterfaceWrapper(objectPtr.getInputPorts(searchFilter).detach());
         },
         py::arg("search_filter") = nullptr,
         "Gets a list of the function block's input ports.");
@@ -72,7 +72,7 @@ void defineIFunctionBlock(pybind11::module_ m, PyDaqIntf<daq::IFunctionBlock, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::FunctionBlockPtr::Borrow(object);
-            return objectPtr.getSignals().detach();
+            return InterfaceWrapper(objectPtr.getSignals().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the list of the function block's output signals.");
@@ -81,7 +81,7 @@ void defineIFunctionBlock(pybind11::module_ m, PyDaqIntf<daq::IFunctionBlock, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::FunctionBlockPtr::Borrow(object);
-            return objectPtr.getSignals(searchFilter).detach();
+            return InterfaceWrapper(objectPtr.getSignals(searchFilter).detach());
         },
         py::arg("search_filter") = nullptr,
         "Gets the list of the function block's output signals.");
@@ -90,7 +90,7 @@ void defineIFunctionBlock(pybind11::module_ m, PyDaqIntf<daq::IFunctionBlock, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::FunctionBlockPtr::Borrow(object);
-            return objectPtr.getSignalsRecursive().detach();
+            return InterfaceWrapper(objectPtr.getSignalsRecursive().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the list of the function block's visible output signals including signals from visible child function blocks.");
@@ -99,7 +99,7 @@ void defineIFunctionBlock(pybind11::module_ m, PyDaqIntf<daq::IFunctionBlock, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::FunctionBlockPtr::Borrow(object);
-            return objectPtr.getSignalsRecursive(searchFilter).detach();
+            return InterfaceWrapper(objectPtr.getSignalsRecursive(searchFilter).detach());
         },
         py::arg("search_filter") = nullptr,
         "Gets the list of the function block's visible output signals including signals from visible child function blocks.");
@@ -108,7 +108,7 @@ void defineIFunctionBlock(pybind11::module_ m, PyDaqIntf<daq::IFunctionBlock, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::FunctionBlockPtr::Borrow(object);
-            return objectPtr.getStatusSignal().detach();
+            return InterfaceWrapper(objectPtr.getStatusSignal().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the function block's status signal.");
@@ -117,7 +117,7 @@ void defineIFunctionBlock(pybind11::module_ m, PyDaqIntf<daq::IFunctionBlock, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::FunctionBlockPtr::Borrow(object);
-            return objectPtr.getFunctionBlocks().detach();
+            return InterfaceWrapper(objectPtr.getFunctionBlocks().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a list of sub-function blocks.");
@@ -126,7 +126,7 @@ void defineIFunctionBlock(pybind11::module_ m, PyDaqIntf<daq::IFunctionBlock, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::FunctionBlockPtr::Borrow(object);
-            return objectPtr.getFunctionBlocks(searchFilter).detach();
+            return InterfaceWrapper(objectPtr.getFunctionBlocks(searchFilter).detach());
         },
         py::arg("search_filter") = nullptr,
         "Gets a list of sub-function blocks.");
@@ -135,7 +135,7 @@ void defineIFunctionBlock(pybind11::module_ m, PyDaqIntf<daq::IFunctionBlock, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::FunctionBlockPtr::Borrow(object);
-            return objectPtr.getAvailableFunctionBlockTypes().detach();
+            return InterfaceWrapper(objectPtr.getAvailableFunctionBlockTypes().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets all nested function block types that are supported, containing their description.");
@@ -144,7 +144,7 @@ void defineIFunctionBlock(pybind11::module_ m, PyDaqIntf<daq::IFunctionBlock, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::FunctionBlockPtr::Borrow(object);
-            return objectPtr.addFunctionBlock(getVariantValue<daq::IString*>(typeId), config).detach();
+            return InterfaceWrapper(objectPtr.addFunctionBlock(getVariantValue<daq::IString*>(typeId), config).detach());
         },
         py::arg("type_id"), py::arg("config") = nullptr,
         "Creates and adds a function block as the nested of current function block with the provided unique ID and returns it.");

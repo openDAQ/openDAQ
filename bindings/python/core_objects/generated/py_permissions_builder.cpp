@@ -92,7 +92,7 @@ void defineIPermissionsBuilder(pybind11::module_ m, PyDaqIntf<daq::IPermissionsB
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PermissionsBuilderPtr::Borrow(object);
-            return objectPtr.build().detach();
+            return InterfaceWrapper(objectPtr.build().detach());
         },
         "Builds the permission config object.");
 }

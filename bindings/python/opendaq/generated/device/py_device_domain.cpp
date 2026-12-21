@@ -54,7 +54,7 @@ void defineIDeviceDomain(pybind11::module_ m, PyDaqIntf<daq::IDeviceDomain, daq:
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DeviceDomainPtr::Borrow(object);
-            return objectPtr.getTickResolution().detach();
+            return InterfaceWrapper(objectPtr.getTickResolution().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets domain (usually time) between two consecutive ticks. Resolution is provided in a domain unit.");
@@ -71,7 +71,7 @@ void defineIDeviceDomain(pybind11::module_ m, PyDaqIntf<daq::IDeviceDomain, daq:
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DeviceDomainPtr::Borrow(object);
-            return objectPtr.getUnit().detach();
+            return InterfaceWrapper(objectPtr.getUnit().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the domain unit (eg. seconds, hours, degrees...)");
@@ -80,7 +80,7 @@ void defineIDeviceDomain(pybind11::module_ m, PyDaqIntf<daq::IDeviceDomain, daq:
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DeviceDomainPtr::Borrow(object);
-            return objectPtr.getReferenceDomainInfo().detach();
+            return InterfaceWrapper(objectPtr.getReferenceDomainInfo().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Reference Domain Info.");

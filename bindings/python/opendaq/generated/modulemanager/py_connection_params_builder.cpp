@@ -47,7 +47,7 @@ void defineIConnectionParamsBuilder(pybind11::module_ m, PyDaqIntf<daq::IConnect
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ConnectionParamsBuilderPtr::Borrow(object);
-            return objectPtr.build().detach();
+            return InterfaceWrapper(objectPtr.build().detach());
         },
         "Builds the connection parameters from the values set on the builder.");
     cls.def_property("component_type",
@@ -55,7 +55,7 @@ void defineIConnectionParamsBuilder(pybind11::module_ m, PyDaqIntf<daq::IConnect
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ConnectionParamsBuilderPtr::Borrow(object);
-            return objectPtr.getComponentType().detach();
+            return InterfaceWrapper(objectPtr.getComponentType().detach());
         },
         [](daq::IConnectionParamsBuilder *object, daq::IComponentType* componentType)
         {
@@ -84,7 +84,7 @@ void defineIConnectionParamsBuilder(pybind11::module_ m, PyDaqIntf<daq::IConnect
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ConnectionParamsBuilderPtr::Borrow(object);
-            return objectPtr.getConfig().detach();
+            return InterfaceWrapper(objectPtr.getConfig().detach());
         },
         [](daq::IConnectionParamsBuilder *object, daq::IPropertyObject* config)
         {
@@ -99,7 +99,7 @@ void defineIConnectionParamsBuilder(pybind11::module_ m, PyDaqIntf<daq::IConnect
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ConnectionParamsBuilderPtr::Borrow(object);
-            return objectPtr.getTransportOption().detach();
+            return InterfaceWrapper(objectPtr.getTransportOption().detach());
         },
         [](daq::IConnectionParamsBuilder *object, daq::ITransportOption* transportOption)
         {
@@ -114,7 +114,7 @@ void defineIConnectionParamsBuilder(pybind11::module_ m, PyDaqIntf<daq::IConnect
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ConnectionParamsBuilderPtr::Borrow(object);
-            return objectPtr.getLoginParameters().detach();
+            return InterfaceWrapper(objectPtr.getLoginParameters().detach());
         },
         [](daq::IConnectionParamsBuilder *object, daq::ILoginParameters* loginParameters)
         {

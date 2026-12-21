@@ -48,7 +48,7 @@ void defineIScalingBuilder(pybind11::module_ m, PyDaqIntf<daq::IScalingBuilder, 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ScalingBuilderPtr::Borrow(object);
-            return objectPtr.build().detach();
+            return InterfaceWrapper(objectPtr.build().detach());
         },
         "Builds and returns a Scaling object using the currently set values of the Builder.");
     cls.def_property("input_data_type",
@@ -98,7 +98,7 @@ void defineIScalingBuilder(pybind11::module_ m, PyDaqIntf<daq::IScalingBuilder, 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ScalingBuilderPtr::Borrow(object);
-            return objectPtr.getParameters().detach();
+            return InterfaceWrapper(objectPtr.getParameters().detach());
         },
         [](daq::IScalingBuilder *object, std::variant<daq::IDict*, py::dict>& parameters)
         {

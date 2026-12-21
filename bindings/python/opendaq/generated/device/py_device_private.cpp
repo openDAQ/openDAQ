@@ -54,7 +54,7 @@ void defineIDevicePrivate(pybind11::module_ m, PyDaqIntf<daq::IDevicePrivate, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePrivatePtr::Borrow(object);
-            return objectPtr.getDeviceConfig().detach();
+            return InterfaceWrapper(objectPtr.getDeviceConfig().detach());
         },
         [](daq::IDevicePrivate *object, daq::IPropertyObject* config)
         {

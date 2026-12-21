@@ -161,7 +161,7 @@ void defineIProperty(pybind11::module_ m, PyDaqIntf<daq::IProperty, daq::IBaseOb
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyPtr::Borrow(object);
-            return objectPtr.getUnit().detach();
+            return InterfaceWrapper(objectPtr.getUnit().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Unit of the Property.");
@@ -170,7 +170,7 @@ void defineIProperty(pybind11::module_ m, PyDaqIntf<daq::IProperty, daq::IBaseOb
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyPtr::Borrow(object);
-            return objectPtr.getMinValue().detach();
+            return InterfaceWrapper(objectPtr.getMinValue().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Minimum value of the Property. Available only if the Value type is `ctInt` or `ctFloat`.");
@@ -179,7 +179,7 @@ void defineIProperty(pybind11::module_ m, PyDaqIntf<daq::IProperty, daq::IBaseOb
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyPtr::Borrow(object);
-            return objectPtr.getMaxValue().detach();
+            return InterfaceWrapper(objectPtr.getMaxValue().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Maximum value of the Property. Available only if the Value type is `ctInt` or `ctFloat`.");
@@ -197,7 +197,7 @@ void defineIProperty(pybind11::module_ m, PyDaqIntf<daq::IProperty, daq::IBaseOb
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyPtr::Borrow(object);
-            return objectPtr.getSuggestedValues().detach();
+            return InterfaceWrapper(objectPtr.getSuggestedValues().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the list of Suggested values. Contains values that are the optimal settings for the corresponding Property value. These values, however, are not enforced when setting a new Property value.");
@@ -231,7 +231,7 @@ void defineIProperty(pybind11::module_ m, PyDaqIntf<daq::IProperty, daq::IBaseOb
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyPtr::Borrow(object);
-            return objectPtr.getReferencedProperty().detach();
+            return InterfaceWrapper(objectPtr.getReferencedProperty().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the referenced property. If set, all getters except for the `Name`, `Referenced property`, and `Is referenced` getters will return the value of the `Referenced property`.");
@@ -248,7 +248,7 @@ void defineIProperty(pybind11::module_ m, PyDaqIntf<daq::IProperty, daq::IBaseOb
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyPtr::Borrow(object);
-            return objectPtr.getValidator().detach();
+            return InterfaceWrapper(objectPtr.getValidator().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the validator of the Property.");
@@ -257,7 +257,7 @@ void defineIProperty(pybind11::module_ m, PyDaqIntf<daq::IProperty, daq::IBaseOb
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyPtr::Borrow(object);
-            return objectPtr.getCoercer().detach();
+            return InterfaceWrapper(objectPtr.getCoercer().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the coercer of the Property.");
@@ -266,7 +266,7 @@ void defineIProperty(pybind11::module_ m, PyDaqIntf<daq::IProperty, daq::IBaseOb
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyPtr::Borrow(object);
-            return objectPtr.getCallableInfo().detach();
+            return InterfaceWrapper(objectPtr.getCallableInfo().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Callable information objects of the Property that specifies the argument and return types of the callable object stored as the Property value.");
@@ -275,7 +275,7 @@ void defineIProperty(pybind11::module_ m, PyDaqIntf<daq::IProperty, daq::IBaseOb
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyPtr::Borrow(object);
-            return objectPtr.getStructType().detach();
+            return InterfaceWrapper(objectPtr.getStructType().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Struct type object of the Property, if the Property is a Struct property.");
@@ -284,7 +284,7 @@ void defineIProperty(pybind11::module_ m, PyDaqIntf<daq::IProperty, daq::IBaseOb
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyPtr::Borrow(object);
-            return objectPtr.getOnPropertyValueWrite().getEventPtr().detach();
+            return InterfaceWrapper(objectPtr.getOnPropertyValueWrite().getEventPtr().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the event object that is triggered when a value is written to the corresponding Property value.");
@@ -293,7 +293,7 @@ void defineIProperty(pybind11::module_ m, PyDaqIntf<daq::IProperty, daq::IBaseOb
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyPtr::Borrow(object);
-            return objectPtr.getOnPropertyValueRead().getEventPtr().detach();
+            return InterfaceWrapper(objectPtr.getOnPropertyValueRead().getEventPtr().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the event object that is triggered when the corresponding Property value is read.");
@@ -317,7 +317,7 @@ void defineIProperty(pybind11::module_ m, PyDaqIntf<daq::IProperty, daq::IBaseOb
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyPtr::Borrow(object);
-            return objectPtr.getOnSuggestedValuesRead().getEventPtr().detach();
+            return InterfaceWrapper(objectPtr.getOnSuggestedValuesRead().getEventPtr().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the event triggered when a user retrieves the suggested values field. Allows for overriding the returned value.");
@@ -326,7 +326,7 @@ void defineIProperty(pybind11::module_ m, PyDaqIntf<daq::IProperty, daq::IBaseOb
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyPtr::Borrow(object);
-            return objectPtr.getOnSelectionValuesRead().getEventPtr().detach();
+            return InterfaceWrapper(objectPtr.getOnSelectionValuesRead().getEventPtr().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the event triggered when a user retrieves the selection values field. Allows for overriding the returned value.");

@@ -67,7 +67,7 @@ void defineIDimension(pybind11::module_ m, PyDaqIntf<daq::IDimension, daq::IBase
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DimensionPtr::Borrow(object);
-            return objectPtr.getUnit().detach();
+            return InterfaceWrapper(objectPtr.getUnit().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the unit of the dimension's labels.");
@@ -76,7 +76,7 @@ void defineIDimension(pybind11::module_ m, PyDaqIntf<daq::IDimension, daq::IBase
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DimensionPtr::Borrow(object);
-            return objectPtr.getLabels().detach();
+            return InterfaceWrapper(objectPtr.getLabels().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a list of labels that defines the dimension.");
@@ -85,7 +85,7 @@ void defineIDimension(pybind11::module_ m, PyDaqIntf<daq::IDimension, daq::IBase
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DimensionPtr::Borrow(object);
-            return objectPtr.getRule().detach();
+            return InterfaceWrapper(objectPtr.getRule().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the rule that defines the labels and size of the dimension.");

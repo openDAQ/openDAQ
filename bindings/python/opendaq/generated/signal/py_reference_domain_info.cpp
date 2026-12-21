@@ -61,7 +61,7 @@ void defineIReferenceDomainInfo(pybind11::module_ m, PyDaqIntf<daq::IReferenceDo
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ReferenceDomainInfoPtr::Borrow(object);
-            return objectPtr.getReferenceDomainOffset().detach();
+            return InterfaceWrapper(objectPtr.getReferenceDomainOffset().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Reference Domain Offset.");
@@ -78,7 +78,7 @@ void defineIReferenceDomainInfo(pybind11::module_ m, PyDaqIntf<daq::IReferenceDo
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ReferenceDomainInfoPtr::Borrow(object);
-            return objectPtr.getReferenceDomainIds().detach();
+            return InterfaceWrapper(objectPtr.getReferenceDomainIds().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the list of Reference Domain IDs.");

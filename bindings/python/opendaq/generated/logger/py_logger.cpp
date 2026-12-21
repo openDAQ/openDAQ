@@ -64,7 +64,7 @@ void defineILogger(pybind11::module_ m, PyDaqIntf<daq::ILogger, daq::IBaseObject
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::LoggerPtr::Borrow(object);
-            return objectPtr.getOrAddComponent(getVariantValue<daq::IString*>(name)).detach();
+            return InterfaceWrapper(objectPtr.getOrAddComponent(getVariantValue<daq::IString*>(name)).detach());
         },
         py::arg("name"),
         "Gets an added component by name or creates a new one with a given name and adds it to the Logger object.");
@@ -73,7 +73,7 @@ void defineILogger(pybind11::module_ m, PyDaqIntf<daq::ILogger, daq::IBaseObject
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::LoggerPtr::Borrow(object);
-            return objectPtr.addComponent(getVariantValue<daq::IString*>(name)).detach();
+            return InterfaceWrapper(objectPtr.addComponent(getVariantValue<daq::IString*>(name)).detach());
         },
         py::arg("name"),
         "Creates a component with a given name and adds it to the Logger object.");
@@ -91,7 +91,7 @@ void defineILogger(pybind11::module_ m, PyDaqIntf<daq::ILogger, daq::IBaseObject
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::LoggerPtr::Borrow(object);
-            return objectPtr.getComponents().detach();
+            return InterfaceWrapper(objectPtr.getComponents().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a list of added components.");
@@ -100,7 +100,7 @@ void defineILogger(pybind11::module_ m, PyDaqIntf<daq::ILogger, daq::IBaseObject
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::LoggerPtr::Borrow(object);
-            return objectPtr.getComponent(getVariantValue<daq::IString*>(name)).detach();
+            return InterfaceWrapper(objectPtr.getComponent(getVariantValue<daq::IString*>(name)).detach());
         },
         py::arg("name"),
         "Gets an added component by name.");

@@ -75,7 +75,7 @@ void defineIEvalValue(pybind11::module_ m, PyDaqIntf<daq::IEvalValue, daq::IBase
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::EvalValuePtr::Borrow(object);
-            return objectPtr.cloneWithOwner(owner).detach();
+            return InterfaceWrapper(objectPtr.cloneWithOwner(owner).detach());
         },
         py::arg("owner"),
         "Clones the object and attaches an owner.");
@@ -92,7 +92,7 @@ void defineIEvalValue(pybind11::module_ m, PyDaqIntf<daq::IEvalValue, daq::IBase
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::EvalValuePtr::Borrow(object);
-            return objectPtr.getPropertyReferences().detach();
+            return InterfaceWrapper(objectPtr.getPropertyReferences().detach());
         },
         py::return_value_policy::take_ownership,
         "Returns the names of all properties referenced by the eval value.");

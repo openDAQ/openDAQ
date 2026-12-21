@@ -50,7 +50,7 @@ void defineIRange(pybind11::module_ m, PyDaqIntf<daq::IRange, daq::IBaseObject> 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::RangePtr::Borrow(object);
-            return objectPtr.getLowValue().detach();
+            return InterfaceWrapper(objectPtr.getLowValue().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the lower boundary value of the range.");
@@ -59,7 +59,7 @@ void defineIRange(pybind11::module_ m, PyDaqIntf<daq::IRange, daq::IBaseObject> 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::RangePtr::Borrow(object);
-            return objectPtr.getHighValue().detach();
+            return InterfaceWrapper(objectPtr.getHighValue().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the upper boundary value of the range.");

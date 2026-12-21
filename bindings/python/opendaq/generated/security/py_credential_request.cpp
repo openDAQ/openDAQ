@@ -45,7 +45,7 @@ void defineICredentialRequest(pybind11::module_ m, PyDaqIntf<daq::ICredentialReq
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::CredentialRequestPtr::Borrow(object);
-            return objectPtr.getComponentType().detach();
+            return InterfaceWrapper(objectPtr.getComponentType().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the type of the device or streaming to connect.");
@@ -94,7 +94,7 @@ void defineICredentialRequest(pybind11::module_ m, PyDaqIntf<daq::ICredentialReq
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::CredentialRequestPtr::Borrow(object);
-            return objectPtr.getAuthenticationMethod().detach();
+            return InterfaceWrapper(objectPtr.getAuthenticationMethod().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the authentication method that the credential is needed for.");

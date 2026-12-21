@@ -50,7 +50,7 @@ void defineISynchronization(pybind11::module_ m, PyDaqIntf<daq::ISynchronization
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::SynchronizationPtr::Borrow(object);
-            return objectPtr.getInterfaces().detach();
+            return InterfaceWrapper(objectPtr.getInterfaces().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets all synchronization interfaces registered with this synchronization.");
@@ -59,7 +59,7 @@ void defineISynchronization(pybind11::module_ m, PyDaqIntf<daq::ISynchronization
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::SynchronizationPtr::Borrow(object);
-            return objectPtr.getAvailableSources().detach();
+            return InterfaceWrapper(objectPtr.getAvailableSources().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the registered synchronization interfaces that can currently be selected as the synchronization source.");
@@ -68,7 +68,7 @@ void defineISynchronization(pybind11::module_ m, PyDaqIntf<daq::ISynchronization
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::SynchronizationPtr::Borrow(object);
-            return objectPtr.getSource().detach();
+            return InterfaceWrapper(objectPtr.getSource().detach());
         },
         [](daq::ISynchronization *object, std::variant<daq::IString*, py::str, daq::IEvalValue*>& sourceName)
         {
@@ -83,7 +83,7 @@ void defineISynchronization(pybind11::module_ m, PyDaqIntf<daq::ISynchronization
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::SynchronizationPtr::Borrow(object);
-            return objectPtr.getReferenceDomainIds().detach();
+            return InterfaceWrapper(objectPtr.getReferenceDomainIds().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the reference domain IDs of all registered synchronization interfaces that have one assigned.");

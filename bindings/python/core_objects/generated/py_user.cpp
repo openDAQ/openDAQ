@@ -58,7 +58,7 @@ void defineIUser(pybind11::module_ m, PyDaqIntf<daq::IUser, daq::IBaseObject> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::UserPtr::Borrow(object);
-            return objectPtr.getGroups().detach();
+            return InterfaceWrapper(objectPtr.getGroups().detach());
         },
         py::return_value_policy::take_ownership,
         "Returns a list of group IDs which the user belongs to.");

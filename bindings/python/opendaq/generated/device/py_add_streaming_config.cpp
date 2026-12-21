@@ -45,7 +45,7 @@ void defineIAddStreamingConfig(pybind11::module_ m, PyDaqIntf<daq::IAddStreaming
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AddStreamingConfigPtr::Borrow(object);
-            return objectPtr.getStreamingType().detach();
+            return InterfaceWrapper(objectPtr.getStreamingType().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Streaming type the config is created for.");
@@ -62,7 +62,7 @@ void defineIAddStreamingConfig(pybind11::module_ m, PyDaqIntf<daq::IAddStreaming
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AddStreamingConfigPtr::Borrow(object);
-            return objectPtr.getTypeConfig().detach();
+            return InterfaceWrapper(objectPtr.getTypeConfig().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the configuration of the Streaming type.");
@@ -71,7 +71,7 @@ void defineIAddStreamingConfig(pybind11::module_ m, PyDaqIntf<daq::IAddStreaming
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AddStreamingConfigPtr::Borrow(object);
-            return objectPtr.getAuthenticationConfig().detach();
+            return InterfaceWrapper(objectPtr.getAuthenticationConfig().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the authentication config used when adding the streaming.");
@@ -80,7 +80,7 @@ void defineIAddStreamingConfig(pybind11::module_ m, PyDaqIntf<daq::IAddStreaming
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AddStreamingConfigPtr::Borrow(object);
-            return objectPtr.getTransportConfig().detach();
+            return InterfaceWrapper(objectPtr.getTransportConfig().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the transport config used when adding the streaming.");

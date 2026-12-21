@@ -79,7 +79,7 @@ void defineICredentialField(pybind11::module_ m, PyDaqIntf<daq::ICredentialField
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::CredentialFieldPtr::Borrow(object);
-            return objectPtr.getMetadata().detach();
+            return InterfaceWrapper(objectPtr.getMetadata().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets hints for entering the value of the field.");

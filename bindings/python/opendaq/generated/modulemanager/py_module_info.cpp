@@ -50,7 +50,7 @@ void defineIModuleInfo(pybind11::module_ m, PyDaqIntf<daq::IModuleInfo, daq::IBa
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ModuleInfoPtr::Borrow(object);
-            return objectPtr.getVersionInfo().detach();
+            return InterfaceWrapper(objectPtr.getVersionInfo().detach());
         },
         py::return_value_policy::take_ownership,
         "Retrieves the module version information.");

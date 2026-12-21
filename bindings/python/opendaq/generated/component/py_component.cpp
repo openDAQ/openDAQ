@@ -90,7 +90,7 @@ void defineIComponent(pybind11::module_ m, PyDaqIntf<daq::IComponent, daq::IProp
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ComponentPtr::Borrow(object);
-            return objectPtr.getContext().detach();
+            return InterfaceWrapper(objectPtr.getContext().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the context object.");
@@ -99,7 +99,7 @@ void defineIComponent(pybind11::module_ m, PyDaqIntf<daq::IComponent, daq::IProp
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ComponentPtr::Borrow(object);
-            return objectPtr.getParent().detach();
+            return InterfaceWrapper(objectPtr.getParent().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the parent of the component.");
@@ -136,7 +136,7 @@ void defineIComponent(pybind11::module_ m, PyDaqIntf<daq::IComponent, daq::IProp
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ComponentPtr::Borrow(object);
-            return objectPtr.getTags().detach();
+            return InterfaceWrapper(objectPtr.getTags().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the tags of the component.");
@@ -159,7 +159,7 @@ void defineIComponent(pybind11::module_ m, PyDaqIntf<daq::IComponent, daq::IProp
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ComponentPtr::Borrow(object);
-            return objectPtr.getLockedAttributes().detach();
+            return InterfaceWrapper(objectPtr.getLockedAttributes().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a list of the component's locked attributes. The locked attributes cannot be modified via their respective setters.");
@@ -168,7 +168,7 @@ void defineIComponent(pybind11::module_ m, PyDaqIntf<daq::IComponent, daq::IProp
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ComponentPtr::Borrow(object);
-            return objectPtr.getOnComponentCoreEvent().getEventPtr().detach();
+            return InterfaceWrapper(objectPtr.getOnComponentCoreEvent().getEventPtr().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Core Event object that triggers whenever a change to this component happens within the openDAQ core structure.");
@@ -177,7 +177,7 @@ void defineIComponent(pybind11::module_ m, PyDaqIntf<daq::IComponent, daq::IProp
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ComponentPtr::Borrow(object);
-            return objectPtr.getStatusContainer().detach();
+            return InterfaceWrapper(objectPtr.getStatusContainer().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the container of Component statuses.");
@@ -186,7 +186,7 @@ void defineIComponent(pybind11::module_ m, PyDaqIntf<daq::IComponent, daq::IProp
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ComponentPtr::Borrow(object);
-            return objectPtr.findComponent(getVariantValue<daq::IString*>(id)).detach();
+            return InterfaceWrapper(objectPtr.findComponent(getVariantValue<daq::IString*>(id)).detach());
         },
         py::arg("id"),
         "Finds the component (signal/device/function block) with the specified (global) id.");

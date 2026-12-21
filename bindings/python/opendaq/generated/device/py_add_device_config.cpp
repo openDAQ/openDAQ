@@ -45,7 +45,7 @@ void defineIAddDeviceConfig(pybind11::module_ m, PyDaqIntf<daq::IAddDeviceConfig
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AddDeviceConfigPtr::Borrow(object);
-            return objectPtr.getDeviceType().detach();
+            return InterfaceWrapper(objectPtr.getDeviceType().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Device type the config is created for.");
@@ -62,7 +62,7 @@ void defineIAddDeviceConfig(pybind11::module_ m, PyDaqIntf<daq::IAddDeviceConfig
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AddDeviceConfigPtr::Borrow(object);
-            return objectPtr.getTypeConfig().detach();
+            return InterfaceWrapper(objectPtr.getTypeConfig().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the configuration of the Device type.");
@@ -99,7 +99,7 @@ void defineIAddDeviceConfig(pybind11::module_ m, PyDaqIntf<daq::IAddDeviceConfig
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AddDeviceConfigPtr::Borrow(object);
-            return objectPtr.getStreamingOptions().detach();
+            return InterfaceWrapper(objectPtr.getStreamingOptions().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the streaming options.");
@@ -108,7 +108,7 @@ void defineIAddDeviceConfig(pybind11::module_ m, PyDaqIntf<daq::IAddDeviceConfig
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AddDeviceConfigPtr::Borrow(object);
-            return objectPtr.getAuthenticationConfig().detach();
+            return InterfaceWrapper(objectPtr.getAuthenticationConfig().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the authentication config used when adding the device.");
@@ -117,7 +117,7 @@ void defineIAddDeviceConfig(pybind11::module_ m, PyDaqIntf<daq::IAddDeviceConfig
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AddDeviceConfigPtr::Borrow(object);
-            return objectPtr.getTransportConfig().detach();
+            return InterfaceWrapper(objectPtr.getTransportConfig().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the transport config used when adding the device.");

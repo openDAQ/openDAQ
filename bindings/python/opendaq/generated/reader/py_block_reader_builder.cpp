@@ -47,7 +47,7 @@ void defineIBlockReaderBuilder(pybind11::module_ m, PyDaqIntf<daq::IBlockReaderB
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::BlockReaderBuilderPtr::Borrow(object);
-            return objectPtr.build().detach();
+            return InterfaceWrapper(objectPtr.build().detach());
         },
         "Builds and returns a Block reader object using the currently set values of the Builder.");
     cls.def_property("old_block_reader",
@@ -55,7 +55,7 @@ void defineIBlockReaderBuilder(pybind11::module_ m, PyDaqIntf<daq::IBlockReaderB
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::BlockReaderBuilderPtr::Borrow(object);
-            return objectPtr.getOldBlockReader().detach();
+            return InterfaceWrapper(objectPtr.getOldBlockReader().detach());
         },
         [](daq::IBlockReaderBuilder *object, daq::IBlockReader* blockReader)
         {
@@ -70,7 +70,7 @@ void defineIBlockReaderBuilder(pybind11::module_ m, PyDaqIntf<daq::IBlockReaderB
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::BlockReaderBuilderPtr::Borrow(object);
-            return objectPtr.getSignal().detach();
+            return InterfaceWrapper(objectPtr.getSignal().detach());
         },
         [](daq::IBlockReaderBuilder *object, daq::ISignal* signal)
         {
@@ -85,7 +85,7 @@ void defineIBlockReaderBuilder(pybind11::module_ m, PyDaqIntf<daq::IBlockReaderB
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::BlockReaderBuilderPtr::Borrow(object);
-            return objectPtr.getInputPort().detach();
+            return InterfaceWrapper(objectPtr.getInputPort().detach());
         },
         [](daq::IBlockReaderBuilder *object, daq::IInputPort* port)
         {

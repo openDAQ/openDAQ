@@ -58,7 +58,7 @@ void defineIAuthenticationMethod(pybind11::module_ m, PyDaqIntf<daq::IAuthentica
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AuthenticationMethodPtr::Borrow(object);
-            return objectPtr.getFields().detach();
+            return InterfaceWrapper(objectPtr.getFields().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the credential fields of the method.");

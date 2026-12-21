@@ -59,7 +59,7 @@ void defineIAuthenticationProvider(pybind11::module_ m, PyDaqIntf<daq::IAuthenti
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AuthenticationProviderPtr::Borrow(object);
-            return objectPtr.authenticate(getVariantValue<daq::IString*>(username), getVariantValue<daq::IString*>(password)).detach();
+            return InterfaceWrapper(objectPtr.authenticate(getVariantValue<daq::IString*>(username), getVariantValue<daq::IString*>(password)).detach());
         },
         py::arg("username"), py::arg("password"),
         "Authenticate user using username and password. If authentication is successful, a User instance is returned. Otherwise an exception is thrown.");
@@ -76,7 +76,7 @@ void defineIAuthenticationProvider(pybind11::module_ m, PyDaqIntf<daq::IAuthenti
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AuthenticationProviderPtr::Borrow(object);
-            return objectPtr.authenticateAnonymous().detach();
+            return InterfaceWrapper(objectPtr.authenticateAnonymous().detach());
         },
         "Authenticate as anonymous user. If anonymous authentication is not allowed, an exception is thrown.");
     cls.def("find_user",
@@ -84,7 +84,7 @@ void defineIAuthenticationProvider(pybind11::module_ m, PyDaqIntf<daq::IAuthenti
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AuthenticationProviderPtr::Borrow(object);
-            return objectPtr.findUser(getVariantValue<daq::IString*>(username)).detach();
+            return InterfaceWrapper(objectPtr.findUser(getVariantValue<daq::IString*>(username)).detach());
         },
         py::arg("username"),
         "Find a user instance by its username. If no user with maching username is not found, null is returned.");

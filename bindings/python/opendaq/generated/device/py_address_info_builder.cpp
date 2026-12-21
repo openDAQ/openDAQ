@@ -47,7 +47,7 @@ void defineIAddressInfoBuilder(pybind11::module_ m, PyDaqIntf<daq::IAddressInfoB
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AddressInfoBuilderPtr::Borrow(object);
-            return objectPtr.build().detach();
+            return InterfaceWrapper(objectPtr.build().detach());
         },
         "Builds the address.");
     cls.def_property("address",

@@ -47,7 +47,7 @@ void defineIUpdateParameters(pybind11::module_ m, PyDaqIntf<daq::IUpdateParamete
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::UpdateParametersPtr::Borrow(object);
-            return objectPtr.getDeviceUpdateOptions().detach();
+            return InterfaceWrapper(objectPtr.getDeviceUpdateOptions().detach());
         },
         [](daq::IUpdateParameters *object, daq::IDeviceUpdateOptions* options)
         {

@@ -54,7 +54,7 @@ void defineIAddStreamingOptions(pybind11::module_ m, PyDaqIntf<daq::IAddStreamin
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AddStreamingOptionsPtr::Borrow(object);
-            return objectPtr.getAvailableStreamingConfigs().detach();
+            return InterfaceWrapper(objectPtr.getAvailableStreamingConfigs().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the listed streaming configs.");
@@ -81,7 +81,7 @@ void defineIAddStreamingOptions(pybind11::module_ m, PyDaqIntf<daq::IAddStreamin
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AddStreamingOptionsPtr::Borrow(object);
-            return objectPtr.getStreamingConfig().detach();
+            return InterfaceWrapper(objectPtr.getStreamingConfig().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the selected streaming config.");

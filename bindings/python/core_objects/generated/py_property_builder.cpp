@@ -106,7 +106,7 @@ void defineIPropertyBuilder(pybind11::module_ m, PyDaqIntf<daq::IPropertyBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyBuilderPtr::Borrow(object);
-            return objectPtr.build().detach();
+            return InterfaceWrapper(objectPtr.build().detach());
         },
         "Builds and returns a Property using the currently set values of the Builder.");
     cls.def_property("value_type",
@@ -156,7 +156,7 @@ void defineIPropertyBuilder(pybind11::module_ m, PyDaqIntf<daq::IPropertyBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyBuilderPtr::Borrow(object);
-            return objectPtr.getUnit().detach();
+            return InterfaceWrapper(objectPtr.getUnit().detach());
         },
         [](daq::IPropertyBuilder *object, const py::object& unit)
         {
@@ -171,7 +171,7 @@ void defineIPropertyBuilder(pybind11::module_ m, PyDaqIntf<daq::IPropertyBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyBuilderPtr::Borrow(object);
-            return objectPtr.getMinValue().detach();
+            return InterfaceWrapper(objectPtr.getMinValue().detach());
         },
         [](daq::IPropertyBuilder *object, std::variant<daq::INumber*, int64_t, double, daq::IEvalValue*>& min)
         {
@@ -186,7 +186,7 @@ void defineIPropertyBuilder(pybind11::module_ m, PyDaqIntf<daq::IPropertyBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyBuilderPtr::Borrow(object);
-            return objectPtr.getMaxValue().detach();
+            return InterfaceWrapper(objectPtr.getMaxValue().detach());
         },
         [](daq::IPropertyBuilder *object, std::variant<daq::INumber*, int64_t, double, daq::IEvalValue*>& max)
         {
@@ -216,7 +216,7 @@ void defineIPropertyBuilder(pybind11::module_ m, PyDaqIntf<daq::IPropertyBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyBuilderPtr::Borrow(object);
-            return objectPtr.getSuggestedValues().detach();
+            return InterfaceWrapper(objectPtr.getSuggestedValues().detach());
         },
         [](daq::IPropertyBuilder *object, std::variant<daq::IList*, py::list, daq::IEvalValue*>& values)
         {
@@ -231,7 +231,7 @@ void defineIPropertyBuilder(pybind11::module_ m, PyDaqIntf<daq::IPropertyBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyBuilderPtr::Borrow(object);
-            return objectPtr.getVisible().detach();
+            return InterfaceWrapper(objectPtr.getVisible().detach());
         },
         [](daq::IPropertyBuilder *object, std::variant<daq::IBoolean*, bool, daq::IEvalValue*>& visible)
         {
@@ -246,7 +246,7 @@ void defineIPropertyBuilder(pybind11::module_ m, PyDaqIntf<daq::IPropertyBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyBuilderPtr::Borrow(object);
-            return objectPtr.getReadOnly().detach();
+            return InterfaceWrapper(objectPtr.getReadOnly().detach());
         },
         [](daq::IPropertyBuilder *object, std::variant<daq::IBoolean*, bool, daq::IEvalValue*>& readOnly)
         {
@@ -276,7 +276,7 @@ void defineIPropertyBuilder(pybind11::module_ m, PyDaqIntf<daq::IPropertyBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyBuilderPtr::Borrow(object);
-            return objectPtr.getReferencedProperty().detach();
+            return InterfaceWrapper(objectPtr.getReferencedProperty().detach());
         },
         [](daq::IPropertyBuilder *object, daq::IEvalValue* propertyEval)
         {
@@ -291,7 +291,7 @@ void defineIPropertyBuilder(pybind11::module_ m, PyDaqIntf<daq::IPropertyBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyBuilderPtr::Borrow(object);
-            return objectPtr.getValidator().detach();
+            return InterfaceWrapper(objectPtr.getValidator().detach());
         },
         [](daq::IPropertyBuilder *object, const py::object& validator)
         {
@@ -306,7 +306,7 @@ void defineIPropertyBuilder(pybind11::module_ m, PyDaqIntf<daq::IPropertyBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyBuilderPtr::Borrow(object);
-            return objectPtr.getCoercer().detach();
+            return InterfaceWrapper(objectPtr.getCoercer().detach());
         },
         [](daq::IPropertyBuilder *object, const py::object& coercer)
         {
@@ -321,7 +321,7 @@ void defineIPropertyBuilder(pybind11::module_ m, PyDaqIntf<daq::IPropertyBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyBuilderPtr::Borrow(object);
-            return objectPtr.getCallableInfo().detach();
+            return InterfaceWrapper(objectPtr.getCallableInfo().detach());
         },
         [](daq::IPropertyBuilder *object, const py::object& callable)
         {
@@ -336,7 +336,7 @@ void defineIPropertyBuilder(pybind11::module_ m, PyDaqIntf<daq::IPropertyBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyBuilderPtr::Borrow(object);
-            return objectPtr.getOnPropertyValueWrite().getEventPtr().detach();
+            return InterfaceWrapper(objectPtr.getOnPropertyValueWrite().getEventPtr().detach());
         },
         nullptr,
         py::return_value_policy::take_ownership,
@@ -346,7 +346,7 @@ void defineIPropertyBuilder(pybind11::module_ m, PyDaqIntf<daq::IPropertyBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyBuilderPtr::Borrow(object);
-            return objectPtr.getOnPropertyValueRead().getEventPtr().detach();
+            return InterfaceWrapper(objectPtr.getOnPropertyValueRead().getEventPtr().detach());
         },
         nullptr,
         py::return_value_policy::take_ownership,
@@ -356,7 +356,7 @@ void defineIPropertyBuilder(pybind11::module_ m, PyDaqIntf<daq::IPropertyBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyBuilderPtr::Borrow(object);
-            return objectPtr.getOnSuggestedValuesRead().getEventPtr().detach();
+            return InterfaceWrapper(objectPtr.getOnSuggestedValuesRead().getEventPtr().detach());
         },
         nullptr,
         py::return_value_policy::take_ownership,
@@ -366,7 +366,7 @@ void defineIPropertyBuilder(pybind11::module_ m, PyDaqIntf<daq::IPropertyBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyBuilderPtr::Borrow(object);
-            return objectPtr.getOnSelectionValuesRead().getEventPtr().detach();
+            return InterfaceWrapper(objectPtr.getOnSelectionValuesRead().getEventPtr().detach());
         },
         nullptr,
         py::return_value_policy::take_ownership,

@@ -48,7 +48,7 @@ void defineIReferenceDomainInfoBuilder(pybind11::module_ m, PyDaqIntf<daq::IRefe
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ReferenceDomainInfoBuilderPtr::Borrow(object);
-            return objectPtr.build().detach();
+            return InterfaceWrapper(objectPtr.build().detach());
         },
         "Builds and returns a Reference Domain Info object using the currently set values of the Builder.");
     cls.def_property("reference_domain_id",
@@ -70,7 +70,7 @@ void defineIReferenceDomainInfoBuilder(pybind11::module_ m, PyDaqIntf<daq::IRefe
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ReferenceDomainInfoBuilderPtr::Borrow(object);
-            return objectPtr.getReferenceDomainOffset().detach();
+            return InterfaceWrapper(objectPtr.getReferenceDomainOffset().detach());
         },
         [](daq::IReferenceDomainInfoBuilder *object, std::variant<daq::IInteger*, int64_t, daq::IEvalValue*>& referenceDomainOffset)
         {
@@ -99,7 +99,7 @@ void defineIReferenceDomainInfoBuilder(pybind11::module_ m, PyDaqIntf<daq::IRefe
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ReferenceDomainInfoBuilderPtr::Borrow(object);
-            return objectPtr.getReferenceDomainIds().detach();
+            return InterfaceWrapper(objectPtr.getReferenceDomainIds().detach());
         },
         [](daq::IReferenceDomainInfoBuilder *object, std::variant<daq::IList*, py::list, daq::IEvalValue*>& referenceDomainIds)
         {

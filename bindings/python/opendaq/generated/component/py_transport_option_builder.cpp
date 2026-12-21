@@ -51,7 +51,7 @@ void defineITransportOptionBuilder(pybind11::module_ m, PyDaqIntf<daq::ITranspor
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::TransportOptionBuilderPtr::Borrow(object);
-            return objectPtr.build().detach();
+            return InterfaceWrapper(objectPtr.build().detach());
         },
         "Builds a transport option from the values set on the builder.");
     cls.def_property_readonly("id",

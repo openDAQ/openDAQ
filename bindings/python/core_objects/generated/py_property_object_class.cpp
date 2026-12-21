@@ -55,7 +55,7 @@ void defineIPropertyObjectClass(pybind11::module_ m, PyDaqIntf<daq::IPropertyObj
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyObjectClassPtr::Borrow(object);
-            return objectPtr.getProperty(getVariantValue<daq::IString*>(propertyName)).detach();
+            return InterfaceWrapper(objectPtr.getProperty(getVariantValue<daq::IString*>(propertyName)).detach());
         },
         py::arg("property_name"),
         "Gets the class's property with the given name.");
@@ -73,7 +73,7 @@ void defineIPropertyObjectClass(pybind11::module_ m, PyDaqIntf<daq::IPropertyObj
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyObjectClassPtr::Borrow(object);
-            return objectPtr.getProperties(includeInherited).detach();
+            return InterfaceWrapper(objectPtr.getProperties(includeInherited).detach());
         },
         py::arg("include_inherited"),
         "Gets the list of properties added to the class.");

@@ -55,7 +55,7 @@ void defineIInstance(pybind11::module_ m, PyDaqIntf<daq::IInstance, daq::IDevice
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::InstancePtr::Borrow(object);
-            return objectPtr.getModuleManager().detach();
+            return InterfaceWrapper(objectPtr.getModuleManager().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Module manager.");
@@ -64,7 +64,7 @@ void defineIInstance(pybind11::module_ m, PyDaqIntf<daq::IInstance, daq::IDevice
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::InstancePtr::Borrow(object);
-            return objectPtr.getRootDevice().detach();
+            return InterfaceWrapper(objectPtr.getRootDevice().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the current root device.");
@@ -82,7 +82,7 @@ void defineIInstance(pybind11::module_ m, PyDaqIntf<daq::IInstance, daq::IDevice
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::InstancePtr::Borrow(object);
-            return objectPtr.getAvailableServerTypes().detach();
+            return InterfaceWrapper(objectPtr.getAvailableServerTypes().detach());
         },
         py::return_value_policy::take_ownership,
         "Get a dictionary of available server types as <IString, IServerType> pairs");
@@ -91,7 +91,7 @@ void defineIInstance(pybind11::module_ m, PyDaqIntf<daq::IInstance, daq::IDevice
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::InstancePtr::Borrow(object);
-            return objectPtr.addStandardServers().detach();
+            return InterfaceWrapper(objectPtr.addStandardServers().detach());
         },
         "Creates and adds streaming and \"OpenDAQOPCUA\" servers with default configurations.");
 }

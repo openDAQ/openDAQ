@@ -47,7 +47,7 @@ void defineICredentialRequestBuilder(pybind11::module_ m, PyDaqIntf<daq::ICreden
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::CredentialRequestBuilderPtr::Borrow(object);
-            return objectPtr.build().detach();
+            return InterfaceWrapper(objectPtr.build().detach());
         },
         "Builds a credential request from the set values.");
     cls.def_property("component_type",
@@ -55,7 +55,7 @@ void defineICredentialRequestBuilder(pybind11::module_ m, PyDaqIntf<daq::ICreden
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::CredentialRequestBuilderPtr::Borrow(object);
-            return objectPtr.getComponentType().detach();
+            return InterfaceWrapper(objectPtr.getComponentType().detach());
         },
         [](daq::ICredentialRequestBuilder *object, daq::IComponentType* componentType)
         {
@@ -140,7 +140,7 @@ void defineICredentialRequestBuilder(pybind11::module_ m, PyDaqIntf<daq::ICreden
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::CredentialRequestBuilderPtr::Borrow(object);
-            return objectPtr.getAuthenticationMethod().detach();
+            return InterfaceWrapper(objectPtr.getAuthenticationMethod().detach());
         },
         [](daq::ICredentialRequestBuilder *object, daq::IAuthenticationMethod* authenticationMethod)
         {

@@ -83,7 +83,7 @@ void defineIScaling(pybind11::module_ m, PyDaqIntf<daq::IScaling, daq::IBaseObje
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ScalingPtr::Borrow(object);
-            return objectPtr.getParameters().detach();
+            return InterfaceWrapper(objectPtr.getParameters().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the dictionary of parameters that are used to calculate the scaling in conjunction with the input data.");

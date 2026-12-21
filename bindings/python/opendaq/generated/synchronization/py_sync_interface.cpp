@@ -109,7 +109,7 @@ void defineISyncInterface(pybind11::module_ m, PyDaqIntf<daq::ISyncInterface, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::SyncInterfacePtr::Borrow(object);
-            return objectPtr.getAvailableModes().detach();
+            return InterfaceWrapper(objectPtr.getAvailableModes().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the modes available to the synchronization interface, depending on whether it is currently selected as the synchronization source.");
@@ -118,7 +118,7 @@ void defineISyncInterface(pybind11::module_ m, PyDaqIntf<daq::ISyncInterface, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::SyncInterfacePtr::Borrow(object);
-            return objectPtr.getConfig().detach();
+            return InterfaceWrapper(objectPtr.getConfig().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the interface-specific settings of the synchronization interface.");
@@ -127,7 +127,7 @@ void defineISyncInterface(pybind11::module_ m, PyDaqIntf<daq::ISyncInterface, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::SyncInterfacePtr::Borrow(object);
-            return objectPtr.getStatusContainer().detach();
+            return InterfaceWrapper(objectPtr.getStatusContainer().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the status container of the synchronization interface.");

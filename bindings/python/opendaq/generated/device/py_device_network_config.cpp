@@ -54,7 +54,7 @@ void defineIDeviceNetworkConfig(pybind11::module_ m, PyDaqIntf<daq::IDeviceNetwo
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DeviceNetworkConfigPtr::Borrow(object);
-            return objectPtr.retrieveNetworkConfiguration(getVariantValue<daq::IString*>(ifaceName)).detach();
+            return InterfaceWrapper(objectPtr.retrieveNetworkConfiguration(getVariantValue<daq::IString*>(ifaceName)).detach());
         },
         py::arg("iface_name"),
         "Retrieves the currently active configuration of a specified network interface.");
@@ -71,7 +71,7 @@ void defineIDeviceNetworkConfig(pybind11::module_ m, PyDaqIntf<daq::IDeviceNetwo
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DeviceNetworkConfigPtr::Borrow(object);
-            return objectPtr.getNetworkInterfaceNames().detach();
+            return InterfaceWrapper(objectPtr.getNetworkInterfaceNames().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the names of all configurable network interfaces on the device.");

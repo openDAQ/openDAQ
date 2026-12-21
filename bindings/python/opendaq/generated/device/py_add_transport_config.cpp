@@ -45,7 +45,7 @@ void defineIAddTransportConfig(pybind11::module_ m, PyDaqIntf<daq::IAddTransport
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AddTransportConfigPtr::Borrow(object);
-            return objectPtr.getAvailableTransportOptions().detach();
+            return InterfaceWrapper(objectPtr.getAvailableTransportOptions().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the listed transport options.");
@@ -54,7 +54,7 @@ void defineIAddTransportConfig(pybind11::module_ m, PyDaqIntf<daq::IAddTransport
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AddTransportConfigPtr::Borrow(object);
-            return objectPtr.getTransportOption().detach();
+            return InterfaceWrapper(objectPtr.getTransportOption().detach());
         },
         [](daq::IAddTransportConfig *object, std::variant<daq::IString*, py::str, daq::IEvalValue*>& id)
         {

@@ -52,7 +52,7 @@ void defineIPropertyValueEventArgs(pybind11::module_ m, PyDaqIntf<daq::IProperty
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyValueEventArgsPtr::Borrow(object);
-            return objectPtr.getProperty().detach();
+            return InterfaceWrapper(objectPtr.getProperty().detach());
         },
         py::return_value_policy::take_ownership,
         "");

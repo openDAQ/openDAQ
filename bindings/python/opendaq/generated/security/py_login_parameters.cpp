@@ -45,7 +45,7 @@ void defineILoginParameters(pybind11::module_ m, PyDaqIntf<daq::ILoginParameters
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::LoginParametersPtr::Borrow(object);
-            return objectPtr.getAuthenticationMethod().detach();
+            return InterfaceWrapper(objectPtr.getAuthenticationMethod().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the authentication method selected in the `IAuthenticationConfig`.");
@@ -54,7 +54,7 @@ void defineILoginParameters(pybind11::module_ m, PyDaqIntf<daq::ILoginParameters
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::LoginParametersPtr::Borrow(object);
-            return objectPtr.getCredentials().detach();
+            return InterfaceWrapper(objectPtr.getCredentials().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the credentials for the authentication method.");

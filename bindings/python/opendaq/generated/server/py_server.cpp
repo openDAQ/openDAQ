@@ -69,7 +69,7 @@ void defineIServer(pybind11::module_ m, PyDaqIntf<daq::IServer, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ServerPtr::Borrow(object);
-            return objectPtr.getSignals().detach();
+            return InterfaceWrapper(objectPtr.getSignals().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a list of the server's signals.");
@@ -78,7 +78,7 @@ void defineIServer(pybind11::module_ m, PyDaqIntf<daq::IServer, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ServerPtr::Borrow(object);
-            return objectPtr.getSignals(searchFilter).detach();
+            return InterfaceWrapper(objectPtr.getSignals(searchFilter).detach());
         },
         py::arg("search_filter") = nullptr,
         "Gets a list of the server's signals.");
@@ -87,7 +87,7 @@ void defineIServer(pybind11::module_ m, PyDaqIntf<daq::IServer, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ServerPtr::Borrow(object);
-            return objectPtr.getStreaming().detach();
+            return InterfaceWrapper(objectPtr.getStreaming().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a streaming source associated with server.");
@@ -104,7 +104,7 @@ void defineIServer(pybind11::module_ m, PyDaqIntf<daq::IServer, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ServerPtr::Borrow(object);
-            return objectPtr.getServerType().detach();
+            return InterfaceWrapper(objectPtr.getServerType().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the type the server was created from.");
@@ -113,7 +113,7 @@ void defineIServer(pybind11::module_ m, PyDaqIntf<daq::IServer, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ServerPtr::Borrow(object);
-            return objectPtr.getFunctionBlocks().detach();
+            return InterfaceWrapper(objectPtr.getFunctionBlocks().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the list of function blocks added to the server.");
@@ -122,7 +122,7 @@ void defineIServer(pybind11::module_ m, PyDaqIntf<daq::IServer, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ServerPtr::Borrow(object);
-            return objectPtr.getFunctionBlocks(searchFilter).detach();
+            return InterfaceWrapper(objectPtr.getFunctionBlocks(searchFilter).detach());
         },
         py::arg("search_filter") = nullptr,
         "Gets the list of function blocks added to the server.");
@@ -131,7 +131,7 @@ void defineIServer(pybind11::module_ m, PyDaqIntf<daq::IServer, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ServerPtr::Borrow(object);
-            return objectPtr.getAvailableFunctionBlockTypes().detach();
+            return InterfaceWrapper(objectPtr.getAvailableFunctionBlockTypes().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the function block types the server can add, containing their description.");
@@ -140,7 +140,7 @@ void defineIServer(pybind11::module_ m, PyDaqIntf<daq::IServer, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ServerPtr::Borrow(object);
-            return objectPtr.addFunctionBlock(getVariantValue<daq::IString*>(typeId), config).detach();
+            return InterfaceWrapper(objectPtr.addFunctionBlock(getVariantValue<daq::IString*>(typeId), config).detach());
         },
         py::arg("type_id"), py::arg("config") = nullptr,
         "Creates and adds a function block to the server with the provided type ID and returns it.");

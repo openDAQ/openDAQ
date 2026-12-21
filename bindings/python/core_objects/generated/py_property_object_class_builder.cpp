@@ -54,7 +54,7 @@ void defineIPropertyObjectClassBuilder(pybind11::module_ m, PyDaqIntf<daq::IProp
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyObjectClassBuilderPtr::Borrow(object);
-            return objectPtr.build().detach();
+            return InterfaceWrapper(objectPtr.build().detach());
         },
         "Builds and returns a Property object class using the currently set values of the Builder.");
     cls.def_property("name",
@@ -99,7 +99,7 @@ void defineIPropertyObjectClassBuilder(pybind11::module_ m, PyDaqIntf<daq::IProp
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyObjectClassBuilderPtr::Borrow(object);
-            return objectPtr.getProperties().detach();
+            return InterfaceWrapper(objectPtr.getProperties().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the dictionary of properties");
@@ -117,7 +117,7 @@ void defineIPropertyObjectClassBuilder(pybind11::module_ m, PyDaqIntf<daq::IProp
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyObjectClassBuilderPtr::Borrow(object);
-            return objectPtr.getPropertyOrder().detach();
+            return InterfaceWrapper(objectPtr.getPropertyOrder().detach());
         },
         [](daq::IPropertyObjectClassBuilder *object, std::variant<daq::IList*, py::list, daq::IEvalValue*>& orderedPropertyNames)
         {
@@ -132,7 +132,7 @@ void defineIPropertyObjectClassBuilder(pybind11::module_ m, PyDaqIntf<daq::IProp
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PropertyObjectClassBuilderPtr::Borrow(object);
-            return objectPtr.getManager().detach();
+            return InterfaceWrapper(objectPtr.getManager().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a type manager");

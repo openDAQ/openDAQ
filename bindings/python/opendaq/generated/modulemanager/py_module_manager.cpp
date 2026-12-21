@@ -62,7 +62,7 @@ void defineIModuleManager(pybind11::module_ m, PyDaqIntf<daq::IModuleManager, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ModuleManagerPtr::Borrow(object);
-            return objectPtr.getModules().detach();
+            return InterfaceWrapper(objectPtr.getModules().detach());
         },
         py::return_value_policy::take_ownership,
         "Retrieves all modules known to the manager. Whether they were found or side-loaded.");
@@ -89,7 +89,7 @@ void defineIModuleManager(pybind11::module_ m, PyDaqIntf<daq::IModuleManager, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ModuleManagerPtr::Borrow(object);
-            return objectPtr.loadModule(getVariantValue<daq::IString*>(path)).detach();
+            return InterfaceWrapper(objectPtr.loadModule(getVariantValue<daq::IString*>(path)).detach());
         },
         py::arg("path"),
         "Loads and adds a single module from the given absolute file system path.");
@@ -116,7 +116,7 @@ void defineIModuleManager(pybind11::module_ m, PyDaqIntf<daq::IModuleManager, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ModuleManagerPtr::Borrow(object);
-            return objectPtr.getVendorKeys().detach();
+            return InterfaceWrapper(objectPtr.getVendorKeys().detach());
         },
         py::return_value_policy::take_ownership,
         "Returns a dictionary of module IDs and the respective public keys of their vendors.");

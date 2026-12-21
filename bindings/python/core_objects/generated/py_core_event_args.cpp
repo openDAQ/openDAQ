@@ -75,7 +75,7 @@ void defineICoreEventArgs(pybind11::module_ m, PyDaqIntf<daq::ICoreEventArgs, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::CoreEventArgsPtr::Borrow(object);
-            return objectPtr.getParameters().detach();
+            return InterfaceWrapper(objectPtr.getParameters().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the parameters of the core event.");

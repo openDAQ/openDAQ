@@ -45,7 +45,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getInfo().detach();
+            return InterfaceWrapper(objectPtr.getInfo().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the device info. It contains data about the device such as the device's serial number, location, and connection string.");
@@ -54,7 +54,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getDomain().detach();
+            return InterfaceWrapper(objectPtr.getDomain().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the device's domain data. It allows for querying the device for its domain (time) values.");
@@ -63,7 +63,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getInputsOutputsFolder().detach();
+            return InterfaceWrapper(objectPtr.getInputsOutputsFolder().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a folder containing channels.");
@@ -72,7 +72,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getCustomComponents().detach();
+            return InterfaceWrapper(objectPtr.getCustomComponents().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a list of all components/folders in a device that are not titled 'IO', 'Sig', 'Dev', 'Synchronization' or 'FB'");
@@ -81,7 +81,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getSignals().detach();
+            return InterfaceWrapper(objectPtr.getSignals().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a list of the device's signals.");
@@ -90,7 +90,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getSignals(searchFilter).detach();
+            return InterfaceWrapper(objectPtr.getSignals(searchFilter).detach());
         },
         py::arg("search_filter") = nullptr,
         "Gets a list of the device's signals.");
@@ -99,7 +99,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getSignalsRecursive().detach();
+            return InterfaceWrapper(objectPtr.getSignalsRecursive().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a list of the signals that belong to the device.");
@@ -108,7 +108,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getSignalsRecursive(searchFilter).detach();
+            return InterfaceWrapper(objectPtr.getSignalsRecursive(searchFilter).detach());
         },
         py::arg("search_filter") = nullptr,
         "Gets a list of the signals that belong to the device.");
@@ -117,7 +117,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getChannels().detach();
+            return InterfaceWrapper(objectPtr.getChannels().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a flat list of the device's physical channels.");
@@ -126,7 +126,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getChannels(searchFilter).detach();
+            return InterfaceWrapper(objectPtr.getChannels(searchFilter).detach());
         },
         py::arg("search_filter") = nullptr,
         "Gets a flat list of the device's physical channels.");
@@ -135,7 +135,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getChannelsRecursive().detach();
+            return InterfaceWrapper(objectPtr.getChannelsRecursive().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a flat list of the device's physical channels. Also finds all visible channels of visible child devices");
@@ -144,7 +144,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getChannelsRecursive(searchFilter).detach();
+            return InterfaceWrapper(objectPtr.getChannelsRecursive(searchFilter).detach());
         },
         py::arg("search_filter") = nullptr,
         "Gets a flat list of the device's physical channels. Also finds all visible channels of visible child devices");
@@ -153,7 +153,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getDevices().detach();
+            return InterfaceWrapper(objectPtr.getDevices().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a list of child devices that the device is connected to.");
@@ -162,7 +162,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getDevices(searchFilter).detach();
+            return InterfaceWrapper(objectPtr.getDevices(searchFilter).detach());
         },
         py::arg("search_filter") = nullptr,
         "Gets a list of child devices that the device is connected to.");
@@ -171,7 +171,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getAvailableDevices().detach();
+            return InterfaceWrapper(objectPtr.getAvailableDevices().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a list of available devices, containing their Device Info.");
@@ -180,7 +180,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getAvailableDeviceTypes().detach();
+            return InterfaceWrapper(objectPtr.getAvailableDeviceTypes().detach());
         },
         py::return_value_policy::take_ownership,
         "Get a dictionary of available device types as <IString, IDeviceType> pairs");
@@ -189,7 +189,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.addDevice(getVariantValue<daq::IString*>(connectionString), config).detach();
+            return InterfaceWrapper(objectPtr.addDevice(getVariantValue<daq::IString*>(connectionString), config).detach());
         },
         py::arg("connection_string"), py::arg("config") = nullptr,
         "Connects to a device at the given connection string and returns it.");
@@ -207,7 +207,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getFunctionBlocks().detach();
+            return InterfaceWrapper(objectPtr.getFunctionBlocks().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the list of added function blocks.");
@@ -216,7 +216,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getFunctionBlocks(searchFilter).detach();
+            return InterfaceWrapper(objectPtr.getFunctionBlocks(searchFilter).detach());
         },
         py::arg("search_filter") = nullptr,
         "Gets the list of added function blocks.");
@@ -225,7 +225,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getAvailableFunctionBlockTypes().detach();
+            return InterfaceWrapper(objectPtr.getAvailableFunctionBlockTypes().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets all function block types that are supported by the device, containing their description.");
@@ -234,7 +234,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.addFunctionBlock(getVariantValue<daq::IString*>(typeId), config).detach();
+            return InterfaceWrapper(objectPtr.addFunctionBlock(getVariantValue<daq::IString*>(typeId), config).detach());
         },
         py::arg("type_id"), py::arg("config") = nullptr,
         "Creates and adds a function block to the device with the provided unique ID and returns it.");
@@ -277,7 +277,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.addStreaming(getVariantValue<daq::IString*>(connectionString), config).detach();
+            return InterfaceWrapper(objectPtr.addStreaming(getVariantValue<daq::IString*>(connectionString), config).detach());
         },
         py::arg("connection_string"), py::arg("config") = nullptr,
         "Connects to a streaming and adds it as a streaming source of the device.");
@@ -286,7 +286,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.createDefaultAddDeviceConfig().detach();
+            return InterfaceWrapper(objectPtr.createDefaultAddDeviceConfig().detach());
         },
         "Creates config object that can be used when adding a device. Contains Device and Streaming default configuration for all available Device/Streaming types. Also contains general add-device configuration settings.");
     cls.def_property_readonly("sync_component",
@@ -303,7 +303,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
     #pragma warning(push)
     #pragma warning(disable : 4996)
 #endif
-            return objectPtr.getSyncComponent().detach();
+            return InterfaceWrapper(objectPtr.getSyncComponent().detach());
 #ifdef _MSC_VER
     #pragma warning(pop)
 #endif
@@ -318,7 +318,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.addServer(getVariantValue<daq::IString*>(typeId), config).detach();
+            return InterfaceWrapper(objectPtr.addServer(getVariantValue<daq::IString*>(typeId), config).detach());
         },
         py::arg("type_id"), py::arg("config"),
         "Creates and adds to the device a server with the provided unique type ID and returns it.");
@@ -336,7 +336,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getServers().detach();
+            return InterfaceWrapper(objectPtr.getServers().detach());
         },
         py::return_value_policy::take_ownership,
         "Get list of added servers.");
@@ -369,7 +369,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getLogFileInfos().detach();
+            return InterfaceWrapper(objectPtr.getLogFileInfos().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a list of available log files.");
@@ -387,7 +387,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getConnectionStatusContainer().detach();
+            return InterfaceWrapper(objectPtr.getConnectionStatusContainer().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the container holding the statuses of device configuration and streaming connections.");
@@ -396,7 +396,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getAvailableOperationModes().detach();
+            return InterfaceWrapper(objectPtr.getAvailableOperationModes().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a list of available operation modes for the device.");
@@ -428,7 +428,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.addDevices(getVariantValue<daq::IDict*>(connectionArgs), getVariantValue<daq::IDict*>(errCodes), getVariantValue<daq::IDict*>(errorInfos)).detach();
+            return InterfaceWrapper(objectPtr.addDevices(getVariantValue<daq::IDict*>(connectionArgs), getVariantValue<daq::IDict*>(errCodes), getVariantValue<daq::IDict*>(errorInfos)).detach());
         },
         py::arg("connection_args"), py::arg("err_codes") = nullptr, py::arg("error_infos") = nullptr,
         "Connects to multiple devices in parallel using the provided connection strings and returns the connected devices. Each connection is established concurrently to improve performance when handling multiple devices. The additions, in turn, are performed sequentially in the order specified by connectionArgs.");
@@ -437,7 +437,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getSynchronization().detach();
+            return InterfaceWrapper(objectPtr.getSynchronization().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the synchronization object of the device.");
@@ -446,7 +446,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getAvailableStreamingTypes().detach();
+            return InterfaceWrapper(objectPtr.getAvailableStreamingTypes().detach());
         },
         py::return_value_policy::take_ownership,
         "Get a dictionary of available streaming types as <IString, IStreamingType> pairs");
@@ -455,7 +455,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.createAddDeviceConfig(info, getVariantValue<daq::IString*>(prefix)).detach();
+            return InterfaceWrapper(objectPtr.createAddDeviceConfig(info, getVariantValue<daq::IString*>(prefix)).detach());
         },
         py::arg("info"), py::arg("prefix") = nullptr,
         "Creates a config for adding the device described by the device info.");
@@ -464,7 +464,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.createAddStreamingConfig(getVariantValue<daq::IString*>(connectionString)).detach();
+            return InterfaceWrapper(objectPtr.createAddStreamingConfig(getVariantValue<daq::IString*>(connectionString)).detach());
         },
         py::arg("connection_string") = nullptr,
         "Creates a config for adding a streaming to the device.");
@@ -473,7 +473,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return objectPtr.getAddDeviceConfig().detach();
+            return InterfaceWrapper(objectPtr.getAddDeviceConfig().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a copy of the config the device was added with.");

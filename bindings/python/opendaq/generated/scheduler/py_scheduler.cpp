@@ -48,7 +48,7 @@ void defineIScheduler(pybind11::module_ m, PyDaqIntf<daq::IScheduler, daq::IBase
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::SchedulerPtr::Borrow(object);
-            return objectPtr.scheduleFunction(function).detach();
+            return InterfaceWrapper(objectPtr.scheduleFunction(function).detach());
         },
         py::arg("function"),
         "Schedules the specified @p work function to run on the thread-pool. The call does not block but immediately returns an @p awaitable that represents the asynchronous execution. It can be waited upon and queried for status and result.");
@@ -66,7 +66,7 @@ void defineIScheduler(pybind11::module_ m, PyDaqIntf<daq::IScheduler, daq::IBase
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::SchedulerPtr::Borrow(object);
-            return objectPtr.scheduleGraph(graph).detach();
+            return InterfaceWrapper(objectPtr.scheduleGraph(graph).detach());
         },
         py::arg("graph"),
         "Schedules the specified dependency @p graph to run on the thread-pool. The call does not block but immediately returns an @p awaitable that represents the asynchronous execution. It can be waited upon and queried for status and result. <b>Any exceptions that occur during the graph execution are silently ignored.</b>");

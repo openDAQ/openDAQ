@@ -47,7 +47,7 @@ void defineILogFileInfoBuilder(pybind11::module_ m, PyDaqIntf<daq::ILogFileInfoB
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::LogFileInfoBuilderPtr::Borrow(object);
-            return objectPtr.build().detach();
+            return InterfaceWrapper(objectPtr.build().detach());
         },
         "Builds the log file info.");
     cls.def_property("local_path",

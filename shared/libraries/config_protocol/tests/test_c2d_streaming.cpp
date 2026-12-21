@@ -8,6 +8,7 @@
 #include <opendaq/context_factory.h>
 #include <opendaq/gmock/component.h>
 #include <opendaq/packet_factory.h>
+#include <opendaq/mock/mock_streaming_factory.h>
 #include <atomic>
 #include <future>
 #include <queue>
@@ -1220,4 +1221,23 @@ TEST_F(ClientToDeviceStreamingTest, ConnectNewClientWhenStreamingActive)
     EXPECT_TRUE(chIpClient3.getSignal().assigned());
     EXPECT_EQ(chIpClient3.getSignal(), client3ExtSigFolder.getItems()[1]);
     EXPECT_EQ(remoteId(chIpClient3.getSignal()), chIpServer.getSignal().getGlobalId());
+}
+
+TEST_F(ClientToDeviceStreamingTest, StreamingSourceChangeRejectedWhenLocked)
+{
+    SignalPtr localRootSigClient1 = client1RootDevice.getSignals()[0];
+
+    resetPortConnectionExpectations();
+    fbIpClient1.connect(localRootSigClient1);
+    ASSERT_TRUE(waitForPortsConnection());
+
+    const StreamingPtr streaming = MockStreaming("MockStreaming://source", client1MirroredDevice.getContext());
+    client1MirroredDevice.asPtr<IMirroredDeviceConfig>(true).addStreamingSource(streaming);
+    fbIpClient1.asPtr<IMirroredInputPortPrivate>(true).addStreamingSource(streaming);
+
+    serverDevice.lock();
+    const auto mirroredInputPort = fbIpClient1.asPtr<IMirroredInputPortConfig>(true);
+    ASSERT_THROW(mirroredInputPort.setActiveStreamingSource("MockStreaming://source"), DeviceLockedException);
+    ASSERT_FALSE(mirroredInputPort.getActiveStreamingSource().assigned());
+    serverDevice.unlock();
 }

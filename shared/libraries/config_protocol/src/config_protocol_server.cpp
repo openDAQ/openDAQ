@@ -507,6 +507,8 @@ BaseObjectPtr ConfigProtocolServer::changeInputPortStreamingSource(const RpcCont
                                                                    const InputPortPtr& inputPort,
                                                                    const ParamsDictPtr& params)
 {
+    ConfigServerInputPort::access(context, inputPort);
+
     auto externalSignal = inputPort.getSignal();
 
     if (!externalSignal.assigned() || !externalSignal.supportsInterface<IMirroredExternalSignalPrivate>())

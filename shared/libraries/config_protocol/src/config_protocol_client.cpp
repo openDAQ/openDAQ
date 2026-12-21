@@ -847,10 +847,8 @@ void ConfigProtocolClientComm::connectExternalSignalToServerInputPort(const Sign
     streamingProducer->addConnection(signal, inputPortRemoteGlobalId);
 }
 
-void ConfigProtocolClientComm::changeInputPortStreamingSource(const StringPtr& inputPortRemoteGlobalId,
-                                                              const MirroredInputPortPrivatePtr& mirroredInputPortPrivate)
+void ConfigProtocolClientComm::changeInputPortStreamingSource(const StringPtr& inputPortRemoteGlobalId, const StreamingPtr& activeSource)
 {
-    const StreamingPtr activeSource = mirroredInputPortPrivate.getActiveStreamingSourceObject();
     StringPtr streamingProtocolId = activeSource.assigned() ? activeSource.getProtocolId() : nullptr;
     StringPtr streamingSourceDeviceId = activeSource.assigned() ? activeSource.getOwnerDeviceRemoteId() : nullptr;
 

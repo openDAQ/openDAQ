@@ -84,6 +84,7 @@ Adds one typed config for adding a device or a streaming connection (`IAddDevice
 - [#1434](https://github.com/openDAQ/openDAQ/pull/1434) Fix the memory use of the server growing with every component update.
 - [#1366](https://github.com/openDAQ/openDAQ/pull/1366) Clients show the same locked attributes as the device, so users can see what they can't change.
 - [#1317](https://github.com/openDAQ/openDAQ/pull/1317), [#1428](https://github.com/openDAQ/openDAQ/pull/1428) Fix connecting to IPv6 addresses whose interface name contains a hyphen, and reconnecting over IPv6 on Linux.
+- [#1442](https://github.com/openDAQ/openDAQ/pull/1442) View-only clients can't change the operation mode or the streaming source of an input port, and no client can while the device is locked. Changing the streaming source also needs write permission on the input port; when it is refused, the client keeps its current source.
 
 ### Core
 

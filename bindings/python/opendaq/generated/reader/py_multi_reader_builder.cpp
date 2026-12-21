@@ -47,7 +47,7 @@ void defineIMultiReaderBuilder(pybind11::module_ m, PyDaqIntf<daq::IMultiReaderB
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::MultiReaderBuilderPtr::Borrow(object);
-            return objectPtr.build().detach();
+            return InterfaceWrapper(objectPtr.build().detach());
         },
         "Builds and returns a Multi reader object using the currently set values of the Builder.");
     cls.def("add_signal",
@@ -91,7 +91,7 @@ void defineIMultiReaderBuilder(pybind11::module_ m, PyDaqIntf<daq::IMultiReaderB
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::MultiReaderBuilderPtr::Borrow(object);
-            return objectPtr.getSourceComponents().detach();
+            return InterfaceWrapper(objectPtr.getSourceComponents().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the list of read components (signals or ports)");
@@ -198,7 +198,7 @@ void defineIMultiReaderBuilder(pybind11::module_ m, PyDaqIntf<daq::IMultiReaderB
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::MultiReaderBuilderPtr::Borrow(object);
-            return objectPtr.getTickOffsetTolerance().detach();
+            return InterfaceWrapper(objectPtr.getTickOffsetTolerance().detach());
         },
         [](daq::IMultiReaderBuilder *object, std::variant<daq::IRatio*, std::pair<int64_t, int64_t>>& offsetTolerance)
         {
@@ -241,7 +241,7 @@ void defineIMultiReaderBuilder(pybind11::module_ m, PyDaqIntf<daq::IMultiReaderB
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::MultiReaderBuilderPtr::Borrow(object);
-            return objectPtr.getInputPortNotificationMethods().detach();
+            return InterfaceWrapper(objectPtr.getInputPortNotificationMethods().detach());
         },
         [](daq::IMultiReaderBuilder *object, std::variant<daq::IList*, py::list, daq::IEvalValue*>& notificationMethods)
         {

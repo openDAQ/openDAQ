@@ -99,7 +99,7 @@ void defineIMirroredSignalPrivate(pybind11::module_ m, PyDaqIntf<daq::IMirroredS
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::MirroredSignalPrivatePtr::Borrow(object);
-            return objectPtr.getMirroredDataDescriptor().detach();
+            return InterfaceWrapper(objectPtr.getMirroredDataDescriptor().detach());
         },
         [](daq::IMirroredSignalPrivate *object, daq::IDataDescriptor* descriptor)
         {
@@ -114,7 +114,7 @@ void defineIMirroredSignalPrivate(pybind11::module_ m, PyDaqIntf<daq::IMirroredS
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::MirroredSignalPrivatePtr::Borrow(object);
-            return objectPtr.getMirroredDomainSignal().detach();
+            return InterfaceWrapper(objectPtr.getMirroredDomainSignal().detach());
         },
         [](daq::IMirroredSignalPrivate *object, daq::IMirroredSignalConfig* domainSignal)
         {

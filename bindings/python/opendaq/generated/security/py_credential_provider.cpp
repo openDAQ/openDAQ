@@ -56,7 +56,7 @@ void defineICredentialProvider(pybind11::module_ m, PyDaqIntf<daq::ICredentialPr
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::CredentialProviderPtr::Borrow(object);
-            return objectPtr.requestCredentials(request).detach();
+            return InterfaceWrapper(objectPtr.requestCredentials(request).detach());
         },
         py::arg("request"),
         "Gets the credential for the authentication method of the request.");

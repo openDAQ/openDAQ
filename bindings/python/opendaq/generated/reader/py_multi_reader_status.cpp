@@ -50,7 +50,7 @@ void defineIMultiReaderStatus(pybind11::module_ m, PyDaqIntf<daq::IMultiReaderSt
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::MultiReaderStatusPtr::Borrow(object);
-            return objectPtr.getEventPackets().detach();
+            return InterfaceWrapper(objectPtr.getEventPackets().detach());
         },
         py::return_value_policy::take_ownership,
         "Retrieves the dictionary of event packets from the reading process, ordered by signals.");
@@ -59,7 +59,7 @@ void defineIMultiReaderStatus(pybind11::module_ m, PyDaqIntf<daq::IMultiReaderSt
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::MultiReaderStatusPtr::Borrow(object);
-            return objectPtr.getMainDescriptor().detach();
+            return InterfaceWrapper(objectPtr.getMainDescriptor().detach());
         },
         py::return_value_policy::take_ownership,
         "Retrieves the descriptor of main signal. The main signal is the first signal in the list of signals.");

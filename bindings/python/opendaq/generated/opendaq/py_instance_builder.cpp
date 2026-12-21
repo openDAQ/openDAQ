@@ -47,7 +47,7 @@ void defineIInstanceBuilder(pybind11::module_ m, PyDaqIntf<daq::IInstanceBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::InstanceBuilderPtr::Borrow(object);
-            return objectPtr.build().detach();
+            return InterfaceWrapper(objectPtr.build().detach());
         },
         "Builds and returns an Instance object using the currently set values of the Builder.");
     cls.def("add_config_provider",
@@ -64,7 +64,7 @@ void defineIInstanceBuilder(pybind11::module_ m, PyDaqIntf<daq::IInstanceBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::InstanceBuilderPtr::Borrow(object);
-            return objectPtr.getContext().detach();
+            return InterfaceWrapper(objectPtr.getContext().detach());
         },
         [](daq::IInstanceBuilder *object, daq::IContext* context)
         {
@@ -79,7 +79,7 @@ void defineIInstanceBuilder(pybind11::module_ m, PyDaqIntf<daq::IInstanceBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::InstanceBuilderPtr::Borrow(object);
-            return objectPtr.getLogger().detach();
+            return InterfaceWrapper(objectPtr.getLogger().detach());
         },
         [](daq::IInstanceBuilder *object, daq::ILogger* logger)
         {
@@ -117,7 +117,7 @@ void defineIInstanceBuilder(pybind11::module_ m, PyDaqIntf<daq::IInstanceBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::InstanceBuilderPtr::Borrow(object);
-            return objectPtr.getComponentsLogLevel().detach();
+            return InterfaceWrapper(objectPtr.getComponentsLogLevel().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the dictionary of component names and log level which will be added to logger components");
@@ -144,7 +144,7 @@ void defineIInstanceBuilder(pybind11::module_ m, PyDaqIntf<daq::IInstanceBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::InstanceBuilderPtr::Borrow(object);
-            return objectPtr.getLoggerSinks().detach();
+            return InterfaceWrapper(objectPtr.getLoggerSinks().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the list of logger sinks for the default Instance logger.");
@@ -176,7 +176,7 @@ void defineIInstanceBuilder(pybind11::module_ m, PyDaqIntf<daq::IInstanceBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::InstanceBuilderPtr::Borrow(object);
-            return objectPtr.getModulePathsList().detach();
+            return InterfaceWrapper(objectPtr.getModulePathsList().detach());
         },
         py::return_value_policy::take_ownership,
         "Get the list of paths for the default ModuleManager of the Instance. If Module manager has been set, configuring of Module path has no effect in building Instance.");
@@ -185,7 +185,7 @@ void defineIInstanceBuilder(pybind11::module_ m, PyDaqIntf<daq::IInstanceBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::InstanceBuilderPtr::Borrow(object);
-            return objectPtr.getModuleManager().detach();
+            return InterfaceWrapper(objectPtr.getModuleManager().detach());
         },
         [](daq::IInstanceBuilder *object, daq::IModuleManager* moduleManager)
         {
@@ -200,7 +200,7 @@ void defineIInstanceBuilder(pybind11::module_ m, PyDaqIntf<daq::IInstanceBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::InstanceBuilderPtr::Borrow(object);
-            return objectPtr.getAuthenticationProvider().detach();
+            return InterfaceWrapper(objectPtr.getAuthenticationProvider().detach());
         },
         [](daq::IInstanceBuilder *object, daq::IAuthenticationProvider* authenticationProvider)
         {
@@ -229,7 +229,7 @@ void defineIInstanceBuilder(pybind11::module_ m, PyDaqIntf<daq::IInstanceBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::InstanceBuilderPtr::Borrow(object);
-            return objectPtr.getScheduler().detach();
+            return InterfaceWrapper(objectPtr.getScheduler().detach());
         },
         [](daq::IInstanceBuilder *object, daq::IScheduler* scheduler)
         {
@@ -275,7 +275,7 @@ void defineIInstanceBuilder(pybind11::module_ m, PyDaqIntf<daq::IInstanceBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::InstanceBuilderPtr::Borrow(object);
-            return objectPtr.getRootDeviceConfig().detach();
+            return InterfaceWrapper(objectPtr.getRootDeviceConfig().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the configuration property object for the default root device of Instance.");
@@ -284,7 +284,7 @@ void defineIInstanceBuilder(pybind11::module_ m, PyDaqIntf<daq::IInstanceBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::InstanceBuilderPtr::Borrow(object);
-            return objectPtr.getDefaultRootDeviceInfo().detach();
+            return InterfaceWrapper(objectPtr.getDefaultRootDeviceInfo().detach());
         },
         [](daq::IInstanceBuilder *object, daq::IDeviceInfo* deviceInfo)
         {
@@ -299,7 +299,7 @@ void defineIInstanceBuilder(pybind11::module_ m, PyDaqIntf<daq::IInstanceBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::InstanceBuilderPtr::Borrow(object);
-            return objectPtr.getOptions().detach();
+            return InterfaceWrapper(objectPtr.getOptions().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the dictionary of instance options");
@@ -317,7 +317,7 @@ void defineIInstanceBuilder(pybind11::module_ m, PyDaqIntf<daq::IInstanceBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::InstanceBuilderPtr::Borrow(object);
-            return objectPtr.getDiscoveryServers().detach();
+            return InterfaceWrapper(objectPtr.getDiscoveryServers().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the dictionary of discovery servers");
@@ -349,7 +349,7 @@ void defineIInstanceBuilder(pybind11::module_ m, PyDaqIntf<daq::IInstanceBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::InstanceBuilderPtr::Borrow(object);
-            return objectPtr.getModuleAuthenticator().detach();
+            return InterfaceWrapper(objectPtr.getModuleAuthenticator().detach());
         },
         [](daq::IInstanceBuilder *object, daq::IModuleAuthenticator* authenticator)
         {
@@ -378,7 +378,7 @@ void defineIInstanceBuilder(pybind11::module_ m, PyDaqIntf<daq::IInstanceBuilder
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::InstanceBuilderPtr::Borrow(object);
-            return objectPtr.getCredentialProvider().detach();
+            return InterfaceWrapper(objectPtr.getCredentialProvider().detach());
         },
         [](daq::IInstanceBuilder *object, daq::ICredentialProvider* provider)
         {

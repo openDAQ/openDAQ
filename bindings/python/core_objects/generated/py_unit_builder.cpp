@@ -48,7 +48,7 @@ void defineIUnitBuilder(pybind11::module_ m, PyDaqIntf<daq::IUnitBuilder, daq::I
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::UnitBuilderPtr::Borrow(object);
-            return objectPtr.build().detach();
+            return InterfaceWrapper(objectPtr.build().detach());
         },
         "Builds and returns a Unit object using the currently set values of the Builder.");
     cls.def_property("id",

@@ -47,7 +47,7 @@ void defineITags(pybind11::module_ m, PyDaqIntf<daq::ITags, daq::IBaseObject> cl
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::TagsPtr::Borrow(object);
-            return objectPtr.getList().detach();
+            return InterfaceWrapper(objectPtr.getList().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the list of all tags in the list.");

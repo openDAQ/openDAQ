@@ -65,7 +65,7 @@ void defineIConnection(pybind11::module_ m, PyDaqIntf<daq::IConnection, daq::IBa
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ConnectionPtr::Borrow(object);
-            return objectPtr.dequeue().detach();
+            return InterfaceWrapper(objectPtr.dequeue().detach());
         },
         "Removes the packet at the front of the queue and returns it.");
     cls.def("peek",
@@ -73,7 +73,7 @@ void defineIConnection(pybind11::module_ m, PyDaqIntf<daq::IConnection, daq::IBa
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ConnectionPtr::Borrow(object);
-            return objectPtr.peek().detach();
+            return InterfaceWrapper(objectPtr.peek().detach());
         },
         "Returns the packet at the front of the queue without removing it.");
     cls.def_property_readonly("packet_count",
@@ -89,7 +89,7 @@ void defineIConnection(pybind11::module_ m, PyDaqIntf<daq::IConnection, daq::IBa
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ConnectionPtr::Borrow(object);
-            return objectPtr.getSignal().detach();
+            return InterfaceWrapper(objectPtr.getSignal().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Signal that is sending packets through the Connection.");
@@ -98,7 +98,7 @@ void defineIConnection(pybind11::module_ m, PyDaqIntf<daq::IConnection, daq::IBa
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ConnectionPtr::Borrow(object);
-            return objectPtr.getInputPort().detach();
+            return InterfaceWrapper(objectPtr.getInputPort().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Input port to which packets are being sent.");
@@ -140,7 +140,7 @@ void defineIConnection(pybind11::module_ m, PyDaqIntf<daq::IConnection, daq::IBa
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ConnectionPtr::Borrow(object);
-            return objectPtr.dequeueAll().detach();
+            return InterfaceWrapper(objectPtr.dequeueAll().detach());
         },
         "Removes all packets from the queue.");
     cls.def_property_readonly("samples_until_next_event_packet",

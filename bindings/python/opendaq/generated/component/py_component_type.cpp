@@ -69,7 +69,7 @@ void defineIComponentType(pybind11::module_ m, PyDaqIntf<daq::IComponentType, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ComponentTypePtr::Borrow(object);
-            return objectPtr.createDefaultConfig().detach();
+            return InterfaceWrapper(objectPtr.createDefaultConfig().detach());
         },
         "The function clones and returns default configuration. On each call, we need to create new object, because we want that each instance of the component has its own configuration object.");
     cls.def_property_readonly("module_info",
@@ -77,7 +77,7 @@ void defineIComponentType(pybind11::module_ m, PyDaqIntf<daq::IComponentType, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ComponentTypePtr::Borrow(object);
-            return objectPtr.getModuleInfo().detach();
+            return InterfaceWrapper(objectPtr.getModuleInfo().detach());
         },
         py::return_value_policy::take_ownership,
         "Retrieves the module information.");
@@ -86,7 +86,7 @@ void defineIComponentType(pybind11::module_ m, PyDaqIntf<daq::IComponentType, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ComponentTypePtr::Borrow(object);
-            return objectPtr.createAuthenticationConfig().detach();
+            return InterfaceWrapper(objectPtr.createAuthenticationConfig().detach());
         },
         "Creates an authentication config that lists the authentication methods this component type supports.");
     cls.def_property_readonly("available_transport_options",
@@ -94,7 +94,7 @@ void defineIComponentType(pybind11::module_ m, PyDaqIntf<daq::IComponentType, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ComponentTypePtr::Borrow(object);
-            return objectPtr.getAvailableTransportOptions().detach();
+            return InterfaceWrapper(objectPtr.getAvailableTransportOptions().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the transport options a component of this type can be connected over, each with its default port.");

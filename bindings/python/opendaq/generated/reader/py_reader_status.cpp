@@ -64,7 +64,7 @@ void defineIReaderStatus(pybind11::module_ m, PyDaqIntf<daq::IReaderStatus, daq:
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ReaderStatusPtr::Borrow(object);
-            return objectPtr.getEventPacket().detach();
+            return InterfaceWrapper(objectPtr.getEventPacket().detach());
         },
         py::return_value_policy::take_ownership,
         "Retrieves the event packet from the reading process.");
@@ -81,7 +81,7 @@ void defineIReaderStatus(pybind11::module_ m, PyDaqIntf<daq::IReaderStatus, daq:
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ReaderStatusPtr::Borrow(object);
-            return objectPtr.getOffset().detach();
+            return InterfaceWrapper(objectPtr.getOffset().detach());
         },
         py::return_value_policy::take_ownership,
         "Retrieves the offset of the the read values");

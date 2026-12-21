@@ -45,7 +45,7 @@ void defineIFolder(pybind11::module_ m, PyDaqIntf<daq::IFolder, daq::IComponent>
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::FolderPtr::Borrow(object);
-            return objectPtr.getItems().detach();
+            return InterfaceWrapper(objectPtr.getItems().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the list of the items in the folder.");
@@ -54,7 +54,7 @@ void defineIFolder(pybind11::module_ m, PyDaqIntf<daq::IFolder, daq::IComponent>
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::FolderPtr::Borrow(object);
-            return objectPtr.getItems(searchFilter).detach();
+            return InterfaceWrapper(objectPtr.getItems(searchFilter).detach());
         },
         py::arg("search_filter") = nullptr,
         "Gets the list of the items in the folder.");
@@ -80,7 +80,7 @@ void defineIFolder(pybind11::module_ m, PyDaqIntf<daq::IFolder, daq::IComponent>
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::FolderPtr::Borrow(object);
-            return objectPtr.getItem(getVariantValue<daq::IString*>(localId)).detach();
+            return InterfaceWrapper(objectPtr.getItem(getVariantValue<daq::IString*>(localId)).detach());
         },
         py::arg("local_id"),
         "Gets the item component with the specified localId.");

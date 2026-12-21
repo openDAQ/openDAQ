@@ -1,8 +1,10 @@
 ﻿using RTGen.Interfaces.Doc;
+using System;
 
 namespace RTGen.Types.Doc
 {
     /// <summary>Represents the documentation attribute declaring a possible exception.</summary>
+    [Serializable]
     public class DocThrows : DocAttribute, IDocThrows
     {
         /// <summary>Initializes a new instance of the <see cref="DocThrows" /> class.</summary>

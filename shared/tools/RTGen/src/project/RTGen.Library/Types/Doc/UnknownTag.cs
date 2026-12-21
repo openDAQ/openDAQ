@@ -1,8 +1,10 @@
 ﻿using RTGen.Interfaces.Doc;
+using System;
 
 namespace RTGen.Types.Doc
 {
     /// <summary>Represents an uknown attribute without special handling.</summary>
+    [Serializable]
     public class UnknownTag : DocAttribute, IUnknownTag
     {
         /// <summary>Initializes a new instance of the <see cref="DocTag" /> class.</summary>

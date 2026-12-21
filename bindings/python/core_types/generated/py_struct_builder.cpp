@@ -48,7 +48,7 @@ void defineIStructBuilder(pybind11::module_ m, PyDaqIntf<daq::IStructBuilder, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::StructBuilderPtr::Borrow(object);
-            return objectPtr.build().detach();
+            return InterfaceWrapper(objectPtr.build().detach());
         },
         "Builds and returns a Struct object using the currently set values of the Builder.");
     cls.def_property_readonly("struct_type",
@@ -56,7 +56,7 @@ void defineIStructBuilder(pybind11::module_ m, PyDaqIntf<daq::IStructBuilder, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::StructBuilderPtr::Borrow(object);
-            return objectPtr.getStructType().detach();
+            return InterfaceWrapper(objectPtr.getStructType().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Struct's type.");
@@ -65,7 +65,7 @@ void defineIStructBuilder(pybind11::module_ m, PyDaqIntf<daq::IStructBuilder, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::StructBuilderPtr::Borrow(object);
-            return objectPtr.getFieldNames().detach();
+            return InterfaceWrapper(objectPtr.getFieldNames().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a list of all Struct field names.");
@@ -74,7 +74,7 @@ void defineIStructBuilder(pybind11::module_ m, PyDaqIntf<daq::IStructBuilder, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::StructBuilderPtr::Borrow(object);
-            return objectPtr.getFieldValues().detach();
+            return InterfaceWrapper(objectPtr.getFieldValues().detach());
         },
         [](daq::IStructBuilder *object, daq::IList* values)
         {
@@ -116,7 +116,7 @@ void defineIStructBuilder(pybind11::module_ m, PyDaqIntf<daq::IStructBuilder, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::StructBuilderPtr::Borrow(object);
-            return objectPtr.getAsDictionary().detach();
+            return InterfaceWrapper(objectPtr.getAsDictionary().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the field names and values of the Struct as a Dictionary.");

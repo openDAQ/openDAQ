@@ -35,5 +35,10 @@ class TestInstance(opendaq_test.TestCase):
         self.assertEqual(len(server.available_function_block_types), 0)
         self.assertEqual(len(server.function_blocks), 0)
 
+    def test_get_held_object_again(self):
+        instance = opendaq.Instance()
+        root_device = instance.root_device
+        self.assertIs(instance.root_device, root_device)
+
 if __name__ == '__main__':
     unittest.main()

@@ -47,7 +47,7 @@ void defineILoginParametersBuilder(pybind11::module_ m, PyDaqIntf<daq::ILoginPar
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::LoginParametersBuilderPtr::Borrow(object);
-            return objectPtr.build().detach();
+            return InterfaceWrapper(objectPtr.build().detach());
         },
         "Builds the login parameters from the set values.");
     cls.def_property("credentials",
@@ -55,7 +55,7 @@ void defineILoginParametersBuilder(pybind11::module_ m, PyDaqIntf<daq::ILoginPar
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::LoginParametersBuilderPtr::Borrow(object);
-            return objectPtr.getCredentials().detach();
+            return InterfaceWrapper(objectPtr.getCredentials().detach());
         },
         [](daq::ILoginParametersBuilder *object, std::variant<daq::IDict*, py::dict>& credentials)
         {
@@ -70,7 +70,7 @@ void defineILoginParametersBuilder(pybind11::module_ m, PyDaqIntf<daq::ILoginPar
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::LoginParametersBuilderPtr::Borrow(object);
-            return objectPtr.getAuthenticationMethod().detach();
+            return InterfaceWrapper(objectPtr.getAuthenticationMethod().detach());
         },
         [](daq::ILoginParametersBuilder *object, daq::IAuthenticationMethod* method)
         {

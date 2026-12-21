@@ -55,7 +55,7 @@ void defineIDataPacket(pybind11::module_ m, PyDaqIntf<daq::IDataPacket, daq::IPa
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DataPacketPtr::Borrow(object);
-            return objectPtr.getDataDescriptor().detach();
+            return InterfaceWrapper(objectPtr.getDataDescriptor().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the signal descriptor of the signal that sent the packet at the time of sending.");
@@ -72,7 +72,7 @@ void defineIDataPacket(pybind11::module_ m, PyDaqIntf<daq::IDataPacket, daq::IPa
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DataPacketPtr::Borrow(object);
-            return objectPtr.getOffset().detach();
+            return InterfaceWrapper(objectPtr.getOffset().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets current packet offset. This offset is later applied to the data rule used by a signal to calculate actual data value. This value is usually a time or other domain value. Packet offset is particularly useful when one wants to transfer a gap in otherwise equidistant samples. If we have a linear data rule, defined by equation f(x) = k*x + n, then the data value will be calculated by the equation g(x) = offset + f(x).");
@@ -115,7 +115,7 @@ void defineIDataPacket(pybind11::module_ m, PyDaqIntf<daq::IDataPacket, daq::IPa
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DataPacketPtr::Borrow(object);
-            return objectPtr.getDomainPacket().detach();
+            return InterfaceWrapper(objectPtr.getDomainPacket().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the associated domain Data packet.");

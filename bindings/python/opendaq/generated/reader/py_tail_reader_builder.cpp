@@ -47,7 +47,7 @@ void defineITailReaderBuilder(pybind11::module_ m, PyDaqIntf<daq::ITailReaderBui
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::TailReaderBuilderPtr::Borrow(object);
-            return objectPtr.build().detach();
+            return InterfaceWrapper(objectPtr.build().detach());
         },
         "Builds and returns a Tail reader object using the currently set values of the Builder.");
     cls.def_property("signal",
@@ -55,7 +55,7 @@ void defineITailReaderBuilder(pybind11::module_ m, PyDaqIntf<daq::ITailReaderBui
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::TailReaderBuilderPtr::Borrow(object);
-            return objectPtr.getSignal().detach();
+            return InterfaceWrapper(objectPtr.getSignal().detach());
         },
         [](daq::ITailReaderBuilder *object, daq::ISignal* signal)
         {
@@ -70,7 +70,7 @@ void defineITailReaderBuilder(pybind11::module_ m, PyDaqIntf<daq::ITailReaderBui
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::TailReaderBuilderPtr::Borrow(object);
-            return objectPtr.getInputPort().detach();
+            return InterfaceWrapper(objectPtr.getInputPort().detach());
         },
         [](daq::ITailReaderBuilder *object, daq::IInputPort* port)
         {

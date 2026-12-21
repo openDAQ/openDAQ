@@ -81,7 +81,7 @@ void defineISyncComponent(pybind11::module_ m, PyDaqIntf<daq::ISyncComponent, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::SyncComponentPtr::Borrow(object);
-            return objectPtr.getInterfaces().detach();
+            return InterfaceWrapper(objectPtr.getInterfaces().detach());
         },
         py::return_value_policy::take_ownership,
         "Retrieves the list of interfaces associated with this synchronization component.");

@@ -55,7 +55,7 @@ void defineIDataDescriptor(pybind11::module_ m, PyDaqIntf<daq::IDataDescriptor, 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DataDescriptorPtr::Borrow(object);
-            return objectPtr.getDimensions().detach();
+            return InterfaceWrapper(objectPtr.getDimensions().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the list of the descriptor's dimension's.");
@@ -72,7 +72,7 @@ void defineIDataDescriptor(pybind11::module_ m, PyDaqIntf<daq::IDataDescriptor, 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DataDescriptorPtr::Borrow(object);
-            return objectPtr.getUnit().detach();
+            return InterfaceWrapper(objectPtr.getUnit().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the unit of the data in a signal's packets.");
@@ -81,7 +81,7 @@ void defineIDataDescriptor(pybind11::module_ m, PyDaqIntf<daq::IDataDescriptor, 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DataDescriptorPtr::Borrow(object);
-            return objectPtr.getValueRange().detach();
+            return InterfaceWrapper(objectPtr.getValueRange().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the value range of the data in a signal's packets defining the lowest and highest expected values.");
@@ -90,7 +90,7 @@ void defineIDataDescriptor(pybind11::module_ m, PyDaqIntf<daq::IDataDescriptor, 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DataDescriptorPtr::Borrow(object);
-            return objectPtr.getRule().detach();
+            return InterfaceWrapper(objectPtr.getRule().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the value Data rule.");
@@ -107,7 +107,7 @@ void defineIDataDescriptor(pybind11::module_ m, PyDaqIntf<daq::IDataDescriptor, 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DataDescriptorPtr::Borrow(object);
-            return objectPtr.getTickResolution().detach();
+            return InterfaceWrapper(objectPtr.getTickResolution().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Resolution which scales the explicit or implicit value to the physical unit defined in `unit`. It is defined as domain (usually time) between two consecutive ticks.");
@@ -116,7 +116,7 @@ void defineIDataDescriptor(pybind11::module_ m, PyDaqIntf<daq::IDataDescriptor, 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DataDescriptorPtr::Borrow(object);
-            return objectPtr.getPostScaling().detach();
+            return InterfaceWrapper(objectPtr.getPostScaling().detach());
         },
         py::return_value_policy::take_ownership,
         "");
@@ -125,7 +125,7 @@ void defineIDataDescriptor(pybind11::module_ m, PyDaqIntf<daq::IDataDescriptor, 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DataDescriptorPtr::Borrow(object);
-            return objectPtr.getStructFields().detach();
+            return InterfaceWrapper(objectPtr.getStructFields().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the fields of the struct, forming a recursive value descriptor definition.");
@@ -134,7 +134,7 @@ void defineIDataDescriptor(pybind11::module_ m, PyDaqIntf<daq::IDataDescriptor, 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DataDescriptorPtr::Borrow(object);
-            return objectPtr.getMetadata().detach();
+            return InterfaceWrapper(objectPtr.getMetadata().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets any extra metadata defined by the data descriptor.");
@@ -159,7 +159,7 @@ void defineIDataDescriptor(pybind11::module_ m, PyDaqIntf<daq::IDataDescriptor, 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DataDescriptorPtr::Borrow(object);
-            return objectPtr.getReferenceDomainInfo().detach();
+            return InterfaceWrapper(objectPtr.getReferenceDomainInfo().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Reference Domain Info.");

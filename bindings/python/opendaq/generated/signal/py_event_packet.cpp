@@ -63,7 +63,7 @@ void defineIEventPacket(pybind11::module_ m, PyDaqIntf<daq::IEventPacket, daq::I
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::EventPacketPtr::Borrow(object);
-            return objectPtr.getParameters().detach();
+            return InterfaceWrapper(objectPtr.getParameters().detach());
         },
         py::return_value_policy::take_ownership,
         "Dictionary containing parameters as <String, BaseObject> pairs relevant to the event signalized by the Event packet.");

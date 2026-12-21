@@ -268,10 +268,11 @@ void defineMockSignal(pybind11::module_ m, PyDaqClass<daq::MockSignal> cls)
         },
         "Waits for the given amount of milliseconds with or without releasing the GIL.");
 
-    cls.def_property_readonly("signal", [](daq::MockSignal* object) { return object->getSignal().detach(); }, "The value signal.");
+    const auto getSignal = [](daq::MockSignal* object) { return InterfaceWrapper(object->getSignal().detach()); };
+    cls.def_property_readonly("signal", getSignal, "The value signal.");
 
-    cls.def_property_readonly(
-        "domain_signal", [](daq::MockSignal* object) { return object->getDomainSignal().detach(); }, "The domain signal.");
+    const auto getDomainSignal = [](daq::MockSignal* object) { return InterfaceWrapper(object->getDomainSignal().detach()); };
+    cls.def_property_readonly("domain_signal", getDomainSignal, "The domain signal.");
 
     cls.def_static("current_epoch", &daq::MockSignal::currentEpoch, "Returns the current epoch in the format 'YYYY-MM-DDTHH:MM:SS+ZZZZ'.");
 }

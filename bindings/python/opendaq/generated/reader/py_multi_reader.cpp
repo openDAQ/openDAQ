@@ -78,7 +78,7 @@ void defineIMultiReader(pybind11::module_ m, PyDaqIntf<daq::IMultiReader, daq::I
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::MultiReaderPtr::Borrow(object);
-            return objectPtr.getTickResolution().detach();
+            return InterfaceWrapper(objectPtr.getTickResolution().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the resolution the reader aligned all the signals to. This is the highest resolution (lowest value) of all the signals to not loose the precision.");

@@ -48,7 +48,7 @@ void defineIDataDescriptorBuilder(pybind11::module_ m, PyDaqIntf<daq::IDataDescr
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DataDescriptorBuilderPtr::Borrow(object);
-            return objectPtr.build().detach();
+            return InterfaceWrapper(objectPtr.build().detach());
         },
         "Builds and returns a Data descriptor object using the currently set values of the Builder.");
     cls.def_property("name",
@@ -70,7 +70,7 @@ void defineIDataDescriptorBuilder(pybind11::module_ m, PyDaqIntf<daq::IDataDescr
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DataDescriptorBuilderPtr::Borrow(object);
-            return objectPtr.getDimensions().detach();
+            return InterfaceWrapper(objectPtr.getDimensions().detach());
         },
         [](daq::IDataDescriptorBuilder *object, std::variant<daq::IList*, py::list, daq::IEvalValue*>& dimensions)
         {
@@ -99,7 +99,7 @@ void defineIDataDescriptorBuilder(pybind11::module_ m, PyDaqIntf<daq::IDataDescr
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DataDescriptorBuilderPtr::Borrow(object);
-            return objectPtr.getUnit().detach();
+            return InterfaceWrapper(objectPtr.getUnit().detach());
         },
         [](daq::IDataDescriptorBuilder *object, daq::IUnit* unit)
         {
@@ -114,7 +114,7 @@ void defineIDataDescriptorBuilder(pybind11::module_ m, PyDaqIntf<daq::IDataDescr
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DataDescriptorBuilderPtr::Borrow(object);
-            return objectPtr.getValueRange().detach();
+            return InterfaceWrapper(objectPtr.getValueRange().detach());
         },
         [](daq::IDataDescriptorBuilder *object, daq::IRange* range)
         {
@@ -129,7 +129,7 @@ void defineIDataDescriptorBuilder(pybind11::module_ m, PyDaqIntf<daq::IDataDescr
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DataDescriptorBuilderPtr::Borrow(object);
-            return objectPtr.getRule().detach();
+            return InterfaceWrapper(objectPtr.getRule().detach());
         },
         [](daq::IDataDescriptorBuilder *object, daq::IDataRule* rule)
         {
@@ -158,7 +158,7 @@ void defineIDataDescriptorBuilder(pybind11::module_ m, PyDaqIntf<daq::IDataDescr
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DataDescriptorBuilderPtr::Borrow(object);
-            return objectPtr.getTickResolution().detach();
+            return InterfaceWrapper(objectPtr.getTickResolution().detach());
         },
         [](daq::IDataDescriptorBuilder *object, std::variant<daq::IRatio*, std::pair<int64_t, int64_t>>& tickResolution)
         {
@@ -173,7 +173,7 @@ void defineIDataDescriptorBuilder(pybind11::module_ m, PyDaqIntf<daq::IDataDescr
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DataDescriptorBuilderPtr::Borrow(object);
-            return objectPtr.getPostScaling().detach();
+            return InterfaceWrapper(objectPtr.getPostScaling().detach());
         },
         [](daq::IDataDescriptorBuilder *object, daq::IScaling* scaling)
         {
@@ -188,7 +188,7 @@ void defineIDataDescriptorBuilder(pybind11::module_ m, PyDaqIntf<daq::IDataDescr
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DataDescriptorBuilderPtr::Borrow(object);
-            return objectPtr.getStructFields().detach();
+            return InterfaceWrapper(objectPtr.getStructFields().detach());
         },
         [](daq::IDataDescriptorBuilder *object, std::variant<daq::IList*, py::list, daq::IEvalValue*>& structFields)
         {
@@ -203,7 +203,7 @@ void defineIDataDescriptorBuilder(pybind11::module_ m, PyDaqIntf<daq::IDataDescr
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DataDescriptorBuilderPtr::Borrow(object);
-            return objectPtr.getMetadata().detach();
+            return InterfaceWrapper(objectPtr.getMetadata().detach());
         },
         [](daq::IDataDescriptorBuilder *object, std::variant<daq::IDict*, py::dict>& metadata)
         {
@@ -218,7 +218,7 @@ void defineIDataDescriptorBuilder(pybind11::module_ m, PyDaqIntf<daq::IDataDescr
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DataDescriptorBuilderPtr::Borrow(object);
-            return objectPtr.getReferenceDomainInfo().detach();
+            return InterfaceWrapper(objectPtr.getReferenceDomainInfo().detach());
         },
         [](daq::IDataDescriptorBuilder *object, daq::IReferenceDomainInfo* referenceDomainInfo)
         {

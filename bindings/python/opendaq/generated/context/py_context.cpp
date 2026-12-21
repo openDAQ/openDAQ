@@ -50,7 +50,7 @@ void defineIContext(pybind11::module_ m, PyDaqIntf<daq::IContext, daq::IBaseObje
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ContextPtr::Borrow(object);
-            return objectPtr.getScheduler().detach();
+            return InterfaceWrapper(objectPtr.getScheduler().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the scheduler.");
@@ -59,7 +59,7 @@ void defineIContext(pybind11::module_ m, PyDaqIntf<daq::IContext, daq::IBaseObje
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ContextPtr::Borrow(object);
-            return objectPtr.getLogger().detach();
+            return InterfaceWrapper(objectPtr.getLogger().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the logger.");
@@ -77,7 +77,7 @@ void defineIContext(pybind11::module_ m, PyDaqIntf<daq::IContext, daq::IBaseObje
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ContextPtr::Borrow(object);
-            return objectPtr.getTypeManager().detach();
+            return InterfaceWrapper(objectPtr.getTypeManager().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Type Manager.");
@@ -86,7 +86,7 @@ void defineIContext(pybind11::module_ m, PyDaqIntf<daq::IContext, daq::IBaseObje
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ContextPtr::Borrow(object);
-            return objectPtr.getAuthenticationProvider().detach();
+            return InterfaceWrapper(objectPtr.getAuthenticationProvider().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Authentication provider.");
@@ -95,7 +95,7 @@ void defineIContext(pybind11::module_ m, PyDaqIntf<daq::IContext, daq::IBaseObje
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ContextPtr::Borrow(object);
-            return objectPtr.getOnCoreEvent().getEventPtr().detach();
+            return InterfaceWrapper(objectPtr.getOnCoreEvent().getEventPtr().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Core Event object that triggers whenever a change happens within the openDAQ core structure.");
@@ -104,7 +104,7 @@ void defineIContext(pybind11::module_ m, PyDaqIntf<daq::IContext, daq::IBaseObje
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ContextPtr::Borrow(object);
-            return objectPtr.getOptions().detach();
+            return InterfaceWrapper(objectPtr.getOptions().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the dictionary of options");
@@ -113,7 +113,7 @@ void defineIContext(pybind11::module_ m, PyDaqIntf<daq::IContext, daq::IBaseObje
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ContextPtr::Borrow(object);
-            return objectPtr.getModuleOptions(getVariantValue<daq::IString*>(moduleId)).detach();
+            return InterfaceWrapper(objectPtr.getModuleOptions(getVariantValue<daq::IString*>(moduleId)).detach());
         },
         py::arg("module_id"),
         "Retrieves the options associated with the specified module ID.");
@@ -122,7 +122,7 @@ void defineIContext(pybind11::module_ m, PyDaqIntf<daq::IContext, daq::IBaseObje
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ContextPtr::Borrow(object);
-            return objectPtr.getDiscoveryServers().detach();
+            return InterfaceWrapper(objectPtr.getDiscoveryServers().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the dictionary of available discovery servers.");

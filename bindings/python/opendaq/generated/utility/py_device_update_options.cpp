@@ -145,7 +145,7 @@ void defineIDeviceUpdateOptions(pybind11::module_ m, PyDaqIntf<daq::IDeviceUpdat
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DeviceUpdateOptionsPtr::Borrow(object);
-            return objectPtr.getChildDeviceOptions().detach();
+            return InterfaceWrapper(objectPtr.getChildDeviceOptions().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the list of child device options for the device. These are used to configure subdevices of the current device.");

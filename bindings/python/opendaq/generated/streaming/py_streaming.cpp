@@ -93,7 +93,7 @@ void defineIStreaming(pybind11::module_ m, PyDaqIntf<daq::IStreaming, daq::IBase
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::StreamingPtr::Borrow(object);
-            return objectPtr.getConnectionStatus().detach();
+            return InterfaceWrapper(objectPtr.getConnectionStatus().detach());
         },
         py::return_value_policy::take_ownership,
         "Retrieves the current status of the streaming connection.");

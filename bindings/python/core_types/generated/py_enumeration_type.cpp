@@ -44,7 +44,7 @@ void defineIEnumerationType(pybind11::module_ m, PyDaqIntf<daq::IEnumerationType
         [](daq::IEnumerationType *object)
         {
             const auto objectPtr = daq::EnumerationTypePtr::Borrow(object);
-            return objectPtr.getEnumeratorNames().detach();
+            return InterfaceWrapper(objectPtr.getEnumeratorNames().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the list of enumerator names.");
@@ -52,7 +52,7 @@ void defineIEnumerationType(pybind11::module_ m, PyDaqIntf<daq::IEnumerationType
         [](daq::IEnumerationType *object)
         {
             const auto objectPtr = daq::EnumerationTypePtr::Borrow(object);
-            return objectPtr.getAsDictionary().detach();
+            return InterfaceWrapper(objectPtr.getAsDictionary().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the enumerator names and values as a Dictionary.");

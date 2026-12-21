@@ -48,7 +48,7 @@ void defineIDimensionRuleBuilder(pybind11::module_ m, PyDaqIntf<daq::IDimensionR
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DimensionRuleBuilderPtr::Borrow(object);
-            return objectPtr.build().detach();
+            return InterfaceWrapper(objectPtr.build().detach());
         },
         "Builds and returns a Dimension rule object using the currently set values of the Builder.");
     cls.def_property("type",
@@ -70,7 +70,7 @@ void defineIDimensionRuleBuilder(pybind11::module_ m, PyDaqIntf<daq::IDimensionR
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DimensionRuleBuilderPtr::Borrow(object);
-            return objectPtr.getParameters().detach();
+            return InterfaceWrapper(objectPtr.getParameters().detach());
         },
         [](daq::IDimensionRuleBuilder *object, std::variant<daq::IDict*, py::dict>& parameters)
         {

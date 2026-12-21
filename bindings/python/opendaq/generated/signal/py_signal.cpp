@@ -59,7 +59,7 @@ void defineISignal(pybind11::module_ m, PyDaqIntf<daq::ISignal, daq::IComponent>
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::SignalPtr::Borrow(object);
-            return objectPtr.getDescriptor().detach();
+            return InterfaceWrapper(objectPtr.getDescriptor().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the signal's data descriptor.");
@@ -68,7 +68,7 @@ void defineISignal(pybind11::module_ m, PyDaqIntf<daq::ISignal, daq::IComponent>
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::SignalPtr::Borrow(object);
-            return objectPtr.getDomainSignal().detach();
+            return InterfaceWrapper(objectPtr.getDomainSignal().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the signal that carries its domain data.");
@@ -77,7 +77,7 @@ void defineISignal(pybind11::module_ m, PyDaqIntf<daq::ISignal, daq::IComponent>
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::SignalPtr::Borrow(object);
-            return objectPtr.getRelatedSignals().detach();
+            return InterfaceWrapper(objectPtr.getRelatedSignals().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a list of related signals.");
@@ -86,7 +86,7 @@ void defineISignal(pybind11::module_ m, PyDaqIntf<daq::ISignal, daq::IComponent>
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::SignalPtr::Borrow(object);
-            return objectPtr.getConnections().detach();
+            return InterfaceWrapper(objectPtr.getConnections().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the list of connections to input ports formed by the signal.");

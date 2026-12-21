@@ -50,7 +50,7 @@ void defineIAuthenticationConfig(pybind11::module_ m, PyDaqIntf<daq::IAuthentica
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AuthenticationConfigPtr::Borrow(object);
-            return objectPtr.getAuthenticationMethod().detach();
+            return InterfaceWrapper(objectPtr.getAuthenticationMethod().detach());
         },
         [](daq::IAuthenticationConfig *object, std::variant<daq::IString*, py::str, daq::IEvalValue*>& authenticationMethodId)
         {
@@ -65,7 +65,7 @@ void defineIAuthenticationConfig(pybind11::module_ m, PyDaqIntf<daq::IAuthentica
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AuthenticationConfigPtr::Borrow(object);
-            return objectPtr.getAvailableAuthenticationMethods().detach();
+            return InterfaceWrapper(objectPtr.getAvailableAuthenticationMethods().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the authentication methods that can be selected.");
@@ -74,7 +74,7 @@ void defineIAuthenticationConfig(pybind11::module_ m, PyDaqIntf<daq::IAuthentica
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::AuthenticationConfigPtr::Borrow(object);
-            return objectPtr.getSuppliedCredential().detach();
+            return InterfaceWrapper(objectPtr.getSuppliedCredential().detach());
         },
         [](daq::IAuthenticationConfig *object, std::variant<daq::IDict*, py::dict>& credential)
         {

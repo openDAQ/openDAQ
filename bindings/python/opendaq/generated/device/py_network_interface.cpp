@@ -50,7 +50,7 @@ void defineINetworkInterface(pybind11::module_ m, PyDaqIntf<daq::INetworkInterfa
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::NetworkInterfacePtr::Borrow(object);
-            return objectPtr.requestCurrentConfiguration().detach();
+            return InterfaceWrapper(objectPtr.requestCurrentConfiguration().detach());
         },
         "Requests the currently active configuration for the network interface.");
     cls.def("submit_configuration",
@@ -67,7 +67,7 @@ void defineINetworkInterface(pybind11::module_ m, PyDaqIntf<daq::INetworkInterfa
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::NetworkInterfacePtr::Borrow(object);
-            return objectPtr.createDefaultConfiguration().detach();
+            return InterfaceWrapper(objectPtr.createDefaultConfiguration().detach());
         },
         "Creates a property object containing default configuration values for a network interface.");
 }

@@ -44,7 +44,7 @@ void defineIStruct(pybind11::module_ m, PyDaqIntf<daq::IStruct, daq::IBaseObject
         [](daq::IStruct *object)
         {
             const auto objectPtr = daq::StructPtr::Borrow(object);
-            return objectPtr.getStructType().detach();
+            return InterfaceWrapper(objectPtr.getStructType().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Struct's type.");
@@ -52,7 +52,7 @@ void defineIStruct(pybind11::module_ m, PyDaqIntf<daq::IStruct, daq::IBaseObject
         [](daq::IStruct *object)
         {
             const auto objectPtr = daq::StructPtr::Borrow(object);
-            return objectPtr.getFieldNames().detach();
+            return InterfaceWrapper(objectPtr.getFieldNames().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a list of all Struct field names.");
@@ -60,7 +60,7 @@ void defineIStruct(pybind11::module_ m, PyDaqIntf<daq::IStruct, daq::IBaseObject
         [](daq::IStruct *object)
         {
             const auto objectPtr = daq::StructPtr::Borrow(object);
-            return objectPtr.getFieldValues().detach();
+            return InterfaceWrapper(objectPtr.getFieldValues().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a list of all Struct field values.");
@@ -76,7 +76,7 @@ void defineIStruct(pybind11::module_ m, PyDaqIntf<daq::IStruct, daq::IBaseObject
         [](daq::IStruct *object)
         {
             const auto objectPtr = daq::StructPtr::Borrow(object);
-            return objectPtr.getAsDictionary().detach();
+            return InterfaceWrapper(objectPtr.getAsDictionary().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the field names and values of the Struct as a Dictionary.");

@@ -71,7 +71,7 @@ void defineIInputPort(pybind11::module_ m, PyDaqIntf<daq::IInputPort, daq::IComp
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::InputPortPtr::Borrow(object);
-            return objectPtr.getSignal().detach();
+            return InterfaceWrapper(objectPtr.getSignal().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the signal connected to the input port.");
@@ -88,7 +88,7 @@ void defineIInputPort(pybind11::module_ m, PyDaqIntf<daq::IInputPort, daq::IComp
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::InputPortPtr::Borrow(object);
-            return objectPtr.getConnection().detach();
+            return InterfaceWrapper(objectPtr.getConnection().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Connection object formed between the Signal and Input port.");
@@ -111,7 +111,7 @@ void defineIInputPort(pybind11::module_ m, PyDaqIntf<daq::IInputPort, daq::IComp
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::InputPortPtr::Borrow(object);
-            return objectPtr.acceptsSignals(getVariantValue<daq::IList*>(signals)).detach();
+            return InterfaceWrapper(objectPtr.acceptsSignals(getVariantValue<daq::IList*>(signals)).detach());
         },
         py::arg("signals"),
         "Checks whether the given signals can be connected to the input port.");

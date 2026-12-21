@@ -61,7 +61,7 @@ void defineIDeviceInfo(pybind11::module_ m, PyDaqIntf<daq::IDeviceInfo, daq::IPr
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DeviceInfoPtr::Borrow(object);
-            return objectPtr.getDeviceType().detach();
+            return InterfaceWrapper(objectPtr.getDeviceType().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a device type as an object providing type id, name, short description and default device configuration. By using default config object as a starting point, users can easily modify the preset properties to tailor the configuration of the client device accordingly.");
@@ -222,7 +222,7 @@ void defineIDeviceInfo(pybind11::module_ m, PyDaqIntf<daq::IDeviceInfo, daq::IPr
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DeviceInfoPtr::Borrow(object);
-            return objectPtr.getCustomInfoPropertyNames().detach();
+            return InterfaceWrapper(objectPtr.getCustomInfoPropertyNames().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the list of property names that are not in the default set of Device info properties. Default properties are all info properties that have a corresponding getter method.");
@@ -239,7 +239,7 @@ void defineIDeviceInfo(pybind11::module_ m, PyDaqIntf<daq::IDeviceInfo, daq::IPr
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DeviceInfoPtr::Borrow(object);
-            return objectPtr.getServerCapabilities().detach();
+            return InterfaceWrapper(objectPtr.getServerCapabilities().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the list of server capabilities stored in device info.");
@@ -256,7 +256,7 @@ void defineIDeviceInfo(pybind11::module_ m, PyDaqIntf<daq::IDeviceInfo, daq::IPr
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DeviceInfoPtr::Borrow(object);
-            return objectPtr.getConfigurationConnectionInfo().detach();
+            return InterfaceWrapper(objectPtr.getConfigurationConnectionInfo().detach());
         },
         py::return_value_policy::take_ownership,
         "Retrieves the configuration connection information of the server to which the client is connected.");
@@ -274,7 +274,7 @@ void defineIDeviceInfo(pybind11::module_ m, PyDaqIntf<daq::IDeviceInfo, daq::IPr
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DeviceInfoPtr::Borrow(object);
-            return objectPtr.getServerCapability(getVariantValue<daq::IString*>(protocolId)).detach();
+            return InterfaceWrapper(objectPtr.getServerCapability(getVariantValue<daq::IString*>(protocolId)).detach());
         },
         py::arg("protocol_id"),
         "Gets the server capability with a given ID.");
@@ -283,7 +283,7 @@ void defineIDeviceInfo(pybind11::module_ m, PyDaqIntf<daq::IDeviceInfo, daq::IPr
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DeviceInfoPtr::Borrow(object);
-            return objectPtr.getNetworkInterfaces().detach();
+            return InterfaceWrapper(objectPtr.getNetworkInterfaces().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the dictionary of network interfaces stored in device info.");
@@ -292,7 +292,7 @@ void defineIDeviceInfo(pybind11::module_ m, PyDaqIntf<daq::IDeviceInfo, daq::IPr
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DeviceInfoPtr::Borrow(object);
-            return objectPtr.getNetworkInterface(getVariantValue<daq::IString*>(interfaceName)).detach();
+            return InterfaceWrapper(objectPtr.getNetworkInterface(getVariantValue<daq::IString*>(interfaceName)).detach());
         },
         py::arg("interface_name"),
         "Gets the network interface with a given name.");
@@ -309,7 +309,7 @@ void defineIDeviceInfo(pybind11::module_ m, PyDaqIntf<daq::IDeviceInfo, daq::IPr
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DeviceInfoPtr::Borrow(object);
-            return objectPtr.getConnectedClientsInfo().detach();
+            return InterfaceWrapper(objectPtr.getConnectedClientsInfo().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the list of connected client information objects.");

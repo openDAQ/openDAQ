@@ -48,7 +48,7 @@ void defineIPacketReader(pybind11::module_ m, PyDaqIntf<daq::IPacketReader, daq:
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PacketReaderPtr::Borrow(object);
-            return objectPtr.read().detach();
+            return InterfaceWrapper(objectPtr.read().detach());
         },
         "Retrieves the next available packet in the data-stream.");
     cls.def("read_all",
@@ -56,7 +56,7 @@ void defineIPacketReader(pybind11::module_ m, PyDaqIntf<daq::IPacketReader, daq:
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::PacketReaderPtr::Borrow(object);
-            return objectPtr.readAll().detach();
+            return InterfaceWrapper(objectPtr.readAll().detach());
         },
         "Retrieves all the currently available packets in the data-stream.");
 }

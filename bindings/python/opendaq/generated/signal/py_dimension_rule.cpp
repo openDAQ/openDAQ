@@ -77,7 +77,7 @@ void defineIDimensionRule(pybind11::module_ m, PyDaqIntf<daq::IDimensionRule, da
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::DimensionRulePtr::Borrow(object);
-            return objectPtr.getParameters().detach();
+            return InterfaceWrapper(objectPtr.getParameters().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a dictionary of string-object key-value pairs representing the parameters used to evaluate the rule.");

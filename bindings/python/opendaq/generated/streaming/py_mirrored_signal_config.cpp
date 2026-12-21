@@ -53,7 +53,7 @@ void defineIMirroredSignalConfig(pybind11::module_ m, PyDaqIntf<daq::IMirroredSi
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::MirroredSignalConfigPtr::Borrow(object);
-            return objectPtr.getStreamingSources().detach();
+            return InterfaceWrapper(objectPtr.getStreamingSources().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets a list of connection strings of all available streaming sources of the signal.");
@@ -84,7 +84,7 @@ void defineIMirroredSignalConfig(pybind11::module_ m, PyDaqIntf<daq::IMirroredSi
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::MirroredSignalConfigPtr::Borrow(object);
-            return objectPtr.getOnSubscribeComplete().getEventPtr().detach();
+            return InterfaceWrapper(objectPtr.getOnSubscribeComplete().getEventPtr().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Event that is triggered whenever the acknowledgment for signal subscription completion is received from the streaming server.");
@@ -93,7 +93,7 @@ void defineIMirroredSignalConfig(pybind11::module_ m, PyDaqIntf<daq::IMirroredSi
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::MirroredSignalConfigPtr::Borrow(object);
-            return objectPtr.getOnUnsubscribeComplete().getEventPtr().detach();
+            return InterfaceWrapper(objectPtr.getOnUnsubscribeComplete().getEventPtr().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the Event that is triggered whenever the acknowledgment for signal unsubscription completion is received from the streaming server.");

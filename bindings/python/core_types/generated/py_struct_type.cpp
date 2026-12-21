@@ -48,7 +48,7 @@ void defineIStructType(pybind11::module_ m, PyDaqIntf<daq::IStructType, daq::ITy
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::StructTypePtr::Borrow(object);
-            return objectPtr.getFieldNames().detach();
+            return InterfaceWrapper(objectPtr.getFieldNames().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the list of field names.");
@@ -57,7 +57,7 @@ void defineIStructType(pybind11::module_ m, PyDaqIntf<daq::IStructType, daq::ITy
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::StructTypePtr::Borrow(object);
-            return objectPtr.getFieldDefaultValues().detach();
+            return InterfaceWrapper(objectPtr.getFieldDefaultValues().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the list of field default values.");
@@ -66,7 +66,7 @@ void defineIStructType(pybind11::module_ m, PyDaqIntf<daq::IStructType, daq::ITy
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::StructTypePtr::Borrow(object);
-            return objectPtr.getFieldTypes().detach();
+            return InterfaceWrapper(objectPtr.getFieldTypes().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the list of field types.");

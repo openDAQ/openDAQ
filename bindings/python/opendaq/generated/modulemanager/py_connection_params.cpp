@@ -45,7 +45,7 @@ void defineIConnectionParams(pybind11::module_ m, PyDaqIntf<daq::IConnectionPara
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ConnectionParamsPtr::Borrow(object);
-            return objectPtr.getComponentType().detach();
+            return InterfaceWrapper(objectPtr.getComponentType().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the type of the device or streaming to connect.");
@@ -62,7 +62,7 @@ void defineIConnectionParams(pybind11::module_ m, PyDaqIntf<daq::IConnectionPara
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ConnectionParamsPtr::Borrow(object);
-            return objectPtr.getConfig().detach();
+            return InterfaceWrapper(objectPtr.getConfig().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the type config with the user's values.");
@@ -71,7 +71,7 @@ void defineIConnectionParams(pybind11::module_ m, PyDaqIntf<daq::IConnectionPara
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ConnectionParamsPtr::Borrow(object);
-            return objectPtr.getTransportOption().detach();
+            return InterfaceWrapper(objectPtr.getTransportOption().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the selected transport option, with the port to connect at as its port.");
@@ -80,7 +80,7 @@ void defineIConnectionParams(pybind11::module_ m, PyDaqIntf<daq::IConnectionPara
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ConnectionParamsPtr::Borrow(object);
-            return objectPtr.getLoginParameters().detach();
+            return InterfaceWrapper(objectPtr.getLoginParameters().detach());
         },
         py::return_value_policy::take_ownership,
         "Gets the authentication method and the resolved credentials.");

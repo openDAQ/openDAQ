@@ -45,7 +45,7 @@ void defineIModule(pybind11::module_ m, PyDaqIntf<daq::IModule, daq::IBaseObject
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ModulePtr::Borrow(object);
-            return objectPtr.getModuleInfo().detach();
+            return InterfaceWrapper(objectPtr.getModuleInfo().detach());
         },
         py::return_value_policy::take_ownership,
         "Retrieves the module information.");
@@ -54,7 +54,7 @@ void defineIModule(pybind11::module_ m, PyDaqIntf<daq::IModule, daq::IBaseObject
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ModulePtr::Borrow(object);
-            return objectPtr.getAvailableDevices().detach();
+            return InterfaceWrapper(objectPtr.getAvailableDevices().detach());
         },
         py::return_value_policy::take_ownership,
         "Returns a list of known devices info. The implementation can start discovery in background and only return the results in this function.");
@@ -63,7 +63,7 @@ void defineIModule(pybind11::module_ m, PyDaqIntf<daq::IModule, daq::IBaseObject
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ModulePtr::Borrow(object);
-            return objectPtr.getAvailableDeviceTypes().detach();
+            return InterfaceWrapper(objectPtr.getAvailableDeviceTypes().detach());
         },
         py::return_value_policy::take_ownership,
         "Returns a dictionary of known and available device types this module can create.");
@@ -72,7 +72,7 @@ void defineIModule(pybind11::module_ m, PyDaqIntf<daq::IModule, daq::IBaseObject
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ModulePtr::Borrow(object);
-            return objectPtr.createDevice(getVariantValue<daq::IString*>(connectionString), parent, config).detach();
+            return InterfaceWrapper(objectPtr.createDevice(getVariantValue<daq::IString*>(connectionString), parent, config).detach());
         },
         py::arg("connection_string"), py::arg("parent"), py::arg("config") = nullptr,
         "Creates a device object that can communicate with the device described in the specified connection string. The device object is not automatically added as a sub-device of the caller, but only returned by reference. Connects without login parameters and transport option. Use `createDevice2` for device types that need them.");
@@ -81,7 +81,7 @@ void defineIModule(pybind11::module_ m, PyDaqIntf<daq::IModule, daq::IBaseObject
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ModulePtr::Borrow(object);
-            return objectPtr.getAvailableFunctionBlockTypes().detach();
+            return InterfaceWrapper(objectPtr.getAvailableFunctionBlockTypes().detach());
         },
         py::return_value_policy::take_ownership,
         "Returns a dictionary of known and available function block types this module can create.");
@@ -90,7 +90,7 @@ void defineIModule(pybind11::module_ m, PyDaqIntf<daq::IModule, daq::IBaseObject
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ModulePtr::Borrow(object);
-            return objectPtr.createFunctionBlock(getVariantValue<daq::IString*>(id), parent, getVariantValue<daq::IString*>(localId), config).detach();
+            return InterfaceWrapper(objectPtr.createFunctionBlock(getVariantValue<daq::IString*>(id), parent, getVariantValue<daq::IString*>(localId), config).detach());
         },
         py::arg("id"), py::arg("parent"), py::arg("local_id"), py::arg("config") = nullptr,
         "Creates and returns a function block with the specified id. The function block is not automatically added to the FB list of the caller.");
@@ -99,7 +99,7 @@ void defineIModule(pybind11::module_ m, PyDaqIntf<daq::IModule, daq::IBaseObject
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ModulePtr::Borrow(object);
-            return objectPtr.getAvailableServerTypes().detach();
+            return InterfaceWrapper(objectPtr.getAvailableServerTypes().detach());
         },
         py::return_value_policy::take_ownership,
         "Returns a dictionary of known and available servers types that this module can create.");
@@ -108,7 +108,7 @@ void defineIModule(pybind11::module_ m, PyDaqIntf<daq::IModule, daq::IBaseObject
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ModulePtr::Borrow(object);
-            return objectPtr.createServer(getVariantValue<daq::IString*>(serverTypeId), rootDevice, config).detach();
+            return InterfaceWrapper(objectPtr.createServer(getVariantValue<daq::IString*>(serverTypeId), rootDevice, config).detach());
         },
         py::arg("server_type_id"), py::arg("root_device"), py::arg("config") = nullptr,
         "Creates and returns a server with the specified server type.");
@@ -117,7 +117,7 @@ void defineIModule(pybind11::module_ m, PyDaqIntf<daq::IModule, daq::IBaseObject
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ModulePtr::Borrow(object);
-            return objectPtr.createStreaming(getVariantValue<daq::IString*>(connectionString), config).detach();
+            return InterfaceWrapper(objectPtr.createStreaming(getVariantValue<daq::IString*>(connectionString), config).detach());
         },
         py::arg("connection_string"), py::arg("config") = nullptr,
         "Creates and returns a streaming object using the specified connection string and config object. Connects without login parameters and transport option. Use `createStreaming2` for streaming types that need them.");
@@ -135,7 +135,7 @@ void defineIModule(pybind11::module_ m, PyDaqIntf<daq::IModule, daq::IBaseObject
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ModulePtr::Borrow(object);
-            return objectPtr.getAvailableStreamingTypes().detach();
+            return InterfaceWrapper(objectPtr.getAvailableStreamingTypes().detach());
         },
         py::return_value_policy::take_ownership,
         "Returns a dictionary of known and available streaming types that this module (client) can create.");
@@ -153,7 +153,7 @@ void defineIModule(pybind11::module_ m, PyDaqIntf<daq::IModule, daq::IBaseObject
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ModulePtr::Borrow(object);
-            return objectPtr.getLicenseConfig().detach();
+            return InterfaceWrapper(objectPtr.getLicenseConfig().detach());
         },
         py::return_value_policy::take_ownership,
         "Used to retrieve the license config template.");
@@ -179,7 +179,7 @@ void defineIModule(pybind11::module_ m, PyDaqIntf<daq::IModule, daq::IBaseObject
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ModulePtr::Borrow(object);
-            return objectPtr.createDevice2(parent, params).detach();
+            return InterfaceWrapper(objectPtr.createDevice2(parent, params).detach());
         },
         py::arg("parent"), py::arg("params"),
         "Creates a device object that connects to the device the connection parameters describe.");
@@ -188,7 +188,7 @@ void defineIModule(pybind11::module_ m, PyDaqIntf<daq::IModule, daq::IBaseObject
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ModulePtr::Borrow(object);
-            return objectPtr.createStreaming2(params).detach();
+            return InterfaceWrapper(objectPtr.createStreaming2(params).detach());
         },
         py::arg("params"),
         "Creates a streaming object that connects to the streaming the connection parameters describe.");

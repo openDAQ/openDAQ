@@ -97,7 +97,7 @@ void defineIComponentPrivate(pybind11::module_ m, PyDaqIntf<daq::IComponentPriva
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::ComponentPrivatePtr::Borrow(object);
-            return objectPtr.getComponentConfig().detach();
+            return InterfaceWrapper(objectPtr.getComponentConfig().detach());
         },
         [](daq::IComponentPrivate *object, daq::IPropertyObject* config)
         {

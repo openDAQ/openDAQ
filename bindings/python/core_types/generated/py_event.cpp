@@ -85,7 +85,7 @@ void defineIEvent(pybind11::module_ m, PyDaqIntf<daq::IEvent, daq::IBaseObject> 
         {
             py::gil_scoped_release release;
             const auto objectPtr = daq::EventPtr<>::Borrow(object);
-            return objectPtr.getListeners().detach();
+            return InterfaceWrapper(objectPtr.getListeners().detach());
         },
         py::return_value_policy::take_ownership,
         "");

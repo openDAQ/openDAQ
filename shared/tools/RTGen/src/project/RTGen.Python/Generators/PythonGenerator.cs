@@ -396,11 +396,11 @@ namespace RTGen.Python.Generators
                 {
                     const auto objectPtr = daq::DevicePtr::Borrow(object);
                     // the last part depends on what we want to return:
-                    // - regular objects are ".detach()"-ed
+                    // - regular objects are ".detach()"-ed into an InterfaceWrapper
                     // - strings get converted ".toStdString()"
                     // - simple types such as bool, int, ... get returned as simple types
                     // - or we don't need to return anything at all
-                    return objectPtr.addDevice(connectionString).detach();
+                    return InterfaceWrapper(objectPtr.addDevice(connectionString).detach());
                 },
                 // named arguments
                 py::arg("connection_string"),
@@ -504,12 +504,19 @@ namespace RTGen.Python.Generators
                     convertToPython = ".toStdString()";
                 // need to extract pointer from event wrapper
                 else if (argumentOut.Type.Name == "IEvent")
-                    convertToPython = ".getEventPtr().detach()";
-                // objects need to be detached, while integers, booleans, enums etc. shouldn't be
+                {
+                    doReturn = "return InterfaceWrapper(";
+                    convertToPython = ".getEventPtr().detach())";
+                }
+                // objects are returned in an InterfaceWrapper, while integers, booleans, enums etc. are returned as they are.
+                // For a raw pointer that already has a Python wrapper, pybind11 returns that wrapper and leaks the reference.
                 else if (!argumentOut.Type.Flags.IsValueType && argumentOut.Type.UnmappedName != "void")
                 {
                     if (argumentOut.Type.Name != "IBaseObject")
-                        convertToPython = ".detach()";
+                    {
+                        doReturn = "return InterfaceWrapper(";
+                        convertToPython = ".detach())";
+                    }
                     else
                     {
                         doReturn = "return baseObjectToPyObject(";
@@ -683,9 +690,9 @@ namespace RTGen.Python.Generators
                                                         (method.GetSetPair.Setter == method);
                     bool isThisASetterWithoutAGetter = (method.GetSetPair != null) && (method.GetSetPair.Getter == null);
 
-                    // In getters pybind11 automatically applies return_value_policy::reference_internal,
-                    // In that case the returned objects don't get deleted,
-                    // so we need to explicitly set return_value_policy::take_ownership instead.
+                    // Getters return objects as InterfaceWrapper holders, which pybind11 casts with take_ownership whatever the policy.
+                    // The explicit policy keeps a getter that returns a raw pointer from defaulting to reference_internal,
+                    // which never releases the returned object.
                     //
                     // https://pybind11.readthedocs.io/en/stable/advanced/functions.html#return-value-policies
                     //

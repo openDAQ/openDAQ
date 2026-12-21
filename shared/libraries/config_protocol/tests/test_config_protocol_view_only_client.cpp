@@ -87,6 +87,11 @@ public:
         return advancedObject;
     }
 
+    ConfigProtocolClientCommPtr getClientComm() const
+    {
+        return client->getClientComm();
+    }
+
 protected:
     DevicePtr serverDevice;
     DevicePtr clientDevice;
@@ -382,4 +387,58 @@ TEST_F(ConfigProtocolViewOnlyClientTest, NestedCallProperty)
     ASSERT_EQ(counter, 0);
     auto result = clientDevice.getPropertyValue("Advanced.CountProp").call();
     ASSERT_EQ(result, 1);
+}
+
+TEST_F(ConfigProtocolViewOnlyClientTest, SetOperationMode)
+{
+    auto device = createDevice();
+    const DevicePtr serverPhysDevice = device.getDevices(search::LocalId("mock_phys_dev"))[0];
+    const auto initialMode = serverPhysDevice.getOperationMode();
+    ASSERT_NE(initialMode, OperationModeType::Idle);
+
+    setupServerAndClient(device, ClientType::ViewOnly);
+
+    {
+        const DevicePtr clientPhysDevice = clientDevice.getDevices(search::LocalId("mock_phys_dev"))[0];
+        ASSERT_THROW(clientPhysDevice.setOperationMode(OperationModeType::Idle), AccessDeniedException);
+        ASSERT_EQ(serverPhysDevice.getOperationMode(), initialMode);
+    }
+
+    setupServerAndClient(device, ClientType::Control);
+
+    {
+        const DevicePtr clientPhysDevice = clientDevice.getDevices(search::LocalId("mock_phys_dev"))[0];
+        clientPhysDevice.setOperationMode(OperationModeType::Idle);
+        ASSERT_EQ(serverPhysDevice.getOperationMode(), OperationModeType::Idle);
+    }
+}
+
+TEST_F(ConfigProtocolViewOnlyClientTest, SetOperationModeRecursive)
+{
+    auto device = createDevice();
+    const DevicePtr serverPhysDevice = device.getDevices(search::LocalId("mock_phys_dev"))[0];
+    const auto initialMode = serverPhysDevice.getOperationMode();
+    ASSERT_NE(initialMode, OperationModeType::Idle);
+
+    setupServerAndClient(device, ClientType::ViewOnly);
+
+    ASSERT_THROW(clientDevice.setOperationModeRecursive(OperationModeType::Idle), AccessDeniedException);
+    ASSERT_EQ(serverPhysDevice.getOperationMode(), initialMode);
+
+    setupServerAndClient(device, ClientType::Control);
+
+    clientDevice.setOperationModeRecursive(OperationModeType::Idle);
+    ASSERT_EQ(serverPhysDevice.getOperationMode(), OperationModeType::Idle);
+}
+
+TEST_F(ConfigProtocolViewOnlyClientTest, ChangeInputPortStreamingSource)
+{
+    auto device = createDevice();
+    const StringPtr serverPortId = device.getDevices()[0].getFunctionBlocks()[0].getInputPorts()[0].getGlobalId();
+
+    setupServerAndClient(device, ClientType::ViewOnly);
+    ASSERT_THROW(getClientComm()->changeInputPortStreamingSource(serverPortId, nullptr), AccessDeniedException);
+
+    setupServerAndClient(device, ClientType::Control);
+    ASSERT_NO_THROW(getClientComm()->changeInputPortStreamingSource(serverPortId, nullptr));
 }

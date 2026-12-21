@@ -161,8 +161,7 @@ public:
     void disconnectExternalSignalFromServerInputPort(const SignalPtr& signal,
                                                      const StringPtr& inputPortRemoteGlobalId,
                                                      const MirroredInputPortPrivatePtr& mirroredInputPortPrivate);
-    void changeInputPortStreamingSource(const StringPtr& inputPortRemoteGlobalId,
-                                        const MirroredInputPortPrivatePtr& mirroredInputPortPrivate);
+    void changeInputPortStreamingSource(const StringPtr& inputPortRemoteGlobalId, const StreamingPtr& activeSource);
 
     uint16_t getProtocolVersion() const;
     SerializerPtr createSerializer() const;

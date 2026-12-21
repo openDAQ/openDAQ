@@ -16,12 +16,16 @@
 
 #pragma once
 #include "opendaq/module_info.h"
+#include <coretypes/dictobject.h>
 #include <coretypes/serializer.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
+struct IAuthenticationMethod;
+
 /*!
- * @brief Private interface to component type. Allows for setting the module information and serializing the type for components.
+ * @brief Private interface to component type. Allows for setting the module information and serializing the type
+ * for components.
  */
 DECLARE_OPENDAQ_INTERFACE(IComponentTypePrivate, IBaseObject)
 {

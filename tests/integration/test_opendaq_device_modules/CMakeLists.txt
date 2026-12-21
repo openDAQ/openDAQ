@@ -5,6 +5,7 @@ set(TEST_HEADERS
     test_helpers/test_helpers.h
     test_helpers/device_modules.h
     test_helpers/lt_tls.h
+    test_helpers/native_tls.h
 )
 
 # The tests that advertise over mDNS or scan for devices: one binary, one ctest entry holding every network lock
@@ -17,7 +18,11 @@ set(TEST_SOURCES test_native_device_modules.cpp
                  test_native_streaming_modules.cpp
                  test_device_discovery.cpp
                  test_remote_update.cpp
+                 test_native_device_modules_tls.cpp
 )
+if (DAQMODULES_CREDENTIAL_DEMO_MODULE)
+    list(APPEND TEST_SOURCES test_credentials_integration.cpp)
+endif()
 
 # The tests that never touch mDNS: gtest shards on shifted ports, running concurrently with everything else
 set(STREAMING_TEST_APP test_device_modules_streaming)
@@ -25,6 +30,7 @@ set(STREAMING_TEST_SOURCES test_app.cpp
                            test_streaming.cpp
                            test_subdevices.cpp
                            test_device_locking.cpp
+                           test_legacy_add_device_config.cpp
 )
 set(STREAMING_TEST_SHARDS 4)
 
@@ -40,6 +46,7 @@ function(add_device_modules_test_app APP)
                                          daq::native_stream_cl_module
                                          daq::opendaq_mocks
                                          daq::config_protocol
+                                         daq::native_streaming_protocol
     )
 
     # Should link only what you need $<BUILD_INTERFACE:Boost::asio>
@@ -84,6 +91,10 @@ set_source_files_properties(test_native_device_modules.cpp PROPERTIES SKIP_UNITY
 add_device_modules_test_app(${TEST_APP} ${TEST_SOURCES})
 add_device_modules_test_app(${STREAMING_TEST_APP} ${STREAMING_TEST_SOURCES})
 
+if (DAQMODULES_CREDENTIAL_DEMO_MODULE)
+    target_link_libraries(${TEST_APP} PRIVATE daq::credential_demo_module)
+endif()
+
 # The LT streaming tests over the secure channel need TLS fixtures (CA, server and client
 # certificates/keys). Reuse the pre-generated ones from the LT streaming modules repository instead of
 # keeping a second copy here. The legacy LT modules have neither TLS support nor those fixtures, and
@@ -101,6 +112,20 @@ if (NOT DAQMODULES_LT_LEGACY_MODULES AND OPENDAQ_ENABLE_WEBSOCKET_STREAMING_WITH
     else()
         message(WARNING "TLS fixtures not found in ${LT_TLS_SECRETS_DIR}. "
                         "The LT streaming tests over the secure channel will fail to load their secrets.")
+    endif()
+endif()
+
+# The TLS tests use the certificates that come with the libNativeStreaming sources
+if (OPENDAQ_ENABLE_NATIVE_STREAMING AND OPENDAQ_ENABLE_NATIVE_STREAMING_WITH_TLS AND DEFINED native_streaming_SOURCE_DIR)
+    set(NATIVE_TLS_SECRETS_DIR "${native_streaming_SOURCE_DIR}/test/secrets")
+    if (EXISTS "${NATIVE_TLS_SECRETS_DIR}")
+        add_custom_command(TARGET ${TEST_APP} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+                    ${NATIVE_TLS_SECRETS_DIR}
+                    $<TARGET_FILE_DIR:${TEST_APP}>/native_secrets)
+    else()
+        message(WARNING "TLS fixtures not found in ${NATIVE_TLS_SECRETS_DIR}. "
+                        "The native streaming tests over the secure channel will fail to load their secrets.")
     endif()
 endif()
 

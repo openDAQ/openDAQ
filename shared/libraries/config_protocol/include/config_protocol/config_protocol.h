@@ -203,7 +203,9 @@ inline Int GetConfigProtocolSerializerVersion(uint16_t protocolVersion)
         return 2;
     if (protocolVersion < 26)
         return 3;
-    return 4;
+    if (protocolVersion < 27)
+        return 4;
+    return 5;
 }
 
 inline SerializerPtr CreateConfigProtocolSerializer(uint16_t protocolVersion)

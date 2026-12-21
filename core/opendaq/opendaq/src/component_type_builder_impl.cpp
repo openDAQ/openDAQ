@@ -1,16 +1,26 @@
+#include <coretypes/cloneable.h>
+#include <coretypes/dictobject_factory.h>
+#include <coretypes/listobject_factory.h>
+#include <coretypes/validation.h>
+#include <fmt/format.h>
 #include <opendaq/component_type_builder_impl.h>
-#include <opendaq/server_type_impl.h>
 #include <opendaq/device_type_impl.h>
 #include <opendaq/function_block_type_impl.h>
+#include <opendaq/server_type_impl.h>
 #include <opendaq/streaming_type_impl.h>
-#include <coretypes/validation.h>
+#include <opendaq/container_utils.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
 ComponentTypeBuilderImpl::ComponentTypeBuilderImpl(ComponentTypeSort sort)
     : sort(sort)
     , serverKind(ServerKind::Unspecified)
+    , deviceKind(DeviceKind::Unspecified)
+    , supportedAuthenticationMethods(
+          (sort == ComponentTypeSort::Device || sort == ComponentTypeSort::Streaming) ? Dict<IString, IAuthenticationMethod>() : nullptr)
+    , transportOptions(Dict<IString, ITransportOption>())
 {
+    transportOptions.freeze();
 }
 
 ErrCode ComponentTypeBuilderImpl::build(IComponentType** componentType)
@@ -114,6 +124,12 @@ ErrCode ComponentTypeBuilderImpl::getConnectionStringPrefix(IString** prefix)
 
 ErrCode ComponentTypeBuilderImpl::setDefaultConfig(IPropertyObject* defaultConfig)
 {
+    if (this->linkedDeviceType.assigned())
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALID_OPERATION,
+                                   "setDefaultConfig cannot be used together with a linked device type - the "
+                                   "built Streaming type's default config is redirected to the linked device "
+                                   "type's own instead");
+
     this->defaultConfig = defaultConfig;
     return OPENDAQ_SUCCESS;
 }
@@ -180,6 +196,113 @@ ErrCode ComponentTypeBuilderImpl::getCommonSettingsTypeId(IString** typeId)
     OPENDAQ_PARAM_NOT_NULL(typeId);
 
     *typeId = this->commonSettingsTypeId.addRefAndReturn();
+    return OPENDAQ_SUCCESS;
+}
+
+ErrCode ComponentTypeBuilderImpl::setDeviceKind(DeviceKind kind)
+{
+    if (sort != ComponentTypeSort::Device)
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOT_SUPPORTED, "setDeviceKind only applies to a Device type");
+
+    if (kind == DeviceKind::Unspecified)
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDPARAMETER, "Device kind Unspecified can't be set");
+
+    this->deviceKind = kind;
+    return OPENDAQ_SUCCESS;
+}
+
+ErrCode ComponentTypeBuilderImpl::getDeviceKind(DeviceKind* kind)
+{
+    OPENDAQ_PARAM_NOT_NULL(kind);
+
+    if (sort != ComponentTypeSort::Device)
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOT_SUPPORTED, "getDeviceKind only applies to a Device type");
+
+    *kind = this->deviceKind;
+    return OPENDAQ_SUCCESS;
+}
+
+ErrCode ComponentTypeBuilderImpl::addAuthenticationMethod(IAuthenticationMethod* method)
+{
+    OPENDAQ_PARAM_NOT_NULL(method);
+
+    if (sort != ComponentTypeSort::Device && sort != ComponentTypeSort::Streaming)
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOT_SUPPORTED, "addAuthenticationMethod only applies to a Device or Streaming type");
+
+    if (this->linkedDeviceType.assigned())
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALID_OPERATION,
+                                   "addAuthenticationMethod cannot be used together with a linked device type - "
+                                   "the built Streaming type's supported authentication methods are redirected "
+                                   "to the linked device type's own instead");
+
+    const auto methodPtr = AuthenticationMethodPtr::Borrow(method);
+    const StringPtr id = methodPtr.getId();
+
+    if (this->supportedAuthenticationMethods.hasKey(id))
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_ALREADYEXISTS, "An authentication method with the same id was already added");
+
+    this->supportedAuthenticationMethods.set(id, methodPtr);
+    return OPENDAQ_SUCCESS;
+}
+
+ErrCode ComponentTypeBuilderImpl::getSupportedAuthenticationMethods(IDict** authenticationMethods)
+{
+    OPENDAQ_PARAM_NOT_NULL(authenticationMethods);
+
+    *authenticationMethods = this->supportedAuthenticationMethods.addRefAndReturn();
+    return OPENDAQ_SUCCESS;
+}
+
+ErrCode ComponentTypeBuilderImpl::setLinkedDeviceType(IDeviceType* deviceType)
+{
+    if (sort != ComponentTypeSort::Streaming)
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOT_SUPPORTED, "setLinkedDeviceType only applies to a Streaming type");
+
+    if (this->defaultConfig.assigned() || (this->supportedAuthenticationMethods.assigned() && this->supportedAuthenticationMethods.getCount() > 0))
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALID_OPERATION,
+                                   "setLinkedDeviceType cannot be used together with a default config already "
+                                   "set or authentication methods already added");
+
+    this->linkedDeviceType = deviceType;
+    return OPENDAQ_SUCCESS;
+}
+
+ErrCode ComponentTypeBuilderImpl::getLinkedDeviceType(IDeviceType** deviceType)
+{
+    OPENDAQ_PARAM_NOT_NULL(deviceType);
+
+    if (sort != ComponentTypeSort::Streaming)
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOT_SUPPORTED, "getLinkedDeviceType only applies to a Streaming type");
+
+    *deviceType = this->linkedDeviceType.addRefAndReturn();
+    return OPENDAQ_SUCCESS;
+}
+
+ErrCode ComponentTypeBuilderImpl::setAvailableTransportOptions(IDict* transportOptions)
+{
+    OPENDAQ_PARAM_NOT_NULL(transportOptions);
+
+    if (sort != ComponentTypeSort::Device && sort != ComponentTypeSort::Streaming && sort != ComponentTypeSort::Server)
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOT_SUPPORTED, "Transport options only apply to a Device, Streaming or Server type");
+
+    return daqTry([&]
+    {
+        checkKeyedByIds<ITransportOption>(transportOptions);
+
+        // A copy, so that the checked options can't be changed afterwards
+        BaseObjectPtr copy;
+        OPENDAQ_RETURN_IF_FAILED(BaseObjectPtr::Borrow(transportOptions).asPtr<ICloneable>()->clone(&copy));
+        this->transportOptions = copy.asPtr<IDict>();
+        this->transportOptions.freeze();
+        return OPENDAQ_SUCCESS;
+    });
+}
+
+ErrCode ComponentTypeBuilderImpl::getAvailableTransportOptions(IDict** transportOptions)
+{
+    OPENDAQ_PARAM_NOT_NULL(transportOptions);
+
+    *transportOptions = this->transportOptions.addRefAndReturn();
     return OPENDAQ_SUCCESS;
 }
 

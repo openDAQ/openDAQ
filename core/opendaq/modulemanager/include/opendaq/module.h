@@ -24,11 +24,14 @@
 #include <coretypes/stringobject.h>
 #include <opendaq/server_capability_config.h>
 #include <opendaq/module_info.h>
+#include <opendaq/connection_params.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
 /*#
  * [interfaceLibrary(IPropertyObject, "coreobjects")]
+ * [interfaceLibrary(IConnectionParams, "opendaq")]
+ * [interfaceSmartPtr(IConnectionParams, ConnectionParamsPtr, "<opendaq/connection_params_ptr.h>")]
  */
 
 /*!
@@ -54,6 +57,8 @@ DECLARE_OPENDAQ_INTERFACE(IModule, IBaseObject)
      * @brief Returns a list of known devices info.
      * The implementation can start discovery in background and only return the results in this function.
      * @param[out] availableDevices The list of known devices information.
+     *
+     * The list must not contain devices of Root kind, as they can't be added.
      */
     // [elementType(availableDevices, IDeviceInfo)]
     virtual ErrCode INTERFACE_FUNC getAvailableDevices(IList** availableDevices) = 0;
@@ -68,6 +73,7 @@ DECLARE_OPENDAQ_INTERFACE(IModule, IBaseObject)
     /*!
      * @brief Creates a device object that can communicate with the device described in the specified connection string.
      * The device object is not automatically added as a sub-device of the caller, but only returned by reference.
+     * Connects without login parameters and transport option. Use `createDevice2` for device types that need them.
      * @param[out] device The device object created to communicate with and control the device.
      * @param connectionString Describes the connection info of the device to connect to.
      * @param parent The parent component/device to which the device attaches.
@@ -112,7 +118,8 @@ DECLARE_OPENDAQ_INTERFACE(IModule, IBaseObject)
 
     /*!
      * @brief Creates and returns a streaming object using the specified connection string and config object.
-     * @param connectionString Typically a connection string usually has a well known prefix, such as `daq.lt//`.
+     * Connects without login parameters and transport option. Use `createStreaming2` for streaming types that need them.
+     * @param connectionString The connection string. It usually has a well-known prefix, such as `daq.lt://`.
      * @param config A config object that contains parameters used to configure a streaming connection.
      * In case of a null value, implementation should use default configuration.
      * @param[out] streaming The created streaming object.
@@ -151,6 +158,37 @@ DECLARE_OPENDAQ_INTERFACE(IModule, IBaseObject)
      * Always return True if no license is required by the module.
      */
     virtual ErrCode INTERFACE_FUNC licenseLoaded(Bool* loaded) = 0;
+
+    /*!
+     * @brief Gets the form of a connection string that identifies the connection in credential requests.
+     * @param connectionString The connection string to canonicalize.
+     * @param[out] canonicalConnectionString The canonical connection string.
+     *
+     * It has no prefix, and every parameter (port, path, etc.) is written out, also when left at its default.
+     * A module that doesn't implement this returns the connection string unchanged.
+     */
+    virtual ErrCode INTERFACE_FUNC getCanonicalConnectionString(IString* connectionString, IString** canonicalConnectionString) = 0;
+
+    /*!
+     * @brief Creates a device object that connects to the device the connection parameters describe.
+     * @param[out] device The created device
+     * @param parent The parent component of the device
+     * @param params The connection parameters
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the parameters don't fit a device type of the module.
+     * @retval OPENDAQ_ERR_AUTHENTICATION_FAILED when the endpoint rejects the login parameters.
+     *
+     * The device is not added as a sub-device of the parent, only returned.
+     */
+    virtual ErrCode INTERFACE_FUNC createDevice2(IDevice** device, IComponent* parent, IConnectionParams* params) = 0;
+
+    /*!
+     * @brief Creates a streaming object that connects to the streaming the connection parameters describe.
+     * @param[out] streaming The created streaming
+     * @param params The connection parameters
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the parameters don't fit a streaming type of the module.
+     * @retval OPENDAQ_ERR_AUTHENTICATION_FAILED when the endpoint rejects the login parameters.
+     */
+    virtual ErrCode INTERFACE_FUNC createStreaming2(IStreaming** streaming, IConnectionParams* params) = 0;
 };
 /*!@}*/
 

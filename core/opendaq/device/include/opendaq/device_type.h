@@ -33,6 +33,32 @@ BEGIN_NAMESPACE_OPENDAQ
  */
 
 /*!
+ * @brief The kind of device a Device type creates.
+ *
+ * Unspecified is the default, for backwards compatibility, and can't be set via the Device type builder.
+ * Unspecified devices can be used as any other kind.
+ *
+ * Adapter devices are connected and controlled by their module.
+ * They are typically hardware or remote devices that don't run openDAQ.
+ * Their module may use a streaming internally.
+ *
+ * Mirrored devices mirror a remote openDAQ device, which runs an openDAQ server on its side.
+ *
+ * Root devices abstract the local system as the top-level device of an instance.
+ * They can only be set via `setRootDevice`.
+ *
+ * Only Root and Unspecified devices can be set as root.
+ * Only Mirrored and Unspecified devices can have streamings attached.
+ */
+enum class DeviceKind : EnumType
+{
+    Unspecified = 0,
+    Adapter,
+    Mirrored,
+    Root
+};
+
+/*!
  * @brief Provides information on what device type can be created by a given module. Can be used
  * to obtain the default configuration used when either adding/creating a new device.
  */
@@ -45,6 +71,12 @@ DECLARE_OPENDAQ_INTERFACE(IDeviceType, IComponentType)
      * The prefix is always found at the start of the connection string, before the "://" delimiter.
      */
     virtual ErrCode INTERFACE_FUNC getConnectionStringPrefix(IString** prefix) = 0;
+
+    /*!
+     * @brief Gets the kind of device created by this type.
+     * @param[out] kind The device kind
+     */
+    virtual ErrCode INTERFACE_FUNC getDeviceKind(DeviceKind* kind) = 0;
 };
 /*!@}*/
 
@@ -59,8 +91,11 @@ DECLARE_OPENDAQ_INTERFACE(IDeviceType, IComponentType)
  * @param id The unique type ID of the device.
  * @param name The name of the device type.
  * @param description A short description of the device type.
- * @param defaultConfig The property object, to be cloned and returned, each time user creates default
- * configuration object. This way each instance of the device has its own configuration object.
+ * @param defaultConfig The default config. `createDefaultConfig` returns a clone of it.
+ * @param prefix The prefix of the connection string used when adding the device (the part before the
+ * "://" delimiter in the connection string).
+ *
+ * The created device type supports no authentication methods.
  */
 OPENDAQ_DECLARE_CLASS_FACTORY(
     LIBRARY_FACTORY, DeviceType,

@@ -199,7 +199,7 @@ public:
                                                                OnSignalAvailableCallback signalAvailableHandler)
     {
         auto clientHandler = std::make_shared<NativeStreamingClientHandler>(
-            client.clientContext, ClientAttributesBase::createTransportLayerConfig(), ClientAttributesBase::createAuthenticationConfig());
+            client.clientContext, ClientAttributesBase::createTransportLayerConfig(), ClientAttributesBase::createCredentials());
 
         clientHandler->setStreamingHandlers(signalAvailableHandler,
                                             client.signalUnavailableHandler,
@@ -283,7 +283,7 @@ TEST_P(StreamingProtocolTest, ClientConnectFailed)
     for (auto& client : clients)
     {
         client.clientHandler = createClient(client, client.signalAvailableHandler);
-        ASSERT_FALSE(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
+        ASSERT_THROW(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT), NotFoundException);
     }
 }
 
@@ -294,7 +294,7 @@ TEST_P(StreamingProtocolTest, ConnectDisconnectNoSignals)
     for (auto& client : clients)
     {
         client.clientHandler = createClient(client, client.signalAvailableHandler);
-        ASSERT_TRUE(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
+        ASSERT_NO_THROW(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
         client.clientHandler->sendStreamingRequest();
         ASSERT_EQ(client.streamingInitFuture.wait_for(timeout), std::future_status::ready);
     }
@@ -341,7 +341,7 @@ TEST_P(StreamingProtocolTest, StreamingClientConnectDisconnectCallbacks)
 
     auto& client = clients[0];
     client.clientHandler = createClient(client, client.signalAvailableHandler);
-    ASSERT_TRUE(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
+    ASSERT_NO_THROW(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
     client.clientHandler->sendStreamingRequest();
     ASSERT_EQ(client.streamingInitFuture.wait_for(timeout), std::future_status::ready);
 
@@ -353,6 +353,73 @@ TEST_P(StreamingProtocolTest, StreamingClientConnectDisconnectCallbacks)
     ASSERT_TRUE(clientDisconnectedFuture.get());
 }
 
+// The handlers take device locks, and a thread that holds a device lock registers and removes signals
+TEST_P(StreamingProtocolTest, ClientCallbacksCalledWithoutServerLock)
+{
+    // Starts a call that takes the server handler's lock on another thread and reports whether it returned in time
+    std::vector<std::thread> lockingThreads;
+    auto serverLockIsFree = [this, &lockingThreads]()
+    {
+        auto done = std::make_shared<std::promise<void>>();
+        auto doneFuture = done->get_future();
+        lockingThreads.emplace_back(
+            [handler = serverHandler, done]()
+            {
+                handler->removeComponentSignals("notRegistered");
+                done->set_value();
+            });
+        return doneFuture.wait_for(std::chrono::seconds(2)) == std::future_status::ready;
+    };
+
+    std::promise<bool> connectedPromise;
+    auto connectedFuture = connectedPromise.get_future();
+    auto clientConnectedHandler =
+        [&](const std::string&, const std::string&, bool, ClientType, const std::string&)
+    {
+        connectedPromise.set_value(serverLockIsFree());
+    };
+    std::promise<bool> disconnectedPromise;
+    auto disconnectedFuture = disconnectedPromise.get_future();
+    auto clientDisconnectedHandler =
+        [&](const std::string&)
+    {
+        disconnectedPromise.set_value(serverLockIsFree());
+    };
+
+    startIoOperations();
+    serverHandler = std::make_shared<NativeStreamingServerHandler>(
+        serverContext,
+        ioContextPtrServer,
+        List<ISignal>(),
+        signalSubscribedHandler,
+        signalUnsubscribedHandler,
+        setUpConfigProtocolServerCb,
+        clientConnectedHandler,
+        clientDisconnectedHandler
+    );
+    serverHandler->startServer(NATIVE_STREAMING_SERVER_PORT);
+
+    auto& client = clients[0];
+    client.clientHandler = createClient(client, client.signalAvailableHandler);
+    ASSERT_NO_THROW(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
+    client.clientHandler->sendStreamingRequest();
+
+    const auto handlerTimeout = std::chrono::seconds(5);
+    const bool connectedCalled = connectedFuture.wait_for(handlerTimeout) == std::future_status::ready;
+    client.clientHandler.reset(); // disconnect
+    const bool disconnectedCalled = connectedCalled && disconnectedFuture.wait_for(handlerTimeout) == std::future_status::ready;
+
+    // The handlers capture locals, so they have to be done before the test returns
+    stopServer();
+    for (auto& thread : lockingThreads)
+        thread.join();
+
+    ASSERT_TRUE(connectedCalled);
+    ASSERT_TRUE(connectedFuture.get());
+    ASSERT_TRUE(disconnectedCalled);
+    ASSERT_TRUE(disconnectedFuture.get());
+}
+
 TEST_P(StreamingProtocolTest, Reconnection)
 {
     startServer(List<ISignal>());
@@ -360,7 +427,7 @@ TEST_P(StreamingProtocolTest, Reconnection)
     for (auto& client : clients)
     {
         client.clientHandler = createClient(client, client.signalAvailableHandler);
-        ASSERT_TRUE(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
+        ASSERT_NO_THROW(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
 
         client.clientHandler->sendStreamingRequest();
         ASSERT_EQ(client.streamingInitFuture.wait_for(timeout), std::future_status::ready);
@@ -396,7 +463,7 @@ TEST_P(StreamingProtocolTest, ConnectDisconnectWithSignalDomainUnassigned)
     for (auto& client : clients)
     {
         client.clientHandler = createClient(client, client.signalWithDomainAvailableHandler);
-        ASSERT_TRUE(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
+        ASSERT_NO_THROW(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
         client.clientHandler->sendStreamingRequest();
         ASSERT_EQ(client.streamingInitFuture.wait_for(timeout), std::future_status::ready);
 
@@ -426,7 +493,7 @@ TEST_P(StreamingProtocolTest, ConnectDisconnectWithSignalDomainAssigned)
     for (auto& client : clients)
     {
         client.clientHandler = createClient(client, client.signalWithDomainAvailableHandler);
-        ASSERT_TRUE(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
+        ASSERT_NO_THROW(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
         client.clientHandler->sendStreamingRequest();
         ASSERT_EQ(client.streamingInitFuture.wait_for(timeout), std::future_status::ready);
 
@@ -448,7 +515,7 @@ TEST_P(StreamingProtocolTest, AddSignal)
     for (auto& client : clients)
     {
         client.clientHandler = createClient(client, client.signalAvailableHandler);
-        ASSERT_TRUE(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
+        ASSERT_NO_THROW(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
         client.clientHandler->sendStreamingRequest();
         ASSERT_EQ(client.streamingInitFuture.wait_for(timeout), std::future_status::ready);
     }
@@ -481,7 +548,7 @@ TEST_P(StreamingProtocolTest, RemoveSignal)
     for (auto& client : clients)
     {
         client.clientHandler = createClient(client, client.signalAvailableHandler);
-        ASSERT_TRUE(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
+        ASSERT_NO_THROW(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
         client.clientHandler->sendStreamingRequest();
         ASSERT_EQ(client.streamingInitFuture.wait_for(timeout), std::future_status::ready);
 
@@ -512,7 +579,7 @@ TEST_P(StreamingProtocolTest, RemoveSignalOfParent)
     for (auto& client : clients)
     {
         client.clientHandler = createClient(client, client.signalAvailableHandler);
-        ASSERT_TRUE(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
+        ASSERT_NO_THROW(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
         client.clientHandler->sendStreamingRequest();
         ASSERT_EQ(client.streamingInitFuture.wait_for(timeout), std::future_status::ready);
 
@@ -544,7 +611,7 @@ TEST_P(StreamingProtocolTest, SignalSubscribeUnsubscribe)
     for (auto& client : clients)
     {
         client.clientHandler = createClient(client, client.signalAvailableHandler);
-        ASSERT_TRUE(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
+        ASSERT_NO_THROW(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
         client.clientHandler->sendStreamingRequest();
         ASSERT_EQ(client.streamingInitFuture.wait_for(timeout), std::future_status::ready);
 
@@ -580,7 +647,7 @@ TEST_P(StreamingProtocolTest, RemoveSubscribedSignal)
     for (auto& client : clients)
     {
         client.clientHandler = createClient(client, client.signalAvailableHandler);
-        ASSERT_TRUE(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
+        ASSERT_NO_THROW(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
         client.clientHandler->sendStreamingRequest();
         ASSERT_EQ(client.streamingInitFuture.wait_for(timeout), std::future_status::ready);
 
@@ -613,7 +680,7 @@ TEST_P(StreamingProtocolTest, InitialEventPacketOnSubscribe)
     for (auto& client : clients)
     {
         client.clientHandler = createClient(client, client.signalAvailableHandler);
-        ASSERT_TRUE(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
+        ASSERT_NO_THROW(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
         client.clientHandler->sendStreamingRequest();
         ASSERT_EQ(client.streamingInitFuture.wait_for(timeout), std::future_status::ready);
 
@@ -657,7 +724,7 @@ TEST_P(StreamingProtocolTest, InitialEventPacketPostSubscribe)
     for (auto& client : clients)
     {
         client.clientHandler = createClient(client, client.signalAvailableHandler);
-        ASSERT_TRUE(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
+        ASSERT_NO_THROW(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
         client.clientHandler->sendStreamingRequest();
         ASSERT_EQ(client.streamingInitFuture.wait_for(timeout), std::future_status::ready);
 
@@ -691,7 +758,7 @@ TEST_P(StreamingProtocolTest, SendEventPacket)
     for (auto& client : clients)
     {
         client.clientHandler = createClient(client, client.signalAvailableHandler);
-        ASSERT_TRUE(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
+        ASSERT_NO_THROW(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
         client.clientHandler->sendStreamingRequest();
         ASSERT_EQ(client.streamingInitFuture.wait_for(timeout), std::future_status::ready);
 
@@ -741,7 +808,7 @@ TEST_P(StreamingProtocolTest, SendPacketsNoSubscribers)
     for (auto& client : clients)
     {
         client.clientHandler = createClient(client, client.signalAvailableHandler);
-        ASSERT_TRUE(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
+        ASSERT_NO_THROW(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
         client.clientHandler->sendStreamingRequest();
         ASSERT_EQ(client.streamingInitFuture.wait_for(timeout), std::future_status::ready);
     }
@@ -768,7 +835,7 @@ TEST_P(StreamingProtocolTest, SendDataPacket)
     for (auto& client : clients)
     {
         client.clientHandler = createClient(client, client.signalAvailableHandler);
-        ASSERT_TRUE(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
+        ASSERT_NO_THROW(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
         client.clientHandler->sendStreamingRequest();
         ASSERT_EQ(client.streamingInitFuture.wait_for(timeout), std::future_status::ready);
 
@@ -826,7 +893,7 @@ TEST_P(StreamingProtocolTest, SendMultipleDataPackets)
     for (auto& client : clients)
     {
         client.clientHandler = createClient(client, client.signalAvailableHandler);
-        ASSERT_TRUE(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
+        ASSERT_NO_THROW(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
         client.clientHandler->sendStreamingRequest();
         ASSERT_EQ(client.streamingInitFuture.wait_for(timeout), std::future_status::ready);
 
@@ -910,7 +977,7 @@ TEST_P(StreamingProtocolTest, ReplaceHandlerWhileItRuns)
 
     auto& client = clients.front();
     client.clientHandler = createClient(client, client.signalAvailableHandler);
-    ASSERT_TRUE(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
+    ASSERT_NO_THROW(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
     client.clientHandler->sendStreamingRequest();
     ASSERT_EQ(client.streamingInitFuture.wait_for(timeout), std::future_status::ready);
     ASSERT_EQ(client.signalAvailableFuture.wait_for(timeout), std::future_status::ready);
@@ -969,7 +1036,7 @@ TEST_P(StreamingProtocolTest, AddNotPublicSignal)
     for (auto& client : clients)
     {
         client.clientHandler = createClient(client, client.signalAvailableHandler);
-        ASSERT_TRUE(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
+        ASSERT_NO_THROW(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
         client.clientHandler->sendStreamingRequest();
         ASSERT_EQ(client.streamingInitFuture.wait_for(timeout), std::future_status::ready);
     }
@@ -1000,7 +1067,7 @@ TEST_P(StreamingProtocolTest, AddNotPublicSignalInConstructor)
     for (auto& client : clients)
     {
         client.clientHandler = createClient(client, client.signalAvailableHandler);
-        ASSERT_TRUE(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
+        ASSERT_NO_THROW(client.clientHandler->connect(SERVER_ADDRESS, NATIVE_STREAMING_LISTENING_PORT));
         client.clientHandler->sendStreamingRequest();
         ASSERT_EQ(client.streamingInitFuture.wait_for(timeout), std::future_status::ready);
 
@@ -1013,10 +1080,10 @@ TEST_P(StreamingProtocolTest, AddNotPublicSignalInConstructor)
 TEST(StreamingProtocolClientTest, DestroyAfterUnansweredConnect)
 {
     auto clientHandler = std::make_shared<NativeStreamingClientHandler>(
-        NullContext(), ClientAttributesBase::createTransportLayerConfig(), ClientAttributesBase::createAuthenticationConfig());
+        NullContext(), ClientAttributesBase::createTransportLayerConfig(), ClientAttributesBase::createCredentials());
 
     // The address is not routed, so nothing answers the connection attempt.
-    ASSERT_FALSE(clientHandler->connect("10.255.255.1", "7420"));
+    ASSERT_THROW(clientHandler->connect("10.255.255.1", "7420"), NotFoundException);
 
     const auto start = std::chrono::steady_clock::now();
     clientHandler.reset();

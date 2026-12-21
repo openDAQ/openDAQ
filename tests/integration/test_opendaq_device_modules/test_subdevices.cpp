@@ -2,6 +2,7 @@
 #include <opendaq/network_interface.h>
 #include <opendaq/connected_client_info.h>
 #include <coreobjects/authentication_provider_factory.h>
+#include <coreobjects/user_factory.h>
 #include <opendaq/device_info_internal_ptr.h>
 #include "test_helpers/test_helpers.h"
 #include "test_helpers/device_modules.h"
@@ -181,6 +182,9 @@ public:
 
     void testSignalStreamingSources(const InstancePtr& client, const InstancePtr& gateway, bool minHops)
     {
+        auto subdeviceStreamingType = std::get<1>(GetParam());
+        auto gatewayStreamingType = std::get<2>(GetParam());
+
         auto clientSignals = client.getSignals(search::Recursive(search::Visible()));
         auto gatewaySignals = gateway.getSignals(search::Recursive(search::Visible()));
         ASSERT_EQ(clientSignals.getCount(), gatewaySignals.getCount());
@@ -191,28 +195,36 @@ public:
 
             if (minHops)
             {
-                ASSERT_EQ(clientSignal.getStreamingSources().getCount(), 4u) << clientSignal.getGlobalId();
-                ASSERT_EQ(gatewaySignal.getStreamingSources().getCount(), 2u) << gatewaySignal.getGlobalId();
+                ASSERT_EQ(clientSignal.getStreamingSources().getCount(), 2u) << clientSignal.getGlobalId();
+                ASSERT_EQ(gatewaySignal.getStreamingSources().getCount(), 1u) << gatewaySignal.getGlobalId();
                 ASSERT_TRUE(clientSignal.getActiveStreamingSource().assigned());
-                ASSERT_TRUE(clientSignal.getActiveStreamingSource() == gatewaySignal.getStreamingSources()[0] ||
-                            clientSignal.getActiveStreamingSource() == gatewaySignal.getStreamingSources()[1])
-                    << "client sig " << clientSignal.getGlobalId() << " streaming source " << clientSignal.getActiveStreamingSource();
+                if (gatewayStreamingType == subdeviceStreamingType)
+                {
+                    ASSERT_TRUE(clientSignal.getActiveStreamingSource() == gatewaySignal.getStreamingSources()[0])
+                        << "client sig " << clientSignal.getGlobalId() << " streaming source " << clientSignal.getActiveStreamingSource()
+                        << "gateway sig " << gatewaySignal.getGlobalId() << " streaming source " << gatewaySignal.getActiveStreamingSource();
+                }
             }
             else
             {
-                ASSERT_EQ(clientSignal.getStreamingSources().getCount(), 2u) << clientSignal.getGlobalId();
-                ASSERT_EQ(gatewaySignal.getStreamingSources().getCount(), 2u) << gatewaySignal.getGlobalId();
+                ASSERT_EQ(clientSignal.getStreamingSources().getCount(), 1u) << clientSignal.getGlobalId();
+                ASSERT_EQ(gatewaySignal.getStreamingSources().getCount(), 1u) << gatewaySignal.getGlobalId();
                 ASSERT_TRUE(clientSignal.getActiveStreamingSource().assigned());
-                ASSERT_NE(clientSignal.getActiveStreamingSource(), gatewaySignal.getStreamingSources()[0])
-                    << "client sig " << clientSignal.getGlobalId() << " streaming source " << clientSignal.getActiveStreamingSource();
-                ASSERT_NE(clientSignal.getActiveStreamingSource(), gatewaySignal.getStreamingSources()[1])
-                    << "client sig " << clientSignal.getGlobalId() << " streaming source " << clientSignal.getActiveStreamingSource();
+                if (gatewayStreamingType == subdeviceStreamingType)
+                {
+                    ASSERT_NE(clientSignal.getActiveStreamingSource(), gatewaySignal.getStreamingSources()[0])
+                        << "client sig " << clientSignal.getGlobalId() << " streaming source " << clientSignal.getActiveStreamingSource()
+                        << "gateway sig " << gatewaySignal.getGlobalId() << " streaming source " << gatewaySignal.getActiveStreamingSource();
+                }
             }
         }
     }
 
     void testInputPortStreamingSources(const InstancePtr& client, const InstancePtr& gateway, bool minHops)
     {
+        auto subdeviceStreamingType = std::get<1>(GetParam());
+        auto gatewayStreamingType = std::get<2>(GetParam());
+
         auto clientInputPorts = client.getItems(search::Recursive(search::InterfaceId(IInputPort::Id)));
         auto gatewayInputPorts = gateway.getItems(search::Recursive(search::InterfaceId(IInputPort::Id)));
         ASSERT_GT(clientInputPorts.getCount(), 0u);
@@ -224,21 +236,37 @@ public:
 
             if (minHops)
             {
-                ASSERT_EQ(clientInputPort.getStreamingSources().getCount(), 2u) << clientInputPort.getGlobalId();
-                ASSERT_EQ(gatewayInputPort.getStreamingSources().getCount(), 1u) << gatewayInputPort.getGlobalId();
-                ASSERT_TRUE(clientInputPort.getActiveStreamingSource().assigned());
-                ASSERT_TRUE(clientInputPort.getActiveStreamingSource() == gatewayInputPort.getStreamingSources()[0])
-                    << "client input port " << clientInputPort.getGlobalId() << " streaming source "
-                    << clientInputPort.getActiveStreamingSource();
+                ASSERT_EQ(clientInputPort.getStreamingSources().getCount(), (gatewayStreamingType == StreamingProtocolType::NativeStreaming) ? 2u : 0u)
+                    << clientInputPort.getGlobalId();
+                ASSERT_EQ(gatewayInputPort.getStreamingSources().getCount(), (subdeviceStreamingType == StreamingProtocolType::NativeStreaming) ? 1u : 0u)
+                    << gatewayInputPort.getGlobalId();
+                if (gatewayStreamingType == StreamingProtocolType::NativeStreaming)
+                {
+                    ASSERT_TRUE(clientInputPort.getActiveStreamingSource().assigned());
+                    if (subdeviceStreamingType == StreamingProtocolType::NativeStreaming)
+                    {
+                        ASSERT_TRUE(clientInputPort.getActiveStreamingSource() == gatewayInputPort.getStreamingSources()[0])
+                            << "client input port " << clientInputPort.getGlobalId() << " streaming source "
+                            << clientInputPort.getActiveStreamingSource();
+                    }
+                }
             }
             else
             {
-                ASSERT_EQ(clientInputPort.getStreamingSources().getCount(), 1u) << clientInputPort.getGlobalId();
-                ASSERT_EQ(gatewayInputPort.getStreamingSources().getCount(), 1u) << gatewayInputPort.getGlobalId();
-                ASSERT_TRUE(clientInputPort.getActiveStreamingSource().assigned());
-                ASSERT_NE(clientInputPort.getActiveStreamingSource(), gatewayInputPort.getStreamingSources()[0])
-                    << "client input port " << clientInputPort.getGlobalId() << " streaming source "
-                    << clientInputPort.getActiveStreamingSource();
+                ASSERT_EQ(clientInputPort.getStreamingSources().getCount(), (gatewayStreamingType == StreamingProtocolType::NativeStreaming) ? 1u : 0u)
+                    << clientInputPort.getGlobalId();
+                ASSERT_EQ(gatewayInputPort.getStreamingSources().getCount(), (subdeviceStreamingType == StreamingProtocolType::NativeStreaming) ? 1u : 0u)
+                    << gatewayInputPort.getGlobalId();
+                if (gatewayStreamingType == StreamingProtocolType::NativeStreaming)
+                {
+                    ASSERT_TRUE(clientInputPort.getActiveStreamingSource().assigned());
+                    if (subdeviceStreamingType == StreamingProtocolType::NativeStreaming)
+                    {
+                        ASSERT_NE(clientInputPort.getActiveStreamingSource(), gatewayInputPort.getStreamingSources()[0])
+                            << "client input port " << clientInputPort.getGlobalId() << " streaming source "
+                            << clientInputPort.getActiveStreamingSource();
+                    }
+                }
             }
         }
     }
@@ -249,7 +277,7 @@ public:
         {
             const auto mirrored = port.template asPtrOrNull<IMirroredInputPortConfig>();
             if (!mirrored.assigned() || mirrored.getStreamingSources().getCount() != sourceCount ||
-                !mirrored.getActiveStreamingSource().assigned())
+                (!mirrored.getActiveStreamingSource().assigned() && sourceCount > 0))
                 return false;
         }
         return true;
@@ -298,7 +326,7 @@ public:
         return instance;
     }
 
-    InstancePtr CreateGatewayInstance()
+    InstancePtr CreateGatewayInstance(bool withStreamingServers = true)
     {
         auto logger = Logger();
         auto scheduler = Scheduler(logger);
@@ -322,9 +350,11 @@ public:
 
         ConnectLeafDeviceToGateway(instance, 1u);
 
-        addLtServer(instance, WEBSOCKET_STREAMING_PORT, WEBSOCKET_CONTROL_PORT);
-
-        addNativeServer(instance, NATIVE_PORT);
+        if (withStreamingServers)
+            addLtServer(instance, WEBSOCKET_STREAMING_PORT, WEBSOCKET_CONTROL_PORT);
+        // The client connects to a native gateway through its native server
+        if (withStreamingServers || std::get<0>(GetParam()) == StructureProtocolType::Native)
+            addNativeServer(instance, NATIVE_PORT);
         if (std::get<0>(GetParam()) == StructureProtocolType::OpcUa)
             addOpcuaServer(instance, OPCUA_PORT);
 
@@ -336,11 +366,12 @@ public:
         auto subdeviceStreamingType = std::get<1>(GetParam());
 
         auto streamingProtocolIds = (subdeviceStreamingType == StreamingProtocolType::NativeStreaming)
-                                        ? List<IString>("OpenDAQNativeStreaming", "OpenDAQLTStreaming")
-                                        : List<IString>("OpenDAQLTStreaming", "OpenDAQNativeStreaming");
+                                        ? List<IString>("OpenDAQNativeStreaming"/*, "OpenDAQLTStreaming"*/)  // the second has no effect
+                                        : List<IString>("OpenDAQLTStreaming"/*, "OpenDAQNativeStreaming"*/); // the second has no effect
         const auto config = createDeviceConfig(gatewayInstance, streamingProtocolIds, MIN_CONNECTIONS);
         const auto leafDevice = gatewayInstance.addDevice(createStructureDeviceConnectionString(leafDeviceIndex), config);
-        ASSERT_TRUE(waitForStreamingSources(leafDevice, 2, 1)) << "leaf device " << leafDeviceIndex;
+        ASSERT_TRUE(waitForStreamingSources(leafDevice, 1, (subdeviceStreamingType == StreamingProtocolType::NativeStreaming) ? 1 : 0))
+            << "leaf device " << leafDeviceIndex;
     }
 
     InstancePtr addSecondLeafDevice(const InstancePtr& gatewayInstance, const InstancePtr& clientInstance, bool& success)
@@ -375,7 +406,7 @@ public:
         return secondLeafDevice;
     }
 
-    InstancePtr CreateClientInstance(uint16_t heuristicValue)
+    InstancePtr CreateClientInstance(uint16_t heuristicValue, bool expectStreaming = true)
     {
         auto logger = Logger();
         auto scheduler = Scheduler(logger);
@@ -392,12 +423,22 @@ public:
         auto gatewayStreamingType = std::get<2>(GetParam());
 
         auto streamingProtocolIds = (gatewayStreamingType == StreamingProtocolType::NativeStreaming)
-                                        ? List<IString>("OpenDAQNativeStreaming", "OpenDAQLTStreaming")
-                                        : List<IString>("OpenDAQLTStreaming", "OpenDAQNativeStreaming");
+                                        ? List<IString>("OpenDAQNativeStreaming"/*, "OpenDAQLTStreaming"*/)  // the second has no effect
+                                        : List<IString>("OpenDAQLTStreaming"/*, "OpenDAQNativeStreaming"*/); // the second has no effect
         auto config = createDeviceConfig(instance, streamingProtocolIds, heuristicValue);
         auto gatewayDevice = instance.addDevice(createStructureDeviceConnectionString(0), config);
         const bool minHops = heuristicValue == MIN_HOPS;
-        EXPECT_TRUE(waitForStreamingSources(gatewayDevice, minHops ? 4 : 2, minHops ? 2 : 1)) << "gateway device";
+        size_t expectedInputPortStreamingCnt = 0;
+        if (gatewayStreamingType == StreamingProtocolType::NativeStreaming) // only native supports client-to-device streaming
+        {
+            if (minHops)
+                expectedInputPortStreamingCnt = 2;
+            else
+                expectedInputPortStreamingCnt = 1;
+        }
+
+        if (expectStreaming)
+            EXPECT_TRUE(waitForStreamingSources(gatewayDevice, minHops ? 2 : 1, expectedInputPortStreamingCnt)) << "gateway device";
         return instance;
     }
 };
@@ -414,7 +455,8 @@ TEST_P(SubDevicesTest, RootStreamingToClient)
     InstancePtr secondLeafDevice = addSecondLeafDevice(gateway, client, success);
     ASSERT_TRUE(success);
 
-    ASSERT_TRUE(waitForStreamingSources(client, 2, 1));
+    auto gatewayStreamingType = std::get<2>(GetParam());
+    ASSERT_TRUE(waitForStreamingSources(client, 1, (gatewayStreamingType == StreamingProtocolType::NativeStreaming) ? 1 : 0));
     testSignalStreamingSources(client, gateway, false);
     testInputPortStreamingSources(client, gateway, false);
 
@@ -567,3 +609,222 @@ INSTANTIATE_TEST_SUITE_P(SubDevicesReconnectionTestGroup,
                          testing::Values(std::make_tuple(StructureProtocolType::Native,
                                                          StreamingProtocolType::NativeStreaming,
                                                          StreamingProtocolType::NativeStreaming)));
+
+// The client adds a gateway over OPC UA, by default with the MinHops topology. The leaf device behind it advertises LT streaming.
+// The leaf allows anonymous users only for LT streaming.
+class SubDevicesStreamingTypeTest : public SubDevicesTest
+{
+public:
+    const std::string LEAF_USERNAME = "user";
+    const std::string LEAF_PASSWORD = "pass";
+
+    InstancePtr leaf;
+    InstancePtr gateway;
+    InstancePtr client;
+    MirroredDeviceConfigPtr gatewayDevice;
+    MirroredDeviceConfigPtr leafDevice;
+    MirroredSignalConfigPtr leafSignal;
+
+    StringPtr opcuaConnectionString(uint16_t port)
+    {
+        return fmt::format("daq.opcua://{}:{}/", ADDRESS, port);
+    }
+
+    // With `nativeStreaming`, the leaf also advertises native streaming.
+    void createLeaf(bool nativeStreaming)
+    {
+        const auto users = List<IUser>(User(LEAF_USERNAME, LEAF_PASSWORD));
+        leaf = test_helpers::instanceBuilder()
+                   .setModulePath("[[none]]")
+                   .setDefaultRootDeviceLocalId("leaf")
+                   .setAuthenticationProvider(StaticAuthenticationProvider(false, users))
+                   .build();
+        addRefDeviceModule(leaf);
+        leaf.addDevice("daqref://device0");
+
+        addLtServerModule(leaf);
+        addLtServer(leaf, WEBSOCKET_STREAMING_PORT + 1, WEBSOCKET_CONTROL_PORT + 1);
+
+        if (nativeStreaming)
+        {
+            addNativeServerModule(leaf);
+            addNativeServer(leaf, NATIVE_PORT + 1);
+        }
+
+        addOpcuaServerModule(leaf);
+        addOpcuaServer(leaf, OPCUA_PORT + 1);
+    }
+
+    // With `nativeStreaming`, the gateway advertises native streaming, and no streaming otherwise.
+    void createGateway(bool nativeStreaming)
+    {
+        gateway = test_helpers::createInstance("[[none]]", "gateway");
+        addOpcuaClientModule(gateway);
+        addLtClientModule(gateway);
+        addNativeClientModule(gateway);
+
+        const auto leafConnectionString = opcuaConnectionString(OPCUA_PORT + 1);
+        const auto config = test_helpers::createAddDeviceConfig(gateway, leafConnectionString, true);
+        test_helpers::setDeviceCredentials(config, "OpenDAQOPCUAConfiguration", LEAF_USERNAME, LEAF_PASSWORD, true);
+        gateway.addDevice(leafConnectionString, config);
+
+        if (nativeStreaming)
+        {
+            addNativeServerModule(gateway);
+            addNativeServer(gateway, NATIVE_PORT);
+        }
+
+        addOpcuaServerModule(gateway);
+        addOpcuaServer(gateway, OPCUA_PORT);
+    }
+
+    void addGateway(const StringPtr& streamingType, StreamingTopology topology = StreamingTopology::MinHops, bool nestedFallback = true)
+    {
+        client = test_helpers::createInstance("[[none]]", "client");
+        addOpcuaClientModule(client);
+        addLtClientModule(client);
+        addNativeClientModule(client);
+
+        const auto connectionString = opcuaConnectionString(OPCUA_PORT);
+        const auto config = client.createAddDeviceConfig(DeviceInfo(connectionString));
+        config.getStreamingOptions().setStreamingType(streamingType);
+        config.getStreamingOptions().setStreamingTopology(topology);
+        config.getStreamingOptions().setNestedStreamingFallback(nestedFallback);
+        gatewayDevice = client.addDevice("", config);
+        leafDevice = gatewayDevice.getDevices()[0];
+
+        leafSignal = leafDevice.getSignalsRecursive()[0];
+        ASSERT_TRUE(test_helpers::waitFor([&] { return leafSignal.getActiveStreamingSource().assigned(); }, std::chrono::seconds(10)));
+    }
+
+    static void assertProtocol(const StreamingPtr& streaming, const std::string& prefix)
+    {
+        ASSERT_EQ(streaming.getConnectionString().toStdString().rfind(prefix + "://", 0), 0u) << streaming.getConnectionString();
+    }
+};
+
+TEST_F(SubDevicesStreamingTypeTest, NestedDeviceFallsBackToAnotherType)
+{
+    SKIP_TEST_MAC_CI;
+    createLeaf(false);
+    createGateway(true);
+    addGateway("OpenDAQNativeStreaming");
+
+    const auto gatewaySources = gatewayDevice.getStreamingSources();
+    ASSERT_EQ(gatewaySources.getCount(), 1u);
+    assertProtocol(gatewaySources[0], "daq.ns");
+
+    const auto leafSources = leafDevice.getStreamingSources();
+    ASSERT_EQ(leafSources.getCount(), 1u);
+    assertProtocol(leafSources[0], "daq.lt");
+}
+
+TEST_F(SubDevicesStreamingTypeTest, NestedDeviceWithoutFallbackStreamsThroughGateway)
+{
+    SKIP_TEST_MAC_CI;
+    createLeaf(false);
+    createGateway(true);
+    addGateway("OpenDAQNativeStreaming", StreamingTopology::MinHops, false);
+
+    const auto gatewaySources = gatewayDevice.getStreamingSources();
+    ASSERT_EQ(gatewaySources.getCount(), 1u);
+    ASSERT_EQ(leafDevice.getStreamingSources().getCount(), 0u);
+    ASSERT_EQ(leafSignal.getActiveStreamingSource(), gatewaySources[0].getConnectionString());
+}
+
+TEST_F(SubDevicesStreamingTypeTest, AutoChoosesTheTypeOfEachDevice)
+{
+    SKIP_TEST_MAC_CI;
+    createLeaf(false);
+    createGateway(true);
+    addGateway("Auto");
+
+    const auto gatewaySources = gatewayDevice.getStreamingSources();
+    ASSERT_EQ(gatewaySources.getCount(), 1u);
+    assertProtocol(gatewaySources[0], "daq.ns");
+
+    const auto leafSources = leafDevice.getStreamingSources();
+    ASSERT_EQ(leafSources.getCount(), 1u);
+    assertProtocol(leafSources[0], "daq.lt");
+    ASSERT_EQ(leafSignal.getActiveStreamingSource(), leafSources[0].getConnectionString());
+}
+
+TEST_F(SubDevicesStreamingTypeTest, AutoTriesTheNextTypeBelowGatewayWithoutStreaming)
+{
+    SKIP_TEST_MAC_CI;
+    createLeaf(true);
+    createGateway(false);
+    addGateway("Auto");
+
+    ASSERT_EQ(gatewayDevice.getStreamingSources().getCount(), 0u);
+
+    const auto leafSources = leafDevice.getStreamingSources();
+    ASSERT_EQ(leafSources.getCount(), 1u);
+    assertProtocol(leafSources[0], "daq.lt");
+    ASSERT_EQ(leafSignal.getActiveStreamingSource(), leafSources[0].getConnectionString());
+}
+
+TEST_F(SubDevicesStreamingTypeTest, AutoFallsBackToNestedDevicesWithMinConnections)
+{
+    SKIP_TEST_MAC_CI;
+    createLeaf(true);
+    createGateway(false);
+    addGateway("Auto", StreamingTopology::MinConnections);
+
+    ASSERT_EQ(gatewayDevice.getStreamingSources().getCount(), 0u);
+
+    const auto leafSources = leafDevice.getStreamingSources();
+    ASSERT_EQ(leafSources.getCount(), 1u);
+    assertProtocol(leafSources[0], "daq.lt");
+    ASSERT_EQ(leafSignal.getActiveStreamingSource(), leafSources[0].getConnectionString());
+}
+
+class SubDevicesGatewayWithoutStreamingTest : public SubDevicesTest
+{
+};
+
+TEST_P(SubDevicesGatewayWithoutStreamingTest, MinConnectionsFallsBackOnlyForGatewayWithNoAdvertisedStreaming)
+{
+    SKIP_TEST_MAC_CI;
+    // A native gateway always advertises streaming, so its nested devices don't connect their own streaming
+    const bool nativeStructure = std::get<0>(GetParam()) == StructureProtocolType::Native;
+    auto firstLeafDevice = CreateLeafDeviceInstance(1u);
+    auto gateway = CreateGatewayInstance(false);
+    auto client = CreateClientInstance(MIN_CONNECTIONS, !nativeStructure);
+
+    bool success{false};
+    InstancePtr secondLeafDevice = addSecondLeafDevice(gateway, client, success);
+    ASSERT_TRUE(success);
+
+    const bool nativeStreaming = std::get<2>(GetParam()) == StreamingProtocolType::NativeStreaming;
+    if (!nativeStructure)
+        ASSERT_TRUE(waitForStreamingSources(client, 1, nativeStreaming ? 1 : 0));
+
+    const MirroredDeviceConfigPtr clientGateway = client.getDevices()[0];
+    ASSERT_EQ(clientGateway.getStreamingSources().getCount(), 0u);
+
+    const auto clientLeaves = clientGateway.getDevices();
+    ASSERT_EQ(clientLeaves.getCount(), nativeStructure ? 2u : 1u);
+    for (const MirroredDeviceConfigPtr& clientLeaf : clientLeaves)
+    {
+        if (nativeStructure)
+        {
+            ASSERT_EQ(clientLeaf.getStreamingSources().getCount(), 0u) << clientLeaf.getGlobalId();
+            continue;
+        }
+
+        ASSERT_EQ(clientLeaf.getStreamingSources().getCount(), 1u) << clientLeaf.getGlobalId();
+        const auto leafStreaming = clientLeaf.getStreamingSources()[0].getConnectionString();
+        for (const MirroredSignalConfigPtr& signal : clientLeaf.getSignals(search::Recursive(search::Visible())))
+            ASSERT_EQ(signal.getActiveStreamingSource(), leafStreaming) << signal.getGlobalId();
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(SubDevicesGatewayWithoutStreamingTestGroup,
+                         SubDevicesGatewayWithoutStreamingTest,
+                         testing::Values(std::make_tuple(StructureProtocolType::OpcUa,
+                                                         StreamingProtocolType::NativeStreaming,
+                                                         StreamingProtocolType::NativeStreaming),
+                                         std::make_tuple(StructureProtocolType::Native,
+                                                         StreamingProtocolType::WebsocketStreaming,
+                                                         StreamingProtocolType::WebsocketStreaming)));

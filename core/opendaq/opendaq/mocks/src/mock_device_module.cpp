@@ -8,6 +8,7 @@
 #include <opendaq/instance_factory.h>
 #include <opendaq/device_type_factory.h>
 #include <opendaq/module_info_factory.h>
+#include <opendaq/connection_params_ptr.h>
 #include <coreobjects/callable_info_factory.h>
 #include <coreobjects/argument_info_factory.h>
 
@@ -21,11 +22,12 @@ MockDeviceModuleImpl::MockDeviceModuleImpl(daq::ContextPtr ctx)
 ErrCode MockDeviceModuleImpl::getAvailableDevices(IList** availableDevices)
 {
     ListPtr<IDeviceInfo> availableDevicesPtr = List<IDeviceInfo>();
+    // TODO(#1361): Set the Root kind once the OpcUaModules tests stop adding daq.root://default_client as a sub-device.
     auto clientDeviceType = DeviceTypeBuilder()
-        .setConnectionStringPrefix("daq.root")
-        .setId("OpenDAQClient")
-        .setName("OpenDAQClient")
-        .build();
+                                .setConnectionStringPrefix("daq.root")
+                                .setId("OpenDAQClient")
+                                .setName("OpenDAQClient")
+                                .build();
 
     auto daqClientDeviceInfo = DeviceInfo("daq.root://default_client");
     daqClientDeviceInfo.setDeviceType(clientDeviceType);
@@ -59,12 +61,13 @@ ErrCode MockDeviceModuleImpl::getAvailableDeviceTypes(IDict** deviceTypes)
 
     mockConfig.addProperty(BoolProperty("IsStatic", false));
 
+    // TODO(#1361): Set the Root kind once the OpcUaModules tests stop adding daq.root://default_client as a sub-device.
     auto clientDeviceType = DeviceTypeBuilder()
-        .setConnectionStringPrefix("daq.root")
-        .setId("OpenDAQClient")
-        .setName("OpenDAQClient")
-        .setDefaultConfig(mockConfig)
-        .build();
+                                .setConnectionStringPrefix("daq.root")
+                                .setId("OpenDAQClient")
+                                .setName("OpenDAQClient")
+                                .setDefaultConfig(mockConfig)
+                                .build();
 
     auto types = Dict<IString, IDeviceType>();
     types.set("OpenDAQClient", clientDeviceType);
@@ -74,15 +77,22 @@ ErrCode MockDeviceModuleImpl::getAvailableDeviceTypes(IDict** deviceTypes)
     return OPENDAQ_SUCCESS;
 }
 
-ErrCode MockDeviceModuleImpl::createDevice(IDevice** device,
-                                           IString* connectionString,
-                                           IComponent* parent,
-                                           IPropertyObject* config)
+ErrCode MockDeviceModuleImpl::getCanonicalConnectionString(IString* connectionString, IString** canonicalConnectionString)
+{
+    OPENDAQ_PARAM_NOT_NULL(canonicalConnectionString);
+
+    *canonicalConnectionString = StringPtr(connectionString).addRefAndReturn();
+    return OPENDAQ_SUCCESS;
+}
+
+ErrCode MockDeviceModuleImpl::createDevice2(IDevice** device, IComponent* parent, IConnectionParams* params)
 {
     OPENDAQ_PARAM_NOT_NULL(device);
-    OPENDAQ_PARAM_NOT_NULL(connectionString);
+    OPENDAQ_PARAM_NOT_NULL(params);
 
-    StringPtr connStr = connectionString;
+    const auto paramsPtr = ConnectionParamsPtr::Borrow(params);
+    const StringPtr connStr = paramsPtr.getConnectionString();
+    const PropertyObjectPtr config = paramsPtr.getConfig();
     DevicePtr devicePtr;
     if (connStr == "daq.root://default_client")
     {
@@ -148,9 +158,20 @@ ErrCode MockDeviceModuleImpl::getModuleInfo(daq::IModuleInfo** info)
     return OPENDAQ_SUCCESS;
 }
 
-ErrCode MockDeviceModuleImpl::createStreaming(IStreaming** /*streaming*/,
-                                              IString* /*connectionString*/,
-                                              IPropertyObject* /*config*/)
+ErrCode MockDeviceModuleImpl::createStreaming(IStreaming** /*streaming*/, IString* /*connectionString*/, IPropertyObject* /*config*/)
+{
+    return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);
+}
+
+ErrCode MockDeviceModuleImpl::createDevice(IDevice** /*device*/,
+                                           IString* /*connectionString*/,
+                                           IComponent* /*parent*/,
+                                           IPropertyObject* /*config*/)
+{
+    return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);
+}
+
+ErrCode MockDeviceModuleImpl::createStreaming2(IStreaming** /*streaming*/, IConnectionParams* /*params*/)
 {
     return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTIMPLEMENTED);
 }

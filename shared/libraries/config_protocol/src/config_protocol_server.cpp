@@ -9,6 +9,7 @@
 #include <coretypes/cloneable.h>
 #include <config_protocol/config_server_access_control.h>
 #include <opendaq/custom_log.h>
+#include <opendaq/remote_operation_scope.h>
 #include <config_protocol/config_server_recorder.h>
 #include <config_protocol/config_mirrored_ext_sig_impl.h>
 #include <config_protocol/config_server_server.h>
@@ -180,6 +181,7 @@ void ConfigProtocolServer::buildRpcDispatchStructure()
     addHandler<DevicePtr>("SetOperationModeRecursive", &ConfigServerDevice::setOperationModeRecursive);
     addHandler<DevicePtr>("GetOperationMode", &ConfigServerDevice::getOperationMode);
     addHandler<DevicePtr>("GetDefaultAddDeviceConfig", &ConfigServerDevice::getDefaultAddDeviceConfig);
+    addHandler<DevicePtr>("CreateAddDeviceConfig", &ConfigServerDevice::createAddDeviceConfig);
 
     addHandler<SignalPtr>("GetLastValue", &ConfigServerSignal::getLastValue);
     addHandler<SignalPtr>("GetLastValueWithTimestamp", &ConfigServerSignal::getLastValueWithTimestamp);
@@ -398,6 +400,7 @@ BaseObjectPtr ConfigProtocolServer::callRpc(const StringPtr& name, const ParamsD
     if (it == rpcDispatch.end())
         throw ConfigProtocolException(fmt::format("Invalid function call: {}", name));
 
+    const RemoteOperationScope remoteOperationScope;
     // For every protocol version, as the events of an RPC are sent before its reply also to a client that gets them one by one
     RpcScopeTracker rpcScopeTracker(*this);
     return it->second(params);

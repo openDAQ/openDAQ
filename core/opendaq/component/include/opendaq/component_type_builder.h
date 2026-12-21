@@ -18,10 +18,13 @@
 #include <coreobjects/property_object.h>
 #include <opendaq/component_type.h>
 #include <opendaq/function_block_type.h>
+#include <opendaq/device_type.h>
 #include <opendaq/server_type.h>
 #include <coretypes/stringobject.h>
 
 BEGIN_NAMESPACE_OPENDAQ
+
+struct IAuthenticationMethod;
 
 /*!
  * @ingroup objects_utility
@@ -41,6 +44,12 @@ enum class ComponentTypeSort
 /*#
  * [interfaceLibrary(IPropertyObject, "coreobjects")]
  * [interfaceLibrary(IComponentType, "opendaq")]
+ * [interfaceLibrary(IAuthenticationMethod, "opendaq")]
+ * [interfaceSmartPtr(IAuthenticationMethod, AuthenticationMethodPtr, "<opendaq/authentication_method_ptr.h>")]
+ * [interfaceLibrary(IDeviceType, "opendaq")]
+ * [interfaceSmartPtr(IDeviceType, DeviceTypePtr, "<opendaq/device_type_ptr.h>")]
+ * [interfaceLibrary(ITransportOption, "opendaq")]
+ * [interfaceSmartPtr(ITransportOption, TransportOptionPtr, "<opendaq/transport_option_ptr.h>")]
  */
 
 /*!
@@ -48,7 +57,11 @@ enum class ComponentTypeSort
  * `build` method that builds the object.
  *
  * Depending on the set "Type" builder parameter, a different Component type is created - eg. Streaming type,
- * Device type, Function block type, or Server type
+ * Device type, Function block type, or Server type.
+ *
+ * Without authentication methods, the built type doesn't support authentication.
+ * A Streaming type with a linked device type uses the default config and the authentication methods of that device type.
+ * `setLinkedDeviceType` therefore can't be combined with `setDefaultConfig` or `addAuthenticationMethod`.
  */
 DECLARE_OPENDAQ_INTERFACE(IComponentTypeBuilder, IBaseObject)
 {
@@ -57,7 +70,7 @@ DECLARE_OPENDAQ_INTERFACE(IComponentTypeBuilder, IBaseObject)
      * @param[out] componentType The built Component type.
      *
      * Depending on the set "sort" builder parameter, a different Component type is created - eg. Streaming type,
-     * Device type, Function block type, or Server type
+     * Device type, Function block type, or Server type.
      */
     virtual ErrCode INTERFACE_FUNC build(IComponentType** componentType) = 0;
     
@@ -129,11 +142,11 @@ DECLARE_OPENDAQ_INTERFACE(IComponentTypeBuilder, IBaseObject)
 
     // [returnSelf]
     /*!
-     * @brief Sets the prefix found in connection strings used to establish a streaming connection of
-     * this type.
-     * @param[out] prefix The connection string prefix.
+     * @brief Sets the prefix of the connection strings that components of this type are connected with.
+     * @param prefix The connection string prefix.
      *
-     * The prefix is always found at the start of the connection string, before the "://" delimiter.
+     * The prefix is the part of the connection string before the "://" delimiter.
+     * Applies to the Device and Streaming sorts only; other sorts ignore it.
      */
     virtual ErrCode INTERFACE_FUNC setConnectionStringPrefix(IString* prefix) = 0;
 
@@ -151,8 +164,9 @@ DECLARE_OPENDAQ_INTERFACE(IComponentTypeBuilder, IBaseObject)
      * @brief Sets the default configuration object that will be cloned and passed to users
      * by the built Component type when requested.
      * @param defaultConfig The default configuration object.
+     * @retval OPENDAQ_ERR_INVALID_OPERATION when a device type is linked, as the default config is then taken from that device type.
      *
-     * Configuration objects are property object with user-defined key-value pairs.
+     * Configuration objects are property objects with user-defined key-value pairs.
      * For example: Port=1000, OutputRate=5000, ...
      */
     virtual ErrCode INTERFACE_FUNC setDefaultConfig(IPropertyObject* defaultConfig) = 0;
@@ -251,6 +265,78 @@ DECLARE_OPENDAQ_INTERFACE(IComponentTypeBuilder, IBaseObject)
      * by typeId.
      */
     virtual ErrCode INTERFACE_FUNC getCommonSettingsTypeId(IString** typeId) = 0;
+
+    // [returnSelf]
+    /*!
+     * @brief Sets the kind of device created by the built Device type.
+     * @param kind The device kind.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the kind is Unspecified.
+     * @retval OPENDAQ_ERR_NOT_SUPPORTED for sorts other than Device.
+     *
+     * A builder that does not set the kind builds an Unspecified Device type.
+     */
+    virtual ErrCode INTERFACE_FUNC setDeviceKind(DeviceKind kind) = 0;
+
+    /*!
+     * @brief Gets the kind of device created by the built Device type.
+     * @param[out] kind The device kind. Unspecified when not set.
+     * @retval OPENDAQ_ERR_NOT_SUPPORTED for sorts other than Device.
+     */
+    virtual ErrCode INTERFACE_FUNC getDeviceKind(DeviceKind* kind) = 0;
+
+    // [returnSelf]
+    /*!
+     * @brief Adds an authentication method that the built type supports.
+     * @param method The authentication method to add.
+     * @retval OPENDAQ_ERR_ALREADYEXISTS when a method with the same ID was already added.
+     * @retval OPENDAQ_ERR_NOT_SUPPORTED for sorts other than Device and Streaming.
+     * @retval OPENDAQ_ERR_INVALID_OPERATION when a device type is linked, as the methods are then taken from that device type.
+     *
+     * The methods are listed in the order they were added, and the first one is selected by default.
+     */
+    virtual ErrCode INTERFACE_FUNC addAuthenticationMethod(IAuthenticationMethod* method) = 0;
+
+    /*!
+     * @brief Gets the authentication methods added to the builder.
+     * @param[out] authenticationMethods The authentication methods, keyed by ID.
+     */
+    // [templateType(authenticationMethods, IString, IAuthenticationMethod)]
+    virtual ErrCode INTERFACE_FUNC getSupportedAuthenticationMethods(IDict** authenticationMethods) = 0;
+
+    // [returnSelf]
+    /*!
+     * @brief Links a device type whose default config and authentication methods the built Streaming type uses.
+     * @param deviceType The device type to link.
+     * @retval OPENDAQ_ERR_NOT_SUPPORTED for sorts other than Streaming.
+     * @retval OPENDAQ_ERR_INVALID_OPERATION when a default config or an authentication method was already set on the builder.
+     */
+    virtual ErrCode INTERFACE_FUNC setLinkedDeviceType(IDeviceType* deviceType) = 0;
+
+    /*!
+     * @brief Gets the linked device type of the built Streaming type.
+     * @param[out] deviceType The linked device type, or null when none is set.
+     * @retval OPENDAQ_ERR_NOT_SUPPORTED for sorts other than Streaming.
+     */
+    virtual ErrCode INTERFACE_FUNC getLinkedDeviceType(IDeviceType** deviceType) = 0;
+
+    // [templateType(transportOptions, IString, ITransportOption), returnSelf]
+    /*!
+     * @brief Sets the transport options a component of the built type can be connected over, each with its default port.
+     * @param[in] transportOptions The transport options keyed by ID, the default one first.
+     * @retval OPENDAQ_ERR_NOT_SUPPORTED for sorts other than Device, Streaming and Server.
+     * @retval OPENDAQ_ERR_INVALIDTYPE when a key is not a string or a value is not a transport option.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when a key is not the ID of its option.
+     *
+     * Replaces any previously set options.
+     */
+    virtual ErrCode INTERFACE_FUNC setAvailableTransportOptions(IDict* transportOptions) = 0;
+
+    // [templateType(transportOptions, IString, ITransportOption)]
+    /*!
+     * @brief Gets the transport options a component of the built type can be connected over, each with its default port.
+     * @param[out] transportOptions The transport options keyed by ID, the default one first. Empty when none were set.
+     */
+    virtual ErrCode INTERFACE_FUNC getAvailableTransportOptions(IDict** transportOptions) = 0;
 };
 /*!@}*/
 

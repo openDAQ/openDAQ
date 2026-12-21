@@ -17,6 +17,7 @@
 #include <opendaq/module_manager_ptr.h>
 #include <opendaq/logger_ptr.h>
 #include <opendaq/context_ptr.h>
+#include <opendaq/credential_provider_ptr.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -39,6 +40,19 @@ inline ModuleManagerPtr ModuleManager(const StringPtr& searchPath)
 }
 
 /*!
+ * @brief Creates a ModuleManager that loads modules from the given search path and asks the given credential provider
+ * for credentials.
+ * @param searchPath The location of the module libraries. A relative path is resolved against the current working directory.
+ * When empty, the executable folder and its subfolders are searched.
+ * @param credentialProvider The credential provider asked when a connection needs credentials that the user didn't supply.
+ */
+inline ModuleManagerPtr ModuleManagerWithCredentialProvider(const StringPtr& searchPath, const CredentialProviderPtr& credentialProvider)
+{
+    ModuleManagerPtr obj(ModuleManagerWithCredentialProvider_Create(searchPath, credentialProvider));
+    return obj;
+}
+
+/*!
  * @brief Creates a ModuleManager that loads modules at given search paths. If the search path is empty,
  * it searches the executable folder and its subfolders. Otherwise, it searches the for the relative directory
  * based on the current working directory.
@@ -47,6 +61,20 @@ inline ModuleManagerPtr ModuleManager(const StringPtr& searchPath)
 inline ModuleManagerPtr ModuleManagerMultiplePaths(const ListPtr<IString>& paths)
 {
     ModuleManagerPtr obj(ModuleManagerMultiplePaths_Create(paths));
+    return obj;
+}
+
+/*!
+ * @brief Creates a ModuleManager that loads modules from the given search paths and asks the given credential provider
+ * for credentials.
+ * @param paths The locations of the module libraries. A relative path is resolved against the current working directory.
+ * When a path is empty, the executable folder and its subfolders are searched.
+ * @param credentialProvider The credential provider asked when a connection needs credentials that the user didn't supply.
+ */
+inline ModuleManagerPtr ModuleManagerMultiplePathsWithCredentialProvider(const ListPtr<IString>& paths,
+                                                                         const CredentialProviderPtr& credentialProvider)
+{
+    ModuleManagerPtr obj(ModuleManagerMultiplePathsWithCredentialProvider_Create(paths, credentialProvider));
     return obj;
 }
 

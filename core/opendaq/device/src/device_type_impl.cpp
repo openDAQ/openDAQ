@@ -1,5 +1,6 @@
 #include <opendaq/device_type_impl.h>
 #include <opendaq/device_type_factory.h>
+#include <opendaq/authentication_method_factory.h>
 #include <coretypes/validation.h>
 
 BEGIN_NAMESPACE_OPENDAQ
@@ -13,13 +14,24 @@ DeviceTypeImpl::DeviceTypeImpl(const StringPtr& id,
                                const StringPtr& name,
                                const StringPtr& description,
                                const PropertyObjectPtr& defaultConfig,
-                               const StringPtr& prefix)
-    : Super(detail::deviceTypeStructType, id, name, description, prefix, defaultConfig)
+                               const StringPtr& prefix,
+                               const DictPtr<IString, IAuthenticationMethod>& supportedAuthenticationMethods,
+                               DeviceKind deviceKind,
+                               const DictPtr<IString, ITransportOption>& transportOptions)
+    : Super(detail::deviceTypeStructType, id, name, description, prefix, defaultConfig, supportedAuthenticationMethods, transportOptions)
+    , deviceKind(deviceKind)
 {
 }
 
 DeviceTypeImpl::DeviceTypeImpl(const ComponentTypeBuilderPtr& builder)
-    : DeviceTypeImpl(builder.getId(), builder.getName(), builder.getDescription(), builder.getDefaultConfig(), builder.getConnectionStringPrefix())
+    : DeviceTypeImpl(builder.getId(),
+                     builder.getName(),
+                     builder.getDescription(),
+                     builder.getDefaultConfig(),
+                     builder.getConnectionStringPrefix(),
+                     builder.getSupportedAuthenticationMethods(),
+                     builder.getDeviceKind(),
+                     builder.getAvailableTransportOptions())
 {
 }
 
@@ -28,6 +40,14 @@ ErrCode DeviceTypeImpl::getConnectionStringPrefix(IString** prefix)
     OPENDAQ_PARAM_NOT_NULL(prefix);
 
     *prefix = this->prefix.addRefAndReturn();
+    return OPENDAQ_SUCCESS;
+}
+
+ErrCode DeviceTypeImpl::getDeviceKind(DeviceKind* kind)
+{
+    OPENDAQ_PARAM_NOT_NULL(kind);
+
+    *kind = this->deviceKind;
     return OPENDAQ_SUCCESS;
 }
 
@@ -66,10 +86,22 @@ void DeviceTypeImpl::serializeType(const SerializerPtr& serializerPtr, bool with
             serializerPtr.writeString(prefix);
         }
 
+        if (transportOptions.getCount() > 0)
+        {
+            serializerPtr.key("availableTransportOptions");
+            transportOptions.serialize(serializerPtr);
+        }
+
         if (withDefaultConfig && defaultConfig.assigned())
         {
             serializerPtr.key("defaultConfig");
             defaultConfig.serialize(serializerPtr);
+        }
+
+        if (supportedAuthenticationMethods.getCount() > 0)
+        {
+            serializerPtr.key("supportedAuthenticationMethods");
+            supportedAuthenticationMethods.serialize(serializerPtr);
         }
 
         if (moduleInfo.assigned())
@@ -77,6 +109,9 @@ void DeviceTypeImpl::serializeType(const SerializerPtr& serializerPtr, bool with
             serializerPtr.key("moduleInfo");
             moduleInfo.serialize(serializerPtr);
         }
+
+        serializerPtr.key("deviceKind");
+        serializerPtr.writeInt(static_cast<Int>(deviceKind));
     }
 
     serializerPtr.endObject();
@@ -124,7 +159,20 @@ ErrCode DeviceTypeImpl::Deserialize(ISerializedObject* serialized, IBaseObject* 
         if (serializedObj.hasKey("defaultConfig"))
             defaultConfig = serializedObj.readObject("defaultConfig", contextPtr, factoryCallbackPtr);
 
-        auto deviceType = createWithImplementation<IDeviceType, DeviceTypeImpl>(id, name, description, defaultConfig, prefix);
+        DictPtr<IString, IAuthenticationMethod> supportedAuthenticationMethods = Dict<IString, IAuthenticationMethod>();
+        if (serializedObj.hasKey("supportedAuthenticationMethods"))
+            supportedAuthenticationMethods = serializedObj.readObject("supportedAuthenticationMethods", contextPtr, factoryCallbackPtr).asPtr<IDict>();
+
+        DeviceKind deviceKind = DeviceKind::Unspecified;
+        if (serializedObj.hasKey("deviceKind"))
+            deviceKind = static_cast<DeviceKind>(serializedObj.readInt("deviceKind"));
+
+        DictPtr<IString, ITransportOption> transportOptions;
+        if (serializedObj.hasKey("availableTransportOptions"))
+            transportOptions = serializedObj.readObject("availableTransportOptions", contextPtr, factoryCallbackPtr).asPtr<IDict>();
+
+        auto deviceType = createWithImplementation<IDeviceType, DeviceTypeImpl>(
+            id, name, description, defaultConfig, prefix, supportedAuthenticationMethods, deviceKind, transportOptions);
 
         ModuleInfoPtr moduleInfo;
         if (serializedObj.hasKey("moduleInfo"))

@@ -107,10 +107,16 @@ extern "C"
 #include <copendaq/component/search_filter.h>
 #include <copendaq/component/tags_private.h>
 #include <copendaq/component/tags.h>
+#include <copendaq/component/transport_option.h>
+#include <copendaq/component/transport_option_builder.h>
 #include <copendaq/component/update_parameters.h>
 
 #include <copendaq/context/context.h>
 
+#include <copendaq/device/add_device_config.h>
+#include <copendaq/device/add_streaming_config.h>
+#include <copendaq/device/add_streaming_options.h>
+#include <copendaq/device/add_transport_config.h>
 #include <copendaq/device/address_info_builder.h>
 #include <copendaq/device/address_info.h>
 #include <copendaq/device/connected_client_info.h>
@@ -143,6 +149,8 @@ extern "C"
 #include <copendaq/modulemanager/module_info.h>
 #include <copendaq/modulemanager/module_manager.h>
 #include <copendaq/modulemanager/module.h>
+#include <copendaq/modulemanager/connection_params.h>
+#include <copendaq/modulemanager/connection_params_builder.h>
 
 #include <copendaq/opendaq/config_provider.h>
 #include <copendaq/opendaq/errors.h>
@@ -176,6 +184,15 @@ extern "C"
 #include <copendaq/scheduler/task_graph.h>
 #include <copendaq/scheduler/task.h>
 #include <copendaq/scheduler/work.h>
+
+#include <copendaq/security/authentication_config.h>
+#include <copendaq/security/authentication_method.h>
+#include <copendaq/security/credential_field.h>
+#include <copendaq/security/credential_provider.h>
+#include <copendaq/security/credential_request.h>
+#include <copendaq/security/credential_request_builder.h>
+#include <copendaq/security/login_parameters.h>
+#include <copendaq/security/login_parameters_builder.h>
 
 #include <copendaq/server/server_type.h>
 #include <copendaq/server/server.h>

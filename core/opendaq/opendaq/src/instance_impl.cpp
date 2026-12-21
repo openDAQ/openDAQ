@@ -6,6 +6,7 @@
 #include <opendaq/instance_impl.h>
 #include <opendaq/input_port_private_ptr.h>
 #include <coretypes/validation.h>
+#include <coretypes/exceptions.h>
 #include <boost/uuid/uuid.hpp>
 #include <boost/uuid/uuid_generators.hpp>
 #include <boost/uuid/uuid_io.hpp>
@@ -52,6 +53,9 @@ InstanceImpl::InstanceImpl(IInstanceBuilder* instanceBuilder)
     if (connectionString.assigned() && connectionString.getLength())
     {
         rootDevice = moduleManager.asPtr<IModuleManagerUtils>(true).createDevice(connectionString, nullptr, rootDeviceConfig);
+        if (rootDevice.supportsInterface<IMirroredDeviceConfig>())
+            DAQ_THROW_EXCEPTION(InvalidParameterException, "Cannot set mirrored device as root device");
+
         LOG_I("Root device set to {}", connectionString)
         rootDeviceSet = true;
     }
@@ -150,9 +154,10 @@ static ContextPtr ContextFromInstanceBuilder(IInstanceBuilder* instanceBuilder)
     }
 
     // Configure moduleManager
+    const auto credentialProvider = builderPtr.getCredentialProvider();
     if (!moduleManager.assigned())
     {
-        moduleManager = ModuleManagerMultiplePaths(builderPtr.getModulePathsList());
+        moduleManager = ModuleManagerMultiplePathsWithCredentialProvider(builderPtr.getModulePathsList(), credentialProvider);
         moduleManager.setAuthenticatedOnly(loadAuthenticatedModulesOnly);
         if (moduleAuthenticator != nullptr)
         {
@@ -161,6 +166,14 @@ static ContextPtr ContextFromInstanceBuilder(IInstanceBuilder* instanceBuilder)
         }
 
         builderPtr.setModuleManager(moduleManager);
+    }
+    else if (credentialProvider.assigned())
+    {
+        // A module manager gets its credential provider when it is created, so the builder can't set one on a custom module manager
+        DAQ_THROW_EXCEPTION(AlreadyExistsException,
+                            "A credential provider was set on the instance builder, but a custom module manager "
+                            "was also provided - set the credential provider directly on the custom module "
+                            "manager instead");
     }
 
     auto discoveryServers = Dict<IString, IDiscoveryServer>();
@@ -551,6 +564,11 @@ ErrCode InstanceImpl::getAvailableDeviceTypes(IDict** deviceTypes)
     return rootDevice->getAvailableDeviceTypes(deviceTypes);
 }
 
+ErrCode InstanceImpl::getAvailableStreamingTypes(IDict** streamingTypes)
+{
+    return rootDevice->getAvailableStreamingTypes(streamingTypes);
+}
+
 ErrCode InstanceImpl::addDevice(IDevice** device, IString* connectionString, IPropertyObject* config)
 {
     return rootDevice->addDevice(device, connectionString, config);
@@ -589,6 +607,21 @@ ErrCode InstanceImpl::getSynchronization(ISynchronization** synchronization)
 ErrCode InstanceImpl::createDefaultAddDeviceConfig(IPropertyObject** defaultConfig)
 {
     return rootDevice->createDefaultAddDeviceConfig(defaultConfig);
+}
+
+ErrCode InstanceImpl::createAddDeviceConfig(IAddDeviceConfig** config, IDeviceInfo* info, IString* prefix)
+{
+    return rootDevice->createAddDeviceConfig(config, info, prefix);
+}
+
+ErrCode InstanceImpl::createAddStreamingConfig(IAddStreamingConfig** config, IString* connectionString)
+{
+    return rootDevice->createAddStreamingConfig(config, connectionString);
+}
+
+ErrCode InstanceImpl::getAddDeviceConfig(IAddDeviceConfig** config)
+{
+    return rootDevice->getAddDeviceConfig(config);
 }
 
 ErrCode InstanceImpl::getAvailableFunctionBlockTypes(IDict** functionBlockTypes)

@@ -5,14 +5,21 @@
 #include <coreobjects/user_factory.h>
 #include <coretypes/filesystem.h>
 #include <coretypes/json_serializer_factory.h>
+#include <credential_demo_module/module_dll.h>
+#include <opendaq/credential_provider_factory.h>
+#include <opendaq/authentication_method_factory.h>
+#include <opendaq/device_impl.h>
+#include <opendaq/device_type_factory.h>
 #include <native_streaming_client_module/module_dll.h>
 #include <native_streaming_server_module/module_dll.h>
 #include <opendaq/client_type.h>
 #include <opendaq/component_exceptions.h>
 #include <opendaq/component_impl.h>
+#include <opendaq/utils/connection_string_fields.h>
 #include <opendaq/device_info_internal_ptr.h>
 #include <opendaq/discovery_server_factory.h>
 #include <opendaq/exceptions.h>
+#include <opendaq/security_exceptions.h>
 #include <opendaq/logger_sink_last_message_private_ptr.h>
 #include <opendaq/module_impl.h>
 #include <opendaq/module_manager_utils_ptr.h>
@@ -26,6 +33,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <future>
 #include <iomanip>
 #include <thread>
@@ -36,6 +44,16 @@
 #include "test_helpers/device_modules.h"
 
 using NativeDeviceModulesTest = testing::Test;
+
+// The parameter is true when the credentials are supplied through the legacy config (see test_helpers::configModeName)
+class NativeDeviceModulesCredentialsTest : public testing::TestWithParam<bool>
+{
+};
+
+// The parameter is true when the client type is set through the legacy config (see test_helpers::configModeName)
+class NativeDeviceModulesConfigTest : public testing::TestWithParam<bool>
+{
+};
 
 using namespace daq;
 
@@ -201,7 +219,7 @@ static InstancePtr CreateClientInstance(uint16_t nativeConfigProtocolVersion = s
     return instance;
 }
 
-static InstancePtr CreateClientInstanceForUser(const std::string& user, const std::string& password)
+static InstancePtr CreateClientInstanceForUser(const std::string& user, const std::string& password, bool useLegacyConfig)
 {
     auto logger = Logger();
     auto scheduler = Scheduler(logger);
@@ -217,20 +235,25 @@ static InstancePtr CreateClientInstanceForUser(const std::string& user, const st
     addNativeClientModule(instance);
     addRefDeviceModule(instance);
 
-    auto config = instance.createDefaultAddDeviceConfig();
+    auto config = test_helpers::createAddDeviceConfig(instance, "daq.nd://127.0.0.1", useLegacyConfig);
+    if (!useLegacyConfig)
+    {
+        const AddDeviceConfigPtr addDeviceConfig = config;
+        addDeviceConfig.getTypeConfig().setPropertyValue("RestoreClientConfigOnReconnect", False);
+        addDeviceConfig.getStreamingOptions().setStreamingType("OpenDAQNativeStreaming");
+    }
+    else
+    {
+        PropertyObjectPtr deviceConfig = config.getPropertyValue("Device");
+        PropertyObjectPtr nativeDeviceConfig = deviceConfig.getPropertyValue("OpenDAQNativeConfiguration");
+        nativeDeviceConfig.setPropertyValue("RestoreClientConfigOnReconnect", False);
 
-    PropertyObjectPtr deviceConfig = config.getPropertyValue("Device");
-    PropertyObjectPtr nativeDeviceConfig = deviceConfig.getPropertyValue("OpenDAQNativeConfiguration");
+        PropertyObjectPtr general = config.getPropertyValue("General");
+        general.setPropertyValue("PrioritizedStreamingProtocols", List<IString>("OpenDAQNativeStreaming"));
+    }
+    test_helpers::setCredentials(config, user, password, useLegacyConfig);
 
-
-    nativeDeviceConfig.setPropertyValue("RestoreClientConfigOnReconnect", False);
-
-    PropertyObjectPtr general = config.getPropertyValue("General");
-    general.setPropertyValue("PrioritizedStreamingProtocols", List<IString>("OpenDAQNativeStreaming"));
-    general.setPropertyValue("Username", user);
-    general.setPropertyValue("Password", password);
-
-    auto refDevice = instance.addDevice("daq.nd://127.0.0.1", config);
+    auto refDevice = instance.addDevice(useLegacyConfig ? "daq.nd://127.0.0.1" : "", config);
     return instance;
 }
 
@@ -294,7 +317,7 @@ TEST_F(NativeDeviceModulesTest, ConnectViaIpv6)
     server.detach();
 }
 
-TEST_F(NativeDeviceModulesTest, ConnectUsername)
+TEST_P(NativeDeviceModulesCredentialsTest, ConnectUsername)
 {
     auto users = List<IUser>();
     users.pushBack(User("jure", "jure123"));
@@ -313,28 +336,24 @@ TEST_F(NativeDeviceModulesTest, ConnectUsername)
 
     auto clientInstance = test_helpers::createInstance("[[none]]");
     addNativeClientModule(clientInstance);
-    ASSERT_ANY_THROW(clientInstance.addDevice("daq.nd://127.0.0.1"));
+    ASSERT_THROW(clientInstance.addDevice("daq.nd://127.0.0.1"), AuthenticationFailedException);
 
-    auto config = clientInstance.createDefaultAddDeviceConfig();
-    PropertyObjectPtr generalConfig = config.getPropertyValue("General");
+    auto config = test_helpers::createAddDeviceConfig(clientInstance, "daq.nd://127.0.0.1", GetParam());
 
-    generalConfig.setPropertyValue("Username", "jure");
-    generalConfig.setPropertyValue("Password", "wrongPass");
-    ASSERT_ANY_THROW(clientInstance.addDevice("daq.nd://127.0.0.1", config));
+    test_helpers::setCredentials(config, "jure", "wrongPass", GetParam());
+    ASSERT_THROW(clientInstance.addDevice(GetParam() ? "daq.nd://127.0.0.1" : "", config), AuthenticationFailedException);
 
-    generalConfig.setPropertyValue("Username", "jure");
-    generalConfig.setPropertyValue("Password", "jure123");
-    auto deviceJure = clientInstance.addDevice("daq.nd://127.0.0.1", config);
+    test_helpers::setCredentials(config, "jure", "jure123", GetParam());
+    auto deviceJure = clientInstance.addDevice(GetParam() ? "daq.nd://127.0.0.1" : "", config);
     ASSERT_TRUE(deviceJure.assigned());
     clientInstance.removeDevice(deviceJure);
 
-    generalConfig.setPropertyValue("Username", "tomaz");
-    generalConfig.setPropertyValue("Password", "tomaz123");
-    auto deviceTomaz = clientInstance.addDevice("daq.nd://127.0.0.1", config);
+    test_helpers::setCredentials(config, "tomaz", "tomaz123", GetParam());
+    auto deviceTomaz = clientInstance.addDevice(GetParam() ? "daq.nd://127.0.0.1" : "", config);
     ASSERT_TRUE(deviceTomaz.assigned());
 }
 
-TEST_F(NativeDeviceModulesTest, ConnectAllowAnonymous)
+TEST_P(NativeDeviceModulesCredentialsTest, ConnectAllowAnonymous)
 {
     auto users = List<IUser>();
     users.pushBack(User("jure", "jure123"));
@@ -356,20 +375,17 @@ TEST_F(NativeDeviceModulesTest, ConnectAllowAnonymous)
     ASSERT_TRUE(deviceAnonymous.assigned());
     clientInstance.removeDevice(deviceAnonymous);
 
-    auto config = clientInstance.createDefaultAddDeviceConfig();
-    PropertyObjectPtr generalConfig = config.getPropertyValue("General");
+    auto config = test_helpers::createAddDeviceConfig(clientInstance, "daq.nd://127.0.0.1", GetParam());
 
-    generalConfig.setPropertyValue("Username", "jure");
-    generalConfig.setPropertyValue("Password", "wrongPass");
-    ASSERT_ANY_THROW(clientInstance.addDevice("daq.nd://127.0.0.1", config));
+    test_helpers::setCredentials(config, "jure", "wrongPass", GetParam());
+    ASSERT_THROW(clientInstance.addDevice(GetParam() ? "daq.nd://127.0.0.1" : "", config), AuthenticationFailedException);
 
-    generalConfig.setPropertyValue("Username", "jure");
-    generalConfig.setPropertyValue("Password", "jure123");
-    auto deviceJure = clientInstance.addDevice("daq.nd://127.0.0.1", config);
+    test_helpers::setCredentials(config, "jure", "jure123", GetParam());
+    auto deviceJure = clientInstance.addDevice(GetParam() ? "daq.nd://127.0.0.1" : "", config);
     ASSERT_TRUE(deviceJure.assigned());
 }
 
-TEST_F(NativeDeviceModulesTest, ConnectUsernameDeviceConfig)
+TEST_P(NativeDeviceModulesCredentialsTest, ConnectUsernameDeviceConfig)
 {
     auto users = List<IUser>();
     users.pushBack(User("jure", "jure123"));
@@ -386,23 +402,19 @@ TEST_F(NativeDeviceModulesTest, ConnectUsernameDeviceConfig)
 
     auto clientInstance = test_helpers::createInstance("[[none]]");
     addNativeClientModule(clientInstance);
-    ASSERT_ANY_THROW(clientInstance.addDevice("daq.nd://127.0.0.1"));
+    ASSERT_THROW(clientInstance.addDevice("daq.nd://127.0.0.1"), AuthenticationFailedException);
 
-    auto config = clientInstance.createDefaultAddDeviceConfig();
-    PropertyObjectPtr deviceConfig = config.getPropertyValue("Device");
-    PropertyObjectPtr nativeDeviceConfig = deviceConfig.getPropertyValue("OpenDAQNativeConfiguration");
+    auto config = test_helpers::createAddDeviceConfig(clientInstance, "daq.nd://127.0.0.1", GetParam());
 
-    nativeDeviceConfig.setPropertyValue("Username", "jure");
-    nativeDeviceConfig.setPropertyValue("Password", "wrongPass");
-    ASSERT_ANY_THROW(clientInstance.addDevice("daq.nd://127.0.0.1", config));
+    test_helpers::setDeviceCredentials(config, "OpenDAQNativeConfiguration", "jure", "wrongPass", GetParam());
+    ASSERT_THROW(clientInstance.addDevice(GetParam() ? "daq.nd://127.0.0.1" : "", config), AuthenticationFailedException);
 
-    nativeDeviceConfig.setPropertyValue("Username", "jure");
-    nativeDeviceConfig.setPropertyValue("Password", "jure123");
-    auto device = clientInstance.addDevice("daq.nd://127.0.0.1", config);
+    test_helpers::setDeviceCredentials(config, "OpenDAQNativeConfiguration", "jure", "jure123", GetParam());
+    auto device = clientInstance.addDevice(GetParam() ? "daq.nd://127.0.0.1" : "", config);
     ASSERT_TRUE(device.assigned());
 }
 
-TEST_F(NativeDeviceModulesTest, ConnectUsernameDeviceAndStreamingConfig)
+TEST_P(NativeDeviceModulesCredentialsTest, ConnectUsernameDeviceAndStreamingConfig)
 {
     auto users = List<IUser>();
     users.pushBack(User("jure", "jure123"));
@@ -424,17 +436,11 @@ TEST_F(NativeDeviceModulesTest, ConnectUsernameDeviceAndStreamingConfig)
         addNativeClientModule(clientInstance);
     }
 
-    auto config = clientInstance.createDefaultAddDeviceConfig();
-    PropertyObjectPtr deviceConfig = config.getPropertyValue("Device");
-    PropertyObjectPtr nativeDeviceConfig = deviceConfig.getPropertyValue("OpenDAQNativeConfiguration");
-    PropertyObjectPtr streamingConfig = config.getPropertyValue("Streaming");
-    PropertyObjectPtr nativeStreamingConfig = streamingConfig.getPropertyValue("OpenDAQNativeStreaming");
+    auto config = test_helpers::createAddDeviceConfig(clientInstance, "daq.nd://127.0.0.1", GetParam());
 
-    nativeDeviceConfig.setPropertyValue("Username", "jure");
-    nativeDeviceConfig.setPropertyValue("Password", "jure123");
-    nativeStreamingConfig.setPropertyValue("Username", "tomaz");
-    nativeStreamingConfig.setPropertyValue("Password", "tomaz123");
-    auto device = clientInstance.addDevice("daq.nd://127.0.0.1", config);
+    test_helpers::setDeviceCredentials(config, "OpenDAQNativeConfiguration", "jure", "jure123", GetParam());
+    test_helpers::setStreamingCredentials(config, "OpenDAQNativeStreaming", "tomaz", "tomaz123", GetParam());
+    auto device = clientInstance.addDevice(GetParam() ? "daq.nd://127.0.0.1" : "", config);
     ASSERT_TRUE(device.assigned());
 }
 
@@ -508,7 +514,7 @@ TEST_F(NativeDeviceModulesTest, GetConnectedClientsInfo)
     ASSERT_EQ(clientSideClientsInfo.getCount(), 2u);
 }
 
-TEST_F(NativeDeviceModulesTest, ClientTypeExclusiveControlTwice)
+TEST_P(NativeDeviceModulesConfigTest, ClientTypeExclusiveControlTwice)
 {
     const std::string url = "daq.nd://127.0.0.1";
 
@@ -523,7 +529,7 @@ TEST_F(NativeDeviceModulesTest, ClientTypeExclusiveControlTwice)
     auto clientInstance = test_helpers::createInstance("[[none]]");
     {
         addNativeClientModule(clientInstance);
-        test_helpers::connectInstanceWithClientType(clientInstance, url, ClientType::ExclusiveControl);
+        test_helpers::connectInstanceWithClientType(clientInstance, url, ClientType::ExclusiveControl, GetParam());
     }
     ASSERT_EQ(clientInstance.getDevices().getCount(), 1u);
 
@@ -533,7 +539,7 @@ TEST_F(NativeDeviceModulesTest, ClientTypeExclusiveControlTwice)
     auto clientInstance2 = test_helpers::createInstance("[[none]]");
     {
         addNativeClientModule(clientInstance2);
-        ASSERT_THROW(test_helpers::connectInstanceWithClientType(clientInstance2, url, ClientType::ExclusiveControl), ControlClientRejectedException);
+        ASSERT_THROW(test_helpers::connectInstanceWithClientType(clientInstance2, url, ClientType::ExclusiveControl, GetParam()), ControlClientRejectedException);
     }
     ASSERT_EQ(serverInstance.getRootDevice().getInfo().getConnectedClientsInfo().getCount(), 2u);
 
@@ -541,12 +547,12 @@ TEST_F(NativeDeviceModulesTest, ClientTypeExclusiveControlTwice)
     {
         clientInstance = test_helpers::createInstance("[[none]]");
         addNativeClientModule(clientInstance);
-        test_helpers::connectInstanceWithClientType(clientInstance, url, ClientType::ExclusiveControl);
+        test_helpers::connectInstanceWithClientType(clientInstance, url, ClientType::ExclusiveControl, GetParam());
         ASSERT_EQ(clientInstance.getDevices().getCount(), 1u);
     }
 }
 
-TEST_F(NativeDeviceModulesTest, ClientTypeExclusiveControlAndControl)
+TEST_P(NativeDeviceModulesConfigTest, ClientTypeExclusiveControlAndControl)
 {
     const std::string url = "daq.nd://127.0.0.1";
 
@@ -560,7 +566,7 @@ TEST_F(NativeDeviceModulesTest, ClientTypeExclusiveControlAndControl)
     auto clientInstance = test_helpers::createInstance("[[none]]");
     addNativeClientModule(clientInstance);
 
-    test_helpers::connectInstanceWithClientType(clientInstance, url, ClientType::ExclusiveControl);
+    test_helpers::connectInstanceWithClientType(clientInstance, url, ClientType::ExclusiveControl, GetParam());
     ASSERT_EQ(clientInstance.getDevices().getCount(), 1u);
 
     // one config and one streaming connection
@@ -569,7 +575,7 @@ TEST_F(NativeDeviceModulesTest, ClientTypeExclusiveControlAndControl)
 
     auto secondClient = test_helpers::createInstance("[[none]]");
     addNativeClientModule(secondClient);
-    ASSERT_THROW(test_helpers::connectInstanceWithClientType(secondClient, url, ClientType::Control), ControlClientRejectedException);
+    ASSERT_THROW(test_helpers::connectInstanceWithClientType(secondClient, url, ClientType::Control, GetParam()), ControlClientRejectedException);
 
     ASSERT_EQ(serverInstance.getRootDevice().getInfo().getConnectedClientsInfo().getCount(), 2u);
 
@@ -577,11 +583,11 @@ TEST_F(NativeDeviceModulesTest, ClientTypeExclusiveControlAndControl)
     clientInstance = test_helpers::createInstance("[[none]]");
     addNativeClientModule(clientInstance);
 
-    clientInstance = test_helpers::connectInstanceWithClientType(clientInstance, url, ClientType::ExclusiveControl);
+    clientInstance = test_helpers::connectInstanceWithClientType(clientInstance, url, ClientType::ExclusiveControl, GetParam());
     ASSERT_EQ(clientInstance.getDevices().getCount(), 1u);
 }
 
-TEST_F(NativeDeviceModulesTest, ClientTypeControlAndExclusiveControl)
+TEST_P(NativeDeviceModulesConfigTest, ClientTypeControlAndExclusiveControl)
 {
     const std::string url = "daq.nd://127.0.0.1";
 
@@ -595,7 +601,7 @@ TEST_F(NativeDeviceModulesTest, ClientTypeControlAndExclusiveControl)
     auto clientInstance = test_helpers::createInstance("[[none]]");
     addNativeClientModule(clientInstance);
 
-    test_helpers::connectInstanceWithClientType(clientInstance, url, ClientType::Control);
+    test_helpers::connectInstanceWithClientType(clientInstance, url, ClientType::Control, GetParam());
     ASSERT_EQ(clientInstance.getDevices().getCount(), 1u);
 
     // one config and one streaming connection
@@ -604,7 +610,7 @@ TEST_F(NativeDeviceModulesTest, ClientTypeControlAndExclusiveControl)
 
     auto secondClient = test_helpers::createInstance("[[none]]");
     addNativeClientModule(secondClient);
-    ASSERT_THROW(test_helpers::connectInstanceWithClientType(secondClient, url, ClientType::ExclusiveControl),
+    ASSERT_THROW(test_helpers::connectInstanceWithClientType(secondClient, url, ClientType::ExclusiveControl, GetParam()),
                  ControlClientRejectedException);
 
     ASSERT_EQ(serverInstance.getRootDevice().getInfo().getConnectedClientsInfo().getCount(), 2u);
@@ -613,11 +619,11 @@ TEST_F(NativeDeviceModulesTest, ClientTypeControlAndExclusiveControl)
     clientInstance = test_helpers::createInstance("[[none]]");
     addNativeClientModule(clientInstance);
 
-    test_helpers::connectInstanceWithClientType(clientInstance, url, ClientType::ExclusiveControl);
+    test_helpers::connectInstanceWithClientType(clientInstance, url, ClientType::ExclusiveControl, GetParam());
     ASSERT_EQ(clientInstance.getDevices().getCount(), 1u);
 }
 
-TEST_F(NativeDeviceModulesTest, ClientTypeExclusiveControlDropOthers)
+TEST_P(NativeDeviceModulesConfigTest, ClientTypeExclusiveControlDropOthers)
 {
     const std::string url = "daq.nd://127.0.0.1";
 
@@ -632,14 +638,14 @@ TEST_F(NativeDeviceModulesTest, ClientTypeExclusiveControlDropOthers)
     auto clientInstance1 = test_helpers::createInstance("[[none]]");
     {
         addNativeClientModule(clientInstance1);
-        test_helpers::connectInstanceWithClientType(clientInstance1, url, ClientType::Control);
+        test_helpers::connectInstanceWithClientType(clientInstance1, url, ClientType::Control, GetParam());
     }
     ASSERT_EQ(clientInstance1.getDevices().getCount(), 1u);
 
     auto clientInstance2 = test_helpers::createInstance("[[none]]");
     {
         addNativeClientModule(clientInstance2);
-        test_helpers::connectInstanceWithClientType(clientInstance2, url, ClientType::Control);
+        test_helpers::connectInstanceWithClientType(clientInstance2, url, ClientType::Control, GetParam());
     }
     ASSERT_EQ(clientInstance2.getDevices().getCount(), 1u);
 
@@ -658,6 +664,7 @@ TEST_F(NativeDeviceModulesTest, ClientTypeExclusiveControlDropOthers)
             clientInstance3,
             url,
             ClientType::ExclusiveControl,
+            GetParam(),
             // should cause all other control clients to disconnect
             true
         );  
@@ -672,7 +679,7 @@ TEST_F(NativeDeviceModulesTest, ClientTypeExclusiveControlDropOthers)
     ASSERT_EQ(serverInstance.getRootDevice().getInfo().getConnectedClientsInfo().getCount(), 4u);
 }
 
-TEST_F(NativeDeviceModulesTest, ClientTypeViewOnly)
+TEST_P(NativeDeviceModulesConfigTest, ClientTypeViewOnly)
 {
     const std::string url = "daq.nd://127.0.0.1";
 
@@ -687,14 +694,14 @@ TEST_F(NativeDeviceModulesTest, ClientTypeViewOnly)
     {
         addNativeClientModule(clientInstance1);
 
-        test_helpers::connectInstanceWithClientType(clientInstance1, url, ClientType::ExclusiveControl);
+        test_helpers::connectInstanceWithClientType(clientInstance1, url, ClientType::ExclusiveControl, GetParam());
         ASSERT_EQ(clientInstance1.getDevices().getCount(), 1u);
     }
 
     auto clientInstance2 = test_helpers::createInstance("[[none]]");
     {
         addNativeClientModule(clientInstance2);
-        test_helpers::connectInstanceWithClientType(clientInstance2, url, ClientType::ViewOnly);
+        test_helpers::connectInstanceWithClientType(clientInstance2, url, ClientType::ViewOnly, GetParam());
         ASSERT_EQ(clientInstance2.getDevices().getCount(), 1u);
     }
 
@@ -704,7 +711,7 @@ TEST_F(NativeDeviceModulesTest, ClientTypeViewOnly)
     ASSERT_EQ(serverInstance.getRootDevice().getInfo().getConnectedClientsInfo()[2].getClientTypeName(), "ViewOnly");
 }
 
-TEST_F(NativeDeviceModulesTest, ClientTypeViewOnlyDropOthers)
+TEST_P(NativeDeviceModulesConfigTest, ClientTypeViewOnlyDropOthers)
 {
     const std::string url = "daq.nd://127.0.0.1";
 
@@ -718,14 +725,14 @@ TEST_F(NativeDeviceModulesTest, ClientTypeViewOnlyDropOthers)
     auto clientInstance1 = test_helpers::createInstance("[[none]]");
     {
         addNativeClientModule(clientInstance1);
-        test_helpers::connectInstanceWithClientType(clientInstance1, url, ClientType::Control);
+        test_helpers::connectInstanceWithClientType(clientInstance1, url, ClientType::Control, GetParam());
     }
     ASSERT_EQ(clientInstance1.getDevices().getCount(), 1u);
 
     auto clientInstance2 = test_helpers::createInstance("[[none]]");
     {
         addNativeClientModule(clientInstance2);
-        test_helpers::connectInstanceWithClientType(clientInstance2, url, ClientType::ViewOnly);
+        test_helpers::connectInstanceWithClientType(clientInstance2, url, ClientType::ViewOnly, GetParam());
     }
     ASSERT_EQ(clientInstance2.getDevices().getCount(), 1u);
 
@@ -743,7 +750,7 @@ TEST_F(NativeDeviceModulesTest, ClientTypeViewOnlyDropOthers)
         addNativeClientModule(clientInstance3);
 
         // should cause all other control clients to disconnect
-        test_helpers::connectInstanceWithClientType(clientInstance3, url, ClientType::ExclusiveControl, true);  
+        test_helpers::connectInstanceWithClientType(clientInstance3, url, ClientType::ExclusiveControl, GetParam(), true);  
     }
 
     ASSERT_EQ(clientInstance3.getDevices().getCount(), 1u);
@@ -757,7 +764,7 @@ TEST_F(NativeDeviceModulesTest, ClientTypeViewOnlyDropOthers)
     ASSERT_EQ(serverInstance.getRootDevice().getInfo().getConnectedClientsInfo().getCount(), 5u);
 }
 
-TEST_F(NativeDeviceModulesTest, ClientTypeExclusiveControlDropOtherExclusiveControl)
+TEST_P(NativeDeviceModulesConfigTest, ClientTypeExclusiveControlDropOtherExclusiveControl)
 {
     const std::string url = "daq.nd://127.0.0.1";
 
@@ -771,7 +778,7 @@ TEST_F(NativeDeviceModulesTest, ClientTypeExclusiveControlDropOtherExclusiveCont
     auto clientInstance1 = test_helpers::createInstance("[[none]]");
     {
         addNativeClientModule(clientInstance1);
-        test_helpers::connectInstanceWithClientType(clientInstance1, url, ClientType::ExclusiveControl);
+        test_helpers::connectInstanceWithClientType(clientInstance1, url, ClientType::ExclusiveControl, GetParam());
     }
 
     ASSERT_EQ(clientInstance1.getDevices().getCount(), 1u);
@@ -786,7 +793,7 @@ TEST_F(NativeDeviceModulesTest, ClientTypeExclusiveControlDropOtherExclusiveCont
         addNativeClientModule(clientInstance2);
 
         // should cause first exclusive control client to disconnect
-        test_helpers::connectInstanceWithClientType(clientInstance2, url, ClientType::ExclusiveControl, true);  
+        test_helpers::connectInstanceWithClientType(clientInstance2, url, ClientType::ExclusiveControl, GetParam(), true);  
     }
 
     ASSERT_EQ(clientInstance2.getDevices().getCount(), 1u);
@@ -797,7 +804,7 @@ TEST_F(NativeDeviceModulesTest, ClientTypeExclusiveControlDropOtherExclusiveCont
     ASSERT_EQ(serverInstance.getRootDevice().getInfo().getConnectedClientsInfo().getCount(), 3u);
 }
 
-TEST_F(NativeDeviceModulesTest, PartialSerialization)
+TEST_P(NativeDeviceModulesCredentialsTest, PartialSerialization)
 {
     auto users = List<IUser>();
     users.pushBack(User("jure", "jure123", List<IString>("user")));
@@ -816,12 +823,10 @@ TEST_F(NativeDeviceModulesTest, PartialSerialization)
     auto clientInstance = test_helpers::createInstance("[[none]]");
     addNativeClientModule(clientInstance);
 
-    auto config = clientInstance.createDefaultAddDeviceConfig();
-    PropertyObjectPtr generalConfig = config.getPropertyValue("General");
-    generalConfig.setPropertyValue("Username", "jure");
-    generalConfig.setPropertyValue("Password", "jure123");
+    auto config = test_helpers::createAddDeviceConfig(clientInstance, "daq.nd://127.0.0.1", GetParam());
+    test_helpers::setCredentials(config, "jure", "jure123", GetParam());
 
-    auto device = clientInstance.addDevice("daq.nd://127.0.0.1", config);
+    auto device = clientInstance.addDevice(GetParam() ? "daq.nd://127.0.0.1" : "", config);
     ASSERT_TRUE(device.assigned());
 
     auto clientChannels = device.getChannelsRecursive();
@@ -896,6 +901,64 @@ TEST_F(NativeDeviceModulesTest, DiscoveringServer)
         }
     }
     ASSERT_TRUE(false) << "Device not found";
+}
+
+TEST_F(NativeDeviceModulesTest, DiscoveredLegacyServiceIsWs)
+{
+    constexpr Int legacyPort = 7520;
+    const auto info = DeviceInfo("", "legacy only");
+    info.setManufacturer("LegacyOnlyMan");
+    info.setSerialNumber("LegacyOnlySer");
+
+    auto server = test_helpers::instanceBuilder()
+        .setModulePath("[[none]]")
+        .addDiscoveryServer("mdns")
+        .setDefaultRootDeviceLocalId("local")
+        .setDefaultRootDeviceInfo(info)
+        .build();
+    {
+        addRefDeviceModule(server);
+        server.addDevice("daqref://device1");
+
+        addNativeServerModule(server);
+        auto serverConfig = server.getAvailableServerTypes().get("OpenDAQNativeStreaming").createDefaultConfig();
+        serverConfig.setPropertyValue("NativeStreamingPort", legacyPort);
+        server.addServer("OpenDAQNativeStreaming", serverConfig);
+
+        // An older server announces only the legacy service
+        auto legacyService = PropertyObject();
+        legacyService.addProperty(StringProperty("ServiceName", "_opendaq-streaming-native._tcp.local."));
+        legacyService.addProperty(StringProperty("ServiceCap", "OPENDAQ_NS"));
+        legacyService.addProperty(StringProperty("Path", "/"));
+        legacyService.addProperty(IntProperty("Port", legacyPort));
+        server.getContext().getDiscoveryServers().get("mdns").asPtr<IDiscoveryServer>().registerService("legacy", legacyService, server.getInfo());
+    }
+
+    auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+
+    DeviceInfoPtr discovered;
+    for (const auto& deviceInfo : client.getAvailableDevices())
+        if (deviceInfo.getConnectionString() == "daq://LegacyOnlyMan_LegacyOnlySer")
+            discovered = deviceInfo;
+    ASSERT_TRUE(discovered.assigned());
+
+    for (const auto& protocolId : {"OpenDAQNativeConfiguration", "OpenDAQNativeStreaming"})
+    {
+        const auto capability = discovered.getServerCapability(protocolId);
+        const auto options = capability.getAvailableTransportOptions();
+        ASSERT_EQ(options.getKeyList(), List<IString>("ws")) << protocolId;
+        ASSERT_EQ(options.get("ws").getPort(), legacyPort) << protocolId;
+        ASSERT_EQ(options.get("ws").getSecurityMode(), SecurityMode::None) << protocolId;
+
+        ASSERT_EQ(capability.getPort(), legacyPort) << protocolId;
+        for (const auto& connectionString : capability.getConnectionStrings())
+            ASSERT_EQ(utils::ConnectionStringFields::parse(connectionString).port.value_or(legacyPort), legacyPort) << connectionString;
+        for (const auto& addressInfo : capability.getAddressInfo())
+            ASSERT_EQ(utils::ConnectionStringFields::parse(addressInfo.getConnectionString()).port.value_or(legacyPort), legacyPort) << addressInfo.getConnectionString();
+    }
+
+    ASSERT_TRUE(client.addDevice(discovered.getConnectionString()).assigned());
 }
 
 TEST_F(NativeDeviceModulesTest, DiscoveringServerInfoMerge)
@@ -1634,6 +1697,19 @@ TEST_F(NativeDeviceModulesTest, GetDefaultAddDeviceConfig)
 
     ASSERT_TRUE(remoteDefaultConfig.assigned());
     test_helpers::testPropObjsEquality(serverDefaultConfig, remoteDefaultConfig);
+
+    remoteDefaultConfig.setPropertyValue("General.AutomaticallyConnectStreaming", false);
+    ASSERT_FALSE(remoteDefaultConfig.getPropertyValue("General.AutomaticallyConnectStreaming"));
+}
+
+TEST_F(NativeDeviceModulesTest, AvailableStreamingTypes)
+{
+    SKIP_TEST_MAC_CI;
+    auto server = CreateServerInstance();
+    auto client = CreateClientInstance();
+
+    const auto streamingTypes = client.getDevices()[0].getAvailableStreamingTypes();
+    ASSERT_EQ(streamingTypes.getKeyList(), List<IString>("OpenDAQNativeStreaming"));
 }
 
 TEST_F(NativeDeviceModulesTest, GetStatuses)
@@ -2027,6 +2103,22 @@ TEST_F(NativeDeviceModulesTest, AddStreamingPostConnection)
     }
 }
 
+TEST_F(NativeDeviceModulesTest, AddStreamingRejectsDuplicateConnectionString)
+{
+    SKIP_TEST_MAC_CI;
+
+    auto server = CreateServerInstance();
+    auto client = CreateClientInstance();
+
+    const MirroredDeviceConfigPtr device = client.getDevices()[0];
+    ASSERT_EQ(device.getStreamingSources().getCount(), 1u);
+
+    const StringPtr connectionString = device.getStreamingSources()[0].getConnectionString();
+    ASSERT_THROW(device.addStreaming(connectionString), DuplicateItemException);
+    ASSERT_THROW(device.addStreaming(connectionString + "?Foo=1"), DuplicateItemException);
+    ASSERT_EQ(device.getStreamingSources().getCount(), 1u);
+}
+
 class AddComponentsTest : public NativeDeviceModulesTest, public testing::WithParamInterface<std::vector<std::string>>
 {
 public:
@@ -2078,7 +2170,7 @@ public:
 
     size_t getStreamingSourcesCount()
     {
-        return GetParam().size();
+        return 1u;
     }
 
     std::string getActiveStreamingSource()
@@ -2341,9 +2433,7 @@ TEST_F(NativeDeviceModulesTest, RemoveSubDevice)
 INSTANTIATE_TEST_SUITE_P(DynamicComponentsTestGroup,
                          AddComponentsTest,
                          testing::Values(std::vector<std::string>({"OpenDAQNativeStreaming"}),
-                                         std::vector<std::string>({"OpenDAQLTStreaming"}),
-                                         std::vector<std::string>({"OpenDAQLTStreaming", "OpenDAQNativeStreaming"}),
-                                         std::vector<std::string>({"OpenDAQNativeStreaming", "OpenDAQLTStreaming"})));
+                                         std::vector<std::string>({"OpenDAQLTStreaming"})));
 
 TEST_F(NativeDeviceModulesTest, SdkPackageVersion)
 {
@@ -2771,15 +2861,22 @@ static void TestReconnectionThroughAlternativeAddress(const std::string& primary
                                                       const std::string& portAndPath = "")
 {
     auto server = CreateServerInstance();
-    // The client appends primaryHost, so the reconnect tries the first alternative at once and the second a period later, before primaryHost
+    // The reconnect tries reachable addresses of the primary type first, in the order listed. The client appends primaryHost as reachable,
+    // so reachable alternatives of the primary type are tried before it: the first at once and the second a period later
     ServerCapabilityConfigPtr nativeCapability = server.getInfo().getServerCapability("OpenDAQNativeConfiguration");
     for (const auto& address : alternatives)
-        nativeCapability.addAddressInfo(AddressInfoBuilder().setAddress(address).setType(alternativeType).setConnectionString("daq.nd://" + address).build());
+        nativeCapability.addAddressInfo(AddressInfoBuilder()
+                                            .setAddress(address)
+                                            .setType(alternativeType)
+                                            .setConnectionString("daq.nd://" + address)
+                                            .setReachabilityStatus(AddressReachabilityStatus::Reachable)
+                                            .build());
 
     auto client = test_helpers::createInstance("[[none]]");
     addNativeClientModule(client);
     auto config = client.createDefaultAddDeviceConfig();
     config.setPropertyValue("Device.OpenDAQNativeConfiguration.TransportLayerConfig.ReconnectionPeriod", 10000);
+    config.setPropertyValue("General.PrimaryAddressType", alternativeType);
     const auto primary = "daq.nd://" + primaryHost + portAndPath;
     const auto device = client.addDevice(primary, config);
     const auto connectionStatus = [&device] { return device.getStatusContainer().getStatus("ConnectionStatus"); };
@@ -3138,6 +3235,11 @@ TEST_F(NativeDeviceModulesTest, GetConfigurationConnectionInfoIPv4)
     ASSERT_EQ(connectionInfo.getPort(), 7420);
     ASSERT_EQ(connectionInfo.getPrefix(), "daq.nd");
     ASSERT_EQ(connectionInfo.getConnectionString(), "daq.nd://127.0.0.1");
+
+    // only the option the connection uses
+    const DictPtr<IString, ITransportOption> options = connectionInfo.getAvailableTransportOptions();
+    ASSERT_EQ(options.getKeyList(), List<IString>("ws"));
+    ASSERT_EQ(TransportOptionPtr(options.get("ws")).getPort(), 7420);
 }
 
 TEST_F(NativeDeviceModulesTest, GetConfigurationConnectionInfoIPv6)
@@ -3169,7 +3271,7 @@ TEST_F(NativeDeviceModulesTest, TestAddressInfoIPv4)
     auto server = test_helpers::createInstance("[[none]]");
     {
         addRefDeviceModule(server);
-        server.setRootDevice("daqref://device0");
+        server.setRootDevice("daqref.root://device0");
 
         addNativeServerModule(server);
         server.addServer("OpenDAQNativeStreaming", nullptr);
@@ -3230,7 +3332,7 @@ TEST_F(NativeDeviceModulesTest, TestAddressInfoIPv6)
     auto server = test_helpers::createInstance("[[none]]");
     {
         addRefDeviceModule(server);
-        server.setRootDevice("daqref://device0");
+        server.setRootDevice("daqref.root://device0");
 
         addNativeServerModule(server);
         server.addServer("OpenDAQNativeStreaming", nullptr);
@@ -3288,7 +3390,7 @@ TEST_F(NativeDeviceModulesTest, TestAddressInfoGatewayDevice)
     auto server = test_helpers::createInstance("[[none]]");
     {
         addRefDeviceModule(server);
-        server.setRootDevice("daqref://device0");
+        server.setRootDevice("daqref.root://device0");
 
         addNativeServerModule(server);
         server.addServer("OpenDAQNativeStreaming", nullptr);
@@ -3353,6 +3455,62 @@ TEST_F(NativeDeviceModulesTest, TestAddressInfoGatewayDevice)
     ASSERT_EQ(ltAddressInfo.getReachabilityStatus(), AddressReachabilityStatus::Reachable);
 }
 
+struct StreamingEndpoint
+{
+    std::string type;
+    std::string address;
+    std::string connectionHost;
+};
+
+// When the device behind the gateway is added, replaces its streaming capability with one that has the given endpoints.
+// The handler is registered before that of the streaming manager, so it runs first.
+static void replaceNestedStreamingCapability(const InstancePtr& client, const std::vector<StreamingEndpoint>& endpoints)
+{
+    client.getContext().getOnCoreEvent() += [endpoints](const ComponentPtr& comp, const CoreEventArgsPtr& args)
+    {
+        auto params = args.getParameters();
+        if (static_cast<CoreEventId>(args.getEventId()) != CoreEventId::ComponentAdded)
+            return;
+
+        ComponentPtr component = params.get("Component");
+        const auto addedDevice = component.asPtrOrNull<IDevice>();
+        if (!addedDevice.assigned() || addedDevice.getGlobalId() != "/openDAQDevice/Dev/gateway/Dev/RefDev0")
+            return;
+
+        const auto deviceInfo = addedDevice.getInfo();
+        const auto deviceInfoInternal = deviceInfo.asPtr<IDeviceInfoInternal>();
+
+        ServerCapabilityPtr streamingCapability;
+        for (const auto& cap : deviceInfo.getServerCapabilities())
+        {
+            if (cap.getProtocolType() == ProtocolType::Streaming)
+                streamingCapability = cap;
+        }
+        ASSERT_TRUE(streamingCapability.assigned());
+        deviceInfoInternal.removeServerCapability(streamingCapability.getProtocolId());
+
+        auto capReplacement =
+            ServerCapability(streamingCapability.getProtocolId(), streamingCapability.getProtocolName(), streamingCapability.getProtocolType());
+
+        for (const auto& endpoint : endpoints)
+        {
+            const auto connectionString = String(fmt::format("daq.ns://{}:7420", endpoint.connectionHost));
+            capReplacement.addConnectionString(connectionString);
+            capReplacement.addAddress(endpoint.address);
+
+            const auto addressInfo = AddressInfoBuilder()
+                                         .setAddress(endpoint.address)
+                                         .setReachabilityStatus(AddressReachabilityStatus::Unknown)
+                                         .setType(endpoint.type)
+                                         .setConnectionString(connectionString)
+                                         .build();
+            capReplacement.addAddressInfo(addressInfo);
+        }
+
+        deviceInfoInternal.addServerCapability(capReplacement);
+    };
+}
+
 TEST_F(NativeDeviceModulesTest, TestLeafDeviceUnreachableIPv4Streaming)
 {
     SKIP_TEST_MAC_CI;
@@ -3364,7 +3522,7 @@ TEST_F(NativeDeviceModulesTest, TestLeafDeviceUnreachableIPv4Streaming)
     auto server = test_helpers::createInstance("[[none]]");
     {
         addRefDeviceModule(server);
-        server.setRootDevice("daqref://device0");
+        server.setRootDevice("daqref.root://device0");
 
         addNativeServerModule(server);
         server.addServer("OpenDAQNativeStreaming", nullptr);
@@ -3383,72 +3541,13 @@ TEST_F(NativeDeviceModulesTest, TestLeafDeviceUnreachableIPv4Streaming)
     auto client = test_helpers::createInstance("[[none]]");
     addNativeClientModule(client);
 
-    // register handler before adding the device so it should be called before the one in streaming manager
-    client.getContext().getOnCoreEvent() += [](const ComponentPtr& comp, const CoreEventArgsPtr& args) {
-        auto params = args.getParameters();
-        if (static_cast<CoreEventId>(args.getEventId()) == CoreEventId::ComponentAdded)
-        {
-            ComponentPtr component = params.get("Component");
-            if (auto addedDevice = component.asPtrOrNull<IDevice>(); addedDevice.assigned())
-            {
-                if (addedDevice.getGlobalId() == "/openDAQDevice/Dev/gateway/Dev/RefDev0")
-                {
-                    const auto addedDeviceInfo = addedDevice.getInfo();
-                    const auto addedDeviceInfoInternal = addedDeviceInfo.asPtr<IDeviceInfoInternal>();
-
-                    ServerCapabilityPtr streamingCapability;
-                    for (const auto& cap : addedDeviceInfo.getServerCapabilities())
-                    {
-                        if (cap.getProtocolType() == ProtocolType::Streaming)
-                            streamingCapability = cap;
-                    }
-                    ASSERT_TRUE(streamingCapability.assigned());
-                    addedDeviceInfoInternal.removeServerCapability(streamingCapability.getProtocolId());
-
-                    auto capReplacement =
-                            ServerCapability(streamingCapability.getProtocolId(), streamingCapability.getProtocolName(), streamingCapability.getProtocolType());
-
-                    {
-                        // Set fake port so streaming connection will fail
-                        auto ipv4Address = "127.0.0.1";
-                        auto connectionStringIpv4 =
-                                String(fmt::format("{}://{}:{}", "daq.ns", ipv4Address, 7425));
-                        capReplacement.addConnectionString(connectionStringIpv4);
-                        capReplacement.addAddress(ipv4Address);
-
-                        const auto addressInfo = AddressInfoBuilder().setAddress(ipv4Address)
-                                                                     .setReachabilityStatus(AddressReachabilityStatus::Unknown)
-                                                                     .setType("IPv4")
-                                                                     .setConnectionString(connectionStringIpv4)
-                                                                     .build();
-                        capReplacement.addAddressInfo(addressInfo);
-                    }
-                    {
-
-                        auto ipv6Address = "[::1]";
-                        auto connectionStringIpv6 =
-                                String(fmt::format("{}://{}:{}", "daq.ns", ipv6Address, 7420));
-                        capReplacement.addConnectionString(connectionStringIpv6);
-                        capReplacement.addAddress(ipv6Address);
-
-                        const auto addressInfo = AddressInfoBuilder().setAddress(ipv6Address)
-                                                                     .setReachabilityStatus(AddressReachabilityStatus::Unknown)
-                                                                     .setType("IPv6")
-                                                                     .setConnectionString(connectionStringIpv6)
-                                                                     .build();
-                        capReplacement.addAddressInfo(addressInfo);
-                    }
-
-                    addedDeviceInfoInternal.addServerCapability(capReplacement);
-                }
-            }
-        }
-    };
+    // 192.0.2.1 never answers (TEST-NET-1, RFC 5737), so the IPv4 connection fails.
+    // A wrong port can't be used for this, as all addresses of a capability are connected at the same port.
+    replaceNestedStreamingCapability(client, {{"IPv4", "127.0.0.1", "192.0.2.1"}, {"IPv6", "[::1]", "[::1]"}});
 
     auto config = client.createDefaultAddDeviceConfig();
     PropertyObjectPtr general = config.getPropertyValue("General");
     general.setPropertyValue("StreamingConnectionHeuristic", 1); // MIN HOPS
-    //general.setPropertyValue("PrimaryAddressType", "IPv4"); // don't use this setting otherwise it will skip any v6 streaming connection
     const auto dev = client.addDevice("daq.nd://127.0.0.1:7421/", config);
 
     dev.addDevice("daq.nd://127.0.0.1");
@@ -3474,7 +3573,7 @@ TEST_F(NativeDeviceModulesTest, TestLeafDeviceUnreachableIPv6Streaming)
     auto server = test_helpers::createInstance("[[none]]");
     {
         addRefDeviceModule(server);
-        server.setRootDevice("daqref://device0");
+        server.setRootDevice("daqref.root://device0");
 
         addNativeServerModule(server);
         server.addServer("OpenDAQNativeStreaming", nullptr);
@@ -3493,72 +3592,13 @@ TEST_F(NativeDeviceModulesTest, TestLeafDeviceUnreachableIPv6Streaming)
     auto client = test_helpers::createInstance("[[none]]");
     addNativeClientModule(client);
 
-    // register handler before adding the device so it will be called before the one in streaming manager
-    client.getContext().getOnCoreEvent() += [](const ComponentPtr& comp, const CoreEventArgsPtr& args) {
-        auto params = args.getParameters();
-        if (static_cast<CoreEventId>(args.getEventId()) == CoreEventId::ComponentAdded)
-        {
-            ComponentPtr component = params.get("Component");
-            if (auto addedDevice = component.asPtrOrNull<IDevice>(); addedDevice.assigned())
-            {
-                if (addedDevice.getGlobalId() == "/openDAQDevice/Dev/gateway/Dev/RefDev0")
-                {
-                    const auto addedDeviceInfo = addedDevice.getInfo();
-                    const auto addedDeviceInfoInternal = addedDeviceInfo.asPtr<IDeviceInfoInternal>();
-
-                    ServerCapabilityPtr streamingCapability;
-                    for (const auto& cap : addedDeviceInfo.getServerCapabilities())
-                    {
-                        if (cap.getProtocolType() == ProtocolType::Streaming)
-                            streamingCapability = cap;
-                    }
-                    ASSERT_TRUE(streamingCapability.assigned());
-                    addedDeviceInfoInternal.removeServerCapability(streamingCapability.getProtocolId());
-
-                    auto capReplacement =
-                            ServerCapability(streamingCapability.getProtocolId(), streamingCapability.getProtocolName(), streamingCapability.getProtocolType());
-
-                    {
-                        // Set fake port so streaming connection will fail
-                        auto ipv6Address = "[::1]";
-                        auto connectionStringIpv6 =
-                                String(fmt::format("{}://{}:{}", "daq.ns", ipv6Address, 7425));
-                        capReplacement.addConnectionString(connectionStringIpv6);
-                        capReplacement.addAddress(ipv6Address);
-
-                        const auto addressInfo = AddressInfoBuilder().setAddress(ipv6Address)
-                                                                     .setReachabilityStatus(AddressReachabilityStatus::Unknown)
-                                                                     .setType("IPv6")
-                                                                     .setConnectionString(connectionStringIpv6)
-                                                                     .build();
-                        capReplacement.addAddressInfo(addressInfo);
-                    }
-                    {
-                        auto ipv4Address = "127.0.0.1";
-                        auto connectionStringIpv4 =
-                                String(fmt::format("{}://{}:{}", "daq.ns", ipv4Address, 7420));
-                        capReplacement.addConnectionString(connectionStringIpv4);
-                        capReplacement.addAddress(ipv4Address);
-
-                        const auto addressInfo = AddressInfoBuilder().setAddress(ipv4Address)
-                                                                     .setReachabilityStatus(AddressReachabilityStatus::Unknown)
-                                                                     .setType("IPv4")
-                                                                     .setConnectionString(connectionStringIpv4)
-                                                                     .build();
-                        capReplacement.addAddressInfo(addressInfo);
-                    }
-
-
-                    addedDeviceInfoInternal.addServerCapability(capReplacement);
-                }
-            }
-        }
-    };
+    // 100::1 never answers (discard prefix, RFC 6666), so the IPv6 connection fails.
+    // A wrong port can't be used for this, as all addresses of a capability are connected at the same port.
+    replaceNestedStreamingCapability(client, {{"IPv6", "[::1]", "[100::1]"}, {"IPv4", "127.0.0.1", "127.0.0.1"}});
 
     auto config = client.createDefaultAddDeviceConfig();
     PropertyObjectPtr general = config.getPropertyValue("General");
     general.setPropertyValue("StreamingConnectionHeuristic", 1); // MIN HOPS
-    //general.setPropertyValue("PrimaryAddressType", "IPv6"); // don't use this setting otherwise it will skip any v4 streaming connection
     const auto dev = client.addDevice("daq.nd://[::1]:7421/", config);
 
     dev.addDevice("daq.nd://[::1]");
@@ -3704,7 +3744,7 @@ TEST_F(NativeDeviceModulesTest, SameStreamingAddress)
     addRefDeviceModule(server);
     addNativeServerModule(server);
 
-    server.setRootDevice("daqref://device0");
+    server.setRootDevice("daqref.root://device0");
     server.addServer("OpenDAQNativeStreaming", nullptr);
 
     const auto client = test_helpers::createInstance("[[none]]");
@@ -3717,6 +3757,88 @@ TEST_F(NativeDeviceModulesTest, SameStreamingAddress)
     const auto sources = dev.getStreamingSources();
     ASSERT_EQ(sources.getCount(), 1u);
     ASSERT_EQ(sources[0].getConnectionString(), "daq.ns://127.0.0.1:7420/");
+}
+
+TEST_F(NativeDeviceModulesTest, StreamingNotAdvertised)
+{
+    SKIP_TEST_MAC_CI;
+
+    const auto server = test_helpers::createInstance("[[none]]");
+    addRefDeviceModule(server);
+    addNativeServerModule(server);
+
+    server.setRootDevice("daqref.root://device0");
+    const auto serverConfig = server.getAvailableServerTypes().get("OpenDAQNativeStreaming").createDefaultConfig();
+    serverConfig.setPropertyValue("NativeStreamingPort", 7415);
+    server.addServer("OpenDAQNativeStreaming", serverConfig);
+    server.getInfo().asPtr<IDeviceInfoInternal>(true).removeServerCapability("OpenDAQNativeStreaming");
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+
+    const StringPtr connectionString = "daq.nd://127.0.0.1:7415";
+    const auto config = client.createAddDeviceConfig(DeviceInfo(connectionString));
+    config.getStreamingOptions().setStreamingType("OpenDAQNativeStreaming");
+    config.getStreamingOptions().getStreamingConfig().getTypeConfig().setPropertyValue("Port", 7415);
+
+    const MirroredDeviceConfigPtr dev = client.addDevice("", config);
+    ASSERT_FALSE(dev.getInfo().hasServerCapability("OpenDAQNativeStreaming"));
+    ASSERT_EQ(dev.getStreamingSources().getCount(), 0u);
+}
+
+TEST_F(NativeDeviceModulesTest, ConnectionAddressBeforePrimaryAddressType)
+{
+    SKIP_TEST_MAC_CI;
+    if (test_helpers::Ipv6IsDisabled())
+    {
+        GTEST_SKIP();
+    }
+
+    const auto server = test_helpers::createInstance("[[none]]");
+    addRefDeviceModule(server);
+    addNativeServerModule(server);
+
+    server.setRootDevice("daqref.root://device0");
+    server.addServer("OpenDAQNativeStreaming", nullptr);
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+    const auto mockModule = createWithImplementation<IModule, MockNativeModule>(client.getContext());
+    client.getModuleManager().addModule(mockModule);
+
+    client.getAvailableDevices();
+    const StringPtr connectionString = "daq.nd://[::1]:7420/";
+    const auto config = client.createAddDeviceConfig(DeviceInfo(connectionString));
+    config.setPrimaryAddressType(AddressType::IPv4);
+
+    const MirroredDeviceConfigPtr dev = client.addDevice("", config);
+    const auto sources = dev.getStreamingSources();
+    ASSERT_EQ(sources.getCount(), 1u);
+    ASSERT_EQ(sources[0].getConnectionString(), "daq.ns://[::1]:7420/");
+}
+
+TEST_F(NativeDeviceModulesTest, AddWithoutConfigStreamsThroughAdvertisedType)
+{
+    SKIP_TEST_MAC_CI;
+
+    const auto server = test_helpers::createInstance("[[none]]");
+    addRefDeviceModule(server);
+    addNativeServerModule(server);
+    addLtServerModule(server);
+
+    server.setRootDevice("daqref.root://device0");
+    server.addServer("OpenDAQNativeStreaming", nullptr);
+    server.getInfo().asPtr<IDeviceInfoInternal>(true).removeServerCapability("OpenDAQNativeStreaming");
+    server.addServer("OpenDAQLTStreaming", nullptr);
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+    addLtClientModule(client);
+
+    const MirroredDeviceConfigPtr dev = client.addDevice("daq.nd://127.0.0.1");
+    const auto sources = dev.getStreamingSources();
+    ASSERT_EQ(sources.getCount(), 1u);
+    ASSERT_EQ(sources[0].getConnectionString().toStdString().rfind("daq.lt://", 0), 0u);
 }
 
 TEST_F(NativeDeviceModulesTest, LimitConfigConnections)
@@ -3931,7 +4053,7 @@ InstancePtr CreateServerInstanceWithEnabledLogFileInfo(const StringPtr& loggerPa
 
     addRefFBModule(instance);
     addRefDeviceModule(instance);
-    instance.setRootDevice("daqref://device0", config);
+    instance.setRootDevice("daqref.root://device0", config);
 
     addNativeServerModule(instance);
     instance.addServer("OpenDAQNativeStreaming", nullptr);
@@ -4079,8 +4201,8 @@ TEST_F(NativeDeviceModulesTest, SaveLoadDeviceConfig)
     auto devices = restoredClient.getDevices()[0].getDevices();
     ASSERT_EQ(devices.getCount(), 1u);
 
-    auto deviceConfig = devices[0].asPtr<IComponentPrivate>(true).getComponentConfig();
-    ASSERT_EQ(deviceConfig.getPropertyValue("Device.daqref.NumberOfChannels"), 1);
+    const AddDeviceConfigPtr deviceConfig = devices[0].asPtr<IComponentPrivate>(true).getComponentConfig();
+    ASSERT_EQ(deviceConfig.getTypeConfig().getPropertyValue("NumberOfChannels"), 1);
 }
 
 TEST_F(NativeDeviceModulesTest, SaveLoadFunctionBlockConfig)
@@ -4221,7 +4343,7 @@ InstancePtr CreateServerSimulator(const StringPtr& name)
         .build();
 
     addRefDeviceModule(instance);
-    instance.setRootDevice("daqref://device0", config);
+    instance.setRootDevice("daqref.root://device0", config);
 
     instance.addDevice("daqref://device1");
 
@@ -4334,7 +4456,7 @@ TEST_F(NativeDeviceModulesTest, SettingOperationMode)
 
 #ifdef OPENDAQ_ENABLE_ACCESS_CONTROL
 
-TEST_F(NativeDeviceModulesTest, SettingOperationModeWithoutPermissions)
+TEST_P(NativeDeviceModulesCredentialsTest, SettingOperationModeWithoutPermissions)
 {
     auto CreateUsers = []()
     {
@@ -4367,7 +4489,7 @@ TEST_F(NativeDeviceModulesTest, SettingOperationModeWithoutPermissions)
         // create server and client isntances
         server = CreateServerInstance(CreateCustomServerInstanceWithPermissions(authenticationProvider, permissions));
         // client doesn't have permissions to change operation mode for all server devices, but can read the operation mode
-        client = CreateClientInstanceForUser("readerUser", "readerUserPass");
+        client = CreateClientInstanceForUser("readerUser", "readerUserPass", GetParam());
     }
 
     {
@@ -4470,7 +4592,7 @@ TEST_F(NativeDeviceModulesTest, SettingOperationModeWithoutPermissions)
 
 #endif
 
-TEST_F(NativeDeviceModulesTest, SettingOperationModeWithPermissions)
+TEST_P(NativeDeviceModulesCredentialsTest, SettingOperationModeWithPermissions)
 {
     auto CreateUsers = []()
     {
@@ -4503,7 +4625,7 @@ TEST_F(NativeDeviceModulesTest, SettingOperationModeWithPermissions)
         // create server and client isntances
         server = CreateServerInstance(CreateCustomServerInstanceWithPermissions(authenticationProvider, permissions));
         // client has all permissions to change operation mode for all server devices
-        client = CreateClientInstanceForUser("adminUser", "adminUserPass");
+        client = CreateClientInstanceForUser("adminUser", "adminUserPass", GetParam());
     }
 
     {
@@ -4544,7 +4666,7 @@ TEST_F(NativeDeviceModulesTest, SettingOperationModeWithPermissions)
     }
 }
 
-TEST_F(NativeDeviceModulesTest, SettingOperationModeWithPermissionsForInvisibleDevice)
+TEST_P(NativeDeviceModulesCredentialsTest, SettingOperationModeWithPermissionsForInvisibleDevice)
 {
     auto CreateUsers = []()
     {
@@ -4577,7 +4699,7 @@ TEST_F(NativeDeviceModulesTest, SettingOperationModeWithPermissionsForInvisibleD
         // create server and client isntances
         server = CreateServerInstance(CreateCustomServerInstanceWithPermissions(authenticationProvider, permissions));
         // client has all permissions to change operation mode for all server devices
-        client = CreateClientInstanceForUser("adminUser", "adminUserPass");
+        client = CreateClientInstanceForUser("adminUser", "adminUserPass", GetParam());
     }
 
     {
@@ -4631,7 +4753,7 @@ TEST_F(NativeDeviceModulesTest, SettingOperationModeWithPermissionsForInvisibleD
 
 #ifdef OPENDAQ_ENABLE_ACCESS_CONTROL
 
-TEST_F(NativeDeviceModulesTest, SettingOperationModeWithPermissionsNestedDevice)
+TEST_P(NativeDeviceModulesCredentialsTest, SettingOperationModeWithPermissionsNestedDevice)
 {
     auto CreateUsers = []()
     {
@@ -4664,7 +4786,7 @@ TEST_F(NativeDeviceModulesTest, SettingOperationModeWithPermissionsNestedDevice)
         // create server and client isntances
         server = CreateServerInstance(CreateCustomServerInstanceWithPermissions(authenticationProvider, permissions, true));
         // client has permissions to change operation mode for all server devices except the most nested sub device
-        client = CreateClientInstanceForUser("readerUser", "readerUserPass");
+        client = CreateClientInstanceForUser("readerUser", "readerUserPass", GetParam());
     }
 
     {
@@ -5390,7 +5512,7 @@ TEST_F(NativeDeviceModulesTest, TestEnumerationPropertyRemote)
         serverInstance = test_helpers::createInstance("[[none]]");
 
         addRefDeviceModule(serverInstance);
-        serverInstance.setRootDevice("daqref://device0");
+        serverInstance.setRootDevice("daqref.root://device0");
 
         addNativeServerModule(serverInstance);
         serverInstance.addServer("OpenDAQNativeStreaming", nullptr);
@@ -5584,7 +5706,7 @@ TEST_F(NativeDeviceModulesTest, GatewayStreamingConnection)
         .build();
     {
         addRefDeviceModule(leaf);
-        leaf.setRootDevice("daqref://device0", leafDeviceConfig);
+        leaf.setRootDevice("daqref.root://device0", leafDeviceConfig);
 
         const auto serverConfig = PropertyObject();
         serverConfig.addProperty(IntProperty("NativeStreamingPort", 7414));
@@ -5646,6 +5768,485 @@ TEST_F(NativeDeviceModulesTest, GatewayStreamingConnection)
         ASSERT_TRUE(activeStreamingStr.find("daq.ns://[") == std::string::npos)
             << "Active streaming uses IPv6 address instead of IPv4: " << activeStreamingStr;
     }
+}
+
+static InstancePtr CreateGatewayInstance()
+{
+    auto gateway = test_helpers::createInstance("[[none]]", "gateway");
+    addNativeClientModule(gateway);
+    addLtClientModule(gateway);
+    addNativeServerModule(gateway);
+
+    auto serverConfig = gateway.getAvailableServerTypes().get("OpenDAQNativeStreaming").createDefaultConfig();
+    serverConfig.setPropertyValue("NativeStreamingPort", 7421);
+    gateway.addServer("OpenDAQNativeStreaming", serverConfig);
+    return gateway;
+}
+
+TEST_F(NativeDeviceModulesTest, GatewayAddsDeviceWithAddDeviceConfig)
+{
+    auto leaf = test_helpers::createInstance("[[none]]", "leaf");
+    addRefDeviceModule(leaf);
+    leaf.addDevice("daqref://device0");
+    addNativeServerModule(leaf);
+    leaf.addServer("OpenDAQNativeStreaming", nullptr);
+
+    auto gateway = CreateGatewayInstance();
+
+    auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+    const auto clientGatewayDevice = client.addDevice("daq.nd://127.0.0.1:7421");
+
+    const StringPtr connectionString = "daq.nd://127.0.0.1";
+    const auto config = clientGatewayDevice.createAddDeviceConfig(DeviceInfo(connectionString));
+    const auto options = config.getStreamingOptions();
+    ASSERT_GT(options.getAvailableStreamingConfigs().getCount(), 1u);
+    config.getTypeConfig().setPropertyValue("ConfigProtocolRequestTimeout", 5000);
+
+    ASSERT_TRUE(clientGatewayDevice.addDevice("", config).assigned());
+
+    const auto stored = gateway.getDevices()[0].getAddDeviceConfig();
+    ASSERT_EQ(stored.getStreamingOptions().getStreamingType(), "Inherit");
+    ASSERT_EQ(stored.getStreamingOptions().getAvailableStreamingConfigs().getKeyList(), List<IString>("OpenDAQNativeStreaming"));
+    ASSERT_EQ(stored.getTypeConfig().getPropertyValue("ConfigProtocolRequestTimeout"), 5000);
+}
+
+TEST_F(NativeDeviceModulesTest, GatewayAddsDiscoveredDeviceWithAddDeviceConfigAtProtocol26)
+{
+    const StringPtr serialNumber = "GatewayAddsDiscoveredDeviceAtProtocol26";
+    const PropertyObjectPtr leafDeviceConfig = PropertyObject();
+    leafDeviceConfig.addProperty(StringProperty("SerialNumber", serialNumber));
+
+    auto leaf = test_helpers::instanceBuilder().setModulePath("[[none]]").addDiscoveryServer("mdns").build();
+    addRefDeviceModule(leaf);
+    leaf.setRootDevice("daqref.root://device0", leafDeviceConfig);
+    addNativeServerModule(leaf);
+    const auto leafServerConfig = PropertyObject();
+    leafServerConfig.addProperty(IntProperty("NativeStreamingPort", 7414));
+    leaf.addServer("OpenDAQNativeStreaming", leafServerConfig).enableDiscovery();
+
+    auto gateway = CreateGatewayInstance();
+
+    auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+    const StringPtr gatewayConnectionString = "daq.nd://127.0.0.1:7421";
+    const auto gatewayConfig = client.createAddDeviceConfig(DeviceInfo(gatewayConnectionString));
+    gatewayConfig.getTypeConfig().setPropertyValue("ProtocolVersion", 26);
+    const auto clientGatewayDevice = client.addDevice("", gatewayConfig);
+    ASSERT_EQ(clientGatewayDevice.getInfo().getConfigurationConnectionInfo().getProtocolVersion(), "26");
+
+    DeviceInfoPtr leafInfo;
+    for (const auto& info : clientGatewayDevice.getAvailableDevices())
+        if (info.getSerialNumber() == serialNumber)
+            leafInfo = info;
+    ASSERT_TRUE(leafInfo.assigned());
+
+    const auto config = clientGatewayDevice.createAddDeviceConfig(leafInfo);
+    ASSERT_EQ(config.getDeviceType().getId(), "OpenDAQNativeConfiguration");
+
+    ASSERT_TRUE(clientGatewayDevice.addDevice("", config).assigned());
+
+    const auto gatewayLeafInfo = gateway.getDevices()[0].getInfo();
+    ASSERT_EQ(gatewayLeafInfo.getSerialNumber(), serialNumber);
+    ASSERT_EQ(gatewayLeafInfo.getConnectionString().toStdString().rfind("daq.nd://", 0), 0u);
+}
+
+// A demo device that takes credentials. The server has no credential provider, so only the client can supply them.
+static constexpr const char* CredentialDemoConnectionString = "daq.credential_demo://credential_demo_device";
+
+static DictPtr<IString, IString> CredentialDemoUserCredentials()
+{
+    return Dict<IString, IString>({{"UserName", "user"}, {"Password", "pass"}});
+}
+
+static void AddCredentialDemoModule(const InstancePtr& instance)
+{
+    ModulePtr credentialDemoModule;
+    createCredentialDemoModule(&credentialDemoModule, instance.getContext());
+    instance.getModuleManager().addModule(credentialDemoModule);
+}
+
+static DevicePtr AddServerDevice(const InstancePtr& client, const StringPtr& connectionString, Int protocolVersion = 0)
+{
+    addNativeClientModule(client);
+    const auto serverConfig = client.createAddDeviceConfig(DeviceInfo(connectionString));
+    if (protocolVersion != 0)
+        serverConfig.getTypeConfig().setPropertyValue("ProtocolVersion", protocolVersion);
+    return client.addDevice("", serverConfig);
+}
+
+static AddDeviceConfigPtr CreateSuppliedCredentialConfig(const DevicePtr& serverDevice,
+                                                         const StringPtr& connectionString,
+                                                         const StringPtr& authenticationMethodId,
+                                                         const DictPtr<IString, IString>& credential)
+{
+    const auto config = serverDevice.createAddDeviceConfig(DeviceInfo(connectionString));
+    config.getStreamingOptions().setStreamingType(nullptr);
+    const auto authConfig = config.getAuthenticationConfig();
+    authConfig.setAuthenticationMethod(authenticationMethodId);
+    authConfig.setSuppliedCredential(credential);
+    return config;
+}
+
+TEST_F(NativeDeviceModulesTest, RemoteAddDeviceSendsSuppliedCredentials)
+{
+    const auto server = test_helpers::createInstance("[[none]]");
+    AddCredentialDemoModule(server);
+    addNativeServerModule(server);
+    server.addServer("OpenDAQNativeStreaming", nullptr);
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    const auto serverDevice = AddServerDevice(client, "daq.nd://127.0.0.1");
+
+    const auto config = CreateSuppliedCredentialConfig(serverDevice, CredentialDemoConnectionString, "UserNamePassword", CredentialDemoUserCredentials());
+    ASSERT_TRUE(serverDevice.addDevice("", config).assigned());
+    ASSERT_EQ(server.getDevices()[0].getAddDeviceConfig().getAuthenticationConfig().getAuthenticationMethod().getId(), "UserNamePassword");
+}
+
+TEST_F(NativeDeviceModulesTest, RemoteAddDeviceWithWrongSuppliedCredentialsThrows)
+{
+    const auto server = test_helpers::createInstance("[[none]]");
+    AddCredentialDemoModule(server);
+    addNativeServerModule(server);
+    server.addServer("OpenDAQNativeStreaming", nullptr);
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    const auto serverDevice = AddServerDevice(client, "daq.nd://127.0.0.1");
+
+    const auto wrongCredentials = Dict<IString, IString>({{"UserName", "user"}, {"Password", "wrong"}});
+    const auto config = CreateSuppliedCredentialConfig(serverDevice, CredentialDemoConnectionString, "UserNamePassword", wrongCredentials);
+    ASSERT_THROW(serverDevice.addDevice("", config), AuthenticationFailedException);
+    ASSERT_EQ(server.getDevices().getCount(), 0u);
+}
+
+// The server doesn't ask its command line provider for a remote add, as no user may be there to answer
+TEST_F(NativeDeviceModulesTest, RemoteAddDeviceWithoutCredentialsIsDeclinedByCmdLineProvider)
+{
+    const auto server = test_helpers::instanceBuilder().setModulePath("[[none]]").setCredentialProvider(CmdLineCredentialProvider()).build();
+    AddCredentialDemoModule(server);
+    addNativeServerModule(server);
+    server.addServer("OpenDAQNativeStreaming", nullptr);
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    const auto serverDevice = AddServerDevice(client, "daq.nd://127.0.0.1");
+
+    const auto config = CreateSuppliedCredentialConfig(serverDevice, CredentialDemoConnectionString, "UserNamePassword", Dict<IString, IString>());
+    ASSERT_THROW(serverDevice.addDevice("", config), CredentialsRequiredException);
+    ASSERT_EQ(server.getDevices().getCount(), 0u);
+}
+
+class PasswordDevice : public Device
+{
+public:
+    static constexpr const char* ConnectionString = "daq.password://device";
+
+    PasswordDevice(const ContextPtr& context, const ComponentPtr& parent)
+        : Device(context, parent, "password_device")
+    {
+    }
+
+    static DeviceTypePtr CreateType()
+    {
+        return DeviceTypeBuilder()
+            .setId("PasswordDevice")
+            .setName("PasswordDevice")
+            .setConnectionStringPrefix("daq.password")
+            .addAuthenticationMethod(StandardUserNamePasswordAuthenticationMethod())
+            .build();
+    }
+
+private:
+    DeviceInfoPtr onGetInfo() override
+    {
+        const auto info = DeviceInfo(ConnectionString);
+        info.setDeviceType(CreateType());
+        return info;
+    }
+};
+
+class PasswordDeviceModule : public Module
+{
+public:
+    explicit PasswordDeviceModule(const ContextPtr& context)
+        : Module("PasswordDeviceModule", VersionInfo(1, 0, 0), context, "PasswordDeviceModule")
+    {
+    }
+
+    DictPtr<IString, IDeviceType> onGetAvailableDeviceTypes() override
+    {
+        const auto type = PasswordDevice::CreateType();
+        return Dict<IString, IDeviceType>({{type.getId(), type}});
+    }
+
+    DevicePtr onCreateDevice2(const ComponentPtr& parent, const ConnectionParamsPtr& /*params*/) override
+    {
+        return createWithImplementation<IDevice, PasswordDevice>(context, parent);
+    }
+};
+
+// The server's credential provider has the credentials and counts the requests
+class NativeDeviceModulesRemoteAddTest : public testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        const auto answer = [this](const StringPtr& method, const BaseObjectPtr& /*params*/) -> BaseObjectPtr
+        {
+            if (method == "getRemoteAddSupported")
+                return Dict<IString, IBaseObject>({{"Supported", Boolean(remoteAddSupported.load())}});
+
+            ++requestCount;
+            return Dict<IString, IBaseObject>({{"Credentials", CredentialDemoUserCredentials()}});
+        };
+        server = test_helpers::instanceBuilder()
+                     .setModulePath("[[none]]")
+                     .setCredentialProvider(FunctionCredentialProvider(Function(answer)))
+                     .build();
+        AddCredentialDemoModule(server);
+        server.getModuleManager().addModule(createWithImplementation<IModule, PasswordDeviceModule>(server.getContext()));
+        addNativeServerModule(server);
+        server.addServer("OpenDAQNativeStreaming", nullptr);
+    }
+
+    void connect()
+    {
+        client = test_helpers::createInstance("[[none]]");
+        serverDevice = AddServerDevice(client, "daq.nd://127.0.0.1");
+    }
+
+    template <typename ExpectedException = CredentialsRequiredException>
+    void testAddAsksOnlySupportingProvider(const std::function<void()>& add)
+    {
+        ASSERT_THROW(add(), ExpectedException);
+        ASSERT_EQ(requestCount, 0);
+        ASSERT_EQ(server.getDevices().getCount(), 0u);
+
+        remoteAddSupported = true;
+        ASSERT_NO_THROW(add());
+        ASSERT_EQ(requestCount, 1);
+        ASSERT_EQ(server.getDevices().getCount(), 1u);
+    }
+
+    void testLoadAsksOnlySupportingProvider(const StringPtr& setup)
+    {
+        client.loadConfiguration(setup);
+        ASSERT_EQ(requestCount, 0);
+        ASSERT_EQ(server.getDevices().getCount(), 0u);
+
+        remoteAddSupported = true;
+        client.loadConfiguration(setup);
+        ASSERT_EQ(requestCount, 1);
+        ASSERT_EQ(server.getDevices().getCount(), 1u);
+    }
+
+    AddDeviceConfigPtr createStreamingConfig() const
+    {
+        const auto config = serverDevice.createAddDeviceConfig(DeviceInfo(CredentialDemoConnectionString));
+        config.getStreamingOptions().setStreamingType("CredentialDemoStreaming");
+        config.getStreamingOptions().getStreamingConfig().getAuthenticationConfig().setAuthenticationMethod("UserNamePassword");
+        return config;
+    }
+
+    SizeT streamingSourceCount() const
+    {
+        return server.getDevices()[0].asPtr<IMirroredDevice>().getStreamingSources().getCount();
+    }
+
+    std::atomic<bool> remoteAddSupported{false};
+    std::atomic<int> requestCount{0};
+    InstancePtr server;
+    InstancePtr client;
+    DevicePtr serverDevice;
+};
+
+TEST_F(NativeDeviceModulesRemoteAddTest, AddDeviceConfig)
+{
+    connect();
+    const auto config = serverDevice.createAddDeviceConfig(DeviceInfo(PasswordDevice::ConnectionString));
+    testAddAsksOnlySupportingProvider([&] { serverDevice.addDevice(PasswordDevice::ConnectionString, config); });
+}
+
+TEST_F(NativeDeviceModulesRemoteAddTest, NoConfig)
+{
+    connect();
+    testAddAsksOnlySupportingProvider([&] { serverDevice.addDevice(PasswordDevice::ConnectionString); });
+}
+
+TEST_F(NativeDeviceModulesRemoteAddTest, LegacyConfig)
+{
+    connect();
+    const auto config = serverDevice.createDefaultAddDeviceConfig();
+    testAddAsksOnlySupportingProvider([&] { serverDevice.addDevice(PasswordDevice::ConnectionString, config); });
+}
+
+TEST_F(NativeDeviceModulesRemoteAddTest, AddDevicesWithoutConfig)
+{
+    connect();
+    const auto connectionArgs = Dict<IString, IPropertyObject>({{PasswordDevice::ConnectionString, nullptr}});
+    // addDevices fails with a general error. Each device's own error is in the error codes output.
+    testAddAsksOnlySupportingProvider<GeneralErrorException>([&] { serverDevice.addDevices(connectionArgs); });
+}
+
+TEST_F(NativeDeviceModulesRemoteAddTest, AddByCalledFunction)
+{
+    const auto root = server.getRootDevice();
+    root.addProperty(FunctionProperty("AddPasswordDevice", ProcedureInfo()));
+    root.setPropertyValue("AddPasswordDevice", Procedure([this] { server.addDevice(PasswordDevice::ConnectionString); }));
+
+    connect();
+    const ProcedurePtr addPasswordDevice = serverDevice.getPropertyValue("AddPasswordDevice");
+    testAddAsksOnlySupportingProvider([&] { addPasswordDevice(); });
+}
+
+TEST_F(NativeDeviceModulesRemoteAddTest, Streaming)
+{
+    connect();
+    const auto config = createStreamingConfig();
+
+    auto device = serverDevice.addDevice(CredentialDemoConnectionString, config);
+    ASSERT_EQ(requestCount, 0);
+    ASSERT_EQ(streamingSourceCount(), 0u);
+
+    serverDevice.removeDevice(device);
+    remoteAddSupported = true;
+    serverDevice.addDevice(CredentialDemoConnectionString, config);
+    ASSERT_EQ(requestCount, 1);
+    ASSERT_EQ(streamingSourceCount(), 1u);
+}
+
+// The streaming of a remotely added device counts as remote, also when the server itself loads a setup
+TEST_F(NativeDeviceModulesRemoteAddTest, StreamingOfRemotelyAddedDeviceOnServerLoad)
+{
+    connect();
+    serverDevice.addDevice(CredentialDemoConnectionString, createStreamingConfig());
+    ASSERT_EQ(requestCount, 0);
+    ASSERT_EQ(streamingSourceCount(), 0u);
+
+    const auto serverSetup = server.saveConfiguration();
+    server.loadConfiguration(serverSetup);
+    ASSERT_EQ(requestCount, 0);
+    ASSERT_EQ(streamingSourceCount(), 0u);
+
+    remoteAddSupported = true;
+    server.loadConfiguration(serverSetup);
+    ASSERT_EQ(requestCount, 1);
+    ASSERT_EQ(streamingSourceCount(), 1u);
+}
+
+TEST_F(NativeDeviceModulesRemoteAddTest, StreamingOfLoadedDevice)
+{
+    connect();
+    const auto config = createStreamingConfig();
+    config.getStreamingOptions().getStreamingConfig().getAuthenticationConfig().setSuppliedCredential(CredentialDemoUserCredentials());
+    const auto device = serverDevice.addDevice(CredentialDemoConnectionString, config);
+    ASSERT_EQ(streamingSourceCount(), 1u);
+    const auto setup = client.saveConfiguration();
+    serverDevice.removeDevice(device);
+
+    client.loadConfiguration(setup);
+    ASSERT_EQ(requestCount, 0);
+    ASSERT_EQ(server.getDevices().getCount(), 1u);
+    ASSERT_EQ(streamingSourceCount(), 0u);
+
+    serverDevice.removeDevice(serverDevice.getDevices()[0]);
+    remoteAddSupported = true;
+    client.loadConfiguration(setup);
+    ASSERT_EQ(requestCount, 1);
+    ASSERT_EQ(streamingSourceCount(), 1u);
+}
+
+TEST_F(NativeDeviceModulesRemoteAddTest, Load)
+{
+    connect();
+    const auto config = CreateSuppliedCredentialConfig(serverDevice, CredentialDemoConnectionString, "UserNamePassword", CredentialDemoUserCredentials());
+    const auto device = serverDevice.addDevice(CredentialDemoConnectionString, config);
+    const auto setup = client.saveConfiguration();
+    const auto serverSetup = server.saveConfiguration();
+    serverDevice.removeDevice(device);
+
+    testLoadAsksOnlySupportingProvider(setup);
+
+    // The server's own load isn't remote
+    remoteAddSupported = false;
+    server.removeDevice(server.getDevices()[0]);
+    server.loadConfiguration(serverSetup);
+    ASSERT_EQ(requestCount, 2);
+    ASSERT_EQ(server.getDevices().getCount(), 1u);
+}
+
+TEST_F(NativeDeviceModulesRemoteAddTest, LoadOf340Setup)
+{
+    connect();
+    const auto config = serverDevice.createAddDeviceConfig(DeviceInfo(PasswordDevice::ConnectionString));
+    config.getAuthenticationConfig().setSuppliedCredential(CredentialDemoUserCredentials());
+    const auto device = serverDevice.addDevice(PasswordDevice::ConnectionString, config);
+    std::string setup = client.saveConfiguration();
+    serverDevice.removeDevice(device);
+
+    const std::string configKey = "\"ComponentConfig\":";
+    const std::string configOf340 = "\"ComponentConfig\":{\"__type\":\"PropertyObject\",\"propValues\":{"
+                                    "\"Device\":{\"__type\":\"PropertyObject\"},"
+                                    "\"General\":{\"__type\":\"PropertyObject\"},"
+                                    "\"Streaming\":{\"__type\":\"PropertyObject\"}}},\"Replaced\":";
+    for (auto position = setup.find(configKey); position != std::string::npos; position = setup.find(configKey, position + configOf340.size()))
+        setup.replace(position, configKey.size(), configOf340);
+
+    testLoadAsksOnlySupportingProvider(setup);
+}
+
+// The legacy config for servers below protocol 27 can't hold a PIN: the server's config doesn't offer it, and a config built
+// elsewhere that selects it fails the add
+TEST_F(NativeDeviceModulesTest, RemoteAddDeviceAtProtocol26OffersNoPin)
+{
+    const auto server = test_helpers::createInstance("[[none]]");
+    AddCredentialDemoModule(server);
+    addNativeServerModule(server);
+    server.addServer("OpenDAQNativeStreaming", nullptr);
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    const auto serverDevice = AddServerDevice(client, "daq.nd://127.0.0.1", 26);
+
+    const auto config = serverDevice.createAddDeviceConfig(DeviceInfo(CredentialDemoConnectionString));
+    ASSERT_EQ(config.getSettingsVersion(), 1);
+    ASSERT_FALSE(config.getAuthenticationConfig().assigned());
+
+    AddCredentialDemoModule(client);
+    const auto localConfig = client.createAddDeviceConfig(DeviceInfo(CredentialDemoConnectionString));
+    localConfig.getStreamingOptions().setStreamingType(nullptr);
+    localConfig.getAuthenticationConfig().setAuthenticationMethod("Pin");
+    localConfig.getAuthenticationConfig().setSuppliedCredential(Dict<IString, IString>({{"Pin", "1234"}}));
+    ASSERT_THROW(serverDevice.addDevice("", localConfig), NotSupportedException);
+    ASSERT_EQ(serverDevice.getDevices().getCount(), 0u);
+}
+
+// Servers below protocol 27 get the user name and password in the device type config of the legacy config.
+// The added device doesn't allow anonymous users, so the add succeeds only with the credentials.
+TEST_F(NativeDeviceModulesTest, RemoteAddDeviceAtProtocol26SendsSuppliedCredentialsInLegacyForm)
+{
+    const auto device = test_helpers::instanceBuilder()
+                            .setModulePath("[[none]]")
+                            .setAuthenticationProvider(StaticAuthenticationProvider(false, List<IUser>(User("user", "pass"))))
+                            .build();
+    addNativeServerModule(device);
+    device.addServer("OpenDAQNativeStreaming", nullptr);
+
+    const auto server = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(server);
+    addNativeServerModule(server);
+    const auto serverConfig = server.getAvailableServerTypes().get("OpenDAQNativeStreaming").createDefaultConfig();
+    serverConfig.setPropertyValue("NativeStreamingPort", 7421);
+    server.addServer("OpenDAQNativeStreaming", serverConfig);
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    const auto serverDevice = AddServerDevice(client, "daq.nd://127.0.0.1:7421", 26);
+
+    const StringPtr deviceConnectionString = "daq.nd://127.0.0.1";
+    const auto wrongCredentials = Dict<IString, IString>({{"UserName", "user"}, {"Password", "wrong"}});
+    const auto config = CreateSuppliedCredentialConfig(serverDevice, deviceConnectionString, "UserNamePassword", wrongCredentials);
+    ASSERT_THROW(serverDevice.addDevice("", config), AuthenticationFailedException);
+
+    config.getAuthenticationConfig().setSuppliedCredential(CredentialDemoUserCredentials());
+    ASSERT_TRUE(serverDevice.addDevice("", config).assigned());
 }
 
 // Returns whether a write on the server's second device runs while the handler of a write on the first one waits
@@ -5835,7 +6436,7 @@ TEST_F(NativeDeviceModulesTest, ComponentActiveChangedRecursiveGateway)
     // SKIP_TEST_MAC_CI;
 
     // Create leaf server
-    auto leaf = test_helpers::instanceBuilder().setRootDevice("daqref://device0").build();
+    auto leaf = test_helpers::instanceBuilder().setRootDevice("daqref.root://device0").build();
     leaf.addServer("OpenDAQNativeStreaming", nullptr);
 
     // Create gateway that connects to leaf
@@ -6106,5 +6707,239 @@ TEST_F_OPTIONAL(NativeDeviceModulesTest, AddManyDevicesParallel)
         ASSERT_EQ(gateway.getDevices().getCount(), subdeviceCount);
     }
 }
+
+// Short enough that a server which sends no heartbeat while the tests below hold its device lock loses the client.
+static constexpr Int LOCK_TEST_HEARTBEAT_PERIOD_MS = 200;
+static constexpr Int LOCK_TEST_INACTIVITY_TIMEOUT_MS = 600;
+static constexpr std::chrono::milliseconds LOCK_TEST_HOLD_TIME(2000);
+
+static InstancePtr CreateNativeClientWithoutDevice()
+{
+    auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+    return client;
+}
+
+static DevicePtr AddDeviceWithShortHeartbeat(const InstancePtr& client)
+{
+    const auto setHeartbeat = [](const PropertyObjectPtr& protocolConfig)
+    {
+        const PropertyObjectPtr transportLayerConfig = protocolConfig.getPropertyValue("TransportLayerConfig");
+        transportLayerConfig.setPropertyValue("MonitoringEnabled", True);
+        transportLayerConfig.setPropertyValue("HeartbeatPeriod", LOCK_TEST_HEARTBEAT_PERIOD_MS);
+        transportLayerConfig.setPropertyValue("InactivityTimeout", LOCK_TEST_INACTIVITY_TIMEOUT_MS);
+    };
+
+    const auto config = client.createDefaultAddDeviceConfig();
+    const PropertyObjectPtr deviceConfig = config.getPropertyValue("Device");
+    setHeartbeat(deviceConfig.getPropertyValue("OpenDAQNativeConfiguration"));
+    const PropertyObjectPtr streamingConfig = config.getPropertyValue("Streaming");
+    setHeartbeat(streamingConfig.getPropertyValue("OpenDAQNativeStreaming"));
+
+    return client.addDevice("daq.nd://127.0.0.1", config);
+}
+
+// Holds the server's root device lock, runs `whileLocked` and expects a client that connected before to stay connected
+template <typename Func>
+static void ExpectClientStaysConnectedWhileServerDeviceLocked(const InstancePtr& server, Func&& whileLocked)
+{
+    // declared before the client, which can still report a status change while it is destroyed
+    std::atomic<int> connectionStatusChanges{0};
+
+    const auto client = CreateNativeClientWithoutDevice();
+    const auto device = AddDeviceWithShortHeartbeat(client);
+    device.getOnComponentCoreEvent() += [&connectionStatusChanges](ComponentPtr& /*comp*/, CoreEventArgsPtr& args)
+    {
+        if (static_cast<CoreEventId>(args.getEventId()) == CoreEventId::ConnectionStatusChanged)
+            ++connectionStatusChanges;
+    };
+
+    {
+        const auto lock = server.getRootDevice().asPtr<IPropertyObjectInternal>(true).getRecursiveLockGuard();
+        whileLocked();
+        std::this_thread::sleep_for(LOCK_TEST_HOLD_TIME);
+    }
+
+    ASSERT_EQ(connectionStatusChanges, 0);
+    const auto statuses = device.getConnectionStatusContainer().getStatuses();
+    ASSERT_GT(statuses.getCount(), 0u);
+    for (const auto& [name, status] : statuses)
+        ASSERT_EQ(status, "Connected") << name.toStdString();
+}
+
+TEST_F(NativeDeviceModulesTest, ClientStaysConnectedWhileServerDeviceLocked)
+{
+    const auto server = CreateServerInstance();
+
+    ExpectClientStaysConnectedWhileServerDeviceLocked(server, [] {});
+}
+
+TEST_F(NativeDeviceModulesTest, ClientStaysConnectedWhenAnotherConnectsWhileServerDeviceLocked)
+{
+    const auto server = CreateServerInstance();
+    const auto connectingClient = CreateNativeClientWithoutDevice();
+
+    // The connect needs the device lock on the server to finish, so it runs on its own thread until the lock is released.
+    std::future<DevicePtr> connected;
+    ExpectClientStaysConnectedWhileServerDeviceLocked(
+        server,
+        [&]
+        {
+            // Scans for devices now: the scan in an instance's first addDevice() would outlast the lock
+            connectingClient.getAvailableDevices();
+            connected = std::async(std::launch::async, [&] { return connectingClient.addDevice("daq.nd://127.0.0.1"); });
+        });
+
+    ASSERT_TRUE(connected.get().assigned());
+}
+
+TEST_F(NativeDeviceModulesTest, ClientStaysConnectedWhenAnotherDisconnectsWhileServerDeviceLocked)
+{
+    const auto server = CreateServerInstance();
+    auto disconnectingClient = CreateNativeClientWithoutDevice();
+    disconnectingClient.addDevice("daq.nd://127.0.0.1");
+
+    // On its own thread, so that the test doesn't depend on a client being able to disconnect while the device is locked.
+    std::future<void> disconnected;
+    ExpectClientStaysConnectedWhileServerDeviceLocked(
+        server,
+        [&]
+        {
+            disconnected = std::async(std::launch::async, [&] { disconnectingClient.release(); });
+        });
+
+    disconnected.get();
+}
+
+// A reference device behind a native gateway on port 7421.
+// The client adds the gateway with the given topology, and the reference device through the gateway.
+struct NestedDeviceSetup
+{
+    InstancePtr server;
+    InstancePtr gateway;
+    MirroredDeviceConfigPtr dev;
+
+    explicit NestedDeviceSetup(const InstancePtr& client,
+                               StreamingTopology topology = StreamingTopology::MinHops,
+                               const StringPtr& streamingType = streaming_selection::Auto)
+        : server(test_helpers::createInstance("[[none]]"))
+        , gateway(test_helpers::createInstance("[[none]]", "gateway"))
+    {
+        addRefDeviceModule(server);
+        addNativeServerModule(server);
+        server.setRootDevice("daqref.root://device0");
+        server.addServer("OpenDAQNativeStreaming", nullptr);
+
+        addNativeClientModule(gateway);
+        addNativeServerModule(gateway);
+        const auto gatewayServerConfig = gateway.getAvailableServerTypes().get("OpenDAQNativeStreaming").createDefaultConfig();
+        gatewayServerConfig.setPropertyValue("NativeStreamingPort", 7421);
+        gateway.addServer("OpenDAQNativeStreaming", gatewayServerConfig);
+
+        const StringPtr connectionString = "daq.nd://127.0.0.1:7421/";
+        const auto config = client.createAddDeviceConfig(DeviceInfo(connectionString));
+        config.getStreamingOptions().setStreamingType(streamingType);
+        config.getStreamingOptions().setStreamingTopology(topology);
+        dev = client.addDevice("", config);
+        dev.addDevice("daq.nd://127.0.0.1");
+    }
+};
+
+TEST_F(NativeDeviceModulesTest, NestedDeviceUpdateRestoresStreaming)
+{
+    SKIP_TEST_MAC_CI;
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+    const NestedDeviceSetup setup(client);
+    const auto& dev = setup.dev;
+
+    const MirroredDeviceConfigPtr leaf = dev.getDevices()[0];
+    ASSERT_EQ(leaf.getStreamingSources().getCount(), 1u);
+    const auto leafStreaming = leaf.getStreamingSources()[0].getConnectionString();
+    leaf.removeStreamingSource(leafStreaming);
+
+    triggerUpdateEnd(client, leaf).get();
+
+    const auto sources = leaf.getStreamingSources();
+    ASSERT_EQ(sources.getCount(), 1u);
+    ASSERT_EQ(sources[0].getConnectionString(), leafStreaming);
+}
+
+TEST_F(NativeDeviceModulesTest, NestedDeviceFallsBackToParentStreaming)
+{
+    SKIP_TEST_MAC_CI;
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+
+    // 192.0.2.1 never answers (TEST-NET-1, RFC 5737), so the connection fails
+    replaceNestedStreamingCapability(client, {{"IPv4", "127.0.0.1", "192.0.2.1"}});
+
+    const NestedDeviceSetup setup(client);
+    const auto& dev = setup.dev;
+
+    const MirroredDeviceConfigPtr nested = dev.getDevices()[0];
+    ASSERT_EQ(nested.getStreamingSources().getCount(), 0u);
+
+    ASSERT_EQ(dev.getStreamingSources().getCount(), 1u);
+    const auto gatewayStreaming = dev.getStreamingSources()[0].getConnectionString();
+
+    const MirroredSignalConfigPtr signal = dev.getSignalsRecursive()[0];
+    ASSERT_EQ(signal.getActiveStreamingSource(), gatewayStreaming);
+}
+
+TEST_F(NativeDeviceModulesTest, NestedDeviceUpdateKeepsParentStreamingWithMinConnections)
+{
+    SKIP_TEST_MAC_CI;
+
+    const auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+    const NestedDeviceSetup setup(client, StreamingTopology::MinConnections, streaming_selection::Auto);
+    const auto& dev = setup.dev;
+
+    const MirroredDeviceConfigPtr nested = dev.getDevices()[0];
+    ASSERT_EQ(nested.getStreamingSources().getCount(), 0u);
+
+    triggerUpdateEnd(client, nested).get();
+
+    ASSERT_EQ(nested.getStreamingSources().getCount(), 0u);
+    ASSERT_EQ(dev.getStreamingSources().getCount(), 1u);
+    const MirroredSignalConfigPtr signal = nested.getSignalsRecursive()[0];
+    ASSERT_EQ(signal.getActiveStreamingSource(), dev.getStreamingSources()[0].getConnectionString());
+}
+
+TEST_F(NativeDeviceModulesTest, UpdateKeepsExistingStreaming)
+{
+    SKIP_TEST_MAC_CI;
+    if (test_helpers::Ipv6IsDisabled())
+    {
+        GTEST_SKIP();
+    }
+
+    auto server = CreateServerInstance();
+    for (const std::string streamingType : {"Auto", "OpenDAQNativeStreaming"})
+    {
+        const auto client = test_helpers::createInstance("[[none]]");
+        addNativeClientModule(client);
+
+        const StringPtr connectionString = "daq.nd://127.0.0.1";
+        const auto config = client.createAddDeviceConfig(DeviceInfo(connectionString));
+        config.getStreamingOptions().setStreamingType(streamingType);
+        const MirroredDeviceConfigPtr dev = client.addDevice("", config);
+        ASSERT_EQ(dev.getStreamingSources().getCount(), 1u) << streamingType;
+        dev.removeStreamingSource(dev.getStreamingSources()[0].getConnectionString());
+        dev.addStreaming("daq.ns://[::1]:7420");
+
+        triggerUpdateEnd(client, dev).get();
+
+        const auto sources = dev.getStreamingSources();
+        ASSERT_EQ(sources.getCount(), 1u) << streamingType;
+        ASSERT_EQ(sources[0].getConnectionString(), "daq.ns://[::1]:7420") << streamingType;
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(ConfigModes, NativeDeviceModulesCredentialsTest, testing::Bool(), test_helpers::configModeName);
+INSTANTIATE_TEST_SUITE_P(ConfigModes, NativeDeviceModulesConfigTest, testing::Bool(), test_helpers::configModeName);
 }
 // namespace test_native_device_modules

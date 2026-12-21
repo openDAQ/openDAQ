@@ -30,11 +30,15 @@ public:
                             const StringPtr& name,
                             const StringPtr& description,
                             const PropertyObjectPtr& defaultConfig,
-                            const StringPtr& prefix);
+                            const StringPtr& prefix,
+                            const DictPtr<IString, IAuthenticationMethod>& supportedAuthenticationMethods = Dict<IString, IAuthenticationMethod>(),
+                            DeviceKind deviceKind = DeviceKind::Unspecified,
+                            const DictPtr<IString, ITransportOption>& transportOptions = Dict<IString, ITransportOption>());
 
     explicit DeviceTypeImpl(const ComponentTypeBuilderPtr& builder);
 
     ErrCode INTERFACE_FUNC getConnectionStringPrefix(IString** prefix) override;
+    ErrCode INTERFACE_FUNC getDeviceKind(DeviceKind* kind) override;
 
     // ISerializable
     ErrCode INTERFACE_FUNC serialize(ISerializer* serializer) override;
@@ -43,6 +47,9 @@ public:
 
     static ConstCharPtr SerializeId();
     static ErrCode Deserialize(ISerializedObject* serialized, IBaseObject* context, IFunction* factoryCallback, IBaseObject** obj);
+
+private:
+    DeviceKind deviceKind;
 };
 
 

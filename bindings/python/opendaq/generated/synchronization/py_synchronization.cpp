@@ -31,12 +31,12 @@
 #include "py_core_types/py_converter.h"
 #include "py_core_objects/py_variant_extractor.h"
 
-PyDaqIntf<daq::ISynchronization, daq::IBaseObject> declareISynchronization(pybind11::module_ m)
+PyDaqIntf<daq::ISynchronization, daq::IPropertyObject> declareISynchronization(pybind11::module_ m)
 {
-    return wrapInterface<daq::ISynchronization, daq::IBaseObject>(m, "ISynchronization");
+    return wrapInterface<daq::ISynchronization, daq::IPropertyObject>(m, "ISynchronization");
 }
 
-void defineISynchronization(pybind11::module_ m, PyDaqIntf<daq::ISynchronization, daq::IBaseObject> cls)
+void defineISynchronization(pybind11::module_ m, PyDaqIntf<daq::ISynchronization, daq::IPropertyObject> cls)
 {
     cls.doc() = "Interface representing the Synchronization of a device in a Test & Measurement system.";
 

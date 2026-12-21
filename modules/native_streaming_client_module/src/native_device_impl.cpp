@@ -1,4 +1,5 @@
 #include <native_streaming_client_module/native_device_impl.h>
+#include <native_streaming_protocol/native_streaming_constants.h>
 #include <native_streaming_client_module/native_streaming_impl.h>
 #include <native_streaming_client_module/native_device_utils.h>
 
@@ -13,6 +14,7 @@
 #include <opendaq/exceptions.h>
 #include <opendaq/mirrored_device_config_ptr.h>
 #include <opendaq/address_info_factory.h>
+#include <opendaq/utils/connection_string_fields.h>
 #include <native_streaming_protocol/native_streaming_client_handler.h>
 
 BEGIN_NAMESPACE_OPENDAQ_NATIVE_STREAMING_CLIENT_MODULE
@@ -31,7 +33,8 @@ NativeDeviceHelper::NativeDeviceHelper(const ContextPtr& context,
                                        std::shared_ptr<boost::asio::io_context> processingIOContextPtr,
                                        std::shared_ptr<boost::asio::io_context> reconnectionProcessingIOContextPtr,
                                        std::thread::id reconnectionProcessingThreadId,
-                                       Int reconnectionPeriod)
+                                       Int reconnectionPeriod,
+                                       const TransportOptionPtr& transportOption)
     : processingIOContextPtr(processingIOContextPtr)
     , reconnectionProcessingIOContextPtr(reconnectionProcessingIOContextPtr)
     , reconnectionProcessingThreadId(reconnectionProcessingThreadId)
@@ -44,6 +47,7 @@ NativeDeviceHelper::NativeDeviceHelper(const ContextPtr& context,
     , restoreClientConfigOnReconnect(restoreClientConfigOnReconnect)
     , configProtocolReconnectionRetryTimer(std::make_shared<boost::asio::steady_timer>(*reconnectionProcessingIOContextPtr))
     , reconnectionPeriod(std::chrono::milliseconds(reconnectionPeriod))
+    , transportOption(transportOption)
 {
 }
 
@@ -527,7 +531,7 @@ ErrCode NativeDeviceImpl::setComponentConfig(IPropertyObject* config)
     ListPtr<IString> alternativeAddresses;
     const ErrCode errCode = collectAlternativeAddresses(componentConfig, 
                                                         deviceInfo,
-                                                        NativeConfigurationDeviceTypeId, 
+                                                        CONST_NATIVE_CONFIG_ID, 
                                                         alternativeAddresses);
     OPENDAQ_RETURN_IF_FAILED(errCode);
 
@@ -574,6 +578,11 @@ NativeStreamingClientHandlerPtr NativeDeviceHelper::getTransportClientHandler() 
     return transportClientHandler;
 }
 
+TransportOptionPtr NativeDeviceHelper::getTransportOption() const
+{
+    return transportOption;
+}
+
 void NativeDeviceImpl::disconnectAndCleanUp()
 {
     if (this->deviceHelper)
@@ -618,25 +627,36 @@ void NativeDeviceImpl::updateDeviceInfo(const StringPtr& connectionString)
         deviceInfo.addProperty(propBuilder.build());
     }
 
-    // Set the connection info for the device
+    // Use the connected port, as the deprecated "Port" can override the one in the connection string
+    const TransportOptionPtr transportOption = deviceHelper ? deviceHelper->getTransportOption() : nullptr;
+    const StringPtr connectedString =
+        transportOption.assigned() ? ConnectionStringUtils::ReplacePort(connectionString, transportOption.getPort()) : connectionString;
     const auto host = ConnectionStringUtils::GetHost(connectionString);
     const auto addressInfo = AddressInfoBuilder().setAddress(host)
                                     .setReachabilityStatus(AddressReachabilityStatus::Reachable)
                                     .setType(ConnectionStringUtils::GetHostType(connectionString))
-                                    .setConnectionString(connectionString)
+                                    .setConnectionString(connectedString)
                                     .build();
 
-    ServerCapabilityConfigPtr connectionInfo = ServerCapability(NativeConfigurationDeviceTypeId,
-                                                                "OpenDAQNativeConfiguration",
+    ServerCapabilityConfigPtr connectionInfo = ServerCapability(CONST_NATIVE_CONFIG_ID,
+                                                                CONST_NATIVE_CONFIG_ID,
                                                                 ProtocolType::ConfigurationAndStreaming);
     connectionInfo.setConnectionType("TCP/IP")
                   .addAddress(host)
-                  .setPort(std::stoi(ConnectionStringUtils::GetPort(connectionString).toStdString()))
-                  .setPrefix("daq.nd")
-                  .setConnectionString(connectionString)
+                  .setPrefix(CONST_NATIVE_CONFIG_PREFIX)
+                  .setConnectionString(connectedString)
                   .setProtocolVersion(std::to_string(configProtocolVersion))
-                  .addAddressInfo(addressInfo)
-                  .freeze();
+                  .addAddressInfo(addressInfo);
+
+    // The connection info lists only the option the connection uses, at the port it is connected to
+    if (transportOption.assigned())
+    {
+        auto options = Dict<IString, ITransportOption>();
+        options.set(transportOption.getId(), transportOption);
+        connectionInfo.setAvailableTransportOptions(options);
+    }
+
+    connectionInfo.freeze();
 
     auto deviceInfoProtected = deviceInfo.asPtr<IPropertyObjectProtected>(true);
     // The connection string stays the one the device was added with, so a saved configuration does not follow a failover
@@ -678,28 +698,20 @@ StringPtr ConnectionStringUtils::GetHost(const StringPtr& url)
     DAQ_THROW_EXCEPTION(InvalidParameterException, "Host name not found in url: {}", url);
 }
 
-StringPtr ConnectionStringUtils::GetPort(const StringPtr& url, const PropertyObjectPtr& config)
+StringPtr ConnectionStringUtils::GetPort(const StringPtr& url)
 {
-    std::string outPort;
     std::string urlString = url.toStdString();
     std::smatch match;
 
     std::string host = GetHost(url).toStdString();
     std::string suffix = urlString.substr(urlString.find(host) + host.size());
 
+    Int port = opendaq_native_streaming_protocol::DEFAULT_PORT;
+
     if (std::regex_search(suffix, match, RegexPort))
-        outPort = match[1];
-    else
-        outPort = "7420";
+        port = std::stoi(match[1]);
 
-    if (config.assigned())
-    {
-        std::string ctxPort = config.getPropertyValue("Port");
-        if (ctxPort != "7420")
-            outPort = ctxPort;
-    }
-
-    return outPort;
+    return String(std::to_string(port));
 }
 
 StringPtr ConnectionStringUtils::GetPath(const StringPtr& url)
@@ -718,6 +730,16 @@ StringPtr ConnectionStringUtils::GetPath(const StringPtr& url)
     {
         return String("/");
     }
+}
+
+StringPtr ConnectionStringUtils::ReplacePort(const StringPtr& url, Int port)
+{
+    auto fields = utils::ConnectionStringFields::tryParse(url.toStdString());
+    if (!fields.has_value() || !fields->port.has_value())
+        return url;
+
+    fields->port = static_cast<uint16_t>(port);
+    return String(fields->toString());
 }
 
 END_NAMESPACE_OPENDAQ_NATIVE_STREAMING_CLIENT_MODULE

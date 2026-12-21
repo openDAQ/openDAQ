@@ -36,6 +36,33 @@ extern "C"
         daqProtocolTypeConfigurationAndStreaming,
     } daqProtocolType;
 
+    typedef enum daqAddressType
+    {
+        daqAddressTypeIPv4 = 0,
+        daqAddressTypeIPv6
+    } daqAddressType;
+
+    typedef enum daqStreamingTopology
+    {
+        daqStreamingTopologyMinHops = 0,
+        daqStreamingTopologyMinConnections
+    } daqStreamingTopology;
+
+    typedef enum daqNestedStreamingReuse
+    {
+        daqNestedStreamingReuseDefaults = 0,
+        daqNestedStreamingReuseSettings,
+        daqNestedStreamingReuseSettingsAndAuthentication
+    } daqNestedStreamingReuse;
+
+    typedef enum daqDeviceKind
+    {
+        daqDeviceKindUnspecified = 0,
+        daqDeviceKindAdapter,
+        daqDeviceKindMirrored,
+        daqDeviceKindRoot
+    } daqDeviceKind;
+
 #ifdef __cplusplus
 }
 #endif

@@ -19,6 +19,8 @@
 #include <coretypes/simple_type_factory.h>
 #include <coreobjects/property_object_factory.h>
 #include <opendaq/component_type_builder_factory.h>
+#include <opendaq/authentication_method_factory.h>
+#include <coretypes/dictobject_factory.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -30,12 +32,13 @@ BEGIN_NAMESPACE_OPENDAQ
 
 /*!
  * @brief Creates a StreamingType pointer, with the id, name, description and optional defaultConfig.
- * @param id The unique type ID of the function block.
- * @param name The name of the function block. Eg. FFT.
- * @param description A short description of the function block and its behaviour.
+ * @param id The unique type ID of the Streaming.
+ * @param name The name of the Streaming. Eg. OpenDAQNativeStreaming.
+ * @param description A short description of the Streaming and its behaviour.
  * @param prefix The prefix of the connection string used to add this streaming connection to a device.
- * @param defaultConfig The property object, to be cloned and returned, each time user creates default
- * configuration object. This way each instance of the function block has its own configuration object.
+ * @param defaultConfig The default config. `createDefaultConfig` returns a clone of it.
+ *
+ * The created streaming type supports no authentication methods and is not linked to any device type.
  */
 inline StreamingTypePtr StreamingType(const StringPtr& id,
                                               const StringPtr& name,
@@ -48,14 +51,49 @@ inline StreamingTypePtr StreamingType(const StringPtr& id,
 }
 
 /*!
+ * @brief Creates a StreamingType pointer, with the id, name, description, prefix, the supported
+ * authentication methods and optional defaultConfig.
+ * @param id The unique type ID of the Streaming.
+ * @param name The name of the Streaming. Eg. OpenDAQNativeStreaming.
+ * @param description A short description of the Streaming and its behaviour.
+ * @param prefix The prefix of the connection string used to add this streaming connection to a device.
+ * @param supportedAuthenticationMethods The authentication methods of the streaming type, keyed by ID. The first one is selected
+ * by default. With an empty dictionary, the streaming type doesn't support authentication.
+ * @param defaultConfig The default config. `createDefaultConfig` returns a clone of it.
+ *
+ * A linked device type can be set only through the streaming type builder (`setLinkedDeviceType`).
+ */
+inline StreamingTypePtr StreamingTypeWithAuthenticationMethods(const StringPtr& id,
+                                                               const StringPtr& name,
+                                                               const StringPtr& description,
+                                                               const StringPtr& prefix,
+                                                               const DictPtr<IString, IAuthenticationMethod>& supportedAuthenticationMethods,
+                                                               const PropertyObjectPtr& defaultConfig = PropertyObject())
+{
+    auto builder = StreamingTypeBuilder()
+                       .setId(id)
+                       .setName(name)
+                       .setDescription(description)
+                       .setConnectionStringPrefix(prefix)
+                       .setDefaultConfig(defaultConfig);
+    for (const auto& [_, method] : supportedAuthenticationMethods)
+        builder.addAuthenticationMethod(method);
+
+    return builder.build();
+}
+
+/*!
  * @brief Creates the Struct type object that defines the Function block type struct.
  */
 inline StructTypePtr StreamingTypeStructType()
 {
     return StructType("StreamingType",
                       List<IString>("Id", "Name", "Description", "Prefix"),
-                      List<IString>("", "", "", ""),
-                      List<IType>(SimpleType(ctString), SimpleType(ctString), SimpleType(ctString), SimpleType(ctString)));
+                      List<IBaseObject>("", "", "", ""),
+                      List<IType>(SimpleType(ctString),
+                                 SimpleType(ctString),
+                                 SimpleType(ctString),
+                                 SimpleType(ctString)));
 }
 
 /*!@}*/

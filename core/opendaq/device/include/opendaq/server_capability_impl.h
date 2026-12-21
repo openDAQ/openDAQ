@@ -22,9 +22,20 @@
 #include <coretypes/type_manager_ptr.h>
 #include <coretypes/enumeration_type_ptr.h>
 #include <coretypes/enumeration_ptr.h>
+#include <coretypes/exceptions.h>
 #include <coreobjects/property_object_impl.h>
 #include <opendaq/context_ptr.h>
 #include <opendaq/address_info_ptr.h>
+#include <opendaq/address_info_factory.h>
+#include <opendaq/transport_option_factory.h>
+#include <opendaq/connection_string_config.h>
+#include <opendaq/container_utils.h>
+#include <opendaq/transport_option_impl.h>
+#include <coreobjects/property_object_factory.h>
+#include <coreobjects/property_object_protected_ptr.h>
+#include <fmt/format.h>
+#include <algorithm>
+#include <string>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -43,9 +54,6 @@ public:
         
     ErrCode INTERFACE_FUNC getProtocolName(IString** protocolName) override;
     ErrCode INTERFACE_FUNC setProtocolName(IString* protocolName) override;
-
-    ErrCode INTERFACE_FUNC getProtocolGroupId(IString** protocolGroupId) override;
-    ErrCode INTERFACE_FUNC setProtocolGroupId(IString* protocolGroupId) override;
 
     ErrCode INTERFACE_FUNC getProtocolId(IString** protocolId) override;
     ErrCode INTERFACE_FUNC setProtocolId(IString* protocolId) override;
@@ -74,8 +82,10 @@ public:
     ErrCode INTERFACE_FUNC getAddressInfo(IList** addressesInfo) override;
     ErrCode INTERFACE_FUNC addAddressInfo(IAddressInfo* addressInfo) override;
 
-    ErrCode INTERFACE_FUNC getProtocolSecurityLevel(IInteger** securityLevel) override;
-    ErrCode INTERFACE_FUNC setProtocolSecurityLevel(IInteger* securityLevel) override;
+    ErrCode INTERFACE_FUNC getAuthenticationMethods(IList** methods) override;
+    ErrCode INTERFACE_FUNC addAuthenticationMethod(IString* methodId) override;
+    ErrCode INTERFACE_FUNC getAvailableTransportOptions(IDict** transportOptions) override;
+    ErrCode INTERFACE_FUNC setAvailableTransportOptions(IDict* transportOptions) override;
 
     ErrCode INTERFACE_FUNC getInterfaceIds(SizeT* idCount, IntfID** ids) override;
 
@@ -85,6 +95,9 @@ public:
     static ErrCode Deserialize(ISerializedObject* serialized, IBaseObject* context, IFunction* factoryCallback, IBaseObject** obj);
     ErrCode INTERFACE_FUNC getSerializeId(ConstCharPtr* id) const override;
 
+protected:
+    Int getMinSerializerVersion(const StringPtr& propertyName) override;
+
 private:
     const char* PrimaryConnectionString = "PrimaryConnectionString";
     const char* ConnectionStrings = "ConnectionStrings";
@@ -93,22 +106,28 @@ private:
     const char* ProtocolVersonName = "ProtocolVersion";
     const char* ConnectionType = "ConnectionType";
     const char* CoreEventsEnabled = "CoreEventsEnabled"; 
-    const char* ProtocolGroupId = "ProtocolGroupId";
     const char* ProtocolId = "protocolId";
     const char* Prefix = "Prefix";
     const char* Addresses = "Addresses";
     const char* AddressInfo = "AddressInfo";
     const char* Port = "Port";
-    const char* SecurityLevel = "SecurityLevel";
+    const char* AuthenticationMethods = "AuthenticationMethods";
+    const char* AvailableTransportOptions = nested_transport_options::AvailableTransportOptions;
 
 
     template <typename T>
     typename InterfaceToSmartPtr<T>::SmartPtr getTypedProperty(const StringPtr& name);
 
+    bool hasTransportOptions();
+    bool hasPortWithoutTransportOptions();
+    static ErrCode CheckConnectionStringPort(const StringPtr& connectionString, Int port);
+    ErrCode checkAtCapabilityPort(const StringPtr& connectionString);
+    ErrCode checkConnectionStringsAtPort(Int port);
+
+
     static StringPtr ProtocolTypeToString(ProtocolType type);
     static ProtocolType StringToProtocolType(const StringPtr& type);
 };
-
 
 inline StringPtr ServerCapabilityConfigImpl::ProtocolTypeToString(ProtocolType type)
 {
@@ -142,7 +161,6 @@ inline ServerCapabilityConfigImpl::ServerCapabilityConfigImpl(const StringPtr& p
     Super::addProperty(StringProperty(PrimaryConnectionString, ""));
     Super::addProperty(ListProperty(ConnectionStrings, List<IString>()));
     Super::addProperty(StringProperty(ProtocolName, ""));
-    Super::addProperty(StringProperty(ProtocolGroupId, ""));
     Super::addProperty(StringProperty(ProtocolId, ""));
     Super::addProperty(StringProperty(ProtocolTypeName, ProtocolTypeToString(ProtocolType::Unknown)));
     Super::addProperty(StringProperty(ProtocolVersonName, ""));
@@ -152,7 +170,8 @@ inline ServerCapabilityConfigImpl::ServerCapabilityConfigImpl(const StringPtr& p
     Super::addProperty(ListProperty(Addresses, List<IString>()));
     Super::addProperty(IntProperty(Port, -1));
     Super::addProperty(ObjectProperty(AddressInfo, PropertyObject()));
-    Super::addProperty(IntProperty(SecurityLevel, -1));
+    Super::addProperty(ListProperty(AuthenticationMethods, List<IString>()));
+    Super::addProperty(ObjectProperty(AvailableTransportOptions, PropertyObject()));
 
     Super::setPropertyValue(String(ProtocolId), protocolId);
     Super::setPropertyValue(String(ProtocolName), protocolName);
@@ -177,8 +196,11 @@ inline ErrCode ServerCapabilityConfigImpl::getConnectionString(IString** connect
 inline ErrCode ServerCapabilityConfigImpl::setConnectionString(IString* connectionString)
 {
     OPENDAQ_PARAM_NOT_NULL(connectionString);
+    if (this->isFrozen())
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_FROZEN);
     return daqTry([&]
     {
+        OPENDAQ_RETURN_IF_FAILED(checkAtCapabilityPort(StringPtr::Borrow(connectionString)));
         OPENDAQ_RETURN_IF_FAILED(Super::setPropertyValue(String(PrimaryConnectionString), connectionString));
         OPENDAQ_RETURN_IF_FAILED(addConnectionString(connectionString));
         return OPENDAQ_SUCCESS;
@@ -200,17 +222,20 @@ inline ErrCode ServerCapabilityConfigImpl::addConnectionString(IString* connecti
     return daqTry([&]
     {
         ListPtr<IString> connectionStrings = getTypedProperty<IList>(ConnectionStrings);
-        StringPtr connectionStringPtr = StringPtr::Borrow(connectionString);
+        const StringPtr connectionStringPtr = StringPtr::Borrow(connectionString);
         for (const auto& str : connectionStrings)
         {
             if (str == connectionStringPtr)
                 return OPENDAQ_IGNORED;
         }
 
-        connectionStrings.pushBack(connectionString);
+        if (this->isFrozen())
+            return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_FROZEN);
+        OPENDAQ_RETURN_IF_FAILED(checkAtCapabilityPort(connectionStringPtr));
+        connectionStrings.pushBack(connectionStringPtr);
         OPENDAQ_RETURN_IF_FAILED(Super::setPropertyValue(String(ConnectionStrings), connectionStrings));
         if (connectionStrings.getCount() == 1)
-            OPENDAQ_RETURN_IF_FAILED(Super::setPropertyValue(String(PrimaryConnectionString), connectionString));
+            OPENDAQ_RETURN_IF_FAILED(Super::setPropertyValue(String(PrimaryConnectionString), connectionStringPtr));
 
         return OPENDAQ_SUCCESS;
     });
@@ -229,21 +254,6 @@ inline ErrCode ServerCapabilityConfigImpl::setProtocolName(IString* protocolName
 {
     OPENDAQ_PARAM_NOT_NULL(protocolName);
     return Super::setPropertyValue(String(ProtocolName), protocolName);
-}
-
-inline ErrCode ServerCapabilityConfigImpl::getProtocolGroupId(IString** protocolGroupId)
-{
-    return daqTry([&]
-                  {
-                      *protocolGroupId = getTypedProperty<IString>(ProtocolGroupId).detach();
-                      return OPENDAQ_SUCCESS;
-                  });
-}
-
-inline ErrCode ServerCapabilityConfigImpl::setProtocolGroupId(IString* protocolGroupId)
-{
-    OPENDAQ_PARAM_NOT_NULL(protocolGroupId);
-    return Super::setPropertyValue(String(ProtocolGroupId), protocolGroupId);
 }
 
 inline ErrCode ServerCapabilityConfigImpl::getProtocolId(IString** protocolId)
@@ -338,6 +348,13 @@ inline ErrCode ServerCapabilityConfigImpl::getSerializeId(ConstCharPtr* id) cons
     return OPENDAQ_SUCCESS;
 }
 
+inline Int ServerCapabilityConfigImpl::getMinSerializerVersion(const StringPtr& propertyName)
+{
+    if (propertyName == AvailableTransportOptions)
+        return 5;
+    return Super::getMinSerializerVersion(propertyName);
+}
+
 inline ErrCode ServerCapabilityConfigImpl::getAddresses(IList** addresses)
 {
     return daqTry([&]
@@ -361,19 +378,7 @@ inline ErrCode ServerCapabilityConfigImpl::addAddress(IString* address)
 
 inline ErrCode ServerCapabilityConfigImpl::getInterfaceIds(SizeT* idCount, IntfID** ids)
 {
-    OPENDAQ_PARAM_NOT_NULL(idCount);
-
-    *idCount = InterfaceIds::Count() + 1;
-    if (ids == nullptr)
-    {
-        return OPENDAQ_SUCCESS;
-    }
-
-    **ids = IPropertyObject::Id;
-    (*ids)++;
-
-    InterfaceIds::AddInterfaceIds(*ids);
-    return OPENDAQ_SUCCESS;
+    return Super::getNestableInterfaceIds(idCount, ids);
 }
 
 inline ConstCharPtr ServerCapabilityConfigImpl::SerializeId()
@@ -414,7 +419,16 @@ inline ErrCode ServerCapabilityConfigImpl::getPort(IInteger** port)
 
 inline ErrCode ServerCapabilityConfigImpl::setPort(IInteger* port)
 {
-    return Super::setPropertyValue(String(Port), port);
+    if (port == nullptr)
+        return Super::setPropertyValue(String(Port), port);
+
+    return daqTry([&]
+    {
+        if (hasTransportOptions())
+            return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDSTATE, "The capability lists transport options, which give its port");
+
+        return Super::setPropertyValue(String(Port), port);
+    });
 }
 
 inline ErrCode ServerCapabilityConfigImpl::getAddressInfo(IList** addressesInfo)
@@ -473,8 +487,14 @@ inline ErrCode ServerCapabilityConfigImpl::addAddressInfo(IAddressInfo* addressI
             addressStr.end(),
             [](char c) { return c == '/' || c == '.' || c == '[' || c == ']'; }),
             addressStr.end());
-    addressInfoPtr.addProperty(ObjectProperty(addressStr, addressInfo));
-    return OPENDAQ_SUCCESS;
+    return daqTry([&]
+    {
+        if (this->isFrozen())
+            return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_FROZEN);
+        OPENDAQ_RETURN_IF_FAILED(checkAtCapabilityPort(AddressInfoPtr::Borrow(addressInfo).getConnectionString()));
+        addressInfoPtr.addProperty(ObjectProperty(addressStr, addressInfo));
+        return OPENDAQ_SUCCESS;
+    });
 }
 
 inline ErrCode ServerCapabilityConfigImpl::clone(IPropertyObject** cloned)
@@ -493,21 +513,124 @@ inline ErrCode ServerCapabilityConfigImpl::clone(IPropertyObject** cloned)
     });
 }
 
-inline ErrCode ServerCapabilityConfigImpl::getProtocolSecurityLevel(IInteger** securityLevel)
+inline ErrCode ServerCapabilityConfigImpl::getAuthenticationMethods(IList** methods)
 {
-    OPENDAQ_PARAM_NOT_NULL(securityLevel);
-
     return daqTry([&]
-                  {
-                      *securityLevel = getTypedProperty<IInteger>(SecurityLevel).detach();
-                      return OPENDAQ_SUCCESS;
-                  });
+    {
+        *methods = getTypedProperty<IList>(AuthenticationMethods).detach();
+        return OPENDAQ_SUCCESS;
+    });
 }
 
-inline ErrCode ServerCapabilityConfigImpl::setProtocolSecurityLevel(IInteger* securityLevel)
+inline ErrCode ServerCapabilityConfigImpl::addAuthenticationMethod(IString* methodId)
 {
-    OPENDAQ_PARAM_NOT_NULL(securityLevel);
-    return Super::setPropertyValue(String(SecurityLevel), securityLevel);
+    OPENDAQ_PARAM_NOT_NULL(methodId);
+    return daqTry([&]
+    {
+        ListPtr<IString> methods = getTypedProperty<IList>(AuthenticationMethods);
+        StringPtr methodIdPtr = StringPtr::Borrow(methodId);
+        for (const auto& id : methods)
+        {
+            if (id == methodIdPtr)
+                return OPENDAQ_IGNORED;
+        }
+
+        methods.pushBack(methodId);
+        return Super::setPropertyValue(String(AuthenticationMethods), methods);
+    });
+}
+
+inline bool ServerCapabilityConfigImpl::hasTransportOptions()
+{
+    DictPtr<IString, ITransportOption> options;
+    checkErrorInfo(getAvailableTransportOptions(&options));
+    return options.getCount() > 0;
+}
+
+// True when the port was set by setPort and not by transport options
+inline bool ServerCapabilityConfigImpl::hasPortWithoutTransportOptions()
+{
+    const IntegerPtr port = objPtr.getPropertyValue(Port);
+    return port.assigned() && port != -1 && !hasTransportOptions();
+}
+
+inline ErrCode ServerCapabilityConfigImpl::CheckConnectionStringPort(const StringPtr& connectionString, Int port)
+{
+    const Int namedPort = getAddressPort(connectionString);
+    if (namedPort != -1 && namedPort != port)
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDSTATE,
+                                   fmt::format(R"(Connection string "{}" names port {}, not port {} of the default transport option)",
+                                               connectionString, namedPort, port));
+
+    return OPENDAQ_SUCCESS;
+}
+
+inline ErrCode ServerCapabilityConfigImpl::checkAtCapabilityPort(const StringPtr& connectionString)
+{
+    if (!hasTransportOptions())
+        return OPENDAQ_SUCCESS;
+
+    return CheckConnectionStringPort(connectionString, getTypedProperty<IInteger>(Port));
+}
+
+inline ErrCode ServerCapabilityConfigImpl::checkConnectionStringsAtPort(Int port)
+{
+    OPENDAQ_RETURN_IF_FAILED(CheckConnectionStringPort(getTypedProperty<IString>(PrimaryConnectionString), port));
+    for (const StringPtr& connectionString : getTypedProperty<IList>(ConnectionStrings))
+        OPENDAQ_RETURN_IF_FAILED(CheckConnectionStringPort(connectionString, port));
+
+    ListPtr<IAddressInfo> addressInfos;
+    OPENDAQ_RETURN_IF_FAILED(getAddressInfo(&addressInfos));
+    for (const auto& addressInfo : addressInfos)
+        OPENDAQ_RETURN_IF_FAILED(CheckConnectionStringPort(addressInfo.getConnectionString(), port));
+
+    return OPENDAQ_SUCCESS;
+}
+
+inline ErrCode ServerCapabilityConfigImpl::getAvailableTransportOptions(IDict** transportOptions)
+{
+    OPENDAQ_PARAM_NOT_NULL(transportOptions);
+
+    return daqTry([&]
+    {
+        auto options = nested_transport_options::get(objPtr, AvailableTransportOptions);
+        options.freeze();
+        *transportOptions = options.detach();
+        return OPENDAQ_SUCCESS;
+    });
+}
+
+inline ErrCode ServerCapabilityConfigImpl::setAvailableTransportOptions(IDict* transportOptions)
+{
+    OPENDAQ_PARAM_NOT_NULL(transportOptions);
+    if (this->isFrozen())
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_FROZEN);
+
+    return daqTry([&]
+    {
+        checkKeyedByIds<ITransportOption>(transportOptions);
+        const DictPtr<IString, ITransportOption> options = transportOptions;
+        const auto first = firstValue(options);
+        if (first.assigned())
+        {
+            if (hasPortWithoutTransportOptions())
+                return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDSTATE, "The capability has a port set, so it takes no transport options");
+            OPENDAQ_RETURN_IF_FAILED(checkConnectionStringsAtPort(first.getPort()));
+        }
+        const bool hadTransportOptions = hasTransportOptions();
+
+        // Created before the old options are replaced, so that a failure leaves them in place
+        const auto container = nested_transport_options::create(options);
+        objPtr.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue(String(AvailableTransportOptions), container);
+
+        // Older clients read the Port property
+        if (first.assigned())
+            OPENDAQ_RETURN_IF_FAILED(Super::setPropertyValue(String(Port), Integer(first.getPort())));
+        else if (hadTransportOptions)
+            OPENDAQ_RETURN_IF_FAILED(Super::setPropertyValue(String(Port), Integer(-1)));
+
+        return OPENDAQ_SUCCESS;
+    });
 }
 
 OPENDAQ_REGISTER_DESERIALIZE_FACTORY(ServerCapabilityConfigImpl)

@@ -21,6 +21,13 @@ function(rtgen_component_${BASE_NAME})
     rtgen(SRC_NetworkInterface network_interface.h)
     rtgen(SRC_DeviceNetworkConfig device_network_config.h)
     rtgen(SRC_ConnectedClientInfo connected_client_info.h)
+    rtgen(SRC_AddDeviceConfig add_device_config.h)
+    rtgen(SRC_AddDeviceConfigPrivate add_device_config_private.h)
+    rtgen(SRC_AddStreamingOptions add_streaming_options.h)
+    rtgen(SRC_AddStreamingConfig add_streaming_config.h)
+    rtgen(SRC_AddStreamingConfigPrivate add_streaming_config_private.h)
+    rtgen(SRC_AddTransportConfig add_transport_config.h)
+    rtgen(SRC_AddTransportConfigPrivate add_transport_config_private.h INTERNAL)
     
     set(SRC_PublicHeaders_Component_Generated
         ${SRC_Device_PublicHeaders}
@@ -43,6 +50,13 @@ function(rtgen_component_${BASE_NAME})
         ${SRC_ConnectionStatusContainerPrivate_PublicHeaders}
         ${SRC_NetworkInterface_PublicHeaders}
         ${SRC_ConnectedClientInfo_PublicHeaders}
+        ${SRC_AddDeviceConfig_PublicHeaders}
+        ${SRC_AddDeviceConfigPrivate_PublicHeaders}
+        ${SRC_AddStreamingConfigPrivate_PublicHeaders}
+        ${SRC_AddStreamingOptions_PublicHeaders}
+        ${SRC_AddStreamingConfig_PublicHeaders}
+        ${SRC_AddTransportConfig_PublicHeaders}
+        ${SRC_AddTransportConfigPrivate_PublicHeaders}
         PARENT_SCOPE
     )
     
@@ -66,6 +80,13 @@ function(rtgen_component_${BASE_NAME})
         ${SRC_ConnectionStatusContainerPrivate_PrivateHeaders}
         ${SRC_NetworkInterface_PrivateHeaders}
         ${SRC_ConnectedClientInfo_PrivateHeaders}
+        ${SRC_AddDeviceConfig_PrivateHeaders}
+        ${SRC_AddDeviceConfigPrivate_PrivateHeaders}
+        ${SRC_AddStreamingConfigPrivate_PrivateHeaders}
+        ${SRC_AddStreamingOptions_PrivateHeaders}
+        ${SRC_AddStreamingConfig_PrivateHeaders}
+        ${SRC_AddTransportConfig_PrivateHeaders}
+        ${SRC_AddTransportConfigPrivate_PrivateHeaders}
         PARENT_SCOPE
     )
     
@@ -89,6 +110,13 @@ function(rtgen_component_${BASE_NAME})
         ${SRC_ConnectionStatusContainerPrivate_Cpp}
         ${SRC_NetworkInterface_Cpp}
         ${SRC_ConnectedClientInfo_Cpp}
+        ${SRC_AddDeviceConfig_Cpp}
+        ${SRC_AddDeviceConfigPrivate_Cpp}
+        ${SRC_AddStreamingConfigPrivate_Cpp}
+        ${SRC_AddStreamingOptions_Cpp}
+        ${SRC_AddStreamingConfig_Cpp}
+        ${SRC_AddTransportConfig_Cpp}
+        ${SRC_AddTransportConfigPrivate_Cpp}
         PARENT_SCOPE
     )
 endfunction()
@@ -154,12 +182,36 @@ function(create_component_source_groups_${BASE_NAME})
         ${SDK_HEADERS_DIR}/address_info_builder.h
         ${SDK_HEADERS_DIR}/address_info_impl.h
         ${SDK_HEADERS_DIR}/address_info_builder_impl.h
+        ${SDK_HEADERS_DIR}/address_info_utils.h
         ${SDK_SRC_DIR}/address_info_impl.cpp
         ${SDK_SRC_DIR}/address_info_builder_impl.cpp
         ${SDK_SRC_DIR}/server_capability_impl.cpp
         ${SDK_HEADERS_DIR}/connected_client_info.h
         ${SDK_HEADERS_DIR}/connected_client_info_impl.h
         ${SDK_SRC_DIR}/connected_client_info_impl.cpp
+    )
+
+    source_group("device//add_device_config" FILES 
+        ${SDK_HEADERS_DIR}/add_device_config.h
+        ${SDK_HEADERS_DIR}/add_device_config_private.h
+        ${SDK_HEADERS_DIR}/add_streaming_options.h
+        ${SDK_HEADERS_DIR}/add_streaming_config.h
+        ${SDK_HEADERS_DIR}/add_streaming_config_private.h
+        ${SDK_HEADERS_DIR}/add_transport_config.h
+        ${SDK_HEADERS_DIR}/add_transport_config_private.h
+        ${SDK_HEADERS_DIR}/add_component_config_factory.h
+        ${SDK_HEADERS_DIR}/add_device_config_legacy.h
+        ${SDK_HEADERS_DIR}/add_device_config_impl.h
+        ${SDK_HEADERS_DIR}/add_streaming_options_impl.h
+        ${SDK_HEADERS_DIR}/add_streaming_config_impl.h
+        ${SDK_HEADERS_DIR}/add_transport_config_impl.h
+        ${SDK_HEADERS_DIR}/connection_string_config.h
+        ${SDK_SRC_DIR}/add_device_config_impl.cpp
+        ${SDK_SRC_DIR}/add_device_config_legacy.cpp
+        ${SDK_SRC_DIR}/add_streaming_options_impl.cpp
+        ${SDK_SRC_DIR}/add_streaming_config_impl.cpp
+        ${SDK_SRC_DIR}/add_transport_config_impl.cpp
+        ${SDK_SRC_DIR}/connection_string_config.cpp
     )
 
     source_group("device//log_file_info" FILES 
@@ -200,8 +252,10 @@ set(SRC_PublicHeaders_Component
     server_capability.h
     server_capability_config.h
     server_capability_impl.h
+    connection_string_config.h
     device_domain_factory.h
     address_info_factory.h
+    address_info_utils.h
     log_file_info.h
     log_file_info_builder.h
     log_file_info_factory.h
@@ -213,6 +267,7 @@ set(SRC_PublicHeaders_Component
     network_interface_factory.h
     device_network_config.h
     connected_client_info.h
+    add_component_config_factory.h
     PARENT_SCOPE
 )
 
@@ -227,6 +282,11 @@ set(SRC_PrivateHeaders_Component
     user_lock_impl.h
     network_interface_impl.h
     connected_client_info_impl.h
+    add_device_config_impl.h
+    add_streaming_options_impl.h
+    add_streaming_config_impl.h
+    add_transport_config_impl.h
+    add_device_config_legacy.h
     PARENT_SCOPE
 )
 
@@ -245,6 +305,17 @@ set(SRC_Cpp_Component
     user_lock_impl.cpp
     network_interface_impl.cpp
     connected_client_info_impl.cpp
+    add_device_config_impl.cpp
+    add_device_config_legacy.cpp
+    add_streaming_options_impl.cpp
+    add_streaming_config_impl.cpp
+    add_transport_config_impl.cpp
+    connection_string_config.cpp
     device.natvis
+    PARENT_SCOPE
+)
+
+set(SRC_PublicLinkLibraries_Component
+    $<BUILD_INTERFACE:daq::opendaq_utils>
     PARENT_SCOPE
 )

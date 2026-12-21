@@ -17,10 +17,14 @@
 #pragma once
 
 #include <opendaq/mirrored_device_config_ptr.h>
+#include <opendaq/mirrored_device_internal.h>
+#include <opendaq/add_component_config_factory.h>
+#include <opendaq/add_device_config_ptr.h>
 #include <opendaq/device_impl.h>
 #include <opendaq/streaming_ptr.h>
 #include <opendaq/streaming_private.h>
 #include <opendaq/streaming_source_manager.h>
+#include <opendaq/streaming_type_utils.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -30,10 +34,10 @@ class MirroredDeviceBase;
 using MirroredDevice = MirroredDeviceBase<>;
 
 template <typename... Interfaces>
-class MirroredDeviceBase : public DeviceBase<IMirroredDeviceConfig, Interfaces...>
+class MirroredDeviceBase : public DeviceBase<IMirroredDeviceConfig, IMirroredDeviceInternal, Interfaces...>
 {
 public:
-    using Super = DeviceBase<IMirroredDeviceConfig, Interfaces...>;
+    using Super = DeviceBase<IMirroredDeviceConfig, IMirroredDeviceInternal, Interfaces...>;
     using Self = MirroredDeviceBase<Interfaces...>;
 
     explicit MirroredDeviceBase(const ContextPtr& ctx,
@@ -56,8 +60,8 @@ public:
     ErrCode INTERFACE_FUNC removeStreamingSource(IString* streamingConnectionString) override;
     ErrCode INTERFACE_FUNC setMirroredDeviceType(IDeviceType* type) override;
 
-    // IComponentPrivate
-    ErrCode INTERFACE_FUNC setComponentConfig(IPropertyObject* config) override;
+    // IMirroredDeviceInternal
+    ErrCode INTERFACE_FUNC startStreamingManager(IDict* streamingCredentials) override;
 
 protected:
     void serializeCustomObjectValues(const SerializerPtr& serializer, bool forUpdate) override;
@@ -69,11 +73,16 @@ protected:
     void removedNoLock() override;
 
     StreamingPtr onAddStreaming(const StringPtr& connectionString, const PropertyObjectPtr& config) override;
+    DictPtr<IString, IStreamingType> onGetAvailableStreamingTypes() override;
+    AddStreamingConfigPtr onCreateAddStreamingConfig(const StringPtr& connectionString) override;
 
     virtual bool isAddedToLocalComponentTree();
     virtual StringPtr onGetRemoteId() const = 0;
 
 private:
+    void checkDuplicateStreamingSource(const StringPtr& connectionString) const;
+    StreamingPtr registerStreamingSource(const StreamingPtr& streamingPtr);
+
     std::vector<StreamingPtr> streamingSources;
     StreamingSourceManagerPtr streamingSourceManager;
     DeviceTypePtr mirroredDeviceType;
@@ -322,22 +331,27 @@ void MirroredDeviceBase<Interfaces...>::removedNoLock()
 }
 
 template <typename... Interfaces>
-ErrCode MirroredDeviceBase<Interfaces...>::setComponentConfig(IPropertyObject* config)
+ErrCode MirroredDeviceBase<Interfaces...>::startStreamingManager(IDict* streamingCredentials)
 {
-    ErrCode errCode = Super::setComponentConfig(config);
-    OPENDAQ_RETURN_IF_FAILED(errCode);
-
-    if (this->componentConfig.assigned() && this->componentConfig.hasProperty("General"))
+    return daqTry([&]() -> ErrCode
     {
-        auto deviceSelf = this->template borrowPtr<DevicePtr>();
-        PropertyObjectPtr generalConfig = this->componentConfig.getPropertyValue("General");
-        bool automaticallyConnectStreamings = generalConfig.getPropertyValue("AutomaticallyConnectStreaming");
-        if (automaticallyConnectStreamings &&
-            !(generalConfig.getPropertyValue("StreamingConnectionHeuristic") == 2)) // is not "NotConnected"
-            streamingSourceManager = std::make_shared<StreamingSourceManager>(this->context, deviceSelf, this->componentConfig);
-    }
+        const AddDeviceConfigPtr addDeviceConfig =
+            this->componentConfig.assigned() ? this->componentConfig.template asPtrOrNull<IAddDeviceConfig>(true) : nullptr;
+        if (!addDeviceConfig.assigned())
+            return OPENDAQ_IGNORED;
 
-    return errCode;
+        const auto options = addDeviceConfig.getStreamingOptions();
+        if (!options.assigned() || !options.getStreamingType().assigned())
+            return OPENDAQ_IGNORED;
+
+        if (streamingSourceManager)
+            return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDSTATE, "The streaming manager of the device was already started");
+
+        auto deviceSelf = this->template borrowPtr<DevicePtr>();
+        streamingSourceManager =
+            std::make_shared<StreamingSourceManager>(this->context, deviceSelf, DictPtr<IString, IString>(streamingCredentials));
+        return OPENDAQ_SUCCESS;
+    });
 }
 
 template <typename... Interfaces>
@@ -345,6 +359,42 @@ StreamingPtr MirroredDeviceBase<Interfaces...>::onAddStreaming(const StringPtr& 
 {
     auto lock = this->getRecursiveConfigLock2();
 
+    // The module manager fills the credential request with this device's manufacturer, serial number and model
+    const auto thisPtr = this->template borrowPtr<DevicePtr>();
+
+    const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
+    const StreamingPtr streaming = managerUtils.createStreaming(connectionString, config, thisPtr);
+    checkDuplicateStreamingSource(streaming.getConnectionString());
+    return registerStreamingSource(streaming);
+}
+
+template <typename... Interfaces>
+DictPtr<IString, IStreamingType> MirroredDeviceBase<Interfaces...>::onGetAvailableStreamingTypes()
+{
+    DeviceInfoPtr info;
+    checkErrorInfo(this->getInfo(&info));
+    if (!info.assigned())
+        return Dict<IString, IStreamingType>();
+
+    const auto moduleManager = this->context.getModuleManager();
+    if (!moduleManager.assigned())
+        return Dict<IString, IStreamingType>();
+
+    auto lock = this->getRecursiveConfigLock2();
+    const ModuleManagerUtilsPtr managerUtils = moduleManager.template asPtr<IModuleManagerUtils>();
+    return getAdvertisedStreamingTypes(info.getServerCapabilities(), managerUtils.getAvailableStreamingTypes());
+}
+
+template <typename... Interfaces>
+AddStreamingConfigPtr MirroredDeviceBase<Interfaces...>::onCreateAddStreamingConfig(const StringPtr& connectionString)
+{
+    const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
+    return managerUtils.createAddStreamingConfig(connectionString, this->template borrowPtr<DevicePtr>());
+}
+
+template <typename... Interfaces>
+void MirroredDeviceBase<Interfaces...>::checkDuplicateStreamingSource(const StringPtr& connectionString) const
+{
     auto it = std::find_if(streamingSources.begin(),
                            streamingSources.end(),
                            [&connectionString](const StreamingPtr& item)
@@ -360,9 +410,11 @@ StreamingPtr MirroredDeviceBase<Interfaces...>::onAddStreaming(const StringPtr& 
                             connectionString
         );
     }
+}
 
-    const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();
-    auto streamingPtr = managerUtils.createStreaming(connectionString, config);
+template <typename... Interfaces>
+StreamingPtr MirroredDeviceBase<Interfaces...>::registerStreamingSource(const StreamingPtr& streamingPtr)
+{
     streamingSources.push_back(streamingPtr);
 
     this->connectionStatusContainer.addStreamingConnectionStatus(streamingPtr.getConnectionString(),

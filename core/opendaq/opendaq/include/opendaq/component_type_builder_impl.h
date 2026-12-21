@@ -19,7 +19,13 @@
 #include <coreobjects/property_object_ptr.h>
 #include <coretypes/intfs.h>
 #include <coretypes/string_ptr.h>
+#include <coretypes/dictptr.h>
 #include <opendaq/module_info_ptr.h>
+#include <opendaq/authentication_method_ptr.h>
+#include <coretypes/dict_ptr.h>
+#include <opendaq/device_type_ptr.h>
+#include <opendaq/transport_option_ptr.h>
+#include <coretypes/listptr.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 class ComponentTypeBuilderImpl : public ImplementationOf<IComponentTypeBuilder>
@@ -28,7 +34,7 @@ public:
     explicit ComponentTypeBuilderImpl(ComponentTypeSort sort);
 
     ErrCode INTERFACE_FUNC build(IComponentType** componentType) override;
-    
+
     ErrCode INTERFACE_FUNC setId(IString* id) override;
     ErrCode INTERFACE_FUNC getId(IString** id) override;
 
@@ -59,6 +65,18 @@ public:
     ErrCode INTERFACE_FUNC setCommonSettingsTypeId(IString* typeId) override;
     ErrCode INTERFACE_FUNC getCommonSettingsTypeId(IString** typeId) override;
 
+    ErrCode INTERFACE_FUNC setDeviceKind(DeviceKind kind) override;
+    ErrCode INTERFACE_FUNC getDeviceKind(DeviceKind* kind) override;
+
+    ErrCode INTERFACE_FUNC addAuthenticationMethod(IAuthenticationMethod* method) override;
+    ErrCode INTERFACE_FUNC getSupportedAuthenticationMethods(IDict** authenticationMethods) override;
+
+    ErrCode INTERFACE_FUNC setLinkedDeviceType(IDeviceType* deviceType) override;
+    ErrCode INTERFACE_FUNC getLinkedDeviceType(IDeviceType** deviceType) override;
+
+    ErrCode INTERFACE_FUNC setAvailableTransportOptions(IDict* transportOptions) override;
+    ErrCode INTERFACE_FUNC getAvailableTransportOptions(IDict** transportOptions) override;
+
 private:
     ComponentTypeSort sort;
     StringPtr id;
@@ -71,6 +89,10 @@ private:
     FunctionBlockInputPolicy inputPolicy = FunctionBlockInputPolicy::Unspecified;
     Bool isSingleton = False;
     StringPtr commonSettingsTypeId = nullptr;
+    DeviceKind deviceKind;
+    DictPtr<IString, IAuthenticationMethod> supportedAuthenticationMethods;
+    DeviceTypePtr linkedDeviceType;
+    DictPtr<IString, ITransportOption> transportOptions;
 };
 
 END_NAMESPACE_OPENDAQ

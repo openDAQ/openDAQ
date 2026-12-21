@@ -75,7 +75,7 @@ void defineIModule(pybind11::module_ m, PyDaqIntf<daq::IModule, daq::IBaseObject
             return objectPtr.createDevice(getVariantValue<daq::IString*>(connectionString), parent, config).detach();
         },
         py::arg("connection_string"), py::arg("parent"), py::arg("config") = nullptr,
-        "Creates a device object that can communicate with the device described in the specified connection string. The device object is not automatically added as a sub-device of the caller, but only returned by reference.");
+        "Creates a device object that can communicate with the device described in the specified connection string. The device object is not automatically added as a sub-device of the caller, but only returned by reference. Connects without login parameters and transport option. Use `createDevice2` for device types that need them.");
     cls.def_property_readonly("available_function_block_types",
         [](daq::IModule *object)
         {
@@ -120,7 +120,7 @@ void defineIModule(pybind11::module_ m, PyDaqIntf<daq::IModule, daq::IBaseObject
             return objectPtr.createStreaming(getVariantValue<daq::IString*>(connectionString), config).detach();
         },
         py::arg("connection_string"), py::arg("config") = nullptr,
-        "Creates and returns a streaming object using the specified connection string and config object.");
+        "Creates and returns a streaming object using the specified connection string and config object. Connects without login parameters and transport option. Use `createStreaming2` for streaming types that need them.");
     cls.def("complete_server_capability",
         [](daq::IModule *object, daq::IServerCapability* source, daq::IServerCapabilityConfig* target)
         {
@@ -165,4 +165,31 @@ void defineIModule(pybind11::module_ m, PyDaqIntf<daq::IModule, daq::IBaseObject
             return objectPtr.licenseLoaded();
         },
         "Check whether the module license is loaded.");
+    cls.def("get_canonical_connection_string",
+        [](daq::IModule *object, std::variant<daq::IString*, py::str, daq::IEvalValue*>& connectionString)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::ModulePtr::Borrow(object);
+            return objectPtr.getCanonicalConnectionString(getVariantValue<daq::IString*>(connectionString)).toStdString();
+        },
+        py::arg("connection_string"),
+        "Gets the form of a connection string that identifies the connection in credential requests.");
+    cls.def("create_device2",
+        [](daq::IModule *object, daq::IComponent* parent, daq::IConnectionParams* params)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::ModulePtr::Borrow(object);
+            return objectPtr.createDevice2(parent, params).detach();
+        },
+        py::arg("parent"), py::arg("params"),
+        "Creates a device object that connects to the device the connection parameters describe.");
+    cls.def("create_streaming2",
+        [](daq::IModule *object, daq::IConnectionParams* params)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::ModulePtr::Borrow(object);
+            return objectPtr.createStreaming2(params).detach();
+        },
+        py::arg("params"),
+        "Creates a streaming object that connects to the streaming the connection parameters describe.");
 }

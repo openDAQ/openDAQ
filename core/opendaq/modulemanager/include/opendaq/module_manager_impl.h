@@ -25,11 +25,16 @@
 #include <vector>
 #include <opendaq/mirrored_device_config_ptr.h>
 #include <opendaq/streaming_ptr.h>
+#include <functional>
 #include <map>
 #include <opendaq/module_ptr.h>
-#include <tsl/ordered_map.h>
 #include <daq_discovery/daq_discovery_client.h>
 #include <opendaq/module_authenticator_ptr.h>
+#include <opendaq/authentication_config_ptr.h>
+#include <opendaq/component_type_ptr.h>
+#include <opendaq/connection_params_builder_ptr.h>
+#include <opendaq/credential_request_ptr.h>
+#include <opendaq/credential_provider_ptr.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 struct ModuleLibrary;
@@ -37,7 +42,7 @@ struct ModuleLibrary;
 class ModuleManagerImpl : public ImplementationOfWeak<IModuleManager, IModuleManagerUtils>
 {
 public:
-    explicit ModuleManagerImpl(const BaseObjectPtr& path);
+    explicit ModuleManagerImpl(const BaseObjectPtr& path, const CredentialProviderPtr& credentialProvider = nullptr);
     ~ModuleManagerImpl() override;
 
     ErrCode INTERFACE_FUNC getModules(IList** availableModules) override;
@@ -53,7 +58,10 @@ public:
     ErrCode INTERFACE_FUNC createDevice(IDevice** device, IString* connectionString, IComponent* parent, IPropertyObject* config = nullptr) override;
     ErrCode INTERFACE_FUNC getAvailableFunctionBlockTypes(IDict** functionBlockTypes) override;
     ErrCode INTERFACE_FUNC createFunctionBlock(IFunctionBlock** functionBlock, IString* id, IComponent* parent, IPropertyObject* config = nullptr, IString* localId = nullptr) override;
-    ErrCode INTERFACE_FUNC createStreaming(IStreaming** streaming, IString* connectionString, IPropertyObject* config = nullptr) override;
+    ErrCode INTERFACE_FUNC createStreaming(IStreaming** streaming,
+                                           IString* connectionString,
+                                           IPropertyObject* config = nullptr,
+                                           IDevice* owner = nullptr) override;
     ErrCode INTERFACE_FUNC getAvailableStreamingTypes(IDict** streamingTypes) override;
     ErrCode INTERFACE_FUNC createDefaultAddDeviceConfig(IPropertyObject** defaultConfig) override;
     ErrCode INTERFACE_FUNC createServer(IServer** server, IString* serverTypeId, IDevice* rootDevice, IPropertyObject* serverConfig = nullptr) override;
@@ -62,37 +70,47 @@ public:
     ErrCode INTERFACE_FUNC completeDeviceCapabilities(IDevice* device) override;
     ErrCode INTERFACE_FUNC createDevices(IDict** devices, IDict* connectionArgs, IComponent* parent, IDict* errCodes = nullptr, IDict* errorInfos = nullptr) override;
     ErrCode INTERFACE_FUNC getDiscoveryInfo(IDeviceInfo** deviceInfo, IString* manufacturer, IString* serialNumber) override;
+    ErrCode INTERFACE_FUNC createAddDeviceConfig(IAddDeviceConfig** config,
+                                                 IDeviceInfo* info,
+                                                 IString* prefix = nullptr,
+                                                 IDevice* parent = nullptr,
+                                                 IPropertyObject* legacyConfig = nullptr) override;
+    ErrCode INTERFACE_FUNC createBoundAddDeviceConfig(IAddDeviceConfig** config,
+                                                      /* ISerializedObject */ IBaseObject* saved,
+                                                      IDevice* parent = nullptr) override;
+    ErrCode INTERFACE_FUNC createAddStreamingConfig(IAddStreamingConfig** config,
+                                                    IString* connectionString = nullptr,
+                                                    IDevice* owner = nullptr) override;
 
 private:
-    
-    static void PopulateDeviceTypeConfigFromConnStrOptions(PropertyObjectPtr& deviceTypeConfig,
-                                                           const tsl::ordered_map<std::string, ObjectPtr<IBaseObject>>& options);
-    static PropertyObjectPtr PopulateDeviceTypeConfig(PropertyObjectPtr& addDeviceConfig,
-                                                      const PropertyObjectPtr& inputConfig,
-                                                      const DeviceTypePtr& deviceType,
-                                                      const tsl::ordered_map<std::string, ObjectPtr<IBaseObject>>& connStrOptions);
-
-    std::string getPrefixFromConnectionString(std::string connectionString) const;
-    static std::pair<std::string, tsl::ordered_map<std::string, BaseObjectPtr>> SplitConnectionStringAndOptions(const std::string& connectionString);
+    DevicePtr onCreateDevice(const StringPtr& connectionString, const ComponentPtr& parent, const PropertyObjectPtr& inputConfig);
+    DevicePtr connectDevice(const ConnectionParamsBuilderPtr& paramsBuilder,
+                            const ComponentPtr& parent,
+                            const DeviceTypePtr& deviceType,
+                            const AuthenticationConfigPtr& authenticationConfig,
+                            const DictPtr<IString, IString>& userCredentials);
 
     DeviceInfoPtr getSmartConnectionDeviceInfo(const StringPtr& inputConnectionString) const;
     DeviceInfoPtr getDiscoveredDeviceInfo(const DeviceInfoPtr& deviceInfo) const;
-    StringPtr getConnectionStringWithType(const ServerCapabilityPtr& capability, const StringPtr& primaryAddressType) const;
-    StringPtr resolveSmartConnectionString(const StringPtr& inputConnectionString,
-                                           const DeviceInfoPtr& discoveredDeviceInfo,
-                                           const PropertyObjectPtr& generalConfig,
-                                           const LoggerComponentPtr& loggerComponent) const;
-    DeviceTypePtr getDeviceTypeFromConnectionString(const StringPtr& connectionString, const ModulePtr& module) const;
+    DeviceTypePtr chooseDeviceType(const DeviceInfoPtr& info,
+                                   const StringPtr& prefix,
+                                   const DictPtr<IString, IDeviceType>& deviceTypes) const;
+    AddDeviceConfigPtr createAddDeviceConfigForType(const DeviceTypePtr& deviceType,
+                                                    const DeviceInfoPtr& deviceInfo,
+                                                    const DictPtr<IString, IStreamingType>& streamingTypes) const;
 
-    static uint16_t GetServerCapabilityPriority(const ServerCapabilityPtr& cap);
+    static ServerCapabilityPtr SelectServerCapability(const ListPtr<IServerCapability>& capabilities,
+                                                      const DictPtr<IString, IDeviceType>& deviceTypes,
+                                                      bool asChild);
 
     static void ReplaceSubDeviceOldProtocolIds(const DevicePtr& device);
     static ServerCapabilityPtr ReplaceOldProtocolIds(const ServerCapabilityPtr& cap);
     static StringPtr ConvertIfOldIdFB(const StringPtr& id);
     static StringPtr ConvertIfOldIdProtocol(const StringPtr& id);
-    
-    static void CopyCommonGeneralPropValues(PropertyObjectPtr& addDeviceConfig);
-    static bool IsDefaultAddDeviceConfig(const PropertyObjectPtr& config);
+
+    // Checks that the module's streaming types link only to its own device types. Returns the first violation, or an empty string.
+    static std::string CheckLinkedStreamingTypes(const ModulePtr& module);
+    void logUnspecifiedDeviceKinds(const ModulePtr& module) const;
 
     static ServerCapabilityPtr MergeDiscoveryAndDeviceCapability(const ServerCapabilityPtr& discoveryCap, const ServerCapabilityPtr& deviceCap);
     void mergeDiscoveryAndDeviceCapabilities(const DevicePtr& device, const DeviceInfoPtr& discoveredDeviceInfo) const;
@@ -101,12 +119,15 @@ private:
     void checkNetworkSettings(ListPtr<IDeviceInfo>& list);
     void setAddressesReachable(const std::map<std::string, AddressReachabilityStatus>& addr, ListPtr<IDeviceInfo>& info);
 
-    static PropertyObjectPtr PopulateGeneralConfig(PropertyObjectPtr& addDeviceConfig, const PropertyObjectPtr& inputConfig);
+    StreamingPtr onCreateStreaming(const StringPtr& connectionString,
+                                   const PropertyObjectPtr& config,
+                                   const DevicePtr& owner);
 
-    StreamingPtr onCreateStreaming(const StringPtr& connectionString, const PropertyObjectPtr& config) const;
-
-    static PropertyObjectPtr CreateGeneralConfig(Bool scanOnAdd);
-    static void OverrideConfigProperties(PropertyObjectPtr& targetConfig, const PropertyObjectPtr& sourceConfig);
+    // Returns the user's credentials, else those of the credential provider. Empty for a method without fields.
+    // Throws CredentialsRequiredException when there are no complete credentials, or the provider may not be asked for a remote client.
+    DictPtr<IString, IString> resolveCredentials(const AuthenticationConfigPtr& authenticationConfig,
+                                                 const CredentialRequestPtr& credentialRequest,
+                                                 const DictPtr<IString, IString>& userCredentials) const;
 
     DictPtr<IString, IDeviceInfo> discoverDevicesWithIpModification();
     std::pair<StringPtr, DeviceInfoPtr> populateDiscoveredDevice(const discovery::MdnsDiscoveredDevice& discoveredDevice);
@@ -120,6 +141,7 @@ private:
     bool authenticatedModulesOnly;
     ModuleAuthenticatorPtr moduleAuthenticator;
     DictPtr<IString, IString> moduleKeys;
+    const CredentialProviderPtr credentialProvider;
 
     bool modulesLoaded;
     std::vector<std::string> paths;

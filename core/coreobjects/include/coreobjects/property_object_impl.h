@@ -210,11 +210,15 @@ public:
     template <typename TInterface, typename... TInterfaces>
     friend class DeviceInfoConfigImpl;
     friend class config_protocol::ConfigClientDeviceInfoImpl;
+    friend class AuthenticationConfigImpl;
 
     template <class Impl>
     friend class config_protocol::ConfigClientPropertyObjectBaseImpl;
 
 protected:
+    // Lists IPropertyObject first, which checkIsChildObjectProperty requires of an object-type property value
+    static ErrCode getNestableInterfaceIds(SizeT* idCount, IntfID** ids);
+
     struct UpdatingAction
     {
         bool setValue;
@@ -299,7 +303,7 @@ protected:
     virtual ErrCode serializeCustomValues(ISerializer* serializer, bool forUpdate);
     virtual ErrCode serializePropertyValue(const StringPtr& name, const ObjectPtr<IBaseObject>& value, ISerializer* serializer, bool forUpdate = false);
     virtual ErrCode serializeProperty(const PropertyPtr& property, ISerializer* serializer);
-    // Serializers below this version leave out the property and its value, for peers that can't read them
+    // Older peers can't read them, so serializers below this version leave out the property and its value
     virtual Int getMinSerializerVersion(const StringPtr& propertyName);
 
     // Update
@@ -323,6 +327,11 @@ protected:
     virtual PropertyObjectPtr cloneChildPropertyObject(const PropertyPtr& prop);
 
     ErrCode addCoreProperty(IProperty* property);
+
+    // Gets the property value, if stored in local value dictionary (propValues)
+    // Parses brackets, if the property is a list
+    // Returns OPENDAQ_ERR_NOTFOUND and sets the error info, if no value is stored
+    ErrCode readLocalValue(const StringPtr& name, BaseObjectPtr& value) const;
 
 private:
     // The object's own mutex, locked while the object does not inherit one
@@ -417,9 +426,6 @@ private:
     ErrCode getPropertyInternal(IString* propertyName, IProperty** property, bool lock);
     ErrCode hasPropertyInternal(IString* propertyName, Bool* hasProperty, bool lock);
 
-    // Gets the property value, if stored in local value dictionary (propValues)
-    // Parses brackets, if the property is a list
-    ErrCode readLocalValue(const StringPtr& name, BaseObjectPtr& value) const;
     static PropertyNameInfo getPropertyNameInfo(const StringPtr& name);
 
     // Checks if the value is a container type, or base `IPropertyObject`. Only such values can be set in `setProperty`
@@ -1462,6 +1468,22 @@ PropertyObjectPtr GenericPropertyObjectImpl<PropObjInterface, Interfaces...>::cl
         return nullptr;
 
     return cloneable.clone();
+}
+
+template <typename PropObjInterface, typename... Interfaces>
+ErrCode GenericPropertyObjectImpl<PropObjInterface, Interfaces...>::getNestableInterfaceIds(SizeT* idCount, IntfID** ids)
+{
+    OPENDAQ_PARAM_NOT_NULL(idCount);
+
+    using Ids = typename GenericPropertyObjectImpl::InterfaceIds;
+    *idCount = Ids::Count() + 1;
+    if (ids == nullptr)
+        return OPENDAQ_SUCCESS;
+
+    **ids = IPropertyObject::Id;
+    (*ids)++;
+    Ids::AddInterfaceIds(*ids);
+    return OPENDAQ_SUCCESS;
 }
 
 template <typename PropObjInterface, typename ... Interfaces>

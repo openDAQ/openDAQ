@@ -109,6 +109,10 @@ run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device      
 run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device           network_interface
 run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device           server_capability
 run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device           device_type
+run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device           add_device_config
+run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device           add_streaming_options
+run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device           add_transport_config
+run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device           add_streaming_config
 run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device           address_info
 run_rtgen opendaq opendaq/device          opendaq opendaq/generated/device           address_info_builder
 # manually added WA to return unassigned path as None
@@ -127,6 +131,8 @@ run_rtgen opendaq opendaq/logger          opendaq opendaq/generated/logger      
 run_rtgen opendaq opendaq/modulemanager   opendaq opendaq/generated/modulemanager    module
 run_rtgen opendaq opendaq/modulemanager   opendaq opendaq/generated/modulemanager    module_manager
 run_rtgen opendaq opendaq/modulemanager   opendaq opendaq/generated/modulemanager    discovery_server
+run_rtgen opendaq opendaq/modulemanager   opendaq opendaq/generated/modulemanager    connection_params
+run_rtgen opendaq opendaq/modulemanager   opendaq opendaq/generated/modulemanager    connection_params_builder
 run_rtgen opendaq opendaq/reader          opendaq opendaq/generated/reader           sample_reader
 #run_rtgen opendaq opendaq/reader         opendaq opendaq/generated/reader           block_reader
 run_rtgen opendaq opendaq/reader          opendaq opendaq/generated/reader           packet_reader
@@ -189,5 +195,14 @@ run_rtgen opendaq opendaq/synchronization opendaq opendaq/generated/synchronizat
 run_rtgen opendaq opendaq/synchronization opendaq opendaq/generated/synchronization  synchronization
 run_rtgen opendaq opendaq/modulemanager   opendaq opendaq/generated/modulemanager    module_info
 run_rtgen opendaq opendaq/component       opendaq opendaq/generated/component        component_type
+run_rtgen opendaq opendaq/component       opendaq opendaq/generated/component        transport_option
+run_rtgen opendaq opendaq/component       opendaq opendaq/generated/component        transport_option_builder
 run_rtgen opendaq opendaq/utility         opendaq opendaq/generated/utility          device_update_options
-
+run_rtgen opendaq opendaq/security        opendaq opendaq/generated/security         credential_field
+run_rtgen opendaq opendaq/security        opendaq opendaq/generated/security         authentication_method
+run_rtgen opendaq opendaq/security        opendaq opendaq/generated/security         authentication_config
+run_rtgen opendaq opendaq/security        opendaq opendaq/generated/security         credential_provider
+run_rtgen opendaq opendaq/security        opendaq opendaq/generated/security         credential_request
+run_rtgen opendaq opendaq/security        opendaq opendaq/generated/security         credential_request_builder
+run_rtgen opendaq opendaq/security        opendaq opendaq/generated/security         login_parameters
+run_rtgen opendaq opendaq/security        opendaq opendaq/generated/security         login_parameters_builder

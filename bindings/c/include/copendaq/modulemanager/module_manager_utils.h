@@ -45,6 +45,8 @@ extern "C"
     typedef struct daqStreaming daqStreaming;
     typedef struct daqServer daqServer;
     typedef struct daqDeviceInfo daqDeviceInfo;
+    typedef struct daqAddDeviceConfig daqAddDeviceConfig;
+    typedef struct daqAddStreamingConfig daqAddStreamingConfig;
 
     EXPORTED extern const daqIntfID DAQ_MODULE_MANAGER_UTILS_INTF_ID;
     void EXPORTED daqModuleManagerUtils_getInterfaceId(daqIntfID* intfId);
@@ -54,7 +56,7 @@ extern "C"
     daqErrCode EXPORTED daqModuleManagerUtils_createDevice(daqModuleManagerUtils* self, daqDevice** device, daqString* connectionString, daqComponent* parent, daqPropertyObject* config);
     daqErrCode EXPORTED daqModuleManagerUtils_getAvailableFunctionBlockTypes(daqModuleManagerUtils* self, daqDict** functionBlockTypes);
     daqErrCode EXPORTED daqModuleManagerUtils_createFunctionBlock(daqModuleManagerUtils* self, daqFunctionBlock** functionBlock, daqString* id, daqComponent* parent, daqPropertyObject* config, daqString* localId);
-    daqErrCode EXPORTED daqModuleManagerUtils_createStreaming(daqModuleManagerUtils* self, daqStreaming** streaming, daqString* connectionString, daqPropertyObject* config);
+    daqErrCode EXPORTED daqModuleManagerUtils_createStreaming(daqModuleManagerUtils* self, daqStreaming** streaming, daqString* connectionString, daqPropertyObject* config, daqDevice* owner);
     daqErrCode EXPORTED daqModuleManagerUtils_getAvailableStreamingTypes(daqModuleManagerUtils* self, daqDict** streamingTypes);
     daqErrCode EXPORTED daqModuleManagerUtils_createDefaultAddDeviceConfig(daqModuleManagerUtils* self, daqPropertyObject** defaultConfig);
     daqErrCode EXPORTED daqModuleManagerUtils_createServer(daqModuleManagerUtils* self, daqServer** server, daqString* serverTypeId, daqDevice* rootDevice, daqPropertyObject* serverConfig);
@@ -63,6 +65,9 @@ extern "C"
     daqErrCode EXPORTED daqModuleManagerUtils_completeDeviceCapabilities(daqModuleManagerUtils* self, daqDevice* device);
     daqErrCode EXPORTED daqModuleManagerUtils_createDevices(daqModuleManagerUtils* self, daqDict** devices, daqDict* connectionArgs, daqComponent* parent, daqDict* errCodes, daqDict* errorInfos);
     daqErrCode EXPORTED daqModuleManagerUtils_getDiscoveryInfo(daqModuleManagerUtils* self, daqDeviceInfo** deviceInfo, daqString* manufacturer, daqString* serialNumber);
+    daqErrCode EXPORTED daqModuleManagerUtils_createAddDeviceConfig(daqModuleManagerUtils* self, daqAddDeviceConfig** config, daqDeviceInfo* info, daqString* prefix, daqDevice* parent, daqPropertyObject* legacyConfig);
+    daqErrCode EXPORTED daqModuleManagerUtils_createBoundAddDeviceConfig(daqModuleManagerUtils* self, daqAddDeviceConfig** config, daqBaseObject* saved, daqDevice* parent);
+    daqErrCode EXPORTED daqModuleManagerUtils_createAddStreamingConfig(daqModuleManagerUtils* self, daqAddStreamingConfig** config, daqString* connectionString, daqDevice* owner);
 
 #ifdef __cplusplus
 }

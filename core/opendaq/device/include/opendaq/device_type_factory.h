@@ -20,6 +20,8 @@
 #include <coretypes/simple_type_factory.h>
 #include <coreobjects/property_object_factory.h>
 #include <opendaq/component_type_builder_factory.h>
+#include <opendaq/authentication_method_factory.h>
+#include <coretypes/dictobject_factory.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -34,9 +36,10 @@ BEGIN_NAMESPACE_OPENDAQ
  * @param id The unique type ID of the device.
  * @param name The name of the device type.
  * @param description A short description of the device type.
- * @param prefix The prefix of the connection string used when adding the device (the part before  the "://" delimiter in the connection string)
- * @param defaultConfig The property object, to be cloned and returned, each time user creates default
- * configuration object. This way each instance of the device has its own configuration object.
+ * @param prefix The prefix of the connection string used when adding the device (the part before the "://" delimiter).
+ * @param defaultConfig The default config. `createDefaultConfig` returns a clone of it.
+ *
+ * The created device type supports no authentication methods.
  */
 inline DeviceTypePtr DeviceType(const StringPtr& id,
                                 const StringPtr& name,
@@ -49,14 +52,46 @@ inline DeviceTypePtr DeviceType(const StringPtr& id,
 }
 
 /*!
+ * @brief Creates a DeviceTypePtr that supports the given authentication methods.
+ * @param id The unique type ID of the device.
+ * @param name The name of the device type.
+ * @param description A short description of the device type.
+ * @param prefix The prefix of the connection string used when adding the device (the part before the "://" delimiter).
+ * @param supportedAuthenticationMethods The authentication methods of the device type, keyed by ID. The first one is selected by default.
+ * With an empty dictionary, the device type doesn't support authentication.
+ * @param defaultConfig The default config. `createDefaultConfig` returns a clone of it.
+ */
+inline DeviceTypePtr DeviceTypeWithAuthenticationMethods(const StringPtr& id,
+                                                         const StringPtr& name,
+                                                         const StringPtr& description,
+                                                         const StringPtr& prefix,
+                                                         const DictPtr<IString, IAuthenticationMethod>& supportedAuthenticationMethods,
+                                                         const PropertyObjectPtr& defaultConfig = PropertyObject())
+{
+    auto builder = DeviceTypeBuilder()
+                       .setId(id)
+                       .setName(name)
+                       .setDescription(description)
+                       .setConnectionStringPrefix(prefix)
+                       .setDefaultConfig(defaultConfig);
+    for (const auto& [_, method] : supportedAuthenticationMethods)
+        builder.addAuthenticationMethod(method);
+
+    return builder.build();
+}
+
+/*!
  * @brief Creates the Struct type object that defines the Device type struct.
  */
 inline StructTypePtr DeviceTypeStructType()
 {
     return StructType("DeviceType",
                       List<IString>("Id", "Name", "Description", "Prefix"),
-                      List<IString>("", "", "", ""),
-                      List<IType>(SimpleType(ctString), SimpleType(ctString), SimpleType(ctString), SimpleType(ctString)));
+                      List<IBaseObject>("", "", "", ""),
+                      List<IType>(SimpleType(ctString),
+                                 SimpleType(ctString),
+                                 SimpleType(ctString),
+                                 SimpleType(ctString)));
 }
 
 /*!@}*/

@@ -1368,13 +1368,13 @@ public class OpenDaqHowToGuidesTests : OpenDAQTestsBase
 
         var instance = OpenDAQFactory.Instance();
 
-        var config = instance.CreateDefaultAddDeviceConfig();
-        var generalConfig = config.GetPropertyValue("General").Cast<PropertyObject>();
+        var config = instance.CreateAddDeviceConfig(OpenDAQFactory.CreateDeviceInfoConfig("", "daq.nd://127.0.0.1"));
+        var authenticationConfig = config.AuthenticationConfig;
 
-        generalConfig.SetPropertyValue("Username", "opendaq");
-        generalConfig.SetPropertyValue("Password", "opendaq123");
+        authenticationConfig.SetAuthenticationMethod("UserNamePassword");
+        authenticationConfig.SuppliedCredential = CoreTypesFactory.CreateDict<StringObject, StringObject>(("UserName", "opendaq"), ("Password", "opendaq123"));
 
-        var device = instance.AddDevice("daq.nd://127.0.0.1", config);
+        var device = instance.AddDevice("", config);
         Console.WriteLine("Connected to: " + device.Name);
     }
 

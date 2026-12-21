@@ -1585,8 +1585,7 @@ TEST_F(ConfigProtocolIntegrationTest, AddDeviceConfigOfNewerServerFailsTypedAcce
     ASSERT_THROW(config.getPrimaryAddressType(), NotFoundException);
 }
 
-// The supplied credentials are never serialized, so addDevice sends them next to the add device config
-// The type configs have the legacy Username and Password, so a server below protocol 27 gets the credentials in them
+// The type configs have the legacy Username and Password, so that servers below protocol 27 can get the credentials in them
 static PropertyObjectPtr createLegacyCredentialsTypeConfig()
 {
     const auto typeConfig = PropertyObject();
@@ -1677,8 +1676,7 @@ TEST_F(ConfigProtocolIntegrationTest, AddDeviceWithFilePathCredentialThrows)
     ASSERT_FALSE(mock->lastAddDeviceConfig.assigned());
 }
 
-// A server below protocol 27 takes the config in the legacy form instead, with the user names and passwords in its type configs.
-// The server here would fail to supply credentials sent next to the legacy form, so the add succeeds only if none are sent.
+// Servers below protocol 27 get the credentials only within the legacy config. This server would fail if they were also sent separately.
 TEST_F(ConfigProtocolIntegrationTest, AddDeviceBelowProtocol27SendsCredentialsInLegacyForm)
 {
     const auto mock = dynamic_cast<test_utils::MockDevice2Impl*>(serverDevice.getObject());

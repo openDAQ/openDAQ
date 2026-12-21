@@ -41,7 +41,7 @@ DECLARE_OPENDAQ_INTERFACE(IServerCapabilityConfig, IServerCapability)
 
     // [returnSelf]
     /*!
-     * @brief Sets the connection string of device with current protocol
+     * @brief Adds a connection string of the device
      * @param connectionString The connection string of device
      * @retval OPENDAQ_ERR_INVALIDSTATE if the capability lists transport options and the connection string names a
      * port other than the port of the default option.
@@ -101,7 +101,7 @@ DECLARE_OPENDAQ_INTERFACE(IServerCapabilityConfig, IServerCapability)
     /*!
      * @brief Sets the port of a capability without transport options.
      * @param port The port of the device
-     * @retval OPENDAQ_ERR_INVALIDSTATE if the capability lists transport options: they give the port.
+     * @retval OPENDAQ_ERR_INVALIDSTATE if the capability lists transport options, which set the port.
      */
     virtual ErrCode INTERFACE_FUNC setPort(IInteger* port) = 0;
     
@@ -123,25 +123,22 @@ DECLARE_OPENDAQ_INTERFACE(IServerCapabilityConfig, IServerCapability)
 
     // [returnSelf]
     /*!
-     * @brief Adds a method id to the list of supported authentication methods. No-op when `methodId` is
-     * already present.
+     * @brief Adds an ID to the list of supported authentication methods. Does nothing when the ID is already listed.
      * @param methodId The authentication method id to add.
      */
     virtual ErrCode INTERFACE_FUNC addAuthenticationMethod(IString* methodId) = 0;
 
     // [templateType(transportOptions, IString, ITransportOption), returnSelf]
     /*!
-     * @brief Sets the transport options the server accepts connections over, with the port it serves each on.
-     * @param transportOptions The served options, keyed by their own ids, the default one first in dict iteration
-     * order: the one a client connects over when it selects none.
+     * @brief Sets the transport options the server accepts connections over, each with the port it is served on.
+     * @param transportOptions The served options keyed by ID. The first one is the default, used by clients that select none.
      * @retval OPENDAQ_ERR_INVALIDTYPE if a key is not a string or a value is not a transport option.
      * @retval OPENDAQ_ERR_INVALIDPARAMETER if a key is not the id of its option.
-     * @retval OPENDAQ_ERR_INVALIDSTATE if the dictionary is not empty and the capability has a port set by setPort,
-     * or a connection string or address info already set names a port other than the port of the first option.
+     * @retval OPENDAQ_ERR_INVALIDSTATE if options are given and the capability has a port set by setPort, or has a
+     * connection string or address info that names a port other than the port of the first option.
      *
-     * Replaces any previously set options. The first one becomes the default, and its port is the one returned by
-     * getPort; that port is also stored as the port read by older clients. An empty dictionary leaves that port
-     * unchanged.
+     * Replaces any previously set options. The port of the first option becomes the port of the capability.
+     * An empty dictionary removes the options, and the port with them.
      */
     virtual ErrCode INTERFACE_FUNC setAvailableTransportOptions(IDict* transportOptions) = 0;
 };

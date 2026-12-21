@@ -24,7 +24,7 @@ static constexpr const char* SuppliedCredentialPropertyName = "SuppliedCredentia
 static constexpr const char* PropValuesKey = "propValues";
 static constexpr const char* PropertiesKey = "properties";
 
-// A method is a property named by its id, and is made visible by an expression that quotes the id
+// The ID is a property name and is quoted in an expression, so '.' and ' are not allowed
 static bool isAuthenticationMethodIdReserved(const StringPtr& id)
 {
     const std::string value = id;
@@ -68,7 +68,7 @@ AuthenticationConfigImpl::AuthenticationConfigImpl(const DictPtr<IString, IAuthe
 
     for (const auto& [id, authenticationMethod] : authenticationMethods)
     {
-        // A copy - a property object value is owned by its parent, so the methods given (e.g. a type's) are not shared
+        // Cloned, as a property object value is owned by its parent and the method can belong to a type
         const auto visible = EvalValue(fmt::format("${} == '{}'", authentication_config::AuthenticationMethodPropertyName, id));
         Super::addProperty(ObjectPropertyBuilder(id, authenticationMethod.asPtr<IPropertyObjectInternal>().clone())
                                .setReadOnly(true)

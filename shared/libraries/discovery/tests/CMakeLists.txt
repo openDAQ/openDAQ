@@ -5,7 +5,7 @@ set(TEST_SOURCES test_mdns_client_records.cpp
                  test_group_mdns_services.cpp
 )
 
-# Rounds of real mDNS take seconds; on CI the recorded client and the grouping tests cover discovery
+# mDNS discovery takes seconds, so CI runs only the recorded client and the grouping tests
 if (NOT OPENDAQ_CI_RUNNER)
     list(APPEND TEST_SOURCES test_discover_service_groups.cpp)
 endif()

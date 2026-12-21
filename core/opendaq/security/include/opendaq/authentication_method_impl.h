@@ -24,8 +24,8 @@
 
 BEGIN_NAMESPACE_OPENDAQ
 
-// An immutable property object: its properties are read-only and the object is frozen once created.
-// The credential fields are the children of the nested "Fields" object, in declaration order, named by their ids.
+// Immutable: the properties are read-only, and the object is frozen once created.
+// The credential fields are children of the nested "Fields" object, named by their IDs and in declaration order.
 class AuthenticationMethodImpl final : public GenericPropertyObjectImpl<IAuthenticationMethod, IAuthenticationMethodInternal>
 {
     class Partial
@@ -40,7 +40,7 @@ public:
     using Super = GenericPropertyObjectImpl<IAuthenticationMethod, IAuthenticationMethodInternal>;
 
     AuthenticationMethodImpl(const StringPtr& id, const DictPtr<IString, ICredentialField>& fields, const StringPtr& description);
-    // Creates the properties only, with no values set and not frozen - for deserialization
+    // Creates the properties without values and doesn't freeze them, for deserialization
     explicit AuthenticationMethodImpl(Partial);
 
     ErrCode INTERFACE_FUNC getId(IString** id) override;

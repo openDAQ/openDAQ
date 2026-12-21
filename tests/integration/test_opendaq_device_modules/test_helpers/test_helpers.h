@@ -501,22 +501,22 @@ namespace test_helpers
         return connectionString.substr(0, hostEnd) + ":" + std::to_string(serverPort(port->second)) + connectionString.substr(hostEnd);
     }
 
-    // The authentication tests are parametrized with the kind of add-device config the credentials are supplied with:
-    // `useLegacyConfig == true` - the legacy default add-device config, via its "Username"/"Password" properties,
-    // `useLegacyConfig == false` - an IAddDeviceConfig, via the supplied credentials of its nested authentication configs
+    // The parameter of the authentication tests selects how the credentials are supplied:
+    // true - through the "Username" and "Password" properties of the legacy config,
+    // false - through the authentication configs of an IAddDeviceConfig
     [[maybe_unused]]
     inline std::string configModeName(const testing::TestParamInfo<bool>& info)
     {
         return info.param ? "LegacyGeneralConfig" : "AddDeviceConfig";
     }
 
-    // Creates the add-device config the credential helpers below fill
+    // Creates the config that the credential helpers below fill in
     [[maybe_unused]]
     inline PropertyObjectPtr createAddDeviceConfig(const InstancePtr& instance, const std::string& connectionString, bool useLegacyConfig)
     {
         if (!useLegacyConfig)
             return instance.createAddDeviceConfig(DeviceInfo(connectionString));
-        // The legacy config mode exercises the still-functional but deprecated legacy add-device config API
+        // The legacy config API is deprecated, but still supported
 #if defined(__GNUC__)
     #pragma GCC diagnostic push
     #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
@@ -541,7 +541,7 @@ namespace test_helpers
         authConfig.setSuppliedCredential(Dict<IString, IString>({{"UserName", username}, {"Password", password}}));
     }
 
-    // Credentials for the device connection only - legacy: the properties of the `deviceTypeId` device type config
+    // Device credentials only. The legacy config has them in the `deviceTypeId` type config.
     [[maybe_unused]]
     inline void setDeviceCredentials(const PropertyObjectPtr& config,
                                      const std::string& deviceTypeId,
@@ -560,7 +560,7 @@ namespace test_helpers
         deviceTypeConfig.setPropertyValue("Password", password);
     }
 
-    // Credentials for the streaming connection only - legacy: the properties of the `streamingTypeId` streaming type config
+    // Streaming credentials only. The legacy config has them in the `streamingTypeId` type config.
     [[maybe_unused]]
     inline void setStreamingCredentials(const PropertyObjectPtr& config,
                                         const std::string& streamingTypeId,
@@ -581,7 +581,7 @@ namespace test_helpers
         streamingTypeConfig.setPropertyValue("Password", password);
     }
 
-    // Credentials for both the device and its streaming connections - legacy: the "General" properties
+    // Device and streaming credentials. The legacy config has them in "General".
     [[maybe_unused]]
     inline void setCredentials(const PropertyObjectPtr& config, const std::string& username, const std::string& password, bool useLegacyConfig)
     {
@@ -601,7 +601,7 @@ namespace test_helpers
         if (!options.assigned())
             return;
 
-        // Credentials can only be supplied to a selected Streaming type, so `Auto` is replaced by the type it would prefer
+        // Credentials need a selected Streaming type, so select the one that `Auto` would try first
         if (const StringPtr selection = options.getStreamingType(); selection.assigned() && selection == streaming_selection::Auto)
         {
             auto listedTypes = Dict<IString, IStreamingType>();
@@ -1107,8 +1107,7 @@ namespace test_helpers
         std::cout << std::flush;
     }
 
-    // The client type is set in the "General" section of the legacy config, or in the device type config of an IAddDeviceConfig
-    // (see configModeName)
+    // Sets the client type in the "General" section of the legacy config, or in the device type config of an IAddDeviceConfig
     [[maybe_unused]]
     inline InstancePtr connectInstanceWithClientType(const InstancePtr& clientInstance,
                                                      const std::string& connectionString,

@@ -115,8 +115,7 @@ if (NOT DAQMODULES_LT_LEGACY_MODULES AND OPENDAQ_ENABLE_WEBSOCKET_STREAMING_WITH
     endif()
 endif()
 
-# The native streaming tests over the secure channel need their own fixtures. libNativeStreaming ships pre-generated
-# ones, and its source directory is a cache variable.
+# The TLS tests use the certificates that come with the libNativeStreaming sources
 if (OPENDAQ_ENABLE_NATIVE_STREAMING AND OPENDAQ_ENABLE_NATIVE_STREAMING_WITH_TLS AND DEFINED native_streaming_SOURCE_DIR)
     set(NATIVE_TLS_SECRETS_DIR "${native_streaming_SOURCE_DIR}/test/secrets")
     if (EXISTS "${NATIVE_TLS_SECRETS_DIR}")

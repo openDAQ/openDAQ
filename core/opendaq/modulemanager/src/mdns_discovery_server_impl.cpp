@@ -85,8 +85,7 @@ ErrCode MdnsDiscoveryServerImpl::registerService(IString* id, IPropertyObject* c
     properties["path"] = GetPropertyValueOrDefault(configPtr, "Path", "/");
     properties["protocolVersion"] = GetPropertyValueOrDefault(configPtr, "ProtocolVersion", "");
 
-    // Joins `configPtr`'s optional "AuthenticationMethods" list property into one TXT value. Left out of the
-    // TXT record entirely when the capability supports none.
+    // Left out of the TXT record when the capability has no authentication methods
     if (configPtr.hasProperty("AuthenticationMethods"))
     {
         const ListPtr<IString> authenticationMethods = configPtr.getPropertyValue("AuthenticationMethods");

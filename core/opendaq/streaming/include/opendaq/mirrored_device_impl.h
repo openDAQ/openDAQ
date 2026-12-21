@@ -359,8 +359,7 @@ StreamingPtr MirroredDeviceBase<Interfaces...>::onAddStreaming(const StringPtr& 
 {
     auto lock = this->getRecursiveConfigLock2();
 
-    // Manufacturer/serial number/model all come from this device's own `IDeviceInfo` - handing the device
-    // itself down lets the module resolve them.
+    // The module manager fills the credential request with this device's manufacturer, serial number and model
     const auto thisPtr = this->template borrowPtr<DevicePtr>();
 
     const ModuleManagerUtilsPtr managerUtils = this->context.getModuleManager().template asPtr<IModuleManagerUtils>();

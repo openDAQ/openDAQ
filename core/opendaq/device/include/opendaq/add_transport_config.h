@@ -37,27 +37,21 @@ BEGIN_NAMESPACE_OPENDAQ
 /*!
  * @brief Selects the transport option and the port that a device or a streaming connects over.
  *
- * The `TransportOption` selection reads as the ID of the selected option.
- * `TransportOption` and `Port` are implicit until they are written.
- * An implicit option reads as the first listed option.
- * An implicit port reads as the port of the selected option, so it follows the selection.
- * Writing a port other than -1 makes it explicit, also when it equals the option's port, and makes the shown option explicit too.
- * Selecting another option keeps an explicit port, unless the option has no port.
- * While an option without a port is selected, `Port` is not visible and can't be made explicit.
- * Selecting null or an empty string, or clearing `TransportOption`, makes the option and the port implicit again.
- * Writing -1 or clearing `Port` makes only the port implicit again.
+ * `AvailableTransportOptions` holds one read-only object per listed option, named by its ID:
+ * - A config for a discovered device lists the type's options that the server capability lists, in its order and at its ports.
+ * - Without such options, it lists all of the type's options at the type's ports, except that the first one is at the port it
+ *   would connect at.
  *
- * `AvailableTransportOptions` holds one object per listed option, named by its ID.
- * The listed options are read-only.
- * A config created for a discovered device lists only the type's options that the device's server capability lists, at its ports.
- * They are listed in the capability's order, so its first option is the default.
- * Without such options, it lists all of the type's options at the type's ports.
- * The first of them is then at the port it would connect at.
+ * `TransportOption` and `Port` are implicit until they are written:
+ * - An implicit option reads as the first listed option, and an implicit port as the port of the selected option.
+ * - Writing a port makes it explicit, even when it equals the option's port, and makes the selected option explicit too.
+ * - Selecting another option keeps an explicit port, unless the option has no port.
+ * - Selecting null or an empty string, or clearing `TransportOption`, makes the option and the port implicit again.
+ * - Writing -1 or clearing `Port` makes only the port implicit again.
+ * - While an option without a port is selected, `Port` is not visible and can't be made explicit.
  *
- * The option and the port to connect at are resolved when the device or the streaming is added.
- * The server capabilities known at that time are used.
- * A server capability without transport options advertises the type's first option at its port.
- * A server capability is ignored when the connection string has a port that is none of its ports.
+ * The option and the port to connect at are resolved during the add, with the current server capability that has the type's
+ * prefix.
  *
  * The option is the first one that applies:
  * - The explicit option.
@@ -72,15 +66,15 @@ BEGIN_NAMESPACE_OPENDAQ
  * - The port of the connection string, when none of the type's options is advertised and the option is the type's first.
  * - The type's port of the option.
  *
- * Without a discovered device, an option other than the type's first thus connects at the type's port, unless the port is explicit or saved.
+ * A server capability without transport options advertises the type's first option at its port.
+ * A server capability is ignored when the connection string has a port that is none of its ports.
  *
  * When connecting to a discovered device, the used option is stored as explicit, and will be used on subsequent loads,
  * even if the device then does not advertise the option.
  * The port is different - the port of the discovered device will be prioritized,
  * but the used port will be saved as fallback in case the device is not visible on load.
  * Selecting an option drops the saved port, and `IDevice::getAddDeviceConfig` returns the config without it.
- * A resolved port never becomes explicit.
- * An add never changes the given config.
+ * A resolved port never becomes explicit, and an add never changes the given config.
  *
  * The saved form of a config holds only the explicit option, the explicit port and the saved port.
  * Loading a saved option that the config doesn't list fails with `OPENDAQ_ERR_NOTFOUND` and leaves the config unchanged.
@@ -119,7 +113,7 @@ DECLARE_OPENDAQ_INTERFACE(IAddTransportConfig, IPropertyObject)
      * @brief Gets the explicit port, or the listed port of the selected option.
      * @param[out] port The port
      *
-     * The port an add connects at can differ from an implicit port, as it is resolved at the add.
+     * An implicit port is resolved at the add, so the connection can use another one.
      */
     virtual ErrCode INTERFACE_FUNC getPort(Int* port) = 0;
 };

@@ -280,7 +280,7 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
             return objectPtr.addStreaming(getVariantValue<daq::IString*>(connectionString), config).detach();
         },
         py::arg("connection_string"), py::arg("config") = nullptr,
-        "Connects to a streaming at the given connection string, adds it as a streaming source of device and returns created streaming object.");
+        "Connects to a streaming and adds it as a streaming source of the device.");
     cls.def("create_default_add_device_config",
         [](daq::IDevice *object)
         {

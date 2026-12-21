@@ -627,7 +627,7 @@ void NativeDeviceImpl::updateDeviceInfo(const StringPtr& connectionString)
         deviceInfo.addProperty(propBuilder.build());
     }
 
-    // Set the connection info for the device, at the port the connection uses, which the device config may have changed
+    // Use the connected port, as the deprecated "Port" can override the one in the connection string
     const TransportOptionPtr transportOption = deviceHelper ? deviceHelper->getTransportOption() : nullptr;
     const StringPtr connectedString =
         transportOption.assigned() ? ConnectionStringUtils::ReplacePort(connectionString, transportOption.getPort()) : connectionString;

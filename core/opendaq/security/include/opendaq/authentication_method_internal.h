@@ -21,23 +21,20 @@
 
 BEGIN_NAMESPACE_OPENDAQ
 
-// RTGen is told (via the `INTERNAL` keyword on its `rtgen(...)` CMake call) to generate only its C++ smart pointer - no bindings.
+// The `INTERNAL` keyword of `rtgen` in CMake generates only the C++ smart pointer, no bindings
 
 /*!
- * @brief Internal helpers to `IAuthenticationMethod`.
+ * @brief Core-only methods of `IAuthenticationMethod`.
  */
 DECLARE_OPENDAQ_INTERFACE(IAuthenticationMethodInternal, IBaseObject)
 {
     // [templateType(credentials, IString, IString)]
     /*!
-     * @brief Checks whether `credentials` is usable as-is for this method - every field it marks required
-     * (`ICredentialField::isRequired`) is present among `credentials`'s keys with a non-empty value. A field
-     * that isn't required is never checked, whether present or not.
-     * @param credentials A credential - a dictionary of field value(s), keyed by their own field id.
-     * @param[out] accepts `True` if `credentials` satisfies every required field.
-     * @retval OPENDAQ_ERR_INVALIDPARAMETER if `credentials` is unassigned.
-     * @retval OPENDAQ_ERR_NOT_SUPPORTED if this method has no fields at all - there is nothing to check,
-     * so callers are expected to never call this for one.
+     * @brief Checks whether a credential has a non-empty value for every required field of this method.
+     * @param credentials The field values, keyed by field ID.
+     * @param[out] accepts True when all required fields have a value. Missing optional fields are accepted.
+     * @retval OPENDAQ_ERR_ARGUMENT_NULL when `credentials` is null.
+     * @retval OPENDAQ_ERR_NOT_SUPPORTED when the method has no fields, so check for that first.
      */
     virtual ErrCode INTERFACE_FUNC acceptsCredentials(IDict* credentials, Bool* accepts) = 0;
 };

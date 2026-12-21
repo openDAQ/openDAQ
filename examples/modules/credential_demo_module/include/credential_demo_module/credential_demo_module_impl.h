@@ -22,8 +22,7 @@
 #include <opendaq/streaming_ptr.h>
 
 /*
- * Showcase module for authentication-method integration with the credential
- * framework.
+ * Shows how a module supports authentication methods.
  */
 
 BEGIN_NAMESPACE_CREDENTIAL_DEMO_MODULE

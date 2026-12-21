@@ -35,8 +35,8 @@ BEGIN_NAMESPACE_OPENDAQ
 /*!
  * @brief The kind of device a Device type creates.
  *
- * Unspecified devices are a superset of other DeviceKinds, used for backwards compatibility.
- * It's the default DeviceKind, and can't be set via the Device type builder.
+ * Unspecified is the default, for backwards compatibility, and can't be set via the Device type builder.
+ * Unspecified devices can be used as any other kind.
  *
  * Adapter devices are connected and controlled by their module.
  * They are typically hardware or remote devices that don't run openDAQ.
@@ -45,7 +45,7 @@ BEGIN_NAMESPACE_OPENDAQ
  * Mirrored devices mirror a remote openDAQ device, which runs an openDAQ server on its side.
  *
  * Root devices abstract the local system as the top-level device of an instance.
- * They can only be set as an instance's root device, via `setRootDevice`.
+ * They can only be set via `setRootDevice`.
  *
  * Only Root and Unspecified devices can be set as root.
  * Only Mirrored and Unspecified devices can have streamings attached.
@@ -91,8 +91,7 @@ DECLARE_OPENDAQ_INTERFACE(IDeviceType, IComponentType)
  * @param id The unique type ID of the device.
  * @param name The name of the device type.
  * @param description A short description of the device type.
- * @param defaultConfig The property object, to be cloned and returned, each time user creates default
- * configuration object. This way each instance of the device has its own configuration object.
+ * @param defaultConfig The default config. `createDefaultConfig` returns a clone of it.
  * @param prefix The prefix of the connection string used when adding the device (the part before the
  * "://" delimiter in the connection string).
  *

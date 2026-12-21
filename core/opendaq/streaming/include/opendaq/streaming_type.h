@@ -51,12 +51,10 @@ DECLARE_OPENDAQ_INTERFACE(IStreamingType, IComponentType)
     virtual ErrCode INTERFACE_FUNC getConnectionStringPrefix(IString** prefix) = 0;
 
     /*!
-     * @brief Gets the device type this streaming type shares its connection parameters with - including the same
-     * authentication methods a device of that type uses, since in practice a streaming connection is
-     * typically established to the same endpoint, with the same parameters, as the device it accompanies.
-     * Unassigned if this streaming type doesn't share its parameters with any specific device type.
-     * @param[out] deviceType The device type this streaming type shares its connection parameters with, or
-     * unassigned if none.
+     * @brief Gets the device type whose default config and authentication methods this streaming type uses.
+     * @param[out] deviceType The linked device type, or null when there is none.
+     *
+     * A streaming type is linked when it connects to the same endpoint, with the same parameters, as devices of that type.
      */
     virtual ErrCode INTERFACE_FUNC getLinkedDeviceType(IDeviceType** deviceType) = 0;
 };
@@ -74,8 +72,7 @@ DECLARE_OPENDAQ_INTERFACE(IStreamingType, IComponentType)
  * @param name The name of the Streaming. Eg. OpenDAQNativeStreaming.
  * @param description A short description of the Streaming and its behaviour.
  * @param prefix The prefix of the connection string used to add this streaming connection to a device.
- * @param defaultConfig The property object, to be cloned and returned, each time user creates default
- * configuration object. This way each instance of the Streaming has its own configuration object.
+ * @param defaultConfig The default config. `createDefaultConfig` returns a clone of it.
  *
  * The created streaming type supports no authentication methods and is not linked to any device type.
  */

@@ -92,7 +92,7 @@ public:
 
     static daq::DictPtr<daq::IString, daq::IString> createCredentials()
     {
-        // no credentials - anonymous connection
+        // empty, to connect anonymously
         return daq::Dict<daq::IString, daq::IString>();
     }
 

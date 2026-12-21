@@ -55,7 +55,7 @@ TEST_F(FunctionCredentialProviderTest, GetRemoteAddSupported)
     ASSERT_EQ(calledMethod, "getRemoteAddSupported");
 }
 
-// A function written without the method answers nothing for it
+// A function that doesn't handle the method doesn't support remote adds
 TEST_F(FunctionCredentialProviderTest, RemoteAddNotSupportedWithoutAnswer)
 {
     const auto provider = FunctionCredentialProvider(Function(

@@ -23,7 +23,7 @@ namespace test_helpers
 {
     using namespace daq;
 
-    // How a tested object is obtained: created by its factory, cloned from a created one, or deserialized from a created one
+    // How the tested object is obtained: from its factory, or by cloning or deserializing one created by the factory
     enum class ObjectOrigin
     {
         Created,

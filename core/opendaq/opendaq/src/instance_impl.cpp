@@ -169,9 +169,7 @@ static ContextPtr ContextFromInstanceBuilder(IInstanceBuilder* instanceBuilder)
     }
     else if (credentialProvider.assigned())
     {
-        // The module manager now owns the credential provider, set at its own construction time - a custom
-        // module manager was already supplied, so there is no longer a module manager construction for the
-        // builder's own credential provider to apply to.
+        // A module manager gets its credential provider when it is created, so the builder can't set one on a custom module manager
         DAQ_THROW_EXCEPTION(AlreadyExistsException,
                             "A credential provider was set on the instance builder, but a custom module manager "
                             "was also provided - set the credential provider directly on the custom module "

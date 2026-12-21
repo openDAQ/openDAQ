@@ -29,7 +29,7 @@
 BEGIN_NAMESPACE_OPENDAQ
 
 /*!
- * @brief The name of an address type, as address infos report it in `getType`.
+ * @brief Gets the name of an address type, as in `IAddressInfo::getType`.
  * @param type The address type
  * @throws InvalidParameterException when the type is not a known address type.
  */
@@ -47,7 +47,7 @@ inline StringPtr getAddressTypeName(AddressType type)
 }
 
 /*!
- * @brief The address type of a connection string's address kind.
+ * @brief Gets the address type of a connection string's address kind.
  * @param kind The address kind
  * @returns The address type, or none for a Hostname, Smart or Unknown address.
  */
@@ -105,7 +105,7 @@ inline std::vector<AddressInfoPtr> sortAddressInfos(const ListPtr<IAddressInfo>&
 }
 
 /*!
- * @brief Resolves a `daq://` connection string to a connection string of the capability with the given prefix.
+ * @brief Finds the address to connect to for a `daq://` connection string.
  * @param connectionString The `daq://` connection string
  * @param capabilities The server capabilities of the device
  * @param typePrefix The connection string prefix of the device type
@@ -113,7 +113,7 @@ inline std::vector<AddressInfoPtr> sortAddressInfos(const ListPtr<IAddressInfo>&
  * @returns The address info whose connection string to connect to.
  * @throws NotFoundException when the device has no capability with the prefix.
  *
- * The capability's address infos are sorted by `sortAddressInfos`, and the first is returned.
+ * Returns the first address info of the capability with the prefix, in the order of `sortAddressInfos`.
  * Without address infos, an address info with the capability's connection string is returned.
  */
 inline AddressInfoPtr resolveSmartConnectionString(const StringPtr& connectionString,

@@ -24,7 +24,7 @@ static DictPtr<IString, IString> getNonEmptyCredential(const AuthenticationConfi
     return credential.getCount() > 0 ? credential : nullptr;
 }
 
-// A remote client can't supply a file path: it would name a file of the server, not of the client
+// Rejects a file path from a remote client, as it would name a file on the server
 static void resupplyRemoteCredential(const AuthenticationConfigPtr& authenticationConfig, const DictPtr<IString, IString>& credential)
 {
     for (const auto& [fieldId, field] : authenticationConfig.getAuthenticationMethod().getFields())

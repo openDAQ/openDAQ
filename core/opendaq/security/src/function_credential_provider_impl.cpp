@@ -48,7 +48,7 @@ ErrCode FunctionCredentialProviderImpl::getRemoteAddSupported(Bool* supported)
     return daqTry(
         [&]
         {
-            // A function that doesn't answer it - doesn't support a remote add
+            // Without an answer, remote adds aren't supported
             const DictPtr<IString, IBaseObject> ret = f("getRemoteAddSupported", Dict<IString, IBaseObject>());
             *supported = (ret.assigned() && ret.hasKey("Supported")) ? static_cast<Bool>(ret.get("Supported")) : False;
         });

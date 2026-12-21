@@ -22,7 +22,7 @@
 BEGIN_NAMESPACE_OPENDAQ
 
 /*!
- * @brief Creates a `CredentialRequestBuilder` with no values set.
+ * @brief Creates a credential request builder with no values set.
  */
 inline CredentialRequestBuilderPtr CredentialRequestBuilder()
 {
@@ -31,7 +31,7 @@ inline CredentialRequestBuilderPtr CredentialRequestBuilder()
 }
 
 /*!
- * @brief Creates a `CredentialRequest` from a `ICredentialRequestBuilder`'s currently configured values.
+ * @brief Creates a credential request from the values of a builder.
  */
 inline CredentialRequestPtr CredentialRequestFromBuilder(const CredentialRequestBuilderPtr& builder)
 {

@@ -35,20 +35,18 @@ DECLARE_OPENDAQ_INTERFACE(IMirroredDeviceInternal, IBaseObject)
 {
     // [templateType(streamingCredentials, IString, IString)]
     /*!
-     * @brief Starts the device's streaming manager, which connects the device's streaming sources as selected in the
-     * add device config attached to the device.
-     * @param streamingCredentials The credential supplied for the selected Streaming type, which the attached config
-     * doesn't contain. Can be null. The device keeps it privately, it can't be read back.
-     *
-     * The module manager calls it once, after the device is connected and the add device config is attached to it.
-     *
-     * When the attached config selects no Streaming type, nothing is started and `OPENDAQ_IGNORED` is returned. Otherwise the streaming manager starts listening
-     * to the core events of the context right away: as the device and its nested devices are added or updated, it
-     * connects their streaming sources of the selected type, with the streaming mode and the primary address type of
-     * the config. It stops when the device is removed.
-     *
-     * @retval OPENDAQ_IGNORED when the attached config selects no Streaming type.
+     * @brief Starts the streaming manager of the device, which connects the streaming sources selected in the attached add
+     * device config.
+     * @param streamingCredentials The credential supplied for the selected Streaming type, or null. It is passed separately, as the
+     * attached config doesn't hold it. The device keeps it, and it can't be read back.
+     * @retval OPENDAQ_IGNORED when the attached config selects no Streaming type. Nothing is started.
      * @retval OPENDAQ_ERR_INVALIDSTATE when the streaming manager was already started.
+     *
+     * The module manager calls it once, after it has connected the device and attached the add device config.
+     *
+     * The streaming manager listens to the core events of the context until the device is removed.
+     * When the device or a nested device is added or updated, it connects their streaming sources with the Streaming type, the
+     * streaming topology and the primary address type of the config.
      */
     virtual ErrCode INTERFACE_FUNC startStreamingManager(IDict* streamingCredentials) = 0;
 };

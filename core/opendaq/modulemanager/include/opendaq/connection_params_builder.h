@@ -122,15 +122,15 @@ DECLARE_OPENDAQ_INTERFACE(IConnectionParamsBuilder, IBaseObject)
     virtual ErrCode INTERFACE_FUNC getLoginParameters(ILoginParameters** loginParameters) = 0;
 
     /*!
-     * @brief Sets whether the port of the transport option is the explicit port of the transport config.
-     * @param portExplicit True when the port was set in the transport config, false when it was resolved
+     * @brief Sets whether the user set the port in the transport config.
+     * @param portExplicit True when the user set it, false when it was resolved
      */
     // [returnSelf]
     virtual ErrCode INTERFACE_FUNC setPortExplicit(Bool portExplicit) = 0;
 
     /*!
-     * @brief Checks whether the port of the transport option is the explicit port of the transport config.
-     * @param[out] portExplicit True when the port was set in the transport config. False by default
+     * @brief Gets whether the user set the port in the transport config.
+     * @param[out] portExplicit True when the user set it. False by default
      */
     virtual ErrCode INTERFACE_FUNC getPortExplicit(Bool* portExplicit) = 0;
 };

@@ -65,22 +65,33 @@ enum class NestedStreamingReuse : EnumType
  * @brief The streaming options of an add device config.
  *
  * Lists one streaming config per offered Streaming type as a child object named by the Streaming type ID.
- * Only the selected config is visible.
- * `StreamingTopology` is visible only while `None` is not selected.
- * `NestedStreamingReuse` and `NestedStreamingFallback` are visible only while a Streaming type or `Inherit` is selected.
- * The `StreamingType` selection holds `None`, `Auto` and `Inherit`, followed by the IDs of the listed Streaming types.
- * `Inherit` is offered only if a listed Streaming type is linked to the Device type. It is then the default.
- * `Inherit` connects the linked Streaming type with the type config, transport option, authentication and credentials of the device.
- * If that fails, the other advertised Streaming types are tried with their default configs.
- * `Auto` is the default otherwise. It tries the advertised Streaming types with their default configs.
- * `NestedStreamingReuse` selects what nested devices reuse of the selected or inherited config.
- * `NestedStreamingFallback` selects whether nested devices may connect another Streaming type than the selected one.
- * Both are left out when the device that runs the add does not support them, and their getters then return the values it enforces.
- * A device is added without streaming while `None` is selected.
- * No config is visible while `Auto` or `Inherit` is selected.
- * `getStreamingType` returns null instead of `None`.
- * The listed configs are created with the options and never removed or replaced.
+ * The configs are created with the options and never removed or replaced.
  * A Streaming type with a reserved ID can't be listed (see `isStreamingTypeIdReserved`).
+ *
+ * The `StreamingType` selection holds `None`, `Auto`, `Inherit` and the IDs of the listed Streaming types:
+ * - `Inherit` is offered only if a listed Streaming type is linked to the Device type, and is then the default. It connects the
+ *   linked Streaming type with the type config, transport option, authentication and credentials of the device. If that fails,
+ *   the other advertised Streaming types are tried with their default configs.
+ * - `Auto` is the default otherwise, and tries the advertised Streaming types with their default configs.
+ * - `None` adds the device without streaming. `getStreamingType` then returns null.
+ * - An ID connects with that Streaming type and its config.
+ *
+ * Nested devices:
+ * - `NestedStreamingReuse` selects what nested devices reuse of the selected or inherited config.
+ * - `NestedStreamingFallback` selects whether nested devices may connect another Streaming type than the selected one.
+ * - Both are left out when the device that runs the add does not support them. Their getters then return the values it enforces.
+ *
+ * Only the selected config is visible, and none while `Auto` or `Inherit` is selected.
+ * `StreamingTopology` is visible unless `None` is selected.
+ * `NestedStreamingReuse` and `NestedStreamingFallback` are visible only while a Streaming type or `Inherit` is selected.
+ * A Streaming type with a reserved ID can't be listed (see `isStreamingTypeIdReserved`).
+ *
+ * The `StreamingType` selection holds `None`, `Auto` and the IDs of the listed Streaming types:
+ * - `Auto` is the default, and chooses the Streaming type at connection time.
+ * - `None` adds the device without streaming. `getStreamingType` then returns null.
+ * - An ID connects with that Streaming type and its config.
+ *
+ * Only the selected config is visible. `StreamingTopology` is visible unless `None` is selected.
  */
 DECLARE_OPENDAQ_INTERFACE(IAddStreamingOptions, IPropertyObject)
 {

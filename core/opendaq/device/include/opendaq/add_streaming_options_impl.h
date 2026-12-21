@@ -64,8 +64,7 @@ public:
         return Super::getNestableInterfaceIds(idCount, ids);
     }
 
-    // The base update fails on a saved streaming type that is not selectable and skips the values after it.
-    // This one selects no streaming type instead and applies the rest.
+    // Unlike the base update, selects no streaming type when the saved one isn't selectable, and still applies the other values
     ErrCode INTERFACE_FUNC updateInternal(ISerializedObject* obj, IBaseObject* context) override;
 
     ErrCode INTERFACE_FUNC getSerializeId(ConstCharPtr* id) const override;

@@ -10,7 +10,7 @@
 
 using NativeStreamingModulesTest = testing::Test;
 
-// The param - whether the legacy add-device config is used to supply the credentials (see test_helpers::configModeName)
+// The parameter is true when the credentials are supplied through the legacy config (see test_helpers::configModeName)
 class NativeStreamingModulesCredentialsTest : public testing::TestWithParam<bool>
 {
 };

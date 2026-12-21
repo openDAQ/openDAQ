@@ -27,23 +27,20 @@ BEGIN_NAMESPACE_OPENDAQ
  */
 
 /*!
- * @brief Builds `ILoginParameters` objects with the parameters needed to authenticate
- * a connection attempt, such as the selected authentication method and the resolved credentials.
- * The `credentials` defaults to empty if never set.
+ * @brief Builds the login parameters that a module connects with.
  */
 DECLARE_OPENDAQ_INTERFACE(ILoginParametersBuilder, IBaseObject)
 {
     /*!
-     * @brief Builds and returns a `LoginParameters` using the currently configured values. Fails unless
-     * `authenticationMethod` was set, and `credentials` satisfies its required fields.
-     * @param[out] parameters The built login parameters.
+     * @brief Builds the login parameters from the set values.
+     * @param[out] parameters The login parameters.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when no authentication method is set, or a required field has no value.
      */
     virtual ErrCode INTERFACE_FUNC build(ILoginParameters** parameters) = 0;
 
     /*!
-     * @brief Sets the resolved credentials - a value for each of the authentication method's mandatory
-     * fields; empty for a method with none (e.g. "Anonymous"). Defaults to empty if never set.
-     * @param credentials The resolved credentials.
+     * @brief Sets the credentials for the authentication method. Empty by default.
+     * @param credentials The field values, keyed by field ID.
      */
     // [returnSelf]
     // [templateType(credentials, IString, IString)]
@@ -51,28 +48,27 @@ DECLARE_OPENDAQ_INTERFACE(ILoginParametersBuilder, IBaseObject)
 
     // [templateType(credentials, IString, IString)]
     /*!
-     * @brief Gets the credentials currently set on the builder.
-     * @param[out] credentials The resolved credentials.
+     * @brief Gets the credentials set on the builder.
+     * @param[out] credentials The field values, keyed by field ID.
      */
     virtual ErrCode INTERFACE_FUNC getCredentials(IDict** credentials) = 0;
 
     /*!
-     * @brief Sets the authentication method the credentials are shaped for. Required - `build()` fails if
-     * never set.
+     * @brief Sets the authentication method that the credentials are for. Required.
      * @param method The authentication method.
      */
     // [returnSelf]
     virtual ErrCode INTERFACE_FUNC setAuthenticationMethod(IAuthenticationMethod* method) = 0;
 
     /*!
-     * @brief Gets the authentication method currently set on the builder.
+     * @brief Gets the authentication method that the credentials are for.
      * @param[out] method The authentication method.
      */
     virtual ErrCode INTERFACE_FUNC getAuthenticationMethod(IAuthenticationMethod** method) = 0;
 };
 
 /*!
- * @brief Creates a `LoginParametersBuilder` with no values set.
+ * @brief Creates a login parameters builder with no values set.
  */
 OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(
     LIBRARY_FACTORY, LoginParametersBuilder, ILoginParametersBuilder

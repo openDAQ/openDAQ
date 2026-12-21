@@ -156,7 +156,7 @@ public:
     static StringPtr GetPath(const StringPtr& url);
     // The connection string with its host replaced by a transport host, which may lack the brackets of an IPv6 address
     static StringPtr ReplaceHost(const StringPtr& url, const std::string& host);
-    // A url that names no port is returned unchanged
+    // Returns a url that names no port unchanged
     static StringPtr ReplacePort(const StringPtr& url, Int port);
 };
 

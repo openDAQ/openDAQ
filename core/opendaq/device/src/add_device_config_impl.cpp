@@ -204,7 +204,7 @@ ErrCode AddDeviceConfigImpl::bind(IDict* deviceTypes, IDict* streamingTypes, IAd
 
     return daqTry([&]
     {
-        // A JSON round trip through the save form reuses the bind of a saved config instead of a separate copy path.
+        // Saves this config and binds the saved form, so that binding has only one implementation
         const auto serializer = JsonSerializer();
         checkErrorInfo(objPtr.asPtr<IUpdatable>()->serializeForUpdate(serializer));
 
@@ -238,7 +238,7 @@ ErrCode AddDeviceConfigImpl::setConnectionString(IString* connectionString)
 
 ErrCode AddDeviceConfigImpl::updateInternal(ISerializedObject* obj, IBaseObject* context)
 {
-    // Checked first, so that an unlisted option in the device's own transport config changes nothing
+    // Checked first, so that an unlisted option in the device's own config changes nothing
     OPENDAQ_RETURN_IF_FAILED(nested_transport_config::checkSavedOption(obj, objPtr, deviceType));
     return Super::updateInternal(obj, context);
 }
@@ -362,7 +362,7 @@ StringPtr AddDeviceConfigImpl::selectConnectionString(const DeviceTypePtr& devic
     if (!deviceInfo.assigned())
         return nullptr;
 
-    // A device discovered under another prefix is reached at the address of the capability with the type's prefix
+    // When the device was discovered under another prefix, use the address of the first capability with the type's prefix
     const StringPtr prefix = deviceType.getConnectionStringPrefix();
     const StringPtr infoConnectionString = deviceInfo.getConnectionString();
     const auto fields = utils::ConnectionStringFields::tryParse(infoConnectionString.toStdString());

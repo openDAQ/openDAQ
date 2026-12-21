@@ -435,7 +435,7 @@ public:
     }
 };
 
-// Creates a device with a nested device. Records the streamings it is asked to create and fails them.
+// Creates a device with a nested device. Records the requested streamings and fails to create them.
 // When linked, the streaming type is linked to the device type, which has a config, transport options and a login.
 class StreamingTransportModule final : public Module
 {
@@ -1095,7 +1095,7 @@ TEST_F(InstanceTest, InstanceBuilderCredentialProviderAppliesWithoutCustomModule
 
 TEST_F(InstanceTest, InstanceBuilderAcceptsCustomModuleManagerWithItsOwnCredentialProvider)
 {
-    // The credential provider goes directly on the custom module manager.
+    // A custom module manager gets the credential provider directly
     const auto moduleManager = ModuleManagerWithCredentialProvider("[[none]]", CmdLineCredentialProvider());
 
     ASSERT_NO_THROW(InstanceBuilder().setModuleManager(moduleManager).build());

@@ -28,7 +28,7 @@ public:
 #define DEFINE_SECURITY_EXCEPTION(excName, errCode, excMsg) DEFINE_EXCEPTION_BASE(daq::SecurityException, excName, errCode, excMsg)
 
 /*
- * Should be in the order of the error's numerical value
+ * In the order of the error codes
  */
 
 DEFINE_SECURITY_EXCEPTION(CredentialsRequired, OPENDAQ_ERR_CREDENTIALS_REQUIRED, "No credentials were supplied for an authentication method that requires them")

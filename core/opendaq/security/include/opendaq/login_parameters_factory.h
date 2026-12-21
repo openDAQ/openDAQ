@@ -22,7 +22,7 @@
 BEGIN_NAMESPACE_OPENDAQ
 
 /*!
- * @brief Creates a `LoginParametersBuilder` with no values set.
+ * @brief Creates a login parameters builder with no values set.
  */
 inline LoginParametersBuilderPtr LoginParametersBuilder()
 {
@@ -31,7 +31,7 @@ inline LoginParametersBuilderPtr LoginParametersBuilder()
 }
 
 /*!
- * @brief Creates a `LoginParameters` from a `ILoginParametersBuilder`'s currently configured values.
+ * @brief Creates login parameters from the values of a builder.
  */
 inline LoginParametersPtr LoginParametersFromBuilder(const LoginParametersBuilderPtr& builder)
 {

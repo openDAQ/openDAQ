@@ -98,7 +98,7 @@ NativeStreamingServerImpl::NativeStreamingServerImpl(const DevicePtr& rootDevice
             const auto readPath = [&config](const char* name)
             { return StringPtr(config.getPropertyValue(name)).toStdString(); };
 
-            // an empty CA file is how the transport is told not to ask clients for a certificate
+            // with an empty CA file, clients are not asked for a certificate
             serverHandler->startTlsServer(tlsPort,
                                           readPath(PROPERTY_TLS_CERTIFICATE_PATH_SERVER),
                                           readPath(PROPERTY_TLS_PRIVATE_KEY_PATH_SERVER),
@@ -695,7 +695,7 @@ PropertyObjectPtr NativeStreamingServerImpl::populateDefaultConfig(const Propert
     return defConfig;
 }
 
-// The legacy service is the ws channel for clients which know no ns-* service
+// The legacy service is for clients that don't know the ns-* services
 ListPtr<IPropertyObject> NativeStreamingServerImpl::getDiscoveryConfigs()
 {
     auto configs = List<IPropertyObject>();

@@ -60,13 +60,11 @@ inline bool isPseudoTypeId(const StringPtr& id)
 }
 
 /*!
- * @brief Checks whether a Streaming type ID is reserved.
+ * @brief Checks whether a Streaming type ID is reserved, so that add streaming options can't list the type.
  * @param id The Streaming type ID
  *
- * Add streaming options can't list a Streaming type with a reserved ID.
- * An empty ID is reserved.
- * An ID that contains `.` or `'` is reserved.
- * `StreamingType`, `StreamingTopology`, `NestedStreamingReuse`, `NestedStreamingFallback`, `None`, `Auto` and `Inherit` are reserved.
+ * Reserved are an empty ID, an ID that contains `.` or `'`, and `StreamingType`, `StreamingTopology`, `NestedStreamingReuse`,
+ * `NestedStreamingFallback`, `None`, `Auto` and `Inherit`.
  */
 inline bool isStreamingTypeIdReserved(const StringPtr& id)
 {
@@ -99,12 +97,10 @@ inline DictPtr<IString, IStreamingType> getListableStreamingTypes(const DictPtr<
 }
 
 /*!
- * @brief Gets the connection string prefix a server capability is matched to types by.
+ * @brief Gets the connection string prefix that a server capability is matched to types by.
  * @param capability The server capability
  *
- * The prefix is the capability's prefix when it is set.
- * Otherwise, it is the prefix of the capability's connection string.
- * The result is empty when neither gives a prefix.
+ * Returns the capability's prefix or, when it is not set, the prefix of its connection string. Empty when neither has one.
  */
 inline StringPtr getServerCapabilityPrefix(const ServerCapabilityPtr& capability)
 {
@@ -128,12 +124,11 @@ inline bool isStreamingCapability(const ServerCapabilityPtr& capability)
 }
 
 /*!
- * @brief Finds the server capability with a type's connection string prefix.
+ * @brief Finds the first server capability with the given connection string prefix.
  * @param capabilities The server capabilities of a device, or null
  * @param typePrefix The connection string prefix of the type
  *
- * The capability's prefix is given by `getServerCapabilityPrefix`.
- * The result is null when no capability has the prefix.
+ * Compares the prefix given by `getServerCapabilityPrefix`. Returns null when no capability has the prefix.
  */
 inline ServerCapabilityPtr findCapabilityWithPrefix(const ListPtr<IServerCapability>& capabilities, const StringPtr& typePrefix)
 {
@@ -146,12 +141,11 @@ inline ServerCapabilityPtr findCapabilityWithPrefix(const ListPtr<IServerCapabil
 }
 
 /*!
- * @brief Gets the streaming types advertised by streaming capabilities.
+ * @brief Gets the streaming types that the server capabilities of a device advertise.
  * @param capabilities The server capabilities of a device
  * @param streamingTypes The available streaming types, keyed by ID
  *
- * A streaming type is advertised by a capability of protocol type Streaming or ConfigurationAndStreaming with the same prefix.
- * The capability's prefix is given by `getServerCapabilityPrefix`.
+ * A type is advertised by a Streaming or ConfigurationAndStreaming capability with the same prefix (see `getServerCapabilityPrefix`).
  * The types are in capability order, each listed once.
  */
 inline DictPtr<IString, IStreamingType> getAdvertisedStreamingTypes(const ListPtr<IServerCapability>& capabilities,

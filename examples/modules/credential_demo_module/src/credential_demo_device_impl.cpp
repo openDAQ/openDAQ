@@ -35,8 +35,7 @@ CredentialDemoDeviceImpl::CredentialDemoDeviceImpl(const PropertyObjectPtr& conf
 
 StringPtr CredentialDemoDeviceImpl::onGetRemoteId() const
 {
-    // No real remote counterpart exists for this in-process demo device - its own local id (the same
-    // id it's incorporated into the local component tree under) doubles as its remote id.
+    // There is no remote device behind this demo device, so its local ID is also its remote ID
     return localId;
 }
 
@@ -66,8 +65,7 @@ DeviceInfoPtr CredentialDemoDeviceImpl::CreateDeviceInfo(const DictPtr<IString, 
         capability.addAuthenticationMethod(id);
     devInfo.asPtr<IDeviceInfoInternal>(true).addServerCapability(capability);
 
-    // The`addDevice`'s automatic streaming attach (`PrioritizedStreamingProtocols`)
-    // can pick "CredentialDemoStreaming" up for this device without any manual `addStreaming` call.
+    // Advertise the demo streaming, so that `addDevice` attaches it automatically
     auto streamingConnectionString = fmt::format("{}://{}", CredentialDemoStreamingImpl::Prefix, GenericDeviceAddress);
     auto streamingType = CredentialDemoStreamingImpl::CreateType(context);
     auto streamingCapability = ServerCapability("CredentialDemoStreaming", "Credential Demo Streaming", ProtocolType::Streaming)
@@ -82,9 +80,7 @@ DeviceInfoPtr CredentialDemoDeviceImpl::CreateDeviceInfo(const DictPtr<IString, 
 
 DeviceTypePtr CredentialDemoDeviceImpl::CreateType(const ContextPtr& context)
 {
-    // Showcases UserName/Password, PIN, Anonymous, and (when the OpenSSL-backed
-    // `DAQMODULES_CREDENTIAL_DEMO_MODULE_ENABLE_PRIVATE_KEY_AUTH` build option is on) PrivateKeyFile
-    // authentication - defaulting to Anonymous, the first one added.
+    // Anonymous is added first, so it is the default method
     auto builder = DeviceTypeBuilder()
         .setId("CredentialDemoDevice")
         .setName("Credential demo device")

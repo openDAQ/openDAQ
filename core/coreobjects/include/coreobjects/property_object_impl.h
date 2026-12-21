@@ -303,7 +303,7 @@ protected:
     virtual ErrCode serializeCustomValues(ISerializer* serializer, bool forUpdate);
     virtual ErrCode serializePropertyValue(const StringPtr& name, const ObjectPtr<IBaseObject>& value, ISerializer* serializer, bool forUpdate = false);
     virtual ErrCode serializeProperty(const PropertyPtr& property, ISerializer* serializer);
-    // Serializers below this version leave out the property and its value, for peers that can't read them
+    // Older peers can't read them, so serializers below this version leave out the property and its value
     virtual Int getMinSerializerVersion(const StringPtr& propertyName);
 
     // Update

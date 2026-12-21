@@ -16,7 +16,7 @@
 
 using OpcuaDeviceModulesTest = testing::Test;
 
-// The param - whether the legacy config - the OPC UA device type config itself - is used to supply the credentials
+// True when the credentials are supplied through the legacy OPC UA device type config
 using OpcuaDeviceModulesCredentialsTest = testing::TestWithParam<bool>;
 
 using namespace daq;
@@ -60,7 +60,7 @@ static InstancePtr CreateServerInstance()
     return CreateServerInstance(AuthenticationProvider());
 }
 
-// The legacy config is the OPC UA device type config itself, with the credentials in its "Username"/"Password" properties
+// The legacy config is the OPC UA device type config, which has "Username" and "Password" properties
 static PropertyObjectPtr CreateAddDeviceConfig(const InstancePtr& instance, bool useLegacyConfig)
 {
     if (useLegacyConfig)
@@ -68,7 +68,7 @@ static PropertyObjectPtr CreateAddDeviceConfig(const InstancePtr& instance, bool
     return test_helpers::createAddDeviceConfig(instance, "daq.opcua://127.0.0.1", false);
 }
 
-// An empty user name - an anonymous connection
+// An empty user name connects anonymously
 static void SetCredentials(const PropertyObjectPtr& config, const std::string& username, const std::string& password, bool useLegacyConfig)
 {
     if (useLegacyConfig)

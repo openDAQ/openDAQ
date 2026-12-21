@@ -6,17 +6,10 @@
 
 using namespace daq;
 
-// Exercises the credential demo module through the full stack it was built to showcase:
-// - the app layer (`InstanceBuilder`/`Instance::addDevice`/`addStreaming`),
-// - the module manager to module layer,
-// - the credential provider layer (`ICredentialProvider`) -
-// rather than calling the demo-module's own `createDevice2`/`createStreaming2` directly,
-// which `examples/modules/credential_demo_module/tests/test_credential_demo_module.cpp` already covers.
+// Tests the credential demo module through `Instance`, the module manager and a credential provider.
+// test_credential_demo_module.cpp tests the module on its own.
 
-// The simplest `ICredentialProvider` - returns the one dictionary it was given at construction time,
-// regardless of what's being requested, unless `errorCode` is set to something other than `OPENDAQ_SUCCESS`,
-// in which case it fails with that error code instead (e.g. `OPENDAQ_ERR_PROVIDER_CANCELLED` for a cancelled
-// prompt, or some other, unrelated, generic provider failure).
+// Returns the credentials it was created with, or fails with `errorCode` when it is set
 class TestCredentialProviderImpl final : public ImplementationOf<ICredentialProvider>
 {
 public:
@@ -137,7 +130,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, AddDeviceThrowsWhenProviderSuppliesW
 
 TEST_F(CredentialDemoModuleIntegrationTest, AddDeviceThrowsWhenNoProviderRegisteredAndCredentialsRequired)
 {
-    auto instance = createClientInstance(); // No credential provider registered.
+    auto instance = createClientInstance(); // No credential provider
 
     const auto config = instance.createAddDeviceConfig(DeviceInfo(DeviceConnectionString));
     auto authConfig = config.getAuthenticationConfig();
@@ -148,7 +141,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, AddDeviceThrowsWhenNoProviderRegiste
 
 TEST_F(CredentialDemoModuleIntegrationTest, AddDeviceWithSuppliedCredentialBypassesProvider)
 {
-    auto instance = createClientInstance(); // No credential provider registered - must not be needed.
+    auto instance = createClientInstance(); // No credential provider, as none is needed
 
     const auto config = instance.createAddDeviceConfig(DeviceInfo(DeviceConnectionString));
     auto authConfig = config.getAuthenticationConfig();
@@ -162,15 +155,13 @@ TEST_F(CredentialDemoModuleIntegrationTest, AddDeviceWithSuppliedCredentialBypas
 
 TEST_F(CredentialDemoModuleIntegrationTest, SetSuppliedCredentialThrowsWhenIncomplete)
 {
-    auto instance = createClientInstance(); // No credential provider registered.
+    auto instance = createClientInstance(); // No credential provider
 
     const auto config = instance.createAddDeviceConfig(DeviceInfo(DeviceConnectionString));
     auto authConfig = config.getAuthenticationConfig();
     authConfig.setPropertySelectionValue("AuthenticationMethod", "UserNamePassword");
 
-    // Missing the "Password" field `UserNamePassword` requires - `AuthenticationConfigImpl::setPropertyValue`
-    // validates a supplied credential against the selected method's `acceptsCredentials` immediately, right
-    // here, rather than deferring that check to `addDevice`/`resolveCredentials`.
+    // "Password" is missing. The authentication config rejects the credential when it is set, not only when the device is added.
     ASSERT_THROW(authConfig.setSuppliedCredential(Dict<IString, IString>({{"UserName", "user"}})), InvalidParameterException);
 }
 
@@ -200,7 +191,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, AddDeviceThrowsWhenProviderFailsWith
 
 TEST_F(CredentialDemoModuleIntegrationTest, AddDeviceThrowsWhenProviderSuppliesIncompleteCredentials)
 {
-    // Missing the "Password" field `UserNamePassword` requires - `acceptsCredentials` rejects it.
+    // The returned credential lacks the required "Password" field
     const auto provider = TestCredentialProvider(Dict<IString, IString>({{"UserName", "user"}}));
     auto instance = createClientInstance(provider);
 
@@ -224,7 +215,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, AddDeviceWithoutConfigConnectsLinked
 
 TEST_F(CredentialDemoModuleIntegrationTest, AddDeviceConnectsStreamingWithSeparatelySuppliedCredential)
 {
-    auto instance = createClientInstance(); // No credential provider registered - must not be needed.
+    auto instance = createClientInstance(); // No credential provider, as none is needed
 
     const auto config = instance.createAddDeviceConfig(DeviceInfo(DeviceConnectionString));
     config.getStreamingOptions().setStreamingType(StreamingTypeId);
@@ -241,12 +232,12 @@ TEST_F(CredentialDemoModuleIntegrationTest, AddDeviceConnectsStreamingWithSepara
 
 TEST_F(CredentialDemoModuleIntegrationTest, AddStreamingSucceedsAnonymously)
 {
-    auto instance = createClientInstance(); // No credential provider registered - must not be needed.
+    auto instance = createClientInstance(); // No credential provider, as none is needed
 
-    auto device = addDeviceWithoutStreaming(instance);  // Plain, anonymous device connection.
+    auto device = addDeviceWithoutStreaming(instance);  // Connects anonymously
 
     StreamingPtr streaming;
-    ASSERT_NO_THROW(streaming = device.addStreaming(StreamingConnectionString)); // Plain, anonymous streaming connection.
+    ASSERT_NO_THROW(streaming = device.addStreaming(StreamingConnectionString)); // Connects anonymously
     ASSERT_TRUE(streaming.assigned());
 }
 
@@ -255,7 +246,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, AddStreamingSucceedsWithProviderSupp
     const auto provider = TestCredentialProvider(Dict<IString, IString>({{"UserName", "user"}, {"Password", "pass"}}));
     auto instance = createClientInstance(provider);
 
-    auto device = addDeviceWithoutStreaming(instance);  // Plain, anonymous device connection.
+    auto device = addDeviceWithoutStreaming(instance);  // Connects anonymously
 
     const auto streamingConfig = device.createAddStreamingConfig(StreamingConnectionString);
     auto streamingAuthConfig = streamingConfig.getAuthenticationConfig();
@@ -271,7 +262,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, AddStreamingThrowsWhenProviderSuppli
     const auto provider = TestCredentialProvider(Dict<IString, IString>({{"UserName", "user"}, {"Password", "wrong"}}));
     auto instance = createClientInstance(provider);
 
-    auto device = addDeviceWithoutStreaming(instance);  // Plain, anonymous device connection.
+    auto device = addDeviceWithoutStreaming(instance);  // Connects anonymously
 
     const auto streamingConfig = device.createAddStreamingConfig(StreamingConnectionString);
     auto streamingAuthConfig = streamingConfig.getAuthenticationConfig();
@@ -311,7 +302,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, LoadSkipsDeviceWithoutSavedMethodId)
 
 TEST_F(CredentialDemoModuleIntegrationTest, LoadKeepsDeviceAddedWithAnotherMethod)
 {
-    const auto instance = createClientInstance(); // No credential provider registered - must not be needed.
+    const auto instance = createClientInstance(); // No credential provider, as none is needed
     const auto device = addDeviceWithMethod(instance, "Pin", Dict<IString, IString>({{"Pin", "1234"}}));
 
     instance.loadConfiguration(saveDevice());
@@ -341,7 +332,7 @@ TEST_F(CredentialDemoModuleIntegrationTest, LoadKeepsAddedDeviceWhenSavedMethodI
     ASSERT_EQ(device.getName(), SavedDeviceName);
 }
 
-// The supplied credentials stay out of the add-device config attached to the device; its streaming connects with them
+// The config attached to the device doesn't hold the supplied credentials, but the streaming still connects with them
 
 static DictPtr<IString, IString> userCredentials()
 {

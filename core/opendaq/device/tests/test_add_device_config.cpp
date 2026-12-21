@@ -1181,8 +1181,7 @@ static StreamingTypePtr createCredentialStreamingType(const StringPtr& id, bool 
     return builder.build();
 }
 
-// Bind creates the add streaming config for the given Streaming type of the same ID - its values applied, the unset ones
-// taking the defaults of the given type.
+// Bind applies the set values to a config created for the given Streaming type. Unset values take that type's defaults.
 TEST_F(AddDeviceConfigTest, StreamingConfigBindRebindsToGivenType)
 {
     const AddStreamingConfigPtr unboundConfig = AddStreamingConfig(createStreamingType("a"));
@@ -1203,7 +1202,7 @@ TEST_F(AddDeviceConfigTest, StreamingConfigBindRebindsToGivenType)
     ASSERT_EQ(boundTypeConfig.getPropertyValue("Extra"), 5);
 }
 
-// Bind fails when the Streaming type of the config is not among the given types.
+// Bind fails when the config's Streaming type is not among the given types
 TEST_F(AddDeviceConfigTest, StreamingConfigBindUnknownType)
 {
     const AddStreamingConfigPtr unboundConfig = AddStreamingConfig(createStreamingType("a"));
@@ -1229,8 +1228,7 @@ TEST_F(AddDeviceConfigTest, StreamingConfigBindKeepsResolvedTransportOptionAtTyp
     ASSERT_EQ(transportConfig.getPort(), 7421);
 }
 
-// Bind keeps the selected authentication method, but drops the supplied credential and resets the deprecated
-// Username/Password of a type with the UserNamePassword method.
+// Bind keeps the selected authentication method, but drops the supplied credential and resets Username and Password
 TEST_F(AddDeviceConfigTest, StreamingConfigBindDropsCredentialsOfAuthenticatedType)
 {
     const StreamingTypePtr streamingType = createCredentialStreamingType("a", true);
@@ -1253,7 +1251,7 @@ TEST_F(AddDeviceConfigTest, StreamingConfigBindDropsCredentialsOfAuthenticatedTy
     ASSERT_EQ(boundAuthenticationConfig.getSuppliedCredential().getCount(), 0u);
 }
 
-// Bind keeps the Username/Password of a type without authentication methods, as its module still reads them.
+// Bind keeps the Username and Password of a type without authentication methods, as its module reads them
 TEST_F(AddDeviceConfigTest, StreamingConfigBindKeepsCredentialPropsOfTypeWithoutAuthentication)
 {
     const StreamingTypePtr streamingType = createCredentialStreamingType("a", false);

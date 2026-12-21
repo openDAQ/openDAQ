@@ -52,7 +52,7 @@ inline DictPtr<IString, ITransportOption> TransportOptionsById(std::initializer_
 }
 
 /*!
- * @brief Tells whether a property of an add transport config is explicit, as the saved form holds only explicit values.
+ * @brief Checks whether a property of an add transport config is explicit, by looking for it in the saved form.
  */
 inline bool IsExplicit(const AddTransportConfigPtr& config, const std::string& propertyName)
 {

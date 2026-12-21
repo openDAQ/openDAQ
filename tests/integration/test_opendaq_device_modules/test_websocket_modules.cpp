@@ -128,6 +128,12 @@ public:
         return secure() ? 7415 : 7414;
     }
 
+    // As for the native modules, the connection string has a port only when it is not the default one of the device type
+    std::string expectedHost(const std::string& host) const
+    {
+        return secure() ? host + ":" + std::to_string(expectedPort()) : host;
+    }
+
     PropertyObjectPtr serverConfig([[maybe_unused]] const InstancePtr& server) const
     {
 #ifdef OPENDAQ_ENABLE_WEBSOCKET_STREAMING_WITH_TLS
@@ -643,8 +649,7 @@ TEST_P(WebsocketModulesChannelTest, GetConfigurationConnectionInfoIPv4)
     ASSERT_EQ(connectionInfo.getAddresses()[0], "127.0.0.1");
     ASSERT_EQ(connectionInfo.getPort(), expectedPort());
     ASSERT_EQ(connectionInfo.getPrefix(), "daq.lt");
-    // the module writes the port of the connection into the string
-    ASSERT_EQ(connectionInfo.getConnectionString(), connectionString("127.0.0.1:" + std::to_string(expectedPort())));
+    ASSERT_EQ(connectionInfo.getConnectionString(), connectionString(expectedHost("127.0.0.1")));
     ASSERT_TRUE(connectionInfo.getAvailableTransportOptions().hasKey(secure() ? "wss" : "ws"));
 }
 
@@ -668,7 +673,7 @@ TEST_P(WebsocketModulesChannelTest, GetConfigurationConnectionInfoIPv6)
     ASSERT_EQ(connectionInfo.getAddresses()[0], "[::1]");
     ASSERT_EQ(connectionInfo.getPort(), expectedPort());
     ASSERT_EQ(connectionInfo.getPrefix(), "daq.lt");
-    ASSERT_EQ(connectionInfo.getConnectionString(), connectionString("[::1]:" + std::to_string(expectedPort()), ""));
+    ASSERT_EQ(connectionInfo.getConnectionString(), connectionString(expectedHost("[::1]"), ""));
     ASSERT_TRUE(connectionInfo.getAvailableTransportOptions().hasKey(secure() ? "wss" : "ws"));
 }
 

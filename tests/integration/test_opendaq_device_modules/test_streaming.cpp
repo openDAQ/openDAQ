@@ -941,16 +941,7 @@ TEST_F(NativeDeviceStreamingTest, ChangedDataDescriptorBeforeSubscribeNativeDevi
 
 
 // The param - whether the legacy add-device config is used to supply the credentials (see test_helpers::configModeName)
-class ConfigDeviceWithStreamingCredentialsTest : public testing::TestWithParam<bool>
-{
-protected:
-    // TODO: remove once the OPC UA module supports authentication
-    void SetUp() override
-    {
-        if (!GetParam())
-            GTEST_SKIP() << "Needs the OPC UA module authentication support";
-    }
-};
+using ConfigDeviceWithStreamingCredentialsTest = testing::TestWithParam<bool>;
 
 // The OPC UA device and its auto-attached native streaming connect with credentials of different users
 TEST_P(ConfigDeviceWithStreamingCredentialsTest, SeparateDeviceAndStreamingCredentials)

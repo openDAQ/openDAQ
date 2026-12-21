@@ -332,6 +332,7 @@ public static partial class OpenDAQFactory
     /// <param name="moduleManager">The module manager.</param>
     /// <param name="authenticationProvider">The authentication provider.</param>
     /// <param name="options">The options.</param>
+    /// <param name="discoveryServices">The discovery servers.</param>
     /// <returns>The Context instance.</returns>
     public static Context Context(Scheduler scheduler,
                                   Logger logger,
@@ -477,6 +478,28 @@ public static partial class OpenDAQFactory
         using StringObject searchPathStr = string.IsNullOrWhiteSpace(searchPath) ? "." : searchPath;
 
         return CreateModuleManager(searchPathStr);
+    }
+
+    /// <summary>
+    /// Creates a ModuleManager that loads modules from the given search path and asks the given credential provider for credentials.
+    /// </summary>
+    /// <param name="searchPath">The location of the module libraries. A relative path is resolved against the current working directory. When empty, the executable folder and its subfolders are searched.</param>
+    /// <param name="credentialProvider">The credential provider asked when a connection needs credentials that the user didn't supply, or <c>null</c> to never ask for credentials.</param>
+    /// <returns>The ModuleManager instance.</returns>
+    /// <remarks></remarks>
+    public static ModuleManager ModuleManagerWithCredentialProvider(string searchPath, CredentialProvider credentialProvider)
+    {
+        /*
+            inline ModuleManagerPtr ModuleManagerWithCredentialProvider(const StringPtr& searchPath, const CredentialProviderPtr& credentialProvider)
+            {
+                ModuleManagerPtr obj(ModuleManagerWithCredentialProvider_Create(searchPath, credentialProvider));
+                return obj;
+            }
+        */
+
+        using StringObject searchPathStr = string.IsNullOrWhiteSpace(searchPath) ? "." : searchPath;
+
+        return CreateModuleManagerWithCredentialProvider(searchPathStr, credentialProvider);
     }
 
     /// <summary>Creates a new Type manager.</summary>

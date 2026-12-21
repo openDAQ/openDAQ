@@ -17,6 +17,7 @@
 #include <coretypes/common.h>
 #include <coretypes/stringobject.h>
 #include <opendaq/address_info.h>
+#include <opendaq/transport_option.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -41,6 +42,7 @@ enum class ProtocolType: EnumType
  * [interfaceLibrary(IPropertyObject, "coreobjects")]
  * [interfaceSmartPtr(IPropertyObject, GenericPropertyObjectPtr, "<coreobjects/property_object_ptr.h>")]
  * [interfaceSmartPtr(IInteger, IntegerPtr, "<coretypes/integer.h>")]
+ * [interfaceSmartPtr(ITransportOption, TransportOptionPtr, "<opendaq/transport_option_ptr.h>")]
  */
 
 /*!
@@ -83,13 +85,6 @@ DECLARE_OPENDAQ_INTERFACE(IServerCapability, IPropertyObject)
     virtual ErrCode INTERFACE_FUNC getProtocolName(IString** protocolName) = 0;
 
     /*!
-     * @brief Gets the id of the protocol group supported by the device. Should not contain spaces or special characters except for '_' and '-'.
-     * Could be empty if the protocol is not part of any group.
-     * @param[out] protocolGropuId The id of the protocol group.
-     */
-    virtual ErrCode INTERFACE_FUNC getProtocolGroupId(IString** protocolGroupId) = 0;
-
-    /*!
      * @brief Gets the id of the protocol supported by the device. Should not contain spaces or special characters except for '_' and '-'.
      * @param[out] protocolId The id of the protocol.
      */
@@ -127,8 +122,9 @@ DECLARE_OPENDAQ_INTERFACE(IServerCapability, IPropertyObject)
     virtual ErrCode INTERFACE_FUNC getAddresses(IList** addresses) = 0;
 
     /*!
-     * @brief Gets the port of the device with the current protocol.
-     * @param[out] port The port of the device.
+     * @brief Gets the port of the capability.
+     * @param[out] port The port given to setPort, or the port of the default (first) transport option when the
+     * capability lists options; -1 when neither is set.
      */
     virtual ErrCode INTERFACE_FUNC getPort(IInteger** port) = 0;
     
@@ -148,15 +144,23 @@ DECLARE_OPENDAQ_INTERFACE(IServerCapability, IPropertyObject)
      */
     virtual ErrCode INTERFACE_FUNC getProtocolVersion(IString** version) = 0;
 
+    // [templateType(methods, IString)]
     /*!
-     * @brief Gets the security level of the protocol.
-     * @param[out] securityLevel The security level of the protocol.
-     *
-     * Could be '-1' if the protocol does not define any security level or if the security level is not known,
-     * '0' if the protocol is not secure, and positive integer values for different security levels defined by the protocol.
-     * The higher the value, the more secure the protocol is considered to be.
+     * @brief Gets the list of supported authentication methods ids.
+     * @param[out] methods The list of supported authentication methods ids.
      */
-    virtual ErrCode INTERFACE_FUNC getProtocolSecurityLevel(IInteger** securityLevel) = 0;
+    virtual ErrCode INTERFACE_FUNC getAuthenticationMethods(IList** methods) = 0;
+
+    // [templateType(transportOptions, IString, ITransportOption)]
+    /*!
+     * @brief Gets the transport options the server accepts connections over, each with the port it is served on.
+     * @param[out] transportOptions The served options keyed by ID, the default one first. The dictionary is frozen.
+     *
+     * The port of the default option is the one returned by getPort and named by the connection string.
+     * The connection info of a connected device lists only the option that the connection uses.
+     */
+    virtual ErrCode INTERFACE_FUNC getAvailableTransportOptions(IDict** transportOptions) = 0;
+
 };
 /*!@}*/
 

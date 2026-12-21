@@ -22,7 +22,10 @@
 #include <coreobjects/property_object.h>
 #include <coretypes/listobject.h>
 #include <opendaq/device_type.h>
+#include <opendaq/add_device_config.h>
+#include <opendaq/add_streaming_config.h>
 #include <opendaq/streaming.h>
+#include <opendaq/streaming_type.h>
 #include <opendaq/sync_component.h>
 #include <opendaq/synchronization.h>
 #include <opendaq/server.h>
@@ -173,6 +176,8 @@ DECLARE_OPENDAQ_INTERFACE(IDevice, IFolder)
      * The getAvailableDevices most often runs a discovery client, querying for available devices that
      * a device module can connect to. The replies are formed into Device Info objects and inserted to the
      * list of available devices.
+     *
+     * Devices of Root kind are not listed, as they can't be added.
      */
     virtual ErrCode INTERFACE_FUNC getAvailableDevices(IList** availableDevices) = 0;
 
@@ -186,13 +191,17 @@ DECLARE_OPENDAQ_INTERFACE(IDevice, IFolder)
     // [templateType(device, IDevice)]
     /*!
      * @brief Connects to a device at the given connection string and returns it.
-     * @param[out] device The added device.
-     * @param connectionString The connection string containing the address of the device. In example an
-     * IPv4/IPv6 address. The connection string can be found in the Device Info objects returned by
-     * `getAvailableDevices`.
-     * @param config A config object to configure a client device. This object can contain properties like max sample rate,
-     * port to use for 3rd party communication, number of channels to generate, or other device specific settings. Can be
-     * created from its corresponding Device type object. In case of a null value, it will use the default configuration.
+     * @param[out] device The added device
+     * @param connectionString The connection string of the device, as found in the Device infos returned by `getAvailableDevices`
+     * @param config An `IAddDeviceConfig`, a legacy add device config, or a type config of the Device type with the string's prefix
+     * @retval OPENDAQ_ERR_NOTFOUND when no loaded Device type fits the connection string or the add device config.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the Device type is Root, or its prefix differs from that of the connection string.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the connection string differs from the one of the `IAddDeviceConfig`.
+     * @retval OPENDAQ_ERR_INVALIDVALUE when the values of an add device config don't fit the loaded types.
+     *
+     * `createAddDeviceConfig` creates an `IAddDeviceConfig`, and the deprecated `createDefaultAddDeviceConfig` a legacy config.
+     * Without a config, the one `createAddDeviceConfig` creates for the connection string is used.
+     * The connection string can be empty when the `IAddDeviceConfig` has one.
      */
     virtual ErrCode INTERFACE_FUNC addDevice(IDevice** device, IString* connectionString, IPropertyObject* config = nullptr) = 0;
 
@@ -257,15 +266,15 @@ DECLARE_OPENDAQ_INTERFACE(IDevice, IFolder)
     virtual ErrCode INTERFACE_FUNC getTicksSinceOrigin(UInt* ticks) = 0;
 
     /*!
-     * @brief Connects to a streaming at the given connection string, adds it as a streaming source of device
-     * and returns created streaming object.
+     * @brief Connects to a streaming and adds it as a streaming source of the device.
      * @param[out] streaming The added streaming source.
-     * @param connectionString The connection string containing the address of the streaming. In example an
-     * IPv4/IPv6 address. The connection string can be found in the Server Capability objects returned by
+     * @param connectionString The connection string of the streaming, as found in the Server Capability objects returned by
      * `getInfo().getServerCapabilities()`.
-     * @param config A config object to configure a streaming connection. This object can contain properties like
-     * various connection timeouts or other streaming protocol specific settings. Can be created from its corresponding
-     * Streaming type object. In case of a null value, it will use the default configuration.
+     * @param config An `IAddStreamingConfig`, or a type config of the Streaming type with the string's prefix. Null gives its defaults.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when an add streaming config's Streaming type has another prefix than the connection string.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the connection string differs from the one of the `IAddStreamingConfig`.
+     *
+     * The connection string can be empty when the `IAddStreamingConfig` has one.
      */
     virtual ErrCode INTERFACE_FUNC addStreaming(IStreaming** streaming, IString* connectionString, IPropertyObject* config = nullptr) = 0;
 
@@ -277,10 +286,12 @@ DECLARE_OPENDAQ_INTERFACE(IDevice, IFolder)
      * The default config object is organized to always have 3 object-type properties:
      *   - "General" Contains general properties such as "AutomaticallyConnectStreaming"
      *   - "Device": Contains a child object-type property for each available device type, with the key of each property
-     *     being the ID of the device type. These can be configured to customize the `addDevice` call when using
+     *     being the ID of the device type. These can be configured to customize the `addDevice` call when
      *     connecting to the selected device type (eg. via the native or OPC UA protocols).
      *   - "Streaming": Same as device, but used to configure each individual streaming connection established
      *     when calling `addDevice`.
+     *
+     * TODO: Mark as deprecated in favor of `createAddDeviceConfig` once all callers are migrated.
      */
     virtual ErrCode INTERFACE_FUNC createDefaultAddDeviceConfig(IPropertyObject** defaultConfig) = 0;
 
@@ -391,9 +402,8 @@ DECLARE_OPENDAQ_INTERFACE(IDevice, IFolder)
      * If a device connection or addition attempt fails, the value will be `nullptr` for that entry.
      *
      * @param connectionArgs A dictionary where each key is a connection string identifying the target device
-     * (e.g., IPv4/IPv6), and each value is a configuration object that customizes the connection.
-     * The configuration may specify parameters such as maximum sample rate, communication port, number of channels,
-     * or other device-specific settings. A `nullptr` value indicates that the default configuration should be used.
+     * (e.g., IPv4/IPv6), and each value is the config `addDevice` takes for it.
+     * As in `addDevice`, an `IAddDeviceConfig` that has a connection string needs it or an empty string as its key.
      *
      * @param[in,out] errCodes An optional dictionary used to populate error codes for failed connection or addition attempts.
      * For each failed attempt, the key is the connection string, and the value contains the error code.
@@ -406,6 +416,57 @@ DECLARE_OPENDAQ_INTERFACE(IDevice, IFolder)
      *         OPENDAQ_IGNORED if adding the devices from modules is not allowed within the device.
      */
     virtual ErrCode INTERFACE_FUNC addDevices(IDict** devices, IDict* connectionArgs, IDict* errCodes = nullptr, IDict* errorInfos = nullptr) = 0;
+
+    // [templateType(streamingTypes, IString, IStreamingType)]
+    /*!
+     * @brief Get a dictionary of available streaming types as <IString, IStreamingType> pairs
+     * @param[out] streamingTypes The dictionary of available streaming types.
+     *
+     * Lists the streaming types that the local instance can use to stream from this device.
+     * A type is listed when the local instance loads it and the device advertises a streaming capability with its prefix.
+     * The types are in the order of the device's server capabilities.
+     * The dictionary is empty for devices that are not mirrored.
+     */
+    virtual ErrCode INTERFACE_FUNC getAvailableStreamingTypes(IDict** streamingTypes) = 0;
+
+    /*!
+     * @brief Creates a config for adding the device described by the device info.
+     * @param[out] config The add device config
+     * @param info The device info, discovered or holding only a connection string
+     * @param prefix The connection string prefix of the Device type to use
+     * @retval OPENDAQ_ERR_NOTFOUND when no loaded Device type has the prefix, or a discovered info has no capability with the prefix.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the Device type is Root, or the prefix differs from that of an info without capabilities.
+     * @retval OPENDAQ_ERR_INVALIDPARAMETER when the info's connection string has another prefix than the Device type and no server
+     * capability with the type's prefix has a connection string.
+     * @retval OPENDAQ_ERR_NOT_SUPPORTED when the device can't add devices.
+     *
+     * Without a prefix, a server capability with a loaded Device type that is not Root is chosen.
+     * The native configuration capability is preferred, then the first one with a Mirrored Device type, then the first one.
+     * An info without server capabilities uses the prefix of its connection string.
+     * The listed Streaming types are the loaded ones the info advertises, or all loaded ones for an info without server capabilities.
+     * `Inherit` is selected if a listed Streaming type is linked to the Device type, else `Auto`.
+     * A device that takes only the legacy add config gives a config with only the settings the legacy form carries.
+     */
+    virtual ErrCode INTERFACE_FUNC createAddDeviceConfig(IAddDeviceConfig** config, IDeviceInfo* info, IString* prefix = nullptr) = 0;
+
+    /*!
+     * @brief Creates a config for adding a streaming to the device.
+     * @param[out] config The add streaming config
+     * @param connectionString The connection string, or only its prefix with the `://`
+     * @retval OPENDAQ_ERR_NOTFOUND when no loaded Streaming type has the prefix, or the device has no available or linked streaming type.
+     * @retval OPENDAQ_ERR_NOT_SUPPORTED when the device can't add streamings.
+     *
+     * The config is created by `IModuleManagerUtils::createAddStreamingConfig` with the device as owner.
+     */
+    virtual ErrCode INTERFACE_FUNC createAddStreamingConfig(IAddStreamingConfig** config, IString* connectionString = nullptr) = 0;
+
+    /*!
+     * @brief Gets a copy of the config the device was added with.
+     * @param[out] config The add device config
+     *
+     * The config is null for the root device and for a device not added with an add device config.
+     */
+    virtual ErrCode INTERFACE_FUNC getAddDeviceConfig(IAddDeviceConfig** config) = 0;
 
     /*!
      * @brief Gets the synchronization object of the device.

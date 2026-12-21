@@ -17,14 +17,21 @@
 #pragma once
 #include <coreobjects/property_object.h>
 #include <coretypes/stringobject.h>
+#include <coretypes/dictobject.h>
 #include <opendaq/module_info.h>
+#include <opendaq/transport_option.h>
 
 BEGIN_NAMESPACE_OPENDAQ
+
+struct IAuthenticationConfig;
 
 /*#
  * [templated(defaultAliasName: ComponentTypePtr)]
  * [interfaceSmartPtr(IComponentType, GenericComponentTypePtr)]
  * [interfaceLibrary(IPropertyObject, CoreObjects)]
+ * [interfaceLibrary(IAuthenticationConfig, "opendaq")]
+ * [interfaceSmartPtr(IAuthenticationConfig, AuthenticationConfigPtr, "<opendaq/authentication_config_ptr.h>")]
+ * [interfaceSmartPtr(ITransportOption, TransportOptionPtr, "<opendaq/transport_option_ptr.h>")]
  */
 
 /*!
@@ -36,8 +43,8 @@ BEGIN_NAMESPACE_OPENDAQ
 /*!
  * @brief Provides information about the component types.
  *
- * Is a Struct core type, and has access to Struct methods internally. Note that the Default config is not part of
- * the Struct fields.
+ * Is a Struct core type, and has access to Struct methods internally. The default config and the
+ * authentication methods are not Struct fields.
  */
 
 DECLARE_OPENDAQ_INTERFACE(IComponentType, IBaseObject)
@@ -81,6 +88,23 @@ DECLARE_OPENDAQ_INTERFACE(IComponentType, IBaseObject)
      * @param[out] info The module information.
      */
     virtual ErrCode INTERFACE_FUNC getModuleInfo(IModuleInfo** info) = 0;
+
+    /*!
+     * @brief Creates an authentication config that lists the authentication methods this component type supports.
+     * @param[out] config The authentication config, or null when the component type supports no authentication method.
+     * @retval OPENDAQ_ERR_NOTIMPLEMENTED for Server and Function block types, which don't support authentication.
+     */
+    virtual ErrCode INTERFACE_FUNC createAuthenticationConfig(IAuthenticationConfig** config) = 0;
+
+    // [templateType(transportOptions, IString, ITransportOption)]
+    /*!
+     * @brief Gets the transport options a component of this type can be connected over, each with its default port.
+     * @param[out] transportOptions The transport options keyed by ID, the default one first. Empty when the type lists none.
+     *
+     * `IAddTransportConfig` describes how the option for a connection is selected.
+     * The module gets the selected option in the connection parameters of `onCreateDevice2` or `onCreateStreaming2`.
+     */
+    virtual ErrCode INTERFACE_FUNC getAvailableTransportOptions(IDict** transportOptions) = 0;
 };
 /*!@}*/
 

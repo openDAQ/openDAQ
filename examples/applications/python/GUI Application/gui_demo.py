@@ -189,13 +189,13 @@ class App(tk.Tk):
 
         # Style for status text labels
         style.configure("StatusOk.TLabel",
-                foreground="green",
+                foreground=utils.Color.STATUS_OK,
                 font=("TkDefaultFont", 10, "bold"))
         style.configure("StatusError.TLabel",
-                    foreground="red",
+                    foreground=utils.Color.STATUS_ERROR,
                     font=("TkDefaultFont", 10, "bold"))
         style.configure("StatusWarning.TLabel",
-                    foreground="goldenrod",
+                    foreground=utils.Color.STATUS_WARNING,
                     font=("TkDefaultFont", 10, "bold"))
 
         default_font = tkfont.nametofont('TkDefaultFont')
@@ -313,7 +313,7 @@ class App(tk.Tk):
         search_entry.pack(fill=tk.X, padx=(0,16), pady=(0,4), ipady=2)
         self.tree_search_default_foreground = search_entry.cget('foreground')
         search_entry.insert(0, "Filter tree by name, tag or local id")
-        search_entry.configure(foreground='gray')
+        search_entry.configure(foreground=utils.Color.DIM)
         search_entry.bind('<FocusIn>', self.handle_tree_search_focus_in)
         search_entry.bind('<FocusOut>', self.handle_tree_search_focus_out)
         search_entry.bind('<KeyRelease>', self.handle_tree_search_changed)
@@ -321,12 +321,12 @@ class App(tk.Tk):
         self.tree_search_entry = search_entry
 
         clear_label = tk.Label(search_frame, text='×', bd=0, padx=4, cursor='hand2',
-                               font=('TkDefaultFont', 12), background='white',
-                               foreground='gray30')
+                               font=('TkDefaultFont', 12), background=utils.Color.WHITE,
+                               foreground=utils.Color.CLEAR_ICON)
         clear_label.place(in_=search_entry, relx=1.0, rely=0.5, anchor=tk.E, x=-4)
         clear_label.bind('<Button-1>', self.handle_tree_search_clear)
-        clear_label.bind('<Enter>', lambda e: clear_label.configure(background='gray85'))
-        clear_label.bind('<Leave>', lambda e: clear_label.configure(background='white'))
+        clear_label.bind('<Enter>', lambda e: clear_label.configure(background=utils.Color.CLEAR_HOVER))
+        clear_label.bind('<Leave>', lambda e: clear_label.configure(background=utils.Color.WHITE))
         self.tree_search_clear_label = clear_label
 
         # define columns
@@ -360,13 +360,13 @@ class App(tk.Tk):
         self.tree_frame = frame
         tree.tag_configure('warning', foreground=utils.StatusColor.WARNING)
         tree.tag_configure('error', foreground=utils.StatusColor.ERROR)
-        tree.tag_configure('inactive', foreground='gray')
+        tree.tag_configure('inactive', foreground=utils.Color.DIM)
         self.tree = tree
 
         # row action buttons, laid out from the right edge of the hovered row
         tree_style = ttk.Style()
         self.tree_row_background = tree_style.lookup(
-            'Treeview', 'background') or 'white'
+            'Treeview', 'background') or utils.Color.WHITE
         self.tree_row_selected_background = tree_style.lookup(
             'Treeview', 'background', ['selected']) or self.tree_row_background
         self.tree_row_background_hover = self.darken_color(self.tree_row_background)
@@ -397,7 +397,7 @@ class App(tk.Tk):
     def handle_tree_search_focus_out(self, event):
         if not self.tree_search_entry.get():
             self.tree_search_entry.insert(0, "Filter tree by name, tag or local id")
-            self.tree_search_entry.configure(foreground='gray')
+            self.tree_search_entry.configure(foreground=utils.Color.DIM)
 
     def handle_tree_search_changed(self, event=None):
         text = self.tree_search_entry.get()
@@ -1379,7 +1379,7 @@ class App(tk.Tk):
                   font=("TkDefaultFont", 11, "bold")).pack(anchor=tk.W, padx=10, pady=(5, 2))
 
         if ctype.description:
-            ttk.Label(frame, text=ctype.description, foreground="gray",
+            ttk.Label(frame, text=ctype.description, foreground=utils.Color.DIM,
                       wraplength=400).pack(anchor=tk.W, padx=10, pady=(0, 5))
 
         info_fields = [("ID", ctype.id)]
@@ -1596,7 +1596,7 @@ class App(tk.Tk):
         if node_obj is None:
             return
         if node_obj.updating:
-            self.add_tag_and_configure(node, 'selected', 'red')
+            self.add_tag_and_configure(node, 'selected', utils.Color.TREE_SELECTED)
         else:
             self.remove_tag(node, 'selected')
         self._update_tree_item_visual_state(node)
@@ -1621,7 +1621,7 @@ class App(tk.Tk):
             locked = parent_locked
 
         if locked:
-            self.add_tag_and_configure(node, 'locked', 'gray')
+            self.add_tag_and_configure(node, 'locked', utils.Color.DIM)
         else:
             self.remove_tag(node, 'locked')
         self._update_tree_item_visual_state(node)
@@ -1649,7 +1649,7 @@ class App(tk.Tk):
 
         # warning/error color has higher priority
         if not has_warning_or_error and is_inactive:
-            self.add_tag_and_configure(node, 'inactive', 'gray')
+            self.add_tag_and_configure(node, 'inactive', utils.Color.DIM)
         else:
             self.remove_tag(node, 'inactive')
         self._update_tree_item_visual_state(node)

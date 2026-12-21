@@ -3,13 +3,15 @@ set(INCLUDE_PREFIX ${SDK_TARGET_NAME}/utils)
 
 list(APPEND CMAKE_MESSAGE_CONTEXT ${LIB_NAME})
 
-set(SOURCE_CPPS function_thread.cpp
+set(SOURCE_CPPS connection_string_fields.cpp
+                function_thread.cpp
                 thread_ex.cpp
                 timer_thread.cpp
                 thread_name.cpp
 )
 
-set(SOURCE_HEADERS finally.h
+set(SOURCE_HEADERS connection_string_fields.h
+                   finally.h
                    function_thread.h
                    utils.h
                    thread_ex.h

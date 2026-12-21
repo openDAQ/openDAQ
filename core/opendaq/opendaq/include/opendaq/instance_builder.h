@@ -21,6 +21,7 @@
 #include <coreobjects/authentication_provider.h>
 #include <opendaq/discovery_server.h>
 #include <opendaq/module_authenticator.h>
+#include <opendaq/credential_provider.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -377,6 +378,22 @@ DECLARE_OPENDAQ_INTERFACE(IInstanceBuilder, IBaseObject)
     virtual ErrCode INTERFACE_FUNC setLoadAuthenticatedModulesOnly(Bool authOnly) = 0;
 
     virtual ErrCode INTERFACE_FUNC getLoadAuthenticatedModulesOnly(Bool* authOnly) = 0;
+
+    /*!
+     * @brief Gets the credential provider in the Instance Builder.
+     * @param[out] provider The credential provider, or null when none is set.
+     */
+    virtual ErrCode INTERFACE_FUNC getCredentialProvider(ICredentialProvider** provider) = 0;
+
+    // [returnSelf]
+    /*!
+     * @brief Sets the credential provider in the Instance Builder.
+     * @param provider The credential provider.
+     *
+     * Can't be combined with `setModuleManager`: building the instance then fails with `OPENDAQ_ERR_ALREADYEXISTS`.
+     * Create the custom module manager with the credential provider instead.
+     */
+    virtual ErrCode INTERFACE_FUNC setCredentialProvider(ICredentialProvider* provider) = 0;
 };
 /*!@}*/
 

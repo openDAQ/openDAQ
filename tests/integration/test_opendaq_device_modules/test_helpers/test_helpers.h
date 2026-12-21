@@ -34,6 +34,7 @@
 #include <opendaq/event_packet_params.h>
 #include <opendaq/custom_log.h>
 #include <opendaq/client_type.h>
+#include <opendaq/streaming_type_utils.h>
 
 #ifdef _WIN32
     #include <windows.h>
@@ -498,6 +499,120 @@ namespace test_helpers
             return connectionString;
 
         return connectionString.substr(0, hostEnd) + ":" + std::to_string(serverPort(port->second)) + connectionString.substr(hostEnd);
+    }
+
+    // The parameter of the authentication tests selects how the credentials are supplied:
+    // true - through the "Username" and "Password" properties of the legacy config,
+    // false - through the authentication configs of an IAddDeviceConfig
+    [[maybe_unused]]
+    inline std::string configModeName(const testing::TestParamInfo<bool>& info)
+    {
+        return info.param ? "LegacyGeneralConfig" : "AddDeviceConfig";
+    }
+
+    // Creates the config that the credential helpers below fill in
+    [[maybe_unused]]
+    inline PropertyObjectPtr createAddDeviceConfig(const InstancePtr& instance, const std::string& connectionString, bool useLegacyConfig)
+    {
+        if (!useLegacyConfig)
+            return instance.createAddDeviceConfig(DeviceInfo(connectionString));
+        // The legacy config API is deprecated, but still supported
+#if defined(__GNUC__)
+    #pragma GCC diagnostic push
+    #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+#ifdef _MSC_VER
+    #pragma warning(push)
+    #pragma warning(disable : 4996)
+#endif
+        return instance.createDefaultAddDeviceConfig();
+#ifdef _MSC_VER
+    #pragma warning(pop)
+#endif
+#if defined(__GNUC__)
+    #pragma GCC diagnostic pop
+#endif
+    }
+
+    [[maybe_unused]]
+    inline void supplyUserNamePassword(const AuthenticationConfigPtr& authConfig, const std::string& username, const std::string& password)
+    {
+        authConfig.setAuthenticationMethod("UserNamePassword");
+        authConfig.setSuppliedCredential(Dict<IString, IString>({{"UserName", username}, {"Password", password}}));
+    }
+
+    // Device credentials only. The legacy config has them in the `deviceTypeId` type config.
+    [[maybe_unused]]
+    inline void setDeviceCredentials(const PropertyObjectPtr& config,
+                                     const std::string& deviceTypeId,
+                                     const std::string& username,
+                                     const std::string& password,
+                                     bool useLegacyConfig)
+    {
+        if (!useLegacyConfig)
+        {
+            supplyUserNamePassword(config.asPtr<IAddDeviceConfig>().getAuthenticationConfig(), username, password);
+            return;
+        }
+
+        const PropertyObjectPtr deviceTypeConfig = config.getPropertyValue("Device." + deviceTypeId);
+        deviceTypeConfig.setPropertyValue("Username", username);
+        deviceTypeConfig.setPropertyValue("Password", password);
+    }
+
+    // Streaming credentials only. The legacy config has them in the `streamingTypeId` type config.
+    [[maybe_unused]]
+    inline void setStreamingCredentials(const PropertyObjectPtr& config,
+                                        const std::string& streamingTypeId,
+                                        const std::string& username,
+                                        const std::string& password,
+                                        bool useLegacyConfig)
+    {
+        if (!useLegacyConfig)
+        {
+            const auto options = config.asPtr<IAddDeviceConfig>().getStreamingOptions();
+            options.setStreamingType(streamingTypeId);
+            supplyUserNamePassword(options.getStreamingConfig().getAuthenticationConfig(), username, password);
+            return;
+        }
+
+        const PropertyObjectPtr streamingTypeConfig = config.getPropertyValue("Streaming." + streamingTypeId);
+        streamingTypeConfig.setPropertyValue("Username", username);
+        streamingTypeConfig.setPropertyValue("Password", password);
+    }
+
+    // Device and streaming credentials. The legacy config has them in "General".
+    [[maybe_unused]]
+    inline void setCredentials(const PropertyObjectPtr& config, const std::string& username, const std::string& password, bool useLegacyConfig)
+    {
+        if (useLegacyConfig)
+        {
+            const PropertyObjectPtr generalConfig = config.getPropertyValue("General");
+            generalConfig.setPropertyValue("Username", username);
+            generalConfig.setPropertyValue("Password", password);
+            return;
+        }
+
+        const auto addDeviceConfig = config.asPtr<IAddDeviceConfig>();
+        supplyUserNamePassword(addDeviceConfig.getAuthenticationConfig(), username, password);
+
+        // A device type that takes no streamings (e.g. the native streaming pseudo-device) has no streaming options
+        const auto options = addDeviceConfig.getStreamingOptions();
+        if (!options.assigned())
+            return;
+
+        // Credentials need a selected Streaming type, so select the one that `Auto` would try first
+        if (const StringPtr selection = options.getStreamingType(); selection.assigned() && selection == streaming_selection::Auto)
+        {
+            auto listedTypes = Dict<IString, IStreamingType>();
+            for (const auto& [typeId, streamingConfig] : options.getAvailableStreamingConfigs())
+                listedTypes.set(typeId, streamingConfig.getStreamingType());
+            const auto preferred = selectStreamingType(listedTypes, addDeviceConfig.getDeviceType());
+            options.setStreamingType(preferred.assigned() ? preferred.getId() : nullptr);
+        }
+
+        if (const auto streamingConfig = options.getStreamingConfig(); streamingConfig.assigned())
+            supplyUserNamePassword(streamingConfig.getAuthenticationConfig(), username, password);
     }
 
     // Whether every visible signal under the device is mirrored with the given number of streaming sources and an active one.
@@ -992,23 +1107,32 @@ namespace test_helpers
         std::cout << std::flush;
     }
 
+    // Sets the client type in the "General" section of the legacy config, or in the device type config of an IAddDeviceConfig
     [[maybe_unused]]
-    inline InstancePtr connectInstanceWithClientType(const InstancePtr& clientInstance, const std::string& connectionString, ClientType clientType, bool dropOthers = false)
+    inline InstancePtr connectInstanceWithClientType(const InstancePtr& clientInstance,
+                                                     const std::string& connectionString,
+                                                     ClientType clientType,
+                                                     bool useLegacyConfig,
+                                                     bool dropOthers = false)
     {
-        auto config = clientInstance.createDefaultAddDeviceConfig();
-        PropertyObjectPtr generalConfig = config.getPropertyValue("General");
+        auto config = createAddDeviceConfig(clientInstance, connectionString, useLegacyConfig);
+        const PropertyObjectPtr clientTypeConfig = useLegacyConfig ? PropertyObjectPtr(config.getPropertyValue("General"))
+                                                                   : config.asPtr<IAddDeviceConfig>().getTypeConfig();
 
-        generalConfig.setPropertyValue("ClientType", (Int) clientType);
-        generalConfig.setPropertyValue("ExclusiveControlDropOthers", dropOthers);
+        clientTypeConfig.setPropertyValue("ClientType", (Int) clientType);
+        clientTypeConfig.setPropertyValue("ExclusiveControlDropOthers", dropOthers);
 
-        auto device = clientInstance.addDevice(connectionString, config);
+        auto device = clientInstance.addDevice(useLegacyConfig ? connectionString : "", config);
         return clientInstance;
     }
 
     [[maybe_unused]]
-    inline InstancePtr connectInstanceWithClientType(const std::string& connectionString, ClientType clientType, bool dropOthers = false)
+    inline InstancePtr connectInstanceWithClientType(const std::string& connectionString,
+                                                     ClientType clientType,
+                                                     bool useLegacyConfig,
+                                                     bool dropOthers = false)
     {
-        return connectInstanceWithClientType(test_helpers::createInstance(), connectionString, clientType, dropOthers);
+        return connectInstanceWithClientType(test_helpers::createInstance(), connectionString, clientType, useLegacyConfig, dropOthers);
     }
 
 

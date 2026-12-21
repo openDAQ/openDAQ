@@ -91,3 +91,18 @@ daqErrCode daqModule_licenseLoaded(daqModule* self, daqBool* loaded)
 {
     return reinterpret_cast<daq::IModule*>(self)->licenseLoaded(loaded);
 }
+
+daqErrCode daqModule_getCanonicalConnectionString(daqModule* self, daqString* connectionString, daqString** canonicalConnectionString)
+{
+    return reinterpret_cast<daq::IModule*>(self)->getCanonicalConnectionString(reinterpret_cast<daq::IString*>(connectionString), reinterpret_cast<daq::IString**>(canonicalConnectionString));
+}
+
+daqErrCode daqModule_createDevice2(daqModule* self, daqDevice** device, daqComponent* parent, daqConnectionParams* params)
+{
+    return reinterpret_cast<daq::IModule*>(self)->createDevice2(reinterpret_cast<daq::IDevice**>(device), reinterpret_cast<daq::IComponent*>(parent), reinterpret_cast<daq::IConnectionParams*>(params));
+}
+
+daqErrCode daqModule_createStreaming2(daqModule* self, daqStreaming** streaming, daqConnectionParams* params)
+{
+    return reinterpret_cast<daq::IModule*>(self)->createStreaming2(reinterpret_cast<daq::IStreaming**>(streaming), reinterpret_cast<daq::IConnectionParams*>(params));
+}

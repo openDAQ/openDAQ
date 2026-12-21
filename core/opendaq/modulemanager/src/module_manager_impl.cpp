@@ -7,11 +7,14 @@
 #include <opendaq/module_library.h>
 #include <boost/dll/runtime_symbol_info.hpp>
 #include <opendaq/orphaned_modules.h>
+#include <opendaq/remote_operation_scope.h>
 #include <opendaq/device_info_config_ptr.h>
 #include <opendaq/device_info_internal_ptr.h>
 #include <coretypes/ctutils.h>
 #include <coretypes/validation.h>
-#include <opendaq/device_private.h>
+#include <opendaq/mirrored_device_internal.h>
+#include <opendaq/mirrored_device_ptr.h>
+#include <opendaq/add_streaming_config_private_ptr.h>
 #include <string>
 #include <future>
 #include <boost/algorithm/string.hpp>
@@ -23,6 +26,7 @@
 #include <coreobjects/property_factory.h>
 #include <opendaq/mirrored_signal_config_ptr.h>
 #include <map>
+#include <opendaq/security_exceptions.h>
 #include <opendaq/version.h>
 #include <opendaq/logger_factory.h>
 #include <opendaq/device_info_factory.h>
@@ -32,11 +36,33 @@
 #include <coreobjects/property_object_internal_ptr.h>
 #include <coreobjects/eval_value_factory.h>
 #include <opendaq/client_type.h>
+#include <opendaq/add_device_config_legacy.h>
+#include <opendaq/add_device_config_private_ptr.h>
+#include <opendaq/address_info_utils.h>
+#include <opendaq/connection_string_config.h>
 #include <opendaq/network_interface_factory.h>
 #include <opendaq/component_private_ptr.h>
 #include <opendaq/component_type_private_ptr.h>
+#include <opendaq/device_type_ptr.h>
+#include <opendaq/streaming_type_ptr.h>
+#include <opendaq/authentication_method_ptr.h>
+#include <opendaq/authentication_method_internal_ptr.h>
+#include <opendaq/authentication_config_ptr.h>
+#include <opendaq/credential_provider_ptr.h>
+#include <opendaq/credential_request_factory.h>
+#include <opendaq/login_parameters_factory.h>
+#include <opendaq/connection_params_factory.h>
+#include <opendaq/module_impl.h>
+#include <coretypes/dictobject_factory.h>
 
 #include <opendaq/module_manager_check_dependencies.h>
+#include <opendaq/add_component_config_factory.h>
+#include <opendaq/add_streaming_config_ptr.h>
+#include <opendaq/add_streaming_options_ptr.h>
+#include <opendaq/streaming_type_utils.h>
+#include <opendaq/utils/connection_string_fields.h>
+#include <opendaq/add_transport_config_private_ptr.h>
+#include <opendaq/add_transport_config_ptr.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -51,10 +77,122 @@ static constexpr char getCoreVersionMetadataFunc[] = "getCoreVersionMetadata";
 static void GetModulesPath(std::vector<fs::path>& modulesPath, const LoggerComponentPtr& loggerComponent, std::string searchFolder);
 static ModuleLibrary loadModuleInternal(const LoggerComponentPtr& loggerComponent, const fs::path& path, IContext* context, Bool safeLoadingMode);
 
-ModuleManagerImpl::ModuleManagerImpl(const BaseObjectPtr& path)
+// Returns null when the config supplies no credential
+template <typename ConfigPtr>
+DictPtr<IString, IString> GetSuppliedCredential(const ConfigPtr& addConfig)
+{
+    const AuthenticationConfigPtr authenticationConfig = addConfig.getAuthenticationConfig();
+    if (!authenticationConfig.assigned())
+        return nullptr;
+
+    const DictPtr<IString, IString> credential = authenticationConfig.getSuppliedCredential();
+    return credential.getCount() > 0 ? credential : nullptr;
+}
+
+// Root types are only created as the root, Adapter and Mirrored ones only as a child
+inline bool IsKindAllowed(DeviceKind kind, bool asChild)
+{
+    return kind == DeviceKind::Unspecified || (kind == DeviceKind::Root) != asChild;
+}
+
+inline ErrCode CheckKindAllowed(const DeviceTypePtr& deviceType, bool asChild)
+{
+    if (IsKindAllowed(deviceType.getDeviceKind(), asChild))
+        return OPENDAQ_SUCCESS;
+
+    if (asChild)
+    {
+        return DAQ_MAKE_ERROR_INFO(
+            OPENDAQ_ERR_INVALIDPARAMETER,
+            fmt::format(R"(Device type "{}" is of Root kind and can only be set as the root device)", deviceType.getId()));
+    }
+    return DAQ_MAKE_ERROR_INFO(
+        OPENDAQ_ERR_INVALIDPARAMETER,
+        fmt::format(R"(Device type "{}" is not of Root kind and cannot be set as the root device)", deviceType.getId()));
+}
+
+// Returns the text before "://" when the string doesn't parse, e.g. for a prefix alone
+inline std::string GetConnectionStringPrefix(const std::string& connectionString)
+{
+    if (const auto fields = utils::ConnectionStringFields::tryParse(connectionString))
+        return fields->prefix;
+    return connectionString.substr(0, connectionString.find("://"));
+}
+
+template <typename TypePtr, typename Types>
+TypePtr FindTypeByPrefix(const Types& types, const StringPtr& prefix)
+{
+    for (const auto& [_, type] : types)
+        if (type.getConnectionStringPrefix() == prefix)
+            return type;
+    return nullptr;
+}
+
+template <typename AddConfigPtr>
+StringPtr SelectConnectionString(const StringPtr& connectionString, const AddConfigPtr& addConfig)
+{
+    return selectAddConnectionString(connectionString, addConfig.assigned() ? addConfig.getConnectionString() : StringPtr(""));
+}
+
+// An add config without a connection string can be reused, so the connection string is set on a clone
+template <typename PrivateInterface, typename AddConfigPtr>
+AddConfigPtr WithConnectionString(const AddConfigPtr& addConfig, const StringPtr& connectionString)
+{
+    if (addConfig.getConnectionString().getLength() > 0)
+        return addConfig;
+
+    const AddConfigPtr clone = addConfig.template asPtr<IPropertyObjectInternal>(true).clone();
+    clone.template asPtr<PrivateInterface>().setConnectionString(connectionString);
+    return clone;
+}
+
+// Null when the type has no transport options
+inline TransportOptionPtr ResolveTransportOption(const AddTransportConfigPtr& transportConfig,
+                                                 const StringPtr& typePrefix,
+                                                 const ListPtr<IServerCapability>& capabilities,
+                                                 const StringPtr& connectionString)
+{
+    if (!transportConfig.assigned())
+        return nullptr;
+
+    return transportConfig.asPtr<IAddTransportConfigPrivate>().resolve(
+        findCapabilityWithPrefix(capabilities, typePrefix), getAddressPort(connectionString));
+}
+
+// False when the type has no transport options
+inline bool IsPortExplicit(const AddTransportConfigPtr& transportConfig)
+{
+    return transportConfig.assigned() && transportConfig.asPtr<IAddTransportConfigPrivate>().getPortExplicit();
+}
+
+// Writes the port of the transport option into the connection string, or removes the port when the option has none.
+// The string stays without a port when the option has the type's default port, and an Unknown address is not changed.
+inline ConnectionParamsBuilderPtr CreateConnectionParams(const StringPtr& connectionString,
+                                                         const ComponentTypePtr& type,
+                                                         const PropertyObjectPtr& typeConfig,
+                                                         const TransportOptionPtr& transportOption)
+{
+    const auto paramsBuilder = ConnectionParamsBuilder().setComponentType(type).setConfig(typeConfig);
+    if (!transportOption.assigned())
+        return paramsBuilder.setConnectionString(connectionString);
+
+    auto fields = utils::ConnectionStringFields::parse(connectionString.toStdString());
+    const Int port = transportOption.getPort();
+    const DictPtr<IString, ITransportOption> typeTransportOptions = type.getAvailableTransportOptions();
+    const Int defaultPort = typeTransportOptions.get(typeTransportOptions.getKeyList().getItemAt(0)).getPort();
+    const bool takesPort = fields.addressKind != utils::AddressKind::Unknown;
+    if (port < 0)
+        fields.port.reset();
+    else if (takesPort && (fields.port.has_value() || port != defaultPort))
+        fields.port = static_cast<uint16_t>(port);
+    return paramsBuilder.setConnectionString(String(fields.toString())).setTransportOption(transportOption);
+}
+
+ModuleManagerImpl::ModuleManagerImpl(const BaseObjectPtr& path, const CredentialProviderPtr& credentialProvider)
     : authenticatedModulesOnly(false)
     , moduleAuthenticator(nullptr)
     , moduleKeys(Dict<IString, IString>())
+    , credentialProvider(credentialProvider)
     , modulesLoaded(false)
     , rescanTimer(DefaultrescanTimer)
     , safeLoadingMode(False)
@@ -128,6 +266,14 @@ ErrCode ModuleManagerImpl::addModule(IModule* module)
 
     if (found == libraries.cend())
     {
+        const auto modulePtr = ModulePtr::Borrow(module);
+        if (const auto violation = CheckLinkedStreamingTypes(modulePtr); !violation.empty())
+        {
+            return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_MODULE_LOAD_FAILED,
+                                       fmt::format(R"(Module with id "{}" rejected: {})", modulePtr.getModuleInfo().getId(), violation));
+        }
+        logUnspecifiedDeviceKinds(modulePtr);
+
         libraries.emplace_back(ModuleLibrary{{}, module, nullptr});
         return OPENDAQ_SUCCESS;
     }
@@ -376,10 +522,19 @@ ErrCode ModuleManagerImpl::tryLoadAndAddModule(const StringPtr& path, IModule** 
                                                fmt::format(R"(Module with id "{}" was already loaded from memory. Reject loading module from path "{}")", moduleId, path));
                 }
             }
-            if (authenticatedModulesOnly)
-            {
-                moduleKeys.set(moduleId, moduleKey);
-            }
+        }
+
+        if (const auto violation = CheckLinkedStreamingTypes(loadedModule); !violation.empty())
+        {
+            return DAQ_MAKE_ERROR_INFO(
+                OPENDAQ_ERR_MODULE_LOAD_FAILED,
+                fmt::format(R"(Module with id "{}" rejected: {}. Reject loading module from "{}")", moduleId, violation, path));
+        }
+        logUnspecifiedDeviceKinds(loadedModule);
+
+        if (authenticatedModulesOnly && moduleId.assigned() && moduleId.getLength() > 0)
+        {
+            moduleKeys.set(moduleId, moduleKey);
         }
 
         if (module != nullptr)
@@ -557,6 +712,10 @@ ErrCode ModuleManagerImpl::getAvailableDevices(IList** availableDevices)
 
         for (const auto& deviceInfo : moduleAvailableDevices)
         {
+            const auto deviceType = deviceInfo.getDeviceType();
+            if (deviceType.assigned() && deviceType.getDeviceKind() == DeviceKind::Root)
+                continue;
+
             StringPtr manufacturer = deviceInfo.getManufacturer();
             StringPtr serialNumber = deviceInfo.getSerialNumber();
 
@@ -618,6 +777,12 @@ ErrCode ModuleManagerImpl::getAvailableDevices(IList** availableDevices)
 
     for (const auto& dev : availableDevicesPtr)
     {
+        for (const auto& capability : dev.getServerCapabilities())
+        {
+            if (!capability.isFrozen())
+                capability.freeze();
+        }
+
         if (!dev.isFrozen())
             dev.freeze();
     }
@@ -676,103 +841,358 @@ ErrCode ModuleManagerImpl::getAvailableDeviceTypes(IDict** deviceTypes)
     return OPENDAQ_SUCCESS;
 }
 
+DictPtr<IString, IString> ModuleManagerImpl::resolveCredentials(const AuthenticationConfigPtr& authenticationConfig,
+                                                                const CredentialRequestPtr& credentialRequest,
+                                                                const DictPtr<IString, IString>& userCredentials) const
+{
+    // A method without fields (e.g. "Anonymous") needs no credentials, so the provider isn't asked
+    if (authenticationConfig.getAuthenticationMethod().getFields().getCount() == 0)
+        return Dict<IString, IString>();
+
+    const DictPtr<IString, IString> suppliedCredential =
+        userCredentials.assigned() ? userCredentials : authenticationConfig.getSuppliedCredential();
+
+    if (suppliedCredential.assigned() && suppliedCredential.getCount() > 0)
+    {
+        // The authentication config has already checked that all required fields have a value
+        return suppliedCredential;
+    }
+
+    if (!credentialProvider.assigned())
+    {
+        DAQ_THROW_EXCEPTION(CredentialsRequiredException, "Authentication credentials are required but no credential provider is registered");
+    }
+
+    if (RemoteOperationScope::IsRemote() && !credentialProvider.getRemoteAddSupported())
+    {
+        DAQ_THROW_EXCEPTION(CredentialsRequiredException,
+                            "Authentication credentials are required but the credential provider isn't asked during a call of a remote client");
+    }
+
+    const DictPtr<IString, IString> credentials = credentialProvider.requestCredentials(credentialRequest);
+    if (!credentials.assigned())
+    {
+        DAQ_THROW_EXCEPTION(CredentialsRequiredException, "Authentication credentials are required but the credential provider declined or hasn't provided them");
+    }
+
+    if (!credentialRequest.getAuthenticationMethod().asPtr<IAuthenticationMethodInternal>().acceptsCredentials(credentials))
+    {
+        DAQ_THROW_EXCEPTION(CredentialsRequiredException, "Credential provider returned credentials missing one or more required fields");
+    }
+
+    return credentials;
+}
+
 ErrCode ModuleManagerImpl::createDevice(IDevice** device, IString* connectionString, IComponent* parent, IPropertyObject* config)
 {
     OPENDAQ_PARAM_NOT_NULL(connectionString);
     OPENDAQ_PARAM_NOT_NULL(device);
     *device = nullptr;
 
-    PropertyObjectPtr inputConfig = PropertyObjectPtr::Borrow(config);
-    const ErrCode errCode = daqTry([&]()
-    {
-        PropertyObjectPtr addDeviceConfig;
-        const bool inputIsDefaultAddDeviceConfig = IsDefaultAddDeviceConfig(inputConfig);
+    DevicePtr devicePtr;
+    const ErrCode errCode = wrapHandlerReturn(this, &ModuleManagerImpl::onCreateDevice, devicePtr, connectionString, parent, config);
+    const StringPtr connectionStringPtr = StringPtr::Borrow(connectionString);
+    OPENDAQ_RETURN_IF_FAILED(errCode, fmt::format("Failed to create device from connection string '{}' and config", connectionStringPtr));
 
-        if (inputIsDefaultAddDeviceConfig)
-            OPENDAQ_RETURN_IF_FAILED(inputConfig.asPtr<IPropertyObjectInternal>(true)->clone(&addDeviceConfig));
-        else
-            OPENDAQ_RETURN_IF_FAILED(createDefaultAddDeviceConfig(&addDeviceConfig));
-
-        PropertyObjectPtr generalConfig =
-            inputIsDefaultAddDeviceConfig
-                ? addDeviceConfig.getPropertyValue("General").asPtr<IPropertyObject>()
-                : PopulateGeneralConfig(addDeviceConfig, inputConfig); // copy general properties from input config
-
-        // populate any general props which are duplicated in device & streaming type configs
-        CopyCommonGeneralPropValues(addDeviceConfig);
-
-        const auto [pureConnectionString, connectionStringOptions] = SplitConnectionStringAndOptions(StringPtr::Borrow(connectionString));
-        auto connectionStringPtr = String(pureConnectionString);
-
-        if (!connectionStringPtr.assigned() || connectionStringPtr.getLength() == 0)
-            return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_ARGUMENT_NULL, "Connection string is not set or empty");
-
-        // Connection strings with the "daq" prefix automatically choose the best method of connection
-        const bool useSmartConnection = connectionStringPtr.toStdString().find("daq://") == 0;
-
-        bool scanForDevices = scanOnAdd;
-        if (generalConfig.assigned() && generalConfig.hasProperty("ScanOnAdd"))
-            scanForDevices = static_cast<bool>(generalConfig.getPropertyValue("ScanOnAdd"));
-
-        // Scan for devices if not yet done so, or timeout is exceeded
-        if (scanForDevices)
-        {
-            auto lock = std::lock_guard(availableDevicesSearchSync);
-            const auto currentTime = std::chrono::steady_clock::now();
-            if (!availableDevicesGroup.assigned() || currentTime - lastScanTime > rescanTimer)
-            {
-                const ErrCode errCode = getAvailableDevices(&ListPtr<IDeviceInfo>());
-                OPENDAQ_RETURN_IF_FAILED(errCode, "Failed getting available devices");
-            }
-        }
-
-        DeviceInfoPtr discoveredDeviceInfo;
-        if (useSmartConnection)
-        {
-            discoveredDeviceInfo = getSmartConnectionDeviceInfo(connectionStringPtr);
-            connectionStringPtr = resolveSmartConnectionString(connectionStringPtr, discoveredDeviceInfo, generalConfig, loggerComponent);
-        }
-
-        for (const auto& library : libraries)
-        {
-            const auto deviceType = getDeviceTypeFromConnectionString(connectionStringPtr, library.module);
-
-            // Check if module can create device with given connection string
-            if (!deviceType.assigned())
-                continue;
-
-            // copy props from input config and connection string to device type config
-            const auto deviceTypeConfig = PopulateDeviceTypeConfig(addDeviceConfig, inputConfig, deviceType, connectionStringOptions);
-            auto err = library.module->createDevice(device, connectionStringPtr, parent, deviceTypeConfig);
-            OPENDAQ_RETURN_IF_FAILED(err);
-
-            const auto devicePtr = DevicePtr::Borrow(*device);
-            if (devicePtr.assigned())
-            {
-                onCompleteCapabilities(devicePtr, discoveredDeviceInfo);
-                if (const auto & componentPrivate = devicePtr.asPtrOrNull<IComponentPrivate>(true); componentPrivate.assigned())
-                    componentPrivate.setComponentConfig(addDeviceConfig);
-
-                ModuleInfoPtr moduleInfo;
-                err = library.module->getModuleInfo(&moduleInfo);
-                OPENDAQ_RETURN_IF_FAILED(err);
-
-                if (auto info = devicePtr.getInfo(); info.assigned())
-                {
-                    auto deviceInfoType = info.getDeviceType();
-                    if (deviceInfoType.assigned())
-                        deviceInfoType.asPtr<IComponentTypePrivate>().setModuleInfo(moduleInfo);
-                }
-            }
-
-            return err;
-        }
-        return DAQ_MAKE_ERROR_INFO(
-            OPENDAQ_ERR_NOTFOUND,
-            fmt::format("Device with given connection string '{}' and config is not available", StringPtr::Borrow(connectionString)));
-    });
-    OPENDAQ_RETURN_IF_FAILED(errCode, fmt::format("Failed to create device from connection string '{}' and config", StringPtr::Borrow(connectionString)));
+    *device = devicePtr.detach();
     return errCode;
+}
+
+DevicePtr ModuleManagerImpl::onCreateDevice(const StringPtr& connectionString,
+                                            const ComponentPtr& parent,
+                                            const PropertyObjectPtr& inputConfig)
+{
+    const auto inputAddDeviceConfig = inputConfig.asPtrOrNull<IAddDeviceConfig>(true);
+    const StringPtr inputConnectionString = SelectConnectionString(connectionString, inputAddDeviceConfig);
+    if (inputConnectionString.getLength() == 0)
+    {
+        DAQ_THROW_EXCEPTION(ArgumentNullException, "Connection string is empty");
+    }
+
+    // Parse the connection string
+    const auto parseConnectionString = [&inputConnectionString]
+    {
+        try
+        {
+            return utils::ConnectionStringFields::parse(inputConnectionString.toStdString());
+        }
+        catch (const std::invalid_argument& e)
+        {
+            DAQ_THROW_EXCEPTION(InvalidParameterException, "{}", e.what());
+        }
+    };
+    const auto fields = parseConnectionString();
+    const std::string prefix = fields.prefix;
+    const bool useSmartConnection = fields.isSmart();
+    const auto toStrippedConnectionString = [](utils::ConnectionStringFields stripped)
+    {
+        stripped.options.clear();
+        return String(stripped.toString());
+    };
+    StringPtr connectionStringPtr = toStrippedConnectionString(fields);
+
+    const bool asChild = parent.assigned();
+
+    DictPtr<IString, IDeviceType> deviceTypes;
+    checkErrorInfo(getAvailableDeviceTypes(&deviceTypes));
+    DictPtr<IString, IStreamingType> streamingTypes;
+    checkErrorInfo(getAvailableStreamingTypes(&streamingTypes));
+
+    // Scan for devices
+    const bool scanForDevices = inputAddDeviceConfig.assigned() ? static_cast<bool>(inputAddDeviceConfig.getScanOnAdd())
+                                                                : static_cast<bool>(getLegacyScanOnAdd(inputConfig, scanOnAdd));
+    if (scanForDevices)
+    {
+        auto lock = std::lock_guard(availableDevicesSearchSync);
+        const auto currentTime = std::chrono::steady_clock::now();
+        if (!availableDevicesGroup.assigned() || currentTime - lastScanTime > rescanTimer)
+            checkErrorInfo(getAvailableDevices(&ListPtr<IDeviceInfo>()));
+    }
+
+    // Find the discovered device and its capabilities. A capability with transport options is also found at the port of each option.
+    const auto listsConnectionString = [](const ServerCapabilityPtr& capability, const StringPtr& connectionString)
+    {
+        const auto withPort = [](const std::string& str, Int port)
+        {
+            auto fields = utils::ConnectionStringFields::tryParse(str);
+            if (port < 0 || !fields.has_value() || fields->isSmart() || fields->addressKind == utils::AddressKind::Unknown)
+                return str;
+
+            fields->port = static_cast<uint16_t>(port);
+            return fields->toString();
+        };
+
+        // Discovered connection strings end with the path "/", typed ones usually have none
+        const std::string address = utils::normalizeConnectionString(connectionString);
+        const DictPtr<IString, ITransportOption> options = capability.getAvailableTransportOptions();
+        const auto isConnectionString = [&withPort, &address, &options](const StringPtr& str)
+        {
+            const std::string listed = utils::normalizeConnectionString(str);
+            if (listed == address)
+                return true;
+            if (!options.assigned())
+                return false;
+
+            for (const auto& [_, option] : options)
+                if (withPort(listed, option.getPort()) == address)
+                    return true;
+            return false;
+        };
+        const ListPtr<IString> connectionStrings = capability.getConnectionStrings();
+        return std::any_of(connectionStrings.begin(), connectionStrings.end(), isConnectionString);
+    };
+    const auto findDiscoveredDeviceInfo = [this, &listsConnectionString](const StringPtr& protocolConnectionString) -> DeviceInfoPtr
+    {
+        if (!availableDevicesGroup.assigned())
+            return nullptr;
+        if (availableDevicesGroup.hasKey(protocolConnectionString))
+            return availableDevicesGroup.get(protocolConnectionString);
+
+        for (const auto& [_, info] : availableDevicesGroup)
+        {
+            for (const auto& capability : info.getServerCapabilities())
+            {
+                if (listsConnectionString(capability, protocolConnectionString))
+                    return info;
+            }
+        }
+        return nullptr;
+    };
+
+    DeviceInfoPtr discoveredDeviceInfo;
+    ListPtr<IServerCapability> capabilities = List<IServerCapability>();
+    if (useSmartConnection)
+    {
+        discoveredDeviceInfo = getSmartConnectionDeviceInfo(connectionStringPtr);
+        capabilities = discoveredDeviceInfo.getServerCapabilities();
+        if (capabilities.getCount() == 0)
+        {
+            DAQ_THROW_EXCEPTION(
+                NotFoundException, R"(Device with connection string "{}" has no available server capabilities)", connectionStringPtr);
+        }
+    }
+    else if (const auto info = findDiscoveredDeviceInfo(connectionStringPtr); info.assigned())
+        capabilities = info.getServerCapabilities();
+
+    const DeviceInfoConfigPtr deviceInfo = DeviceInfo(fields.toString());
+    for (const auto& capability : capabilities)
+        deviceInfo.asPtr<IDeviceInfoInternal>().addServerCapability(capability);
+
+    // Turn the input into an add device config. No code below reads the input config.
+    const auto selectDeviceType = [&]() -> DeviceTypePtr
+    {
+        if (!useSmartConnection)
+        {
+            const auto deviceType = FindTypeByPrefix<DeviceTypePtr>(deviceTypes, prefix);
+            if (!deviceType.assigned())
+            {
+                DAQ_THROW_EXCEPTION(NotFoundException, R"(No loaded device type for the prefix "{}")", prefix);
+            }
+            return deviceType;
+        }
+
+        const auto capability = SelectServerCapability(capabilities, deviceTypes, asChild);
+        if (!capability.assigned())
+        {
+            DAQ_THROW_EXCEPTION(NotFoundException,
+                                R"(Device with connection string "{}" has no server capability with a loaded device type)",
+                                connectionStringPtr);
+        }
+        return FindTypeByPrefix<DeviceTypePtr>(deviceTypes, getServerCapabilityPrefix(capability));
+    };
+
+    const auto toAddDeviceConfig = [&]() -> AddDeviceConfigPtr
+    {
+        if (inputAddDeviceConfig.assigned())
+            return WithConnectionString<IAddDeviceConfigPrivate>(inputAddDeviceConfig, deviceInfo.getConnectionString());
+
+        const auto deviceType = selectDeviceType();
+        if (inputConfig.assigned())
+            return fromLegacyAddDeviceConfig(inputConfig, deviceType, streamingTypes, scanOnAdd, loggerComponent, deviceInfo);
+        return createAddDeviceConfigForType(deviceType, deviceInfo, streamingTypes);
+    };
+
+    const AddDeviceConfigPtr unboundAddDeviceConfig = toAddDeviceConfig();
+
+    // Binding drops the supplied credentials, so take them first: the device's to connect, the streaming's for the streaming manager
+    const DictPtr<IString, IString> deviceCredentials = GetSuppliedCredential(unboundAddDeviceConfig);
+    DictPtr<IString, IString> streamingCredentials;
+    if (const auto options = unboundAddDeviceConfig.getStreamingOptions(); options.assigned() && options.getStreamingConfig().assigned())
+        streamingCredentials = GetSuppliedCredential(options.getStreamingConfig());
+
+    const AddDeviceConfigPtr addDeviceConfig = unboundAddDeviceConfig.asPtr<IAddDeviceConfigPrivate>().bind(deviceTypes, streamingTypes);
+
+    // Check the device type and resolve the address
+    const auto resolveConnectionString = [&](const AddDeviceConfigPtr& config) -> StringPtr
+    {
+        const auto deviceType = config.getDeviceType();
+        const StringPtr typePrefix = deviceType.getConnectionStringPrefix();
+        if (!useSmartConnection)
+        {
+            if (prefix != typePrefix)
+            {
+                DAQ_THROW_EXCEPTION(InvalidParameterException,
+                                    R"(Prefix "{}" differs from the prefix "{}" of the device type "{}")",
+                                    prefix,
+                                    typePrefix,
+                                    deviceType.getId());
+            }
+            return connectionStringPtr;
+        }
+
+        const auto address = resolveSmartConnectionString(connectionStringPtr, capabilities, typePrefix, config.getPrimaryAddressType());
+        if (address.getReachabilityStatus() == AddressReachabilityStatus::Unreachable)
+        {
+            LOG_W("Trying to connect to an unreachable address {}. No reachable/unknown addresses were available.",
+                  address.getConnectionString());
+        }
+        return address.getConnectionString();
+    };
+
+    const DeviceTypePtr deviceType = addDeviceConfig.getDeviceType();
+    checkErrorInfo(CheckKindAllowed(deviceType, asChild));
+    connectionStringPtr = resolveConnectionString(addDeviceConfig);
+
+    // Connect through the module that has the device type
+    const PropertyObjectPtr deviceTypeConfig = addDeviceConfig.getTypeConfig();
+
+    const AuthenticationConfigPtr authenticationConfig = addDeviceConfig.getAuthenticationConfig();
+    const auto transportOption = ResolveTransportOption(addDeviceConfig.getTransportConfig(),
+                                                        deviceType.getConnectionStringPrefix(),
+                                                        capabilities,
+                                                        deviceInfo.getConnectionString());
+    const auto paramsBuilder = CreateConnectionParams(connectionStringPtr, deviceType, deviceTypeConfig, transportOption)
+                                   .setPortExplicit(IsPortExplicit(addDeviceConfig.getTransportConfig()));
+
+    // With Inherit, the linked streaming connects with the settings of the device
+    const AddStreamingConfigPtr inheritedConfig =
+        isInheritSelected(addDeviceConfig) ? getSelectedStreamingConfig(addDeviceConfig) : nullptr;
+    if (inheritedConfig.assigned())
+    {
+        applyStreamingSettings(inheritedConfig, deviceTypeConfig, transportOption, authenticationConfig);
+        const AddTransportConfigPtr inheritedTransportConfig = inheritedConfig.getTransportConfig();
+        if (inheritedTransportConfig.assigned() && IsPortExplicit(addDeviceConfig.getTransportConfig()))
+            inheritedTransportConfig.setPort(addDeviceConfig.getTransportConfig().getPort());
+    }
+
+    const DevicePtr device = connectDevice(paramsBuilder, parent, deviceType, authenticationConfig, deviceCredentials);
+    if (device.assigned())
+    {
+        // The inherited streaming logs in with the credentials of the device
+        const LoginParametersPtr loginParameters = paramsBuilder.build().getLoginParameters();
+        if (inheritedConfig.assigned() && loginParameters.assigned())
+            streamingCredentials = loginParameters.getCredentials();
+
+        onCompleteCapabilities(device, discoveredDeviceInfo);
+        if (const auto& componentPrivate = device.asPtrOrNull<IComponentPrivate>(true); componentPrivate.assigned())
+            componentPrivate.setComponentConfig(addDeviceConfig);
+        if (const auto mirroredDevice = device.asPtrOrNull<IMirroredDeviceInternal>(true); mirroredDevice.assigned())
+            checkErrorInfo(mirroredDevice->startStreamingManager(streamingCredentials));
+    }
+    return device;
+}
+
+DevicePtr ModuleManagerImpl::connectDevice(const ConnectionParamsBuilderPtr& paramsBuilder,
+                                           const ComponentPtr& parent,
+                                           const DeviceTypePtr& deviceType,
+                                           const AuthenticationConfigPtr& authenticationConfig,
+                                           const DictPtr<IString, IString>& userCredentials)
+{
+    const StringPtr connectionString = paramsBuilder.getConnectionString();
+    const auto hasDeviceType = [&deviceType](const ModulePtr& module)
+    {
+        DictPtr<IString, IDeviceType> types;
+        const ErrCode err = module->getAvailableDeviceTypes(&types);
+        if (err == OPENDAQ_ERR_NOTIMPLEMENTED)
+            daqClearErrorInfo();
+        else
+            checkErrorInfo(err);
+
+        return types.assigned() && types.hasKey(deviceType.getId());
+    };
+
+    for (const auto& library : libraries)
+    {
+        if (!hasDeviceType(library.module))
+            continue;
+
+        DictPtr<IString, IString> credentials;
+        if (authenticationConfig.assigned())
+        {
+            const auto credentialRequest = CredentialRequestBuilder()
+                                               .setConnectionString(library.module.getCanonicalConnectionString(connectionString))
+                                               .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
+                                               .setComponentType(deviceType)
+                                               .build();
+            credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials);
+
+            paramsBuilder.setLoginParameters(LoginParametersBuilder()
+                                                 .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
+                                                 .setCredentials(credentials)
+                                                 .build());
+        }
+
+        DevicePtr device;
+        checkErrorInfo(library.module->createDevice2(&device, parent, paramsBuilder.build()));
+
+        if (device.assigned())
+        {
+            ModuleInfoPtr moduleInfo;
+            checkErrorInfo(library.module->getModuleInfo(&moduleInfo));
+
+            if (auto info = device.getInfo(); info.assigned())
+            {
+                auto deviceInfoType = info.getDeviceType();
+                if (deviceInfoType.assigned())
+                    deviceInfoType.asPtr<IComponentTypePrivate>().setModuleInfo(moduleInfo);
+            }
+
+            // TODO: Cache `credentials` with the device's manufacturer, serial number and model once there is a cache (e.g. a vault)
+        }
+
+        return device;
+    }
+    DAQ_THROW_EXCEPTION(NotFoundException, "Device with given connection string '{}' and config is not available", connectionString);
 }
 
 ErrCode ModuleManagerImpl::createDevices(IDict** devices, IDict* connectionArgs, IComponent* parent, IDict* errCodes, IDict* errorInfos)
@@ -827,8 +1247,9 @@ ErrCode ModuleManagerImpl::createDevices(IDict** devices, IDict* connectionArgs,
         {
             // Parallelize the process of each device creation as it may be time-consuming
             AsyncDeviceCreationResult deviceObjFuture =
-                std::async([&, this, connectionString = connectionString, config = config]()
+                std::async([&, this, connectionString = connectionString, config = config, remote = RemoteOperationScope::IsRemote()]()
                            {
+                               const RemoteOperationScope remoteOperationScope(remote);
                                DevicePtr device;
                                LOG_D("Run create device \"{}\" asynchronously", connectionString)
                                ErrCode errCode = this->createDevice(&device, connectionString, parent, config);
@@ -943,41 +1364,6 @@ StringPtr ModuleManagerImpl::ConvertIfOldIdProtocol(const StringPtr& id)
     return id;
 }
 
-void ModuleManagerImpl::PopulateDeviceTypeConfigFromConnStrOptions(
-    PropertyObjectPtr& deviceTypeConfig,
-    const tsl::ordered_map<std::string, ObjectPtr<IBaseObject>>& options)
-{
-    for (const auto& item: options)
-    {
-        if (deviceTypeConfig.hasProperty(item.first))
-            deviceTypeConfig.setPropertyValue(item.first, item.second);
-    }
-}
-
-PropertyObjectPtr ModuleManagerImpl::PopulateDeviceTypeConfig(PropertyObjectPtr& addDeviceConfig,
-                                                              const PropertyObjectPtr& inputConfig,
-                                                              const DeviceTypePtr& deviceType,
-                                                              const tsl::ordered_map<std::string, ObjectPtr<IBaseObject>>& connStrOptions)
-{
-    assert(IsDefaultAddDeviceConfig(addDeviceConfig));
-
-    const StringPtr deviceTypeId = deviceType.getId();
-    PropertyObjectPtr deviceTypeConfigurations = addDeviceConfig.getPropertyValue("Device");
-
-    PropertyObjectPtr deviceTypeConfig = deviceTypeConfigurations.getPropertyValue(deviceTypeId);
-
-    if (inputConfig.assigned() && !IsDefaultAddDeviceConfig(inputConfig))
-        OverrideConfigProperties(deviceTypeConfig, inputConfig);
-
-    if (!connStrOptions.empty())
-        PopulateDeviceTypeConfigFromConnStrOptions(deviceTypeConfig, connStrOptions);
-
-    deviceTypeConfigurations.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue(deviceTypeId, deviceTypeConfig);
-    addDeviceConfig.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue("Device", deviceTypeConfigurations);
-
-    return deviceTypeConfig;
-}
-
 ErrCode ModuleManagerImpl::createFunctionBlock(IFunctionBlock** functionBlock, IString* id, IComponent* parent, IPropertyObject* config, IString* localId)
 {
     OPENDAQ_PARAM_NOT_NULL(functionBlock);
@@ -1074,13 +1460,17 @@ ErrCode ModuleManagerImpl::createFunctionBlock(IFunctionBlock** functionBlock, I
     );
 }
 
-ErrCode ModuleManagerImpl::createStreaming(IStreaming** streaming, IString* connectionString, IPropertyObject* config)
+ErrCode ModuleManagerImpl::createStreaming(IStreaming** streaming,
+                                           IString* connectionString,
+                                           IPropertyObject* config,
+                                           IDevice* owner)
 {
     OPENDAQ_PARAM_NOT_NULL(connectionString);
     OPENDAQ_PARAM_NOT_NULL(streaming);
 
     StreamingPtr streamingPtr;
-    const ErrCode errCode = wrapHandlerReturn(this, &ModuleManagerImpl::onCreateStreaming, streamingPtr, connectionString, config);
+    const ErrCode errCode = wrapHandlerReturn(
+        this, &ModuleManagerImpl::onCreateStreaming, streamingPtr, connectionString, config, DevicePtr::Borrow(owner));
     OPENDAQ_RETURN_IF_FAILED(errCode);
 
     *streaming = streamingPtr.detach();
@@ -1134,24 +1524,7 @@ ErrCode ModuleManagerImpl::createDefaultAddDeviceConfig(IPropertyObject** defaul
     err = getAvailableStreamingTypes(&streamingTypes);
     OPENDAQ_RETURN_IF_FAILED(err);
 
-    auto config = PropertyObject();
-
-    auto deviceConfig = PropertyObject();
-    auto streamingConfig = PropertyObject();
-    auto generalConfig = PropertyObject();
-
-    for (auto const& [key, typeObj] : deviceTypes)
-        deviceConfig.addProperty(ObjectProperty(key, typeObj.createDefaultConfig()));
-
-    for (auto const& [key, typeObj] : streamingTypes)
-        streamingConfig.addProperty(ObjectProperty(key, typeObj.createDefaultConfig()));
-
-    config.addProperty(ObjectProperty("Device", deviceConfig.detach()));
-    config.addProperty(ObjectProperty("Streaming", streamingConfig.detach()));
-    config.addProperty(ObjectProperty("General", CreateGeneralConfig(scanOnAdd).detach()));
-
-    *defaultConfig = config.detach();
-    return OPENDAQ_SUCCESS;
+    return daqTry([&] { *defaultConfig = createLegacyAddDeviceConfig(deviceTypes, streamingTypes, scanOnAdd).detach(); });
 }
 
 ErrCode ModuleManagerImpl::createServer(IServer** server, IString* serverTypeId, IDevice* rootDevice, IPropertyObject* serverConfig)
@@ -1257,25 +1630,187 @@ ErrCode ModuleManagerImpl::getDiscoveryInfo(IDeviceInfo** deviceInfo, IString* m
     return OPENDAQ_NOTFOUND;
 }
 
-uint16_t ModuleManagerImpl::GetServerCapabilityPriority(const ServerCapabilityPtr& cap)
+ErrCode ModuleManagerImpl::createAddDeviceConfig(IAddDeviceConfig** config,
+                                                 IDeviceInfo* info,
+                                                 IString* prefix,
+                                                 IDevice* parent,
+                                                 IPropertyObject* legacyConfig)
 {
-    const std::string nativeId = "OpenDAQNativeConfiguration";
-    if (cap.getProtocolId() == nativeId)
-        return 42;
+    OPENDAQ_PARAM_NOT_NULL(config);
+    OPENDAQ_PARAM_NOT_NULL(info);
 
-    switch (cap.getProtocolType())
+    return daqTry([&]()
     {
-        case ProtocolType::Unknown:
-            return 0;
-        case ProtocolType::Streaming:
-            return 1;
-        case ProtocolType::Configuration:
-            return 2;
-        case ProtocolType::ConfigurationAndStreaming:
-            return 3;
+        const auto infoPtr = DeviceInfoPtr::Borrow(info);
+        const StringPtr prefixPtr = (prefix != nullptr) ? StringPtr(prefix) : StringPtr("");
+
+        DictPtr<IString, IDeviceType> deviceTypes;
+        checkErrorInfo((parent != nullptr) ? parent->getAvailableDeviceTypes(&deviceTypes) : getAvailableDeviceTypes(&deviceTypes));
+        const auto deviceType = chooseDeviceType(infoPtr, prefixPtr, deviceTypes);
+
+        if (legacyConfig == nullptr)
+        {
+            DictPtr<IString, IStreamingType> streamingTypes;
+            checkErrorInfo(getAvailableStreamingTypes(&streamingTypes));
+            *config = createAddDeviceConfigForType(deviceType, infoPtr, streamingTypes).detach();
+            return;
+        }
+
+        const auto legacyConfigPtr = PropertyObjectPtr::Borrow(legacyConfig);
+        const auto legacyTypes = getLegacyStreamingTypes(legacyConfigPtr, infoPtr.getServerCapabilities());
+        const auto streamingTypes = getListableStreamingTypes(legacyTypes, loggerComponent);
+        const Bool legacyScanOnAdd = getLegacyScanOnAdd(legacyConfigPtr, scanOnAdd);
+        *config = AddDeviceConfig(deviceType, streamingTypes, legacyScanOnAdd, infoPtr, True).detach();
+    });
+}
+
+AddDeviceConfigPtr ModuleManagerImpl::createAddDeviceConfigForType(const DeviceTypePtr& deviceType,
+                                                                   const DeviceInfoPtr& deviceInfo,
+                                                                   const DictPtr<IString, IStreamingType>& streamingTypes) const
+{
+    return AddDeviceConfig(deviceType, getListableStreamingTypes(streamingTypes, loggerComponent), scanOnAdd, deviceInfo);
+}
+
+ErrCode ModuleManagerImpl::createBoundAddDeviceConfig(IAddDeviceConfig** config,
+                                                      /* ISerializedObject */ IBaseObject* saved,
+                                                      IDevice* parent)
+{
+    OPENDAQ_PARAM_NOT_NULL(config);
+    OPENDAQ_PARAM_NOT_NULL(saved);
+
+    const SerializedObjectPtr savedObject = BaseObjectPtr::Borrow(saved).asPtrOrNull<ISerializedObject>();
+    if (!savedObject.assigned())
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDTYPE, "The saved add device config is not a serialized object");
+
+    return daqTry([&]()
+    {
+        DictPtr<IString, IDeviceType> deviceTypes;
+        checkErrorInfo((parent != nullptr) ? parent->getAvailableDeviceTypes(&deviceTypes) : getAvailableDeviceTypes(&deviceTypes));
+        DictPtr<IString, IStreamingType> streamingTypes;
+        checkErrorInfo(getAvailableStreamingTypes(&streamingTypes));
+
+        *config = BoundAddDeviceConfig(savedObject, deviceTypes, streamingTypes, scanOnAdd).detach();
+    });
+}
+
+ErrCode ModuleManagerImpl::createAddStreamingConfig(IAddStreamingConfig** config, IString* connectionString, IDevice* owner)
+{
+    OPENDAQ_PARAM_NOT_NULL(config);
+
+    return daqTry([&]()
+    {
+        DictPtr<IString, IStreamingType> loadedTypes;
+        checkErrorInfo(getAvailableStreamingTypes(&loadedTypes));
+
+        const auto ownerPtr = DevicePtr::Borrow(owner);
+        const DeviceInfoPtr ownerInfo = ownerPtr.assigned() ? ownerPtr.getInfo() : nullptr;
+        const ListPtr<IServerCapability> capabilities = ownerInfo.assigned() ? ownerInfo.getServerCapabilities() : nullptr;
+
+        const auto connectionStringPtr = StringPtr::Borrow(connectionString);
+        if (connectionStringPtr.assigned())
+        {
+            const std::string prefix = GetConnectionStringPrefix(connectionStringPtr);
+            const auto streamingType = FindTypeByPrefix<StreamingTypePtr>(loadedTypes, prefix);
+            if (!streamingType.assigned())
+            {
+                DAQ_THROW_EXCEPTION(NotFoundException, R"(No loaded streaming type for the connection string "{}")", connectionStringPtr);
+            }
+            const StringPtr address = utils::isPrefix(connectionStringPtr) ? nullptr : connectionStringPtr;
+            *config = AddStreamingConfig(streamingType, capabilities, address).detach();
+            return;
+        }
+
+        const auto mirroredDevice = ownerPtr.asPtrOrNull<IMirroredDevice>(true);
+        const DeviceTypePtr deviceType = mirroredDevice.assigned() ? mirroredDevice.getMirroredDeviceType() : nullptr;
+        const auto availableTypes = ownerPtr.assigned() ? ownerPtr.getAvailableStreamingTypes() : loadedTypes;
+        auto streamingType = selectStreamingType(availableTypes, deviceType);
+        if (!streamingType.assigned())
+            streamingType = findLinkedStreamingType(loadedTypes, deviceType);
+        if (!streamingType.assigned())
+        {
+            DAQ_THROW_EXCEPTION(NotFoundException, "The device has no available or linked streaming type");
+        }
+        *config = AddStreamingConfig(streamingType, capabilities).detach();
+    });
+}
+
+DeviceTypePtr ModuleManagerImpl::chooseDeviceType(const DeviceInfoPtr& info,
+                                                  const StringPtr& prefix,
+                                                  const DictPtr<IString, IDeviceType>& deviceTypes) const
+{
+    const auto findAddableDeviceType = [&deviceTypes](const StringPtr& typePrefix)
+    {
+        const auto deviceType = FindTypeByPrefix<DeviceTypePtr>(deviceTypes, typePrefix);
+        if (!deviceType.assigned())
+            DAQ_THROW_EXCEPTION(NotFoundException, R"(No loaded device type for the prefix "{}")", typePrefix);
+
+        checkErrorInfo(CheckKindAllowed(deviceType, true));
+        return deviceType;
+    };
+
+    const auto capabilities = info.getServerCapabilities();
+    if (capabilities.getCount() == 0)
+    {
+        const std::string connectionStringPrefix = GetConnectionStringPrefix(info.getConnectionString());
+        if (prefix.getLength() > 0 && prefix != connectionStringPrefix)
+        {
+            DAQ_THROW_EXCEPTION(InvalidParameterException,
+                                R"(Prefix "{}" differs from the prefix "{}" of the device connection string)",
+                                prefix,
+                                connectionStringPrefix);
+        }
+
+        return findAddableDeviceType(connectionStringPrefix);
     }
 
-    return 0;
+    if (prefix.getLength() > 0)
+    {
+        if (std::none_of(capabilities.begin(),
+                         capabilities.end(),
+                         [&prefix](const ServerCapabilityPtr& capability) { return getServerCapabilityPrefix(capability) == prefix; }))
+            DAQ_THROW_EXCEPTION(NotFoundException, R"(The device has no server capability with the prefix "{}")", prefix);
+
+        return findAddableDeviceType(prefix);
+    }
+
+    const auto selected = SelectServerCapability(capabilities, deviceTypes, true);
+    if (selected.assigned())
+        return FindTypeByPrefix<DeviceTypePtr>(deviceTypes, getServerCapabilityPrefix(selected));
+
+    for (const auto& capability : capabilities)
+    {
+        const auto deviceType = FindTypeByPrefix<DeviceTypePtr>(deviceTypes, getServerCapabilityPrefix(capability));
+        if (deviceType.assigned())
+            checkErrorInfo(CheckKindAllowed(deviceType, true));
+    }
+
+    DAQ_THROW_EXCEPTION(NotFoundException, "No loaded device type for any server capability of the device");
+}
+
+ServerCapabilityPtr ModuleManagerImpl::SelectServerCapability(const ListPtr<IServerCapability>& capabilities,
+                                                              const DictPtr<IString, IDeviceType>& deviceTypes,
+                                                              bool asChild)
+{
+    ServerCapabilityPtr selected;
+    bool selectedMirrored = false;
+    for (const auto& capability : capabilities)
+    {
+        const auto deviceType = FindTypeByPrefix<DeviceTypePtr>(deviceTypes, getServerCapabilityPrefix(capability));
+        if (!deviceType.assigned() || !IsKindAllowed(deviceType.getDeviceKind(), asChild))
+            continue;
+
+        if (capability.getProtocolId() == "OpenDAQNativeConfiguration")
+            return capability;
+
+        const bool mirrored = (deviceType.getDeviceKind() == DeviceKind::Mirrored);
+        if (!selected.assigned() || (mirrored && !selectedMirrored))
+        {
+            selected = capability;
+            selectedMirrored = mirrored;
+        }
+    }
+
+    return selected;
 }
 
 DeviceInfoPtr ModuleManagerImpl::getSmartConnectionDeviceInfo(const StringPtr& inputConnectionString) const
@@ -1314,194 +1849,137 @@ DeviceInfoPtr ModuleManagerImpl::getDiscoveredDeviceInfo(const DeviceInfoPtr& de
     return localInfo;
 }
 
-StringPtr ModuleManagerImpl::getConnectionStringWithType(const ServerCapabilityPtr& capability, const StringPtr& primaryAddressType) const
+StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionString,
+                                                  const PropertyObjectPtr& config,
+                                                  const DevicePtr& owner)
 {
-    AddressReachabilityStatus resolvedStatus = AddressReachabilityStatus::Unreachable;
-    StringPtr connectionString;
+    DictPtr<IString, IStreamingType> streamingTypes;
+    checkErrorInfo(getAvailableStreamingTypes(&streamingTypes));
 
-    for (const auto& addrInfo : capability.getAddressInfo())
+    const auto inputAddStreamingConfig = config.asPtrOrNull<IAddStreamingConfig>(true);
+    const StringPtr inputConnectionString = SelectConnectionString(connectionString, inputAddStreamingConfig);
+    const std::string prefix = GetConnectionStringPrefix(inputConnectionString);
+
+    const StreamingTypePtr configType = inputAddStreamingConfig.assigned() ? inputAddStreamingConfig.getStreamingType()
+                                                                           : FindTypeByPrefix<StreamingTypePtr>(streamingTypes, prefix);
+    if (!configType.assigned())
+        return nullptr;
+    if (configType.getConnectionStringPrefix() != prefix)
     {
-        if (addrInfo.getType() == primaryAddressType)
-        {
-            switch (auto status = addrInfo.getReachabilityStatus())
-            {
-                case AddressReachabilityStatus::Unknown:
-                    connectionString = resolvedStatus == AddressReachabilityStatus::Unknown
-                                           ? connectionString
-                                           : addrInfo.getConnectionString();
-
-                    resolvedStatus = status;
-                    break;
-                case AddressReachabilityStatus::Reachable:
-                    return addrInfo.getConnectionString();
-                case AddressReachabilityStatus::Unreachable:
-                    connectionString = connectionString.assigned() ? connectionString : addrInfo.getConnectionString();
-                    break;
-            }
-        }
+        DAQ_THROW_EXCEPTION(InvalidParameterException,
+                            R"(Prefix "{}" differs from the prefix "{}" of the streaming type "{}")",
+                            prefix,
+                            configType.getConnectionStringPrefix(),
+                            configType.getId());
     }
 
-    if (connectionString.assigned() && resolvedStatus == AddressReachabilityStatus::Unknown)
-    {
-        return connectionString;
-    }
-
-    if (connectionString.assigned() && resolvedStatus == AddressReachabilityStatus::Unreachable)
-    {
-        LOG_W("Trying to connect to an unreachable address {}. No reachable/unknown addresses with given address type were available.", connectionString);
-        return connectionString;
-    }
-
-    LOG_W("Selected server capability of device does not provide any addresses of primary {} type",
-          primaryAddressType);
-
-    return {};
-}
-
-StringPtr ModuleManagerImpl::resolveSmartConnectionString(const StringPtr& inputConnectionString,
-                                                          const DeviceInfoPtr& discoveredDeviceInfo,
-                                                          const PropertyObjectPtr& generalConfig,
-                                                          const LoggerComponentPtr& loggerComponent) const
-{
-    const auto capabilities = discoveredDeviceInfo.getServerCapabilities();
-    if (capabilities.getCount() == 0)
-        DAQ_THROW_EXCEPTION(NotFoundException, "Device with connection string \"{}\" has no available server capabilities", inputConnectionString);
-
-    ServerCapabilityPtr selectedCapability = capabilities[0];
-    auto selectedPriority = GetServerCapabilityPriority(selectedCapability);
-
-    for (const auto & capability : capabilities)
-    {
-        const auto priority = GetServerCapabilityPriority(capability);
-        if (priority  > selectedPriority)
-        {
-            selectedCapability = capability;
-            selectedPriority = priority;
-        }
-    }
-
-    const StringPtr primaryAddressType = generalConfig.getPropertyValue("PrimaryAddressType");
-
-    if (primaryAddressType == "IPv4" || primaryAddressType == "IPv6")
-    {
-        auto connectionString = getConnectionStringWithType(selectedCapability, primaryAddressType);
-        if (connectionString.assigned())
-            return connectionString;
-    }
-    auto connectionString = selectedCapability.getConnectionString();
-
-#if OPENDAQ_LOG_LEVEL <= OPENDAQ_LOG_LEVEL_WARN
-    for (const auto& addressInfo : selectedCapability.getAddressInfo())
-    {
-        if (addressInfo.getConnectionString() == connectionString)
-        {
-            auto reachabilityStatus = addressInfo.getReachabilityStatus();
-            if (reachabilityStatus == AddressReachabilityStatus::Unreachable)
-            {
-                LOG_W("Trying to connect to an unreachable address {}. No reachable/unknown addresses were available.",  connectionString);
-            }
-        }
-    }
-#endif
-
-    return connectionString;
-}
-
-DeviceTypePtr ModuleManagerImpl::getDeviceTypeFromConnectionString(const StringPtr& connectionString, const ModulePtr& module) const
-{
-    const std::string prefix = getPrefixFromConnectionString(connectionString);
-
-    DictPtr<IString, IDeviceType> types;
-    const ErrCode err = module->getAvailableDeviceTypes(&types);
-    if (err == OPENDAQ_ERR_NOTIMPLEMENTED)
-        daqClearErrorInfo();
-    else
-        checkErrorInfo(err);
-
-    if (!types.assigned())
+    if (!streamingTypes.hasKey(configType.getId()))
         return nullptr;
 
-    for (auto const& [_, type] : types)
+    ListPtr<IServerCapability> capabilities;
+    if (owner.assigned())
+        if (const DeviceInfoPtr ownerInfo = owner.getInfo(); ownerInfo.assigned())
+            capabilities = ownerInfo.getServerCapabilities();
+
+    // Turn the input into an add streaming config. No code below reads the input config.
+    const auto toAddStreamingConfig = [&]() -> AddStreamingConfigPtr
     {
-        if (type.getConnectionStringPrefix() == prefix)
-            return type;
+        if (inputAddStreamingConfig.assigned())
+            return WithConnectionString<IAddStreamingConfigPrivate>(inputAddStreamingConfig, inputConnectionString);
+
+        if (!config.assigned())
+        {
+            if (owner.assigned())
+                return owner.createAddStreamingConfig(inputConnectionString);
+
+            AddStreamingConfigPtr created;
+            checkErrorInfo(createAddStreamingConfig(&created, inputConnectionString, nullptr));
+            return created;
+        }
+
+        const auto legacyConfig = fromLegacyAddStreamingConfig(config, configType);
+        legacyConfig.asPtr<IAddStreamingConfigPrivate>().setConnectionString(inputConnectionString);
+        return legacyConfig;
+    };
+
+    const AddStreamingConfigPtr unboundAddStreamingConfig = toAddStreamingConfig();
+    const StringPtr streamingConnectionString = unboundAddStreamingConfig.getConnectionString();
+    if (streamingConnectionString.getLength() == 0)
+    {
+        DAQ_THROW_EXCEPTION(InvalidParameterException, R"(A streaming connection string needs an address: "{}")", inputConnectionString);
     }
 
-    return nullptr;
-}
+    // Binding drops the supplied credentials, so take them first
+    const DictPtr<IString, IString> userCredentials = GetSuppliedCredential(unboundAddStreamingConfig);
+    const AddStreamingConfigPtr addStreamingConfig = unboundAddStreamingConfig.asPtr<IAddStreamingConfigPrivate>().bind(streamingTypes);
+    const PropertyObjectPtr streamingTypeConfig = addStreamingConfig.getTypeConfig();
+    const AuthenticationConfigPtr authenticationConfig = addStreamingConfig.getAuthenticationConfig();
+    const auto transportOption = ResolveTransportOption(
+        addStreamingConfig.getTransportConfig(), configType.getConnectionStringPrefix(), capabilities, streamingConnectionString);
 
-// copies value of any General property present in inputConfig to correspoding General property
-PropertyObjectPtr ModuleManagerImpl::PopulateGeneralConfig(PropertyObjectPtr& addDeviceConfig, const PropertyObjectPtr& inputConfig)
-{
-    assert(IsDefaultAddDeviceConfig(addDeviceConfig));
-    assert(!IsDefaultAddDeviceConfig(inputConfig));
-
-    PropertyObjectPtr generalConfig = addDeviceConfig.getPropertyValue("General");
-    if (inputConfig.assigned())
-    {
-        OverrideConfigProperties(generalConfig, inputConfig);
-        addDeviceConfig.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue("General", generalConfig);
-    }
-
-    return generalConfig;
-}
-
-StreamingPtr ModuleManagerImpl::onCreateStreaming(const StringPtr& connectionString, const PropertyObjectPtr& config) const
-{
-    StreamingPtr streaming = nullptr;
-    PropertyObjectPtr inputConfig;
-    if (config.assigned())
-        checkErrorInfo(config.asPtr<IPropertyObjectInternal>()->clone(&inputConfig));
+    StreamingPtr streaming;
 
     for (const auto& library : libraries)
     {
         const auto module = library.module;
 
-        const std::string prefix = getPrefixFromConnectionString(connectionString);
         DictPtr<IString, IStreamingType> types;
         const ErrCode errCode = module->getAvailableStreamingTypes(&types);
         if (OPENDAQ_FAILED(errCode))
             daqClearErrorInfo();
-        if (!types.assigned())
+        if (!types.assigned() || !types.hasKey(configType.getId()))
             continue;
 
-        StringPtr streamingTypeId;
-        for (auto const& [typeId, type] : types)
-        {
-            if (type.getConnectionStringPrefix() == prefix)
-            {
-                streamingTypeId = typeId;
-                break;
-            }
-        }
-
-        if (!streamingTypeId.assigned())
-            continue;
-
-        PropertyObjectPtr streamingTypeConfig;
-        if (IsDefaultAddDeviceConfig(inputConfig))
-        {
-            CopyCommonGeneralPropValues(inputConfig);
-            PropertyObjectPtr streamingTypesConfig = inputConfig.getPropertyValue("Streaming");
-            if (streamingTypesConfig.hasProperty(streamingTypeId))
-                streamingTypeConfig = streamingTypesConfig.getPropertyValue(streamingTypeId);
-            else
-                streamingTypeConfig = nullptr;
-        }
-        else
-        {
-            streamingTypeConfig = inputConfig;
-        }
+        const StreamingTypePtr streamingType = types.get(configType.getId());
 
         try
         {
-            streaming = module.createStreaming(connectionString, streamingTypeConfig);
+            const auto paramsBuilder =
+                CreateConnectionParams(streamingConnectionString, streamingType, streamingTypeConfig, transportOption)
+                    .setPortExplicit(IsPortExplicit(addStreamingConfig.getTransportConfig()));
+            if (authenticationConfig.assigned())
+            {
+                StringPtr manufacturer, serialNumber, model, displayName;
+                if (owner.assigned())
+                {
+                    if (const DeviceInfoPtr ownerInfo = owner.getInfo(); ownerInfo.assigned())
+                    {
+                        manufacturer = ownerInfo.getManufacturer();
+                        serialNumber = ownerInfo.getSerialNumber();
+                        model = ownerInfo.getModel();
+                        displayName = ownerInfo.getName();
+                    }
+                }
+
+                const StringPtr canonicalConnectionString = module.getCanonicalConnectionString(paramsBuilder.getConnectionString());
+                const auto credentialRequest = CredentialRequestBuilder()
+                                                   .setConnectionString(canonicalConnectionString)
+                                                   .setManufacturer(manufacturer)
+                                                   .setSerialNumber(serialNumber)
+                                                   .setModel(model)
+                                                   .setDisplayName(displayName)
+                                                   .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
+                                                   .setComponentType(streamingType)
+                                                   .build();
+                const DictPtr<IString, IString> credentials = resolveCredentials(authenticationConfig, credentialRequest, userCredentials);
+
+                paramsBuilder.setLoginParameters(LoginParametersBuilder()
+                                                     .setAuthenticationMethod(authenticationConfig.getAuthenticationMethod())
+                                                     .setCredentials(credentials)
+                                                     .build());
+
+                // TODO: Cache `credentials` with the `credentialRequest` once there is a cache (e.g. a vault)
+            }
+
+            streaming = module.createStreaming2(paramsBuilder.build());
         }
         catch ([[maybe_unused]] const std::exception& e)
         {
             LOG_E("{}: createStreaming failed: {}", module.getModuleInfo().getName(), e.what())
             throw;
         }
+
+        break;
     }
 
     return streaming;
@@ -1568,71 +2046,6 @@ void ModuleManagerImpl::completeServerCapabilities(const DevicePtr& device) cons
         target.freeze();
 }
 
-
-PropertyObjectPtr ModuleManagerImpl::CreateGeneralConfig(Bool scanOnAdd)
-{
-    auto obj = PropertyObject();
-
-    const auto streamingConnectionHeuristicProp =  SelectionProperty("StreamingConnectionHeuristic",
-                                                                    List<IString>("MinConnections",
-                                                                                  "MinHops",
-                                                                                  "NotConnected"),
-                                                                    0);
-    obj.addProperty(streamingConnectionHeuristicProp);
-
-    auto prioritizedStreamingProtocols = List<IString>("OpenDAQNativeStreaming", "OpenDAQLTStreaming");
-    obj.addProperty(ListProperty("PrioritizedStreamingProtocols", prioritizedStreamingProtocols));
-
-    obj.addProperty(ListProperty("AllowedStreamingProtocols", List<IString>()));
-
-    obj.addProperty(BoolProperty("AutomaticallyConnectStreaming", true));
-
-    obj.addProperty(BoolPropertyBuilder("ScanOnAdd", scanOnAdd)
-                        .setDescription("Scans the network when adding the device; when off, a daq:// connection string needs an earlier scan")
-                        .build());
-
-    obj.addProperty(StringProperty("Username", ""));
-    obj.addProperty(StringProperty("Password", ""));
-
-    ClientTypeTools::DefineConfigProperties(obj);
-
-    obj.addProperty(
-        StringPropertyBuilder("PrimaryAddressType", "")
-            .setDescription("Specifies the primary address type for establishing configuration and streaming protocols connections "
-                            "while using smart connection string with \"daq://\" prefix. "
-                            "Acceptable values are \"IPv4\" or \"IPv6\"; if left blank, any address type may be used. "
-                            "If no addresses of the specified type are available, the first available address of the alternate type will be used.")
-            .build()
-    );
-
-    return obj.detach();
-}
-
-void ModuleManagerImpl::OverrideConfigProperties(PropertyObjectPtr& targetConfig, const PropertyObjectPtr& sourceConfig)
-{
-    for (const auto& prop : targetConfig.getAllProperties())
-    {
-        const auto name = prop.getName();
-        if (sourceConfig.hasProperty(name))
-        {
-            const auto sourcePropValue = sourceConfig.getPropertyValue(name);
-            auto property = targetConfig.getProperty(name);
-            if (targetConfig.getPropertyValue(name) != sourcePropValue)
-            {
-                auto valueType = property.getValueType();
-                if (valueType == ctObject || valueType == ctFunc || valueType == ctProc)
-                {
-                    targetConfig.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue(name, sourcePropValue);
-                }
-                else
-                {
-                    targetConfig.setPropertyValue(name, sourcePropValue);
-                }
-            }
-        }
-    }
-}
-
 DictPtr<IString, IDeviceInfo> ModuleManagerImpl::discoverDevicesWithIpModification()
 {
     auto result = Dict<IString, IDeviceInfo>();
@@ -1690,50 +2103,6 @@ void ModuleManagerImpl::onCompleteCapabilities(const DevicePtr& device, const De
                                             ? discoveredDeviceInfo
                                             : getDiscoveredDeviceInfo(device.getInfo()));
     completeServerCapabilities(device);
-}
-
-std::string ModuleManagerImpl::getPrefixFromConnectionString(std::string connectionString) const
-{
-    try
-    {
-        return connectionString.substr(0, connectionString.find("://"));
-    }
-    catch(...)
-    {
-        LOG_W("Connection string has no prefix denoted by the \"://\" delimiter")
-    }
-
-    return "";
-}
-
-std::pair<std::string, tsl::ordered_map<std::string, BaseObjectPtr>> ModuleManagerImpl::SplitConnectionStringAndOptions(
-    const std::string& connectionString)
-{
-    std::vector<std::string> strs1;
-    boost::split(strs1, connectionString, boost::is_any_of("?"));
-
-    if (strs1.size() == 1)
-        return std::make_pair(strs1[0], tsl::ordered_map<std::string, BaseObjectPtr> {});
-
-    if (strs1.size() != 2)
-        DAQ_THROW_EXCEPTION(InvalidParameterException, "Invalid connection string");
-
-    std::vector<std::string> options;
-    boost::split(options, strs1[1], boost::is_any_of("&"));
-
-    tsl::ordered_map<std::string, BaseObjectPtr> optionsMap;
-    for (const auto& option: options)
-    {
-        std::vector<std::string> keyAndValue;
-        boost::split(keyAndValue, option, boost::is_any_of("="));
-        if (keyAndValue.size() != 2)
-            DAQ_THROW_EXCEPTION(InvalidParameterException, "Invalid connection string");
-
-        BaseObjectPtr value = EvalValue(keyAndValue[1]);
-        optionsMap.insert({keyAndValue[0], value});
-    }
-
-    return std::make_pair(strs1[0], optionsMap);
 }
 
 void ModuleManagerImpl::ReplaceSubDeviceOldProtocolIds(const DevicePtr& device)
@@ -1848,55 +2217,92 @@ void ModuleManagerImpl::mergeDiscoveryAndDeviceCapabilities(const DevicePtr& dev
     }
 }
 
-// copies at least username & password from general to device and streaming type configs
-void ModuleManagerImpl::CopyCommonGeneralPropValues(PropertyObjectPtr& addDeviceConfig)
+std::string ModuleManagerImpl::CheckLinkedStreamingTypes(const ModulePtr& module)
 {
-    assert(IsDefaultAddDeviceConfig(addDeviceConfig));
-
-    const PropertyObjectPtr generalConfig = addDeviceConfig.getPropertyValue("General");
-    const PropertyObjectPtr deviceTypesConfig = addDeviceConfig.getPropertyValue("Device");
-    const PropertyObjectPtr streamingTypesConfig = addDeviceConfig.getPropertyValue("Streaming");
-
-    const auto overrideCommonPropsDefaultValues = [&generalConfig](PropertyObjectPtr& targetConfig)
+    DictPtr<IString, IStreamingType> streamingTypes;
+    try
     {
-        bool changed{false};
-        for (const auto& prop : generalConfig.getAllProperties())
+        streamingTypes = module.getAvailableStreamingTypes();
+    }
+    catch (...)
+    {
+        // A module whose streaming types cannot be listed has no links to check
+        return {};
+    }
+
+    if (!streamingTypes.assigned())
+        return {};
+
+    DictPtr<IString, IDeviceType> deviceTypes;
+    StringPtr currentId;
+    try
+    {
+        for (const auto& [streamingTypeId, streamingType] : streamingTypes)
         {
-            const auto name = prop.getName();
-            const auto value = generalConfig.getPropertyValue(name);
-            const auto defaultValue = prop.getDefaultValue();
+            currentId = streamingTypeId;
+            const DeviceTypePtr linkedDeviceType = streamingType.getLinkedDeviceType();
+            if (!linkedDeviceType.assigned())
+                continue;
 
-            if (targetConfig.hasProperty(name) && targetConfig.getPropertyValue(name) == defaultValue)
+            const StringPtr linkedId = linkedDeviceType.getId();
+
+            if (!deviceTypes.assigned())
             {
-                targetConfig.setPropertyValue(name, value);
-                changed = true;
+                try
+                {
+                    deviceTypes = module.getAvailableDeviceTypes();
+                }
+                catch (const DaqException& e)
+                {
+                    return fmt::format(
+                        R"(streaming type "{}" links to device type "{}", but the module's device types cannot be listed: {} [{:#x}])",
+                        streamingTypeId,
+                        linkedId,
+                        e.what(),
+                        e.getErrCode());
+                }
+                if (!deviceTypes.assigned())
+                    deviceTypes = Dict<IString, IDeviceType>();
             }
+
+            if (!deviceTypes.hasKey(linkedId))
+                return fmt::format(
+                    R"(streaming type "{}" links to device type "{}", which the module does not provide)", streamingTypeId, linkedId);
         }
-        return changed;
-    };
-
-    for (const auto& prop : deviceTypesConfig.getAllProperties())
+    }
+    catch (const std::exception& e)
     {
-        PropertyObjectPtr deviceTypeConfig = prop.getValue();
-        StringPtr deviceTypeId = prop.getName();
-        if (overrideCommonPropsDefaultValues(deviceTypeConfig))
-            deviceTypesConfig.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue(deviceTypeId, deviceTypeConfig);
+        return fmt::format(R"(checking the link of streaming type "{}" failed: {})",
+                           currentId.assigned() ? currentId.toStdString() : std::string{},
+                           e.what());
     }
 
-    for (const auto& prop : streamingTypesConfig.getAllProperties())
-    {
-        PropertyObjectPtr streamingTypeConfig = prop.getValue();
-        StringPtr streamingTypeId = prop.getName();
-        if (overrideCommonPropsDefaultValues(streamingTypeConfig))
-            streamingTypesConfig.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue(streamingTypeId, streamingTypeConfig);
-    }
+    return {};
 }
 
-bool ModuleManagerImpl::IsDefaultAddDeviceConfig(const PropertyObjectPtr& config)
+void ModuleManagerImpl::logUnspecifiedDeviceKinds(const ModulePtr& module) const
 {
-    if (!config.assigned())
-        return false;
-    return config.hasProperty("General") && config.hasProperty("Streaming") && config.hasProperty("Device");
+    if (!loggerComponent.assigned())
+        return;
+
+    DictPtr<IString, IDeviceType> deviceTypes;
+    try
+    {
+        deviceTypes = module.getAvailableDeviceTypes();
+    }
+    catch (...)
+    {
+        return;
+    }
+
+    if (!deviceTypes.assigned())
+        return;
+
+    for (const auto& [deviceTypeId, deviceType] : deviceTypes)
+    {
+        if (deviceType.getDeviceKind() == DeviceKind::Unspecified)
+            LOG_I(R"({}: Device type "{}" declares no device kind.)", module.getModuleInfo().getName(), deviceTypeId);
+    }
 }
 
 void GetModulesPath(std::vector<fs::path>& modulesPath, const LoggerComponentPtr& loggerComponent, std::string searchFolder)
@@ -2121,5 +2527,15 @@ OPENDAQ_DEFINE_CLASS_FACTORY_WITH_INTERFACE_AND_CREATEFUNC(
     LIBRARY_FACTORY, ModuleManager,
     IModuleManager, createModuleManagerMultiplePaths,
     IList*, paths)
+
+OPENDAQ_DEFINE_CLASS_FACTORY_WITH_INTERFACE_AND_CREATEFUNC(
+    LIBRARY_FACTORY, ModuleManager,
+    IModuleManager, createModuleManagerWithCredentialProvider,
+    IString*, path, ICredentialProvider*, credentialProvider)
+
+OPENDAQ_DEFINE_CLASS_FACTORY_WITH_INTERFACE_AND_CREATEFUNC(
+    LIBRARY_FACTORY, ModuleManager,
+    IModuleManager, createModuleManagerMultiplePathsWithCredentialProvider,
+    IList*, paths, ICredentialProvider*, credentialProvider)
 
 END_NAMESPACE_OPENDAQ

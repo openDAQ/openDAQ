@@ -47,9 +47,9 @@ daqErrCode daqModuleManagerUtils_createFunctionBlock(daqModuleManagerUtils* self
     return reinterpret_cast<daq::IModuleManagerUtils*>(self)->createFunctionBlock(reinterpret_cast<daq::IFunctionBlock**>(functionBlock), reinterpret_cast<daq::IString*>(id), reinterpret_cast<daq::IComponent*>(parent), reinterpret_cast<daq::IPropertyObject*>(config), reinterpret_cast<daq::IString*>(localId));
 }
 
-daqErrCode daqModuleManagerUtils_createStreaming(daqModuleManagerUtils* self, daqStreaming** streaming, daqString* connectionString, daqPropertyObject* config)
+daqErrCode daqModuleManagerUtils_createStreaming(daqModuleManagerUtils* self, daqStreaming** streaming, daqString* connectionString, daqPropertyObject* config, daqDevice* owner)
 {
-    return reinterpret_cast<daq::IModuleManagerUtils*>(self)->createStreaming(reinterpret_cast<daq::IStreaming**>(streaming), reinterpret_cast<daq::IString*>(connectionString), reinterpret_cast<daq::IPropertyObject*>(config));
+    return reinterpret_cast<daq::IModuleManagerUtils*>(self)->createStreaming(reinterpret_cast<daq::IStreaming**>(streaming), reinterpret_cast<daq::IString*>(connectionString), reinterpret_cast<daq::IPropertyObject*>(config), reinterpret_cast<daq::IDevice*>(owner));
 }
 
 daqErrCode daqModuleManagerUtils_getAvailableStreamingTypes(daqModuleManagerUtils* self, daqDict** streamingTypes)
@@ -90,4 +90,19 @@ daqErrCode daqModuleManagerUtils_createDevices(daqModuleManagerUtils* self, daqD
 daqErrCode daqModuleManagerUtils_getDiscoveryInfo(daqModuleManagerUtils* self, daqDeviceInfo** deviceInfo, daqString* manufacturer, daqString* serialNumber)
 {
     return reinterpret_cast<daq::IModuleManagerUtils*>(self)->getDiscoveryInfo(reinterpret_cast<daq::IDeviceInfo**>(deviceInfo), reinterpret_cast<daq::IString*>(manufacturer), reinterpret_cast<daq::IString*>(serialNumber));
+}
+
+daqErrCode daqModuleManagerUtils_createAddDeviceConfig(daqModuleManagerUtils* self, daqAddDeviceConfig** config, daqDeviceInfo* info, daqString* prefix, daqDevice* parent, daqPropertyObject* legacyConfig)
+{
+    return reinterpret_cast<daq::IModuleManagerUtils*>(self)->createAddDeviceConfig(reinterpret_cast<daq::IAddDeviceConfig**>(config), reinterpret_cast<daq::IDeviceInfo*>(info), reinterpret_cast<daq::IString*>(prefix), reinterpret_cast<daq::IDevice*>(parent), reinterpret_cast<daq::IPropertyObject*>(legacyConfig));
+}
+
+daqErrCode daqModuleManagerUtils_createBoundAddDeviceConfig(daqModuleManagerUtils* self, daqAddDeviceConfig** config, daqBaseObject* saved, daqDevice* parent)
+{
+    return reinterpret_cast<daq::IModuleManagerUtils*>(self)->createBoundAddDeviceConfig(reinterpret_cast<daq::IAddDeviceConfig**>(config), reinterpret_cast<daq::IBaseObject*>(saved), reinterpret_cast<daq::IDevice*>(parent));
+}
+
+daqErrCode daqModuleManagerUtils_createAddStreamingConfig(daqModuleManagerUtils* self, daqAddStreamingConfig** config, daqString* connectionString, daqDevice* owner)
+{
+    return reinterpret_cast<daq::IModuleManagerUtils*>(self)->createAddStreamingConfig(reinterpret_cast<daq::IAddStreamingConfig**>(config), reinterpret_cast<daq::IString*>(connectionString), reinterpret_cast<daq::IDevice*>(owner));
 }

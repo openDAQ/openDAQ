@@ -31,7 +31,7 @@
 #include "py_core_types/py_converter.h"
 
 
-PyDaqIntf<daq::ISyncInterface, daq::IBaseObject> declareISyncInterface(pybind11::module_ m)
+PyDaqIntf<daq::ISyncInterface, daq::IPropertyObject> declareISyncInterface(pybind11::module_ m)
 {
     py::enum_<daq::SyncMode>(m, "SyncMode")
         .value("Off", daq::SyncMode::Off)
@@ -51,10 +51,10 @@ PyDaqIntf<daq::ISyncInterface, daq::IBaseObject> declareISyncInterface(pybind11:
         .value("Output", daq::SyncRoleStatus::Output)
         .value("Unknown", daq::SyncRoleStatus::Unknown);
 
-    return wrapInterface<daq::ISyncInterface, daq::IBaseObject>(m, "ISyncInterface");
+    return wrapInterface<daq::ISyncInterface, daq::IPropertyObject>(m, "ISyncInterface");
 }
 
-void defineISyncInterface(pybind11::module_ m, PyDaqIntf<daq::ISyncInterface, daq::IBaseObject> cls)
+void defineISyncInterface(pybind11::module_ m, PyDaqIntf<daq::ISyncInterface, daq::IPropertyObject> cls)
 {
     cls.doc() = "Interface representing a Synchronization Interface.";
 

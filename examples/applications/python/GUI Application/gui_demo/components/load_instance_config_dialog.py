@@ -34,16 +34,16 @@ class LoadInstanceConfigDialog(Dialog):
 
         style = ttk.Style(self)
         style.configure('Selection.TCombobox',
-                        fieldbackground='white',
-                        background='white',
-                        foreground='#1a1a1a',
-                        selectbackground='white',
-                        selectforeground='#1a1a1a')
+                        fieldbackground=utils.Color.WHITE,
+                        background=utils.Color.WHITE,
+                        foreground=utils.Color.TEXT,
+                        selectbackground=utils.Color.WHITE,
+                        selectforeground=utils.Color.TEXT)
         style.configure('Editable.TCombobox',
-                        fieldbackground='white',
-                        background='white',
-                        foreground='#1a1a1a')
-        style.configure('Overlay.TCheckbutton', background='white')
+                        fieldbackground=utils.Color.WHITE,
+                        background=utils.Color.WHITE,
+                        foreground=utils.Color.TEXT)
+        style.configure('Overlay.TCheckbutton', background=utils.Color.WHITE)
 
         button_frame = ttk.Frame(self)
         button_frame.pack(side=tk.BOTTOM, anchor=tk.E, pady=10)

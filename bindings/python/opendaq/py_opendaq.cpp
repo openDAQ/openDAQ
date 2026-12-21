@@ -30,6 +30,8 @@ void wrapDaqComponentOpenDaq(pybind11::module_ m)
 
     auto classIModuleInfo = declareIModuleInfo(m);
     auto classIComponentType = declareIComponentType(m);
+    auto classITransportOption = declareITransportOption(m);
+    auto classITransportOptionBuilder = declareITransportOptionBuilder(m);
     auto classIRemovable = declareIRemovable(m);
     auto classIComponent = declareIComponent(m);
     auto classIFolder = declareIFolder(m);
@@ -49,6 +51,10 @@ void wrapDaqComponentOpenDaq(pybind11::module_ m)
     auto classIServerCapability = declareIServerCapability(m);
     auto classIConnectedClientInfo = declareIConnectedClientInfo(m);
     auto classIDeviceType = declareIDeviceType(m);
+    auto classIAddDeviceConfig = declareIAddDeviceConfig(m);
+    auto classIAddStreamingOptions = declareIAddStreamingOptions(m);
+    auto classIAddTransportConfig = declareIAddTransportConfig(m);
+    auto classIAddStreamingConfig = declareIAddStreamingConfig(m);
     auto classIFunctionBlock = declareIFunctionBlock(m);
     auto classIChannel = declareIChannel(m);
     auto classIFunctionBlockType = declareIFunctionBlockType(m);
@@ -60,6 +66,8 @@ void wrapDaqComponentOpenDaq(pybind11::module_ m)
     auto classIModule = declareIModule(m);
     auto classIModuleManager = declareIModuleManager(m);
     auto classIDiscoveryServer = declareIDiscoveryServer(m);
+    auto classIConnectionParams = declareIConnectionParams(m);
+    auto classIConnectionParamsBuilder = declareIConnectionParamsBuilder(m);
     auto classIReader = declareIReader(m);
     auto classIPacketReader = declareIPacketReader(m);
     auto classISampleReader = declareISampleReader(m);
@@ -135,9 +143,19 @@ void wrapDaqComponentOpenDaq(pybind11::module_ m)
     auto classILogFileInfo = declareILogFileInfo(m);
     auto classILogFileInfoBuilder = declareILogFileInfoBuilder(m);
     auto classIDeviceUpdateOptions = declareIDeviceUpdateOptions(m);
+    auto classIAuthenticationMethod = declareIAuthenticationMethod(m);
+    auto classICredentialField = declareICredentialField(m);
+    auto classIAuthenticationConfig = declareIAuthenticationConfig(m);
+    auto classICredentialProvider = declareICredentialProvider(m);
+    auto classICredentialRequest = declareICredentialRequest(m);
+    auto classICredentialRequestBuilder = declareICredentialRequestBuilder(m);
+    auto classILoginParameters = declareILoginParameters(m);
+    auto classILoginParametersBuilder = declareILoginParametersBuilder(m);
 
     defineIModuleInfo(m, classIModuleInfo);
     defineIComponentType(m, classIComponentType);
+    defineITransportOption(m, classITransportOption);
+    defineITransportOptionBuilder(m, classITransportOptionBuilder);
     defineIRemovable(m, classIRemovable);
     defineIComponent(m, classIComponent);
     defineIFolder(m, classIFolder);
@@ -157,6 +175,10 @@ void wrapDaqComponentOpenDaq(pybind11::module_ m)
     defineIServerCapability(m, classIServerCapability);
     defineIConnectedClientInfo(m, classIConnectedClientInfo);
     defineIDeviceType(m, classIDeviceType);
+    defineIAddDeviceConfig(m, classIAddDeviceConfig);
+    defineIAddStreamingOptions(m, classIAddStreamingOptions);
+    defineIAddTransportConfig(m, classIAddTransportConfig);
+    defineIAddStreamingConfig(m, classIAddStreamingConfig);
     defineIFunctionBlock(m, classIFunctionBlock);
     defineIChannel(m, classIChannel);
     defineIFunctionBlockType(m, classIFunctionBlockType);
@@ -168,6 +190,8 @@ void wrapDaqComponentOpenDaq(pybind11::module_ m)
     defineIModule(m, classIModule);
     defineIModuleManager(m, classIModuleManager);
     defineIDiscoveryServer(m, classIDiscoveryServer);
+    defineIConnectionParams(m, classIConnectionParams);
+    defineIConnectionParamsBuilder(m, classIConnectionParamsBuilder);
     defineIReader(m, classIReader);
     defineIPacketReader(m, classIPacketReader);
     defineISampleReader(m, classISampleReader);
@@ -244,6 +268,14 @@ void wrapDaqComponentOpenDaq(pybind11::module_ m)
     defineILogFileInfo(m, classILogFileInfo);
     defineILogFileInfoBuilder(m, classILogFileInfoBuilder);
     defineIDeviceUpdateOptions(m, classIDeviceUpdateOptions);
+    defineIAuthenticationMethod(m, classIAuthenticationMethod);
+    defineICredentialField(m, classICredentialField);
+    defineIAuthenticationConfig(m, classIAuthenticationConfig);
+    defineICredentialProvider(m, classICredentialProvider);
+    defineICredentialRequest(m, classICredentialRequest);
+    defineICredentialRequestBuilder(m, classICredentialRequestBuilder);
+    defineILoginParameters(m, classILoginParameters);
+    defineILoginParametersBuilder(m, classILoginParametersBuilder);
 
     defineComponentSearchFilterFactories(m);
 

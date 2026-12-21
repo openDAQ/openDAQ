@@ -153,6 +153,8 @@ run_rtgen copendaq/component opendaq/component opendaq component_status_containe
 run_rtgen copendaq/component opendaq/component opendaq component_status_container_private component_status_container_private
 run_rtgen copendaq/component opendaq/component opendaq component_type component_type
 run_rtgen copendaq/component opendaq/component opendaq component_type_builder component_type_builder #enum
+run_rtgen copendaq/component opendaq/component opendaq transport_option transport_option #enum
+run_rtgen copendaq/component opendaq/component opendaq transport_option_builder transport_option_builder
 run_rtgen copendaq/component opendaq/component opendaq component_type_private component_type_private
 run_rtgen copendaq/component opendaq/component opendaq component_update_context component_update_context
 run_rtgen copendaq/component opendaq/component opendaq deserialize_component deserialize_component
@@ -171,6 +173,11 @@ run_rtgen copendaq/context opendaq/context opendaq context context
 
 # opendaq device
 
+run_rtgen copendaq/device opendaq/device opendaq add_device_config add_device_config #enum
+# run_rtgen copendaq/device opendaq/device opendaq add_component_config_factory add_component_config_factory #C++
+run_rtgen copendaq/device opendaq/device opendaq add_streaming_config add_streaming_config
+run_rtgen copendaq/device opendaq/device opendaq add_streaming_options add_streaming_options #enum
+run_rtgen copendaq/device opendaq/device opendaq add_transport_config add_transport_config
 run_rtgen copendaq/device opendaq/device opendaq address_info address_info #enum
 run_rtgen copendaq/device opendaq/device opendaq address_info_builder address_info_builder
 run_rtgen copendaq/device opendaq/device opendaq address_info_private address_info_private
@@ -184,7 +191,7 @@ run_rtgen copendaq/device opendaq/device opendaq device_info_config device_info_
 run_rtgen copendaq/device opendaq/device opendaq device_info_internal device_info_internal
 run_rtgen copendaq/device opendaq/device opendaq device_network_config device_network_config
 run_rtgen copendaq/device opendaq/device opendaq device_private device_private
-run_rtgen copendaq/device opendaq/device opendaq device_type device_type
+run_rtgen copendaq/device opendaq/device opendaq device_type device_type #enum
 run_rtgen copendaq/device opendaq/device opendaq io_folder_config io_folder_config #empty
 run_rtgen copendaq/device opendaq/device opendaq log_file_info log_file_info
 run_rtgen copendaq/device opendaq/device opendaq log_file_info_builder log_file_info_builder
@@ -224,6 +231,8 @@ run_rtgen copendaq/logger opendaq/logger opendaq logger_thread_pool logger_threa
 # opendaq modulemanager
 
 run_rtgen copendaq/modulemanager opendaq/modulemanager opendaq context_internal context_internal
+run_rtgen copendaq/modulemanager opendaq/modulemanager opendaq connection_params connection_params
+run_rtgen copendaq/modulemanager opendaq/modulemanager opendaq connection_params_builder connection_params_builder
 run_rtgen copendaq/modulemanager opendaq/modulemanager opendaq discovery_server discovery_server
 run_rtgen copendaq/modulemanager opendaq/modulemanager opendaq module module
 run_rtgen copendaq/modulemanager opendaq/modulemanager opendaq module_info module_info
@@ -297,6 +306,17 @@ run_rtgen copendaq/scheduler opendaq/scheduler opendaq work work
 
 # run_rtgen copendaq/scheduler opendaq/scheduler opendaq task_flow task_flow #C++
 # run_rtgen copendaq/scheduler opendaq/scheduler opendaq task_internal task_internal #C++
+
+# opendaq security
+
+run_rtgen copendaq/security opendaq/security opendaq credential_field credential_field
+run_rtgen copendaq/security opendaq/security opendaq authentication_method authentication_method
+run_rtgen copendaq/security opendaq/security opendaq authentication_config authentication_config
+run_rtgen copendaq/security opendaq/security opendaq credential_provider credential_provider
+run_rtgen copendaq/security opendaq/security opendaq credential_request credential_request
+run_rtgen copendaq/security opendaq/security opendaq credential_request_builder credential_request_builder
+run_rtgen copendaq/security opendaq/security opendaq login_parameters login_parameters
+run_rtgen copendaq/security opendaq/security opendaq login_parameters_builder login_parameters_builder
 
 # opendaq server
 

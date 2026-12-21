@@ -27,6 +27,11 @@ daqErrCode daqStreamingType_getConnectionStringPrefix(daqStreamingType* self, da
     return reinterpret_cast<daq::IStreamingType*>(self)->getConnectionStringPrefix(reinterpret_cast<daq::IString**>(prefix));
 }
 
+daqErrCode daqStreamingType_getLinkedDeviceType(daqStreamingType* self, daqDeviceType** deviceType)
+{
+    return reinterpret_cast<daq::IStreamingType*>(self)->getLinkedDeviceType(reinterpret_cast<daq::IDeviceType**>(deviceType));
+}
+
 daqErrCode daqStreamingType_createStreamingType(daqStreamingType** obj, daqString* id, daqString* name, daqString* description, daqString* prefix, daqPropertyObject* defaultConfig)
 {
     daq::IStreamingType* ptr = nullptr;

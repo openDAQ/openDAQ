@@ -1,7 +1,8 @@
 set(MODULE_NAME opendaq_utils)
 set(TEST_APP test_${MODULE_NAME})
 
-set(TEST_SOURCES test_finally.cpp
+set(TEST_SOURCES test_connection_string_fields.cpp
+                 test_finally.cpp
                  test_function_thread.cpp
                  test_thread_ex.cpp
                  test_timer_thread.cpp

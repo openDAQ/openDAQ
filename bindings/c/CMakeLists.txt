@@ -193,6 +193,8 @@ set(SRC_OpenDAQ_Headers
     include/copendaq/component/component_status_container.h
     include/copendaq/component/component_type_builder.h
     include/copendaq/component/component_type.h
+    include/copendaq/component/transport_option.h
+    include/copendaq/component/transport_option_builder.h
     include/copendaq/component/component.h
     include/copendaq/component/folder_config.h
     include/copendaq/component/folder.h
@@ -205,6 +207,10 @@ set(SRC_OpenDAQ_Headers
     include/copendaq/context/common.h
     include/copendaq/context/context.h
 
+    include/copendaq/device/add_device_config.h
+    include/copendaq/device/add_streaming_config.h
+    include/copendaq/device/add_streaming_options.h
+    include/copendaq/device/add_transport_config.h
     include/copendaq/device/address_info_builder.h
     include/copendaq/device/address_info.h
     include/copendaq/device/common.h
@@ -245,6 +251,8 @@ set(SRC_OpenDAQ_Headers
     include/copendaq/modulemanager/module_manager_errors.h
     include/copendaq/modulemanager/module_manager.h
     include/copendaq/modulemanager/module.h
+    include/copendaq/modulemanager/connection_params.h
+    include/copendaq/modulemanager/connection_params_builder.h
 
     include/copendaq/opendaq/common.h
     include/copendaq/opendaq/config_provider.h
@@ -283,6 +291,16 @@ set(SRC_OpenDAQ_Headers
     include/copendaq/scheduler/task_graph.h
     include/copendaq/scheduler/task.h
     include/copendaq/scheduler/work.h
+
+    include/copendaq/security/authentication_config.h
+    include/copendaq/security/common.h
+    include/copendaq/security/authentication_method.h
+    include/copendaq/security/credential_field.h
+    include/copendaq/security/credential_provider.h
+    include/copendaq/security/credential_request_builder.h
+    include/copendaq/security/credential_request.h
+    include/copendaq/security/login_parameters.h
+    include/copendaq/security/login_parameters_builder.h
 
     include/copendaq/server/common.h
     include/copendaq/server/server_type.h
@@ -342,6 +360,8 @@ set(SRC_OpenDAQ_Cpp
     src/copendaq/component/component_status_container.cpp
     src/copendaq/component/component_type_builder.cpp
     src/copendaq/component/component_type.cpp
+    src/copendaq/component/transport_option.cpp
+    src/copendaq/component/transport_option_builder.cpp
     src/copendaq/component/component.cpp
     src/copendaq/component/folder_config.cpp
     src/copendaq/component/folder.cpp
@@ -354,6 +374,10 @@ set(SRC_OpenDAQ_Cpp
     src/copendaq/context/context.cpp
 
     src/copendaq/device/address_info_builder.cpp
+    src/copendaq/device/add_device_config.cpp
+    src/copendaq/device/add_streaming_config.cpp
+    src/copendaq/device/add_streaming_options.cpp
+    src/copendaq/device/add_transport_config.cpp
     src/copendaq/device/address_info.cpp
     src/copendaq/device/connected_client_info.cpp
     src/copendaq/device/connection_status_container_private.cpp
@@ -385,6 +409,8 @@ set(SRC_OpenDAQ_Cpp
     src/copendaq/modulemanager/module_info.cpp
     src/copendaq/modulemanager/module_manager.cpp
     src/copendaq/modulemanager/module.cpp
+    src/copendaq/modulemanager/connection_params.cpp
+    src/copendaq/modulemanager/connection_params_builder.cpp
 
     src/copendaq/opendaq/config_provider.cpp
     src/copendaq/opendaq/instance_builder.cpp
@@ -417,6 +443,15 @@ set(SRC_OpenDAQ_Cpp
     src/copendaq/scheduler/task_graph.cpp
     src/copendaq/scheduler/task.cpp
     src/copendaq/scheduler/work.cpp
+
+    src/copendaq/security/authentication_config.cpp
+    src/copendaq/security/authentication_method.cpp
+    src/copendaq/security/credential_field.cpp
+    src/copendaq/security/credential_provider.cpp
+    src/copendaq/security/credential_request_builder.cpp
+    src/copendaq/security/credential_request.cpp
+    src/copendaq/security/login_parameters.cpp
+    src/copendaq/security/login_parameters_builder.cpp
 
     src/copendaq/server/server_type.cpp
     src/copendaq/server/server.cpp

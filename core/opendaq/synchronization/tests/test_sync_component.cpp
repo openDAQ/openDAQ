@@ -526,7 +526,7 @@ TEST_F(SynchronizationTest, SetSourceRestoresBothInterfacesWhenPromotionFails)
 
     ASSERT_EQ(failingSource.getMode(), SyncMode::Output);
     ASSERT_FALSE(failingSource.getAvailableModes().hasKey(static_cast<Int>(SyncMode::Auto)));
-    const ListPtr<IString> modeSelection = failingSource.asPtr<IPropertyObject>(true).getPropertyValue("ModeSelection");
+    const ListPtr<IString> modeSelection = failingSource.getPropertyValue("ModeSelection");
     ASSERT_EQ(modeSelection, List<IString>("Off", "Output"));
 }
 
@@ -549,7 +549,7 @@ TEST_F(SynchronizationTest, SetSourceRestoresOldSourceWhenDemotionFails)
     ASSERT_THROW(sync.setSource("InternalClock"), InvalidOperationException) << "The rollback replaced the original error";
 
     ASSERT_EQ(sync.getSource().getId(), "Refusing");
-    ASSERT_EQ(static_cast<StringPtr>(sync.asPtr<IPropertyObject>(true).getPropertyValue("Source")), "Refusing");
+    ASSERT_EQ(static_cast<StringPtr>(sync.getPropertyValue("Source")), "Refusing");
     ASSERT_EQ(refusing.getMode(), SyncMode::Input);
     ASSERT_TRUE(refusing.getAvailableModes().hasKey(static_cast<Int>(SyncMode::Input)));
     ASSERT_FALSE(refusing.getAvailableModes().hasKey(static_cast<Int>(SyncMode::Off)));
@@ -681,7 +681,7 @@ TEST_F(SynchronizationTest, SyncInterfaceProperties)
     const auto ctx = NullContext();
 
     const auto syncInterface = TestSyncInterface::Create(ctx.getTypeManager(), "MyInterface");
-    const auto propObj = syncInterface.asPtr<IPropertyObject>(true);
+    const PropertyObjectPtr propObj = syncInterface;
 
     // Check Name property
     ASSERT_EQ(propObj.getPropertyValue("Id"), "MyInterface");
@@ -762,7 +762,7 @@ TEST_F(PtpSyncInterfaceTest, DefaultMode)
 
     const auto iface = TestPtpSyncInterface::Create(ctx.getTypeManager());
     ASSERT_EQ(iface.getMode(), SyncMode::Off);
-    const auto propObj = iface.asPtr<IPropertyObject>(true);
+    const PropertyObjectPtr propObj = iface;
     ASSERT_EQ(propObj.getPropertyValue("Mode"), "Off");
 }
 

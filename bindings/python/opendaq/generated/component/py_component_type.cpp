@@ -81,4 +81,21 @@ void defineIComponentType(pybind11::module_ m, PyDaqIntf<daq::IComponentType, da
         },
         py::return_value_policy::take_ownership,
         "Retrieves the module information.");
+    cls.def("create_authentication_config",
+        [](daq::IComponentType *object)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::ComponentTypePtr::Borrow(object);
+            return objectPtr.createAuthenticationConfig().detach();
+        },
+        "Creates an authentication config that lists the authentication methods this component type supports.");
+    cls.def_property_readonly("available_transport_options",
+        [](daq::IComponentType *object)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::ComponentTypePtr::Borrow(object);
+            return objectPtr.getAvailableTransportOptions().detach();
+        },
+        py::return_value_policy::take_ownership,
+        "Gets the transport options a component of this type can be connected over, each with its default port.");
 }

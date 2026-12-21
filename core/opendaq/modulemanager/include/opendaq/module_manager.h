@@ -21,6 +21,8 @@
 
 BEGIN_NAMESPACE_OPENDAQ
 
+struct ICredentialProvider;
+
 /*!
  * @ingroup opendaq_modules
  * @addtogroup opendaq_module_manager Module manager
@@ -92,5 +94,11 @@ OPENDAQ_DECLARE_CLASS_FACTORY(
 
 OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(LIBRARY_FACTORY,
     ModuleManagerMultiplePaths, IModuleManager, IList*, paths)
+
+OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(LIBRARY_FACTORY,
+    ModuleManagerWithCredentialProvider, IModuleManager, IString*, path, ICredentialProvider*, credentialProvider)
+
+OPENDAQ_DECLARE_CLASS_FACTORY_WITH_INTERFACE(LIBRARY_FACTORY,
+    ModuleManagerMultiplePathsWithCredentialProvider, IModuleManager, IList*, paths, ICredentialProvider*, credentialProvider)
 
 END_NAMESPACE_OPENDAQ

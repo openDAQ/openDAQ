@@ -70,9 +70,7 @@ TEST_F(EmptyModuleTest, CreateDeviceConnectionStringEmpty)
 {
     auto module = createModule();
 
-    DevicePtr device;
-    ASSERT_NO_THROW(device = module.createDevice("", nullptr));
-    ASSERT_EQ(device, nullptr);
+    ASSERT_THROW(module.createDevice("", nullptr), InvalidParameterException);
 }
 
 TEST_F(EmptyModuleTest, GetAvailableComponentTypes)

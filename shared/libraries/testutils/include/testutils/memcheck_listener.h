@@ -62,6 +62,10 @@ protected:
         _CrtSetReportFile(_CRT_WARN, _CRTDBG_FILE_STDERR);
         _CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_FILE);
         _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);
+        // gtest allocates a trace stack per thread at the first SCOPED_TRACE, which is not a leak of the test
+        {
+            SCOPED_TRACE("");
+        }
         _CrtMemCheckpoint(&state1);
 #elif defined(__MINGW32__)
        //curBytesAllocated = getBytesAllocated();

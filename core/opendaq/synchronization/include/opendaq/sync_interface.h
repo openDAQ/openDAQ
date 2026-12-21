@@ -26,7 +26,8 @@ BEGIN_NAMESPACE_OPENDAQ
 
 /*#
  * [interfaceSmartPtr(IInteger, IntegerPtr, "<coretypes/integer.h>")]
- * [interfaceLibrary(IPropertyObject, CoreObjects)]
+ * [interfaceLibrary(IPropertyObject, "coreobjects")]
+ * [interfaceSmartPtr(IPropertyObject, GenericPropertyObjectPtr, "<coreobjects/property_object_ptr.h>", true)]
  */
 
 /*!
@@ -66,7 +67,7 @@ enum class SyncRoleStatus : EnumType
  *
  * A property object. Use the methods below; the property tree is for special cases only.
  */
-DECLARE_OPENDAQ_INTERFACE(ISyncInterface, IBaseObject)
+DECLARE_OPENDAQ_INTERFACE(ISyncInterface, IPropertyObject)
 {
     /*!
      * @brief Gets the ID of the synchronization interface.

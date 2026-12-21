@@ -1,11 +1,13 @@
 #include <native_streaming_client_module/native_streaming_device_impl.h>
 #include <native_streaming_client_module/native_device_impl.h>
+#include <native_streaming_protocol/native_streaming_constants.h>
 #include <native_streaming_client_module/native_streaming_signal_impl.h>
 #include <native_streaming_client_module/native_streaming_impl.h>
 #include <native_streaming_client_module/native_device_utils.h>
 
 #include <opendaq/device_info_factory.h>
 #include <opendaq/address_info_factory.h>
+#include <opendaq/container_utils.h>
 #include <opendaq/component_deserialize_context_factory.h>
 #include <opendaq/deserialize_component_ptr.h>
 #include <opendaq/component_status_container_private_ptr.h>
@@ -56,7 +58,7 @@ ErrCode NativeStreamingDeviceImpl::setComponentConfig(IPropertyObject* config)
     ListPtr<IString> alternativeAddresses;
     const ErrCode errCode = collectAlternativeAddresses(componentConfig, 
                                                         deviceInfo,
-                                                        NativeStreamingDeviceTypeId, 
+                                                        CONST_NATIVE_STREAMING_ID, 
                                                         alternativeAddresses);
     
     OPENDAQ_RETURN_IF_FAILED(errCode);
@@ -147,23 +149,36 @@ void NativeStreamingDeviceImpl::activateStreaming()
     }
 }
 
-void NativeStreamingDeviceImpl::SetConnectionInfo(const DeviceInfoPtr& info, const StringPtr& connectedOver, Int port)
+void NativeStreamingDeviceImpl::SetConnectionInfo(const DeviceInfoPtr& info,
+                                                  const StringPtr& connectedOver,
+                                                  const TransportOptionPtr& transportOption)
 {
+    // The port the connection uses, which the device config may have changed
+    const StringPtr connectedString =
+        transportOption.assigned() ? ConnectionStringUtils::ReplacePort(connectedOver, transportOption.getPort()) : connectedOver;
     const auto host = ConnectionStringUtils::GetHost(connectedOver);
     const auto addressInfo = AddressInfoBuilder().setAddress(host)
                                  .setReachabilityStatus(AddressReachabilityStatus::Reachable)
                                  .setType(ConnectionStringUtils::GetHostType(connectedOver))
-                                 .setConnectionString(connectedOver)
+                                 .setConnectionString(connectedString)
                                  .build();
 
-    ServerCapabilityConfigPtr connectionInfo = ServerCapability(NativeStreamingDeviceTypeId, "OpenDAQNativeStreaming", ProtocolType::Streaming);
+    ServerCapabilityConfigPtr connectionInfo = ServerCapability(CONST_NATIVE_STREAMING_ID, CONST_NATIVE_STREAMING_ID, ProtocolType::Streaming);
     connectionInfo.setConnectionType("TCP/IP")
         .addAddress(host)
-        .setPort(port)
-        .setPrefix("daq.ns")
-        .setConnectionString(connectedOver)
-        .addAddressInfo(addressInfo)
-        .freeze();
+        .setPrefix(CONST_NATIVE_STREAMING_PREFIX)
+        .setConnectionString(connectedString)
+        .addAddressInfo(addressInfo);
+
+    // The connection info lists only the option the connection uses, at the port it is connected to
+    if (transportOption.assigned())
+    {
+        auto options = Dict<IString, ITransportOption>();
+        options.set(transportOption.getId(), transportOption);
+        connectionInfo.setAvailableTransportOptions(options);
+    }
+
+    connectionInfo.freeze();
 
     info.asPtr<IPropertyObjectProtected>(true).setProtectedPropertyValue("configurationConnectionInfo", connectionInfo);
 }
@@ -349,7 +364,11 @@ void NativeStreamingDeviceImpl::connectionStatusChangedHandler(const Enumeration
         const ErrCode infoErrCode = this->getInfo(&info);
         checkErrorInfoExcept(infoErrCode, OPENDAQ_ERR_COMPONENT_REMOVED);
         if (OPENDAQ_SUCCEEDED(infoErrCode))
-            SetConnectionInfo(info, connectedOver, info.getConfigurationConnectionInfo().getPort());
+        {
+            // The transport option stays the same; none is set until the device's creator reports the first connection
+            const auto options = info.getConfigurationConnectionInfo().getAvailableTransportOptions();
+            SetConnectionInfo(info, connectedOver, firstValue(options));
+        }
     }
 
     // Published without the device lock, which only the signal changes above need, against a removal at the same time

@@ -35,6 +35,7 @@
 #include <future>
 #include <memory>
 #include <mutex>
+#include <optional>
 
 BEGIN_NAMESPACE_OPENDAQ_NATIVE_STREAMING_PROTOCOL
 
@@ -48,12 +49,24 @@ class NativeStreamingClientImpl : public std::enable_shared_from_this<NativeStre
 public:
     explicit NativeStreamingClientImpl(const ContextPtr& context,
                                        const PropertyObjectPtr& transportLayerProperties,
-                                       const PropertyObjectPtr& authenticationObject,
+                                       const DictPtr<IString, IString>& credentials,
                                        const std::shared_ptr<boost::asio::io_context>& ioContextPtr);
+
+#if NATIVE_STREAMING_ENABLE_TLS
+
+    explicit NativeStreamingClientImpl(const ContextPtr& context,
+                                       const PropertyObjectPtr& transportLayerProperties,
+                                       const DictPtr<IString, IString>& credentials,
+                                       const daq::native_streaming::ClientTlsConfig& tlsConfig,
+                                       const std::shared_ptr<boost::asio::io_context>& ioContextPtr);
+
+#endif
 
     ~NativeStreamingClientImpl();
 
-    bool connect(std::string host,
+    /// blocks until connected or timed out; throws AuthenticationFailedException when the credentials are rejected,
+    /// SecureConnectionFailedException when the TLS handshake fails or the port serves the other transport, else NotFoundException
+    void connect(std::string host,
                  std::string port,
                  std::string path = "/");
 
@@ -97,7 +110,7 @@ public:
 protected:
     void manageTransportLayerProps();
     void initClientSessionHandler(SessionPtr session);
-    daq::native_streaming::Authentication initClientAuthenticationObject(const PropertyObjectPtr& authenticationObject);
+    daq::native_streaming::Authentication initClientAuthentication(const DictPtr<IString, IString>& credentials);
     void initClient(std::string host,
                     std::string port,
                     std::string path);
@@ -119,7 +132,9 @@ protected:
     {
         Connected = 0,
         ServerUnreachable,
-        ServerUnsupported
+        ServerUnsupported,
+        AuthenticationFailed,
+        SecurityRejected
     };
 
     void onConnectionFailed(const std::string& errorMessage, const ConnectionResult result);
@@ -131,7 +146,10 @@ protected:
 
     ContextPtr context;
     PropertyObjectPtr transportLayerProperties;
-    PropertyObjectPtr authenticationObject;
+    DictPtr<IString, IString> credentials;
+#if NATIVE_STREAMING_ENABLE_TLS
+    std::optional<daq::native_streaming::ClientTlsConfig> tlsConfig;
+#endif
     std::shared_ptr<boost::asio::io_context> ioContextPtr;
     LoggerComponentPtr loggerComponent;
 
@@ -174,6 +192,8 @@ protected:
 
     std::promise<ConnectionResult> connectedPromise;
     std::future<ConnectionResult> connectedFuture;
+    // written before connectedPromise is set, so it is safe to read once connectedFuture is ready
+    std::string connectionFailureMessage;
 
     std::unordered_map<SignalNumericIdType, StringPtr> signalIds;
     std::mutex registeredSignalsSync;
@@ -217,14 +237,23 @@ class NativeStreamingClientHandler
 public:
     explicit NativeStreamingClientHandler(const ContextPtr& context,
                                           const PropertyObjectPtr& transportLayerProperties,
-                                          const PropertyObjectPtr& authenticationObject);
+                                          const DictPtr<IString, IString>& credentials);
+
+#if NATIVE_STREAMING_ENABLE_TLS
+
+    explicit NativeStreamingClientHandler(const ContextPtr& context,
+                                          const PropertyObjectPtr& transportLayerProperties,
+                                          const DictPtr<IString, IString>& credentials,
+                                          const daq::native_streaming::ClientTlsConfig& tlsConfig);
+
+#endif
 
     ~NativeStreamingClientHandler();
 
     std::shared_ptr<boost::asio::io_context> getIoContext();
 
     // simply forwards calls to client handler
-    bool connect(std::string host, std::string port, std::string path = "/");
+    void connect(std::string host, std::string port, std::string path = "/");
 
     void subscribeSignal(const StringPtr& signalStringId);
     void unsubscribeSignal(const StringPtr& signalStringId);

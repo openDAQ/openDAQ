@@ -72,3 +72,19 @@ daqErrCode daqModuleManager_createModuleManagerMultiplePaths(daqModuleManager** 
     *obj = reinterpret_cast<daqModuleManager*>(ptr);
     return err;
 }
+
+daqErrCode daqModuleManager_createModuleManagerWithCredentialProvider(daqModuleManager** obj, daqString* path, daqCredentialProvider* credentialProvider)
+{
+    daq::IModuleManager* ptr = nullptr;
+    daqErrCode err = daq::createModuleManagerWithCredentialProvider(&ptr, reinterpret_cast<daq::IString*>(path), reinterpret_cast<daq::ICredentialProvider*>(credentialProvider));
+    *obj = reinterpret_cast<daqModuleManager*>(ptr);
+    return err;
+}
+
+daqErrCode daqModuleManager_createModuleManagerMultiplePathsWithCredentialProvider(daqModuleManager** obj, daqList* paths, daqCredentialProvider* credentialProvider)
+{
+    daq::IModuleManager* ptr = nullptr;
+    daqErrCode err = daq::createModuleManagerMultiplePathsWithCredentialProvider(&ptr, reinterpret_cast<daq::IList*>(paths), reinterpret_cast<daq::ICredentialProvider*>(credentialProvider));
+    *obj = reinterpret_cast<daqModuleManager*>(ptr);
+    return err;
+}

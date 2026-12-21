@@ -53,4 +53,13 @@ void defineIStreamingType(pybind11::module_ m, PyDaqIntf<daq::IStreamingType, da
             return objectPtr.getConnectionStringPrefix().toStdString();
         },
         "");
+    cls.def_property_readonly("linked_device_type",
+        [](daq::IStreamingType *object)
+        {
+            py::gil_scoped_release release;
+            const auto objectPtr = daq::StreamingTypePtr::Borrow(object);
+            return objectPtr.getLinkedDeviceType().detach();
+        },
+        py::return_value_policy::take_ownership,
+        "Gets the device type whose default config and authentication methods this streaming type uses.");
 }

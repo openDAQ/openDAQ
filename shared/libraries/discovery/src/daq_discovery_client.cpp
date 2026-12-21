@@ -2,6 +2,9 @@
 #include <coreobjects/property_factory.h>
 #include <coreobjects/property_object_protected_ptr.h>
 #include <coreobjects/property_object_factory.h>
+#include <map>
+#include <set>
+#include <tuple>
 
 BEGIN_NAMESPACE_DISCOVERY
 
@@ -36,6 +39,43 @@ std::vector<MdnsDiscoveredDevice> DiscoveryClient::discoverMdnsDevices() const
     }
 
     return discovered;
+}
+
+std::vector<MdnsDiscoveredServiceGroup> DiscoveryClient::discoverMdnsServiceGroups() const
+{
+    return groupMdnsServices(discoverMdnsDevices());
+}
+
+std::vector<MdnsDiscoveredServiceGroup> DiscoveryClient::groupMdnsServices(std::vector<MdnsDiscoveredDevice> services)
+{
+    std::vector<MdnsDiscoveredServiceGroup> groups;
+    std::map<std::tuple<std::string, std::string, std::string, std::set<std::string>>, size_t> groupIndexByKey;
+
+    for (auto& service : services)
+    {
+        const auto manufacturer = service.getPropertyOrDefault("manufacturer");
+        const auto serialNumber = service.getPropertyOrDefault("serialNumber");
+        // Without an identity, services with different addresses may belong to different devices
+        std::set<std::string> addresses;
+        if (manufacturer.empty() || serialNumber.empty())
+        {
+            addresses.insert(service.ipv4Addresses.begin(), service.ipv4Addresses.end());
+            addresses.insert(service.ipv6Addresses.begin(), service.ipv6Addresses.end());
+        }
+
+        const auto [it, inserted] = groupIndexByKey.emplace(
+            std::make_tuple(service.canonicalName, manufacturer, serialNumber, std::move(addresses)), groups.size());
+        if (inserted)
+        {
+            auto& group = groups.emplace_back();
+            group.canonicalName = service.canonicalName;
+            group.manufacturer = manufacturer;
+            group.serialNumber = serialNumber;
+        }
+        groups[it->second].services.push_back(std::move(service));
+    }
+
+    return groups;
 }
 
 template <typename T>

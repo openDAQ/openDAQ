@@ -27,6 +27,12 @@
 #include <opendaq/logger_sink_factory.h>
 #include <opendaq/logger_sink_last_message_private_ptr.h>
 #include <coreobjects/property_object_class_factory.h>
+#include <opendaq/add_component_config_factory.h>
+#include <opendaq/device_info_factory.h>
+#include <opendaq/device_info_internal_ptr.h>
+#include <opendaq/transport_option_factory.h>
+#include <opendaq/component_type_builder_factory.h>
+#include <opendaq/component_private_ptr.h>
 
 using namespace daq;
 using namespace daq::config_protocol;
@@ -482,6 +488,70 @@ TEST_F(ConfigCoreEventTest, ComponentAdded)
     ASSERT_TRUE(clientFolder.getItem("newFb3").assigned());
 
     ASSERT_EQ(addCount, 3);
+}
+
+TEST_F(ConfigCoreEventTest, AddDeviceConfigReachesOldClientInLegacyForm)
+{
+    const auto deviceType = DeviceTypeBuilder().setId("dev").setName("dev").setConnectionStringPrefix("dev").build();
+    const auto setAddDeviceConfig = [&deviceType](const ComponentPtr& component)
+    {
+        component.asPtr<IComponentPrivate>().setComponentConfig(AddDeviceConfig(deviceType, nullptr, False));
+    };
+    const auto isLegacy = [](const PropertyObjectPtr& config)
+    {
+        return config.assigned() && config.hasProperty("General");
+    };
+
+    const auto serverFb = serverDevice.getDevices()[0].getFunctionBlocks()[0];
+    setAddDeviceConfig(serverFb);
+    connectClient(26);
+
+    const auto clientFb = clientDevice.getDevices()[0].getFunctionBlocks()[0];
+    ASSERT_TRUE(isLegacy(clientFb.asPtr<IComponentPrivate>().getComponentConfig()));
+    ASSERT_TRUE(isLegacy(client->getClientComm()->getComponentConfig(serverFb.getGlobalId())));
+
+    const FolderConfigPtr serverFolder = serverDevice.getItem("FB");
+    const auto newFb = createWithImplementation<IFunctionBlock, test_utils::MockFb1Impl>(serverDevice.getContext(), serverFolder, "newFb");
+    setAddDeviceConfig(newFb);
+    serverFolder.addItem(newFb);
+
+    const FolderConfigPtr clientFolder = clientDevice.getItem("FB");
+    ASSERT_TRUE(isLegacy(clientFolder.getItem("newFb").asPtr<IComponentPrivate>().getComponentConfig()));
+}
+
+TEST_F(ConfigCoreEventTest, AddDeviceConfigReachesServerInFormOfProtocolVersion)
+{
+    const auto deviceType =
+        DeviceTypeBuilder().setId("dev").setName("dev").setConnectionStringPrefix("dev").setDeviceKind(DeviceKind::Mirrored).build();
+    auto streamingTypes = Dict<IString, IStreamingType>();
+    streamingTypes.set("other", StreamingTypeBuilder().setId("other").setName("other").setConnectionStringPrefix("other").build());
+    streamingTypes.set("linked",
+                       StreamingTypeBuilder()
+                           .setId("linked")
+                           .setName("linked")
+                           .setConnectionStringPrefix("linked")
+                           .setLinkedDeviceType(deviceType)
+                           .build());
+    const auto addConfig = AddDeviceConfig(deviceType, streamingTypes, False);
+    addConfig.addProperty(ObjectProperty("__AuthenticationConfig", PropertyObject()));
+
+    const auto mock = dynamic_cast<test_utils::MockDevice2Impl*>(serverDevice.getObject());
+
+    connectClient(27);
+    const auto device = clientDevice.addDevice("mock://test", addConfig);
+    const auto uploadedConfig = mock->lastAddDeviceConfig.asPtrOrNull<IAddDeviceConfig>();
+    ASSERT_TRUE(uploadedConfig.assigned());
+    ASSERT_TRUE(uploadedConfig.hasProperty("__AuthenticationConfig"));
+    ASSERT_EQ(uploadedConfig.getStreamingOptions().getStreamingType(), "Inherit");
+    ASSERT_EQ(uploadedConfig.getStreamingOptions().getAvailableStreamingConfigs().getKeyList(), List<IString>("other", "linked"));
+
+    clientDevice.removeDevice(device);
+    connectClient(26);
+    clientDevice.addDevice("mock://test", addConfig);
+    ASSERT_FALSE(mock->lastAddDeviceConfig.supportsInterface<IAddDeviceConfig>());
+    const PropertyObjectPtr general = mock->lastAddDeviceConfig.getPropertyValue("General");
+    ASSERT_EQ(general.getPropertyValue("PrioritizedStreamingProtocols"),
+              List<IString>("linked", "other", "OpenDAQNativeStreaming", "OpenDAQLTStreaming"));
 }
 
 TEST_F(ConfigCoreEventTest, ServerComponentAdded)
@@ -2032,6 +2102,31 @@ TEST_F(ConfigCoreEventTest, ReconnectComponentUpdateEndDeviceInfo)
 
     ASSERT_EQ(clientDevice.getInfo().getSerialNumber(), "test");
     ASSERT_EQ(clientDevice.getInfo().getManufacturer(), "test");
+}
+
+// The client gets the transport options as transport option objects, not as generic property objects
+TEST_F(ConfigCoreEventTest, ReconnectDeviceInfoWithTransportOptions)
+{
+    auto capability = ServerCapability("protocol_id", "Protocol name", ProtocolType::Configuration);
+    capability.setAvailableTransportOptions(Dict<IString, ITransportOption>(
+        {{"ws", TransportOptionBuilder("ws").setPort(7420).build()},
+         {"wss", TransportOptionBuilder("wss").setPort(7422).setSecurityMode(SecurityMode::Encrypted).build()}}));
+
+    const auto info = DeviceInfo(serverDevice.getInfo().getConnectionString(), "");
+    info.asPtr<IDeviceInfoInternal>().addServerCapability(capability);
+    auto mock = dynamic_cast<test_utils::MockDevice2Impl*>(serverDevice.getObject());
+    mock->setDeviceInfoHelper(info);
+
+    connectClient();
+
+    const auto capabilities = clientDevice.getInfo().getServerCapabilities();
+    ASSERT_EQ(capabilities.getCount(), 1u);
+
+    const auto options = capabilities[0].getAvailableTransportOptions();
+    ASSERT_EQ(options.getKeyList(), List<IString>("ws", "wss"));
+    ASSERT_EQ(options.get("ws").getPort(), 7420);
+    ASSERT_EQ(options.get("wss").getPort(), 7422);
+    ASSERT_EQ(options.get("wss").getSecurityMode(), SecurityMode::Encrypted);
 }
 
 TEST_F(ConfigCoreEventTest, ReconnectComponentUpdateEndSubDeviceAddedProperty)

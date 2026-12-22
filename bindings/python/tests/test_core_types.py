@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 
 import unittest
+import weakref
 import opendaq_test
 import opendaq as daq
 
@@ -405,6 +406,24 @@ class TestLeaks(opendaq_test.TestCase):
 
         a = l[0]
         a = l[0]
+
+    def test_ignored_return_value_released(self):
+        class Value:
+            pass
+
+        returned = []
+
+        def callback(*args):
+            value = Value()
+            returned.append(weakref.ref(value))
+            return value
+
+        daq.Procedure(callback)(1, 2)
+        daq.event_queue.enqueue_event(
+            daq.QueuedEventHandler(callback), daq.Integer(0), daq.EventArgs(0, daq.String('')))
+        daq.event_queue.process_events()
+
+        self.assertEqual([value() for value in returned], [None, None])
 
 class TestProcedure(opendaq_test.TestCase):
 

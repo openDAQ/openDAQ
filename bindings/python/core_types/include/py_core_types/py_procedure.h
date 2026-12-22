@@ -70,9 +70,7 @@ daq::ErrCode PyProcedureImpl<F>::dispatch(daq::IBaseObject* params)
                 args[i] = F::ToPyObject(list[i]);
             }
 
-            auto result = PyObject_CallObject(pyObject.ptr(), args.ptr());
-            if (!result)
-                throw pybind11::error_already_set();
+            pyObject(*args);
         }
         else
         {

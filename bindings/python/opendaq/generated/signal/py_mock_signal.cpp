@@ -64,19 +64,39 @@ daq::SignalConfigPtr MockSignal::getDomainSignal() const
     return domainSignal;
 }
 
-void MockSignal::addData(const py::array_t<double>& data)
+void MockSignal::sendData(size_t size, daq::DataDescriptorPtr newDescriptor, const std::function<void(void*)>& fillSamples)
 {
-    const auto size = data.size();
-    auto domainPacket = daq::DataPacket(domainSignal.getDescriptor(), size, offset);
-    auto valuePacket = daq::DataPacketWithDomain(domainPacket, signal.getDescriptor(), size);
+    daq::DataPacketPtr domainPacket;
+    daq::DataPacketPtr valuePacket;
+    {
+        py::gil_scoped_release release;
+        if (newDescriptor.assigned())
+            signal.setDescriptor(newDescriptor);
+        else
+            newDescriptor = signal.getDescriptor();
 
-    auto dataPtr = static_cast<daq::SampleTypeToType<daq::SampleType::Float64>::Type*>(valuePacket.getRawData());
-    for (auto i = 0; i < size; ++i)
-        dataPtr[i] = data.at(i);
+        domainPacket = daq::DataPacket(domainSignal.getDescriptor(), size, offset);
+        valuePacket = daq::DataPacketWithDomain(domainPacket, newDescriptor, size);
+    }
 
+    fillSamples(valuePacket.getRawData());
+
+    py::gil_scoped_release release;
     signal.sendPacket(valuePacket);
     domainSignal.sendPacket(domainPacket);
     offset += size;
+}
+
+void MockSignal::addData(const py::array_t<double>& data)
+{
+    const auto copySamples = [&data](void* samples)
+    {
+        auto dataPtr = static_cast<daq::SampleTypeToType<daq::SampleType::Float64>::Type*>(samples);
+        for (auto i = 0; i < data.size(); ++i)
+            dataPtr[i] = data.at(i);
+    };
+
+    sendData(data.size(), nullptr, copySamples);
 }
 
 void MockSignal::addObjects(const py::object& objects, bool updateDescriptor)
@@ -105,9 +125,6 @@ void MockSignal::addObjects(const py::object& objects, bool updateDescriptor)
     {
         DAQ_THROW_EXCEPTION(daq::InvalidParameterException, "Unsupported type: Should be a list or a dictionary");
     }
-
-    if (updateDescriptor)
-        signal.setDescriptor(descriptor);
 
     std::function<void*(const py::object&, void*)> fillBuffer = [&fillBuffer](const py::object& obj, void* data) -> void*
     {
@@ -145,22 +162,7 @@ void MockSignal::addObjects(const py::object& objects, bool updateDescriptor)
         return data;
     };
 
-    auto domainPacket = daq::DataPacket(domainSignal.getDescriptor(), size, offset);
-    auto valuePacket = daq::DataPacketWithDomain(domainPacket, signal.getDescriptor(), size);
-    if (py::isinstance<py::dict>(objects))
-    {
-        const auto& dict = py::cast<py::dict>(objects);
-        fillBuffer(py::cast<py::object>(dict), valuePacket.getRawData());
-    }
-    else if (py::isinstance<py::list>(objects))
-    {
-        const auto& list = py::cast<py::list>(objects);
-        fillBuffer(py::cast<py::object>(list), valuePacket.getRawData());
-    }
-
-    signal.sendPacket(valuePacket);
-    domainSignal.sendPacket(domainPacket);
-    offset += size;
+    sendData(size, updateDescriptor ? descriptor : daq::DataDescriptorPtr(), [&](void* samples) { fillBuffer(objects, samples); });
 }
 
 daq::DataDescriptorPtr MockSignal::createDataDescriptor(const py::object& object, const std::string& name)

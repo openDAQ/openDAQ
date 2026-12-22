@@ -279,6 +279,6 @@ void wrapDaqComponentOpenDaq(pybind11::module_ m)
 
     defineComponentSearchFilterFactories(m);
 
-    m.def("Instance", []() { return InterfaceWrapper(daq::Instance(".").detach()); });
+    m.def("Instance", []() { return InterfaceWrapper(daq::Instance(".").detach()); }, py::call_guard<py::gil_scoped_release>());
     m.def("NullContext", []() { return InterfaceWrapper(daq::NullContext().detach()); });
 }

@@ -30,6 +30,7 @@
 #include "py_opendaq/py_opendaq.h"
 #include "py_core_types/py_converter.h"
 #include "py_core_objects/py_variant_extractor.h"
+#include <pybind11/warnings.h>
 
 PyDaqIntf<daq::IDevice, daq::IFolder> declareIDevice(pybind11::module_ m)
 {
@@ -292,13 +293,13 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
     cls.def_property_readonly("sync_component",
         [](daq::IDevice *object)
         {
+            py::warnings::warn("sync_component is deprecated: Use synchronization instead.", PyExc_DeprecationWarning, 1);
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            // getSyncComponent() is deprecated on the C++ side, but the Python property still needs to forward to it
             return InterfaceWrapper(OPENDAQ_SUPPRESS_DEPRECATED(objectPtr.getSyncComponent()).detach());
         },
         py::return_value_policy::take_ownership,
-        "Gets the sync component of the device.");
+        "Deprecated: Use synchronization instead. Gets the sync component of the device.");
     cls.def("add_server",
         [](daq::IDevice *object, std::variant<daq::IString*, py::str, daq::IEvalValue*>& typeId, daq::IPropertyObject* config)
         {

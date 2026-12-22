@@ -6722,7 +6722,7 @@ static const char* GatewaySaveV3404 = R"json({
                             }
                         },
                         "UserLock": {
-                            "__type": "UserLock",
+                            "__type": "UserLock",)json" R"json(
                             "locked": false
                         },
                         "connectionStatuses": {

@@ -18,7 +18,7 @@ outputs:
     description: 'Short commit SHA (7 chars)'
     value: ${{ steps.detect-version.outputs.sha-short }}
   version:
-    description: 'Package version (without dev suffix)'
+    description: 'Package version (without the dev or rc suffix)'
     value: ${{ steps.detect-version.outputs.version }}
   version-full:
     description: 'Full version (version-sha for dev, version for release)'
@@ -65,8 +65,9 @@ runs:
         if ! OPENDAQ_VERSION=$(cat "$VERSION_FILE") || [ -z "$OPENDAQ_VERSION" ]; then
           echo "::error::Failed to read: $VERSION_FILE"; exit 1
         fi
-        # Version (strip 'dev' suffix if present)
+        # Version (strip the 'dev' or 'rc' suffix)
         VERSION="${OPENDAQ_VERSION%dev}"
+        VERSION="${VERSION%rc}"
         echo "version=$VERSION" >> $GITHUB_OUTPUT
 
         # Short SHA, full version, wheels version
@@ -79,8 +80,8 @@ runs:
             ;;
           *)
             SHORT_SHA=""
-            VERSION_FULL="$VERSION"
-            VERSION_WHEELS="$VERSION"
+            VERSION_FULL="$OPENDAQ_VERSION"
+            VERSION_WHEELS="$OPENDAQ_VERSION"
             ;;
         esac
         echo "sha-short=$SHORT_SHA" >> $GITHUB_OUTPUT

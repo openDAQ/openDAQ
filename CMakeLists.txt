@@ -143,7 +143,7 @@ endif()
 # logging start
 include(openDAQLogging)
 
-set(OPENDAQ_DOTNET_TARGET_FRAMEWORKS "net8.0" CACHE STRING
+set(OPENDAQ_DOTNET_TARGET_FRAMEWORKS "net10.0" CACHE STRING
     "Semicolon-separated .NET target frameworks (e.g. net8.0;net9.0;net10.0)")
 
 set(OPENDAQ_LOG_LEVEL_DEBUG "Debug" CACHE STRING "Compile time logging level for debug builds")

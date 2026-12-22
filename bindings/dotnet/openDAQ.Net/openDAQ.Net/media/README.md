@@ -10,8 +10,8 @@ the SDK itself.
 
 
 ## Development environment
-- Visual Studio 2022 (V17.12.x when this package has been created)
-- TargetFramework: net8.0
+- Visual Studio 2026
+- TargetFramework: net10.0
 - Platform: x64
 
 ## Prerequisites

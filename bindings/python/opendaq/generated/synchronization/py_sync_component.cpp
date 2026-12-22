@@ -30,6 +30,7 @@
 #include "py_opendaq/py_opendaq.h"
 #include "py_core_types/py_converter.h"
 #include "py_core_objects/py_variant_extractor.h"
+#include <pybind11/warnings.h>
 
 PyDaqIntf<daq::ISyncComponent, daq::IComponent> declareISyncComponent(pybind11::module_ m)
 {
@@ -44,40 +45,40 @@ void defineISyncComponent(pybind11::module_ m, PyDaqIntf<daq::ISyncComponent, da
         return daq::SyncComponent_Create(context, parent, getVariantValue<daq::IString*>(localId));
     }, py::arg("context"), py::arg("parent"), py::arg("local_id"));
 
-    // ISyncComponent is deprecated on the C++ side, but the Python properties still need to forward to it
-    OPENDAQ_SUPPRESS_DEPRECATED_BEGIN
 
     cls.def_property_readonly("sync_locked",
         [](daq::ISyncComponent *object)
         {
+            py::warnings::warn("sync_locked is deprecated: ISyncComponent is deprecated and will be removed in a future release. Use ISynchronization through IDevice::getSynchronization instead.", PyExc_DeprecationWarning, 1);
             py::gil_scoped_release release;
             const auto objectPtr = daq::SyncComponentPtr::Borrow(object);
-            return objectPtr.getSyncLocked();
+            return OPENDAQ_SUPPRESS_DEPRECATED(objectPtr.getSyncLocked());
         },
-        "Retrieves the synchronization lock status.");
+        "Deprecated: ISyncComponent is deprecated and will be removed in a future release. Use ISynchronization through IDevice::getSynchronization instead. Retrieves the synchronization lock status.");
     cls.def_property("selected_source",
         [](daq::ISyncComponent *object)
         {
+            py::warnings::warn("selected_source is deprecated: ISyncComponent is deprecated and will be removed in a future release. Use ISynchronization through IDevice::getSynchronization instead.", PyExc_DeprecationWarning, 1);
             py::gil_scoped_release release;
             const auto objectPtr = daq::SyncComponentPtr::Borrow(object);
-            return objectPtr.getSelectedSource();
+            return OPENDAQ_SUPPRESS_DEPRECATED(objectPtr.getSelectedSource());
         },
         [](daq::ISyncComponent *object, daq::Int selectedSource)
         {
+            py::warnings::warn("selected_source is deprecated: ISyncComponent is deprecated and will be removed in a future release. Use ISynchronization through IDevice::getSynchronization instead.", PyExc_DeprecationWarning, 1);
             py::gil_scoped_release release;
             const auto objectPtr = daq::SyncComponentPtr::Borrow(object);
-            objectPtr.setSelectedSource(selectedSource);
+            OPENDAQ_SUPPRESS_DEPRECATED(objectPtr.setSelectedSource(selectedSource));
         },
-        "Retrieves the selected sync source interface. / Sets the selected sync source interface.");
+        "Deprecated: ISyncComponent is deprecated and will be removed in a future release. Use ISynchronization through IDevice::getSynchronization instead. Retrieves the selected sync source interface. / Sets the selected sync source interface.");
     cls.def_property_readonly("interfaces",
         [](daq::ISyncComponent *object)
         {
+            py::warnings::warn("interfaces is deprecated: ISyncComponent is deprecated and will be removed in a future release. Use ISynchronization through IDevice::getSynchronization instead.", PyExc_DeprecationWarning, 1);
             py::gil_scoped_release release;
             const auto objectPtr = daq::SyncComponentPtr::Borrow(object);
-            return InterfaceWrapper(objectPtr.getInterfaces().detach());
+            return InterfaceWrapper(OPENDAQ_SUPPRESS_DEPRECATED(objectPtr.getInterfaces()).detach());
         },
         py::return_value_policy::take_ownership,
-        "Retrieves the list of interfaces associated with this synchronization component.");
-
-    OPENDAQ_SUPPRESS_DEPRECATED_END
+        "Deprecated: ISyncComponent is deprecated and will be removed in a future release. Use ISynchronization through IDevice::getSynchronization instead. Retrieves the list of interfaces associated with this synchronization component.");
 }

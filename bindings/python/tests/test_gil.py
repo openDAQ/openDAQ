@@ -353,6 +353,73 @@ class TestGil(opendaq_test.TestCase):
         ''')
         self.assertIn('completed', out)
 
+    def test_container_releases_scheduler_while_py_function_runs(self):
+        out = self.run_scenario('''
+            import faulthandler
+            import threading
+            import time
+
+            faulthandler.dump_traceback_later(20, exit=True)
+
+            def add_to_list(scheduler):
+                container = opendaq.List()
+                container.append(scheduler)
+                return container
+
+            def add_to_dict(scheduler):
+                container = opendaq.Dict()
+                container['key'] = scheduler
+                return container
+
+            def add_to_dict_as_key(scheduler):
+                container = opendaq.Dict()
+                container[scheduler] = 0
+                return container
+
+            def add_to_event_queue(scheduler):
+                handler = opendaq.QueuedEventHandler(lambda sender, args: None)
+                opendaq.event_queue.enqueue_event(handler, scheduler, opendaq.EventArgs(0, opendaq.String('')))
+                return opendaq.event_queue
+
+            def set_item(key):
+                return lambda container: container.__setitem__(key, 0)
+
+            def delete_item(key):
+                return lambda container: container.__delitem__(key)
+
+            cases = [
+                (add_to_list, set_item(0)),
+                (add_to_list, delete_item(0)),
+                (add_to_list, lambda container: container.clear()),
+                (add_to_dict, set_item('key')),
+                (add_to_dict, delete_item('key')),
+                (add_to_dict, lambda container: container.clear()),
+                (add_to_dict_as_key, lambda container: container.clear()),
+                (add_to_event_queue, lambda container: container.process_events()),
+                (add_to_event_queue, lambda container: container.clear()),
+            ]
+            for add, release in cases:
+                scheduler = opendaq.Scheduler(opendaq.Logger(opendaq.List(), opendaq.LogLevel.Info), 1)
+                started = threading.Event()
+                finished = threading.Event()
+
+                def callback():
+                    started.set()
+                    # Drops the GIL and needs it back to finish
+                    time.sleep(0.1)
+                    finished.set()
+
+                awaitable = scheduler.schedule_function(opendaq.Function(callback))
+                del awaitable
+                started.wait()
+                container = add(scheduler)
+                del scheduler
+                # Joins the worker while the callback is still running
+                release(container)
+                print('joined:', finished.is_set())
+        ''')
+        self.assertEqual(out.count('joined: True'), 9, out)
+
 
 if __name__ == '__main__':
     unittest.main()

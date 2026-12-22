@@ -21,6 +21,7 @@
 #include <atomic>
 #include <optional>
 #include <thread>
+#include <utility>
 
 // Python is exiting once its atexit hook runs. The hook waits until all guards created before it are destroyed,
 // so Python doesn't finalize while one exists. The finalizing thread can still create guards until finalization
@@ -80,6 +81,30 @@ public:
 private:
     PyFinalization::Guard guard;
     std::optional<pybind11::gil_scoped_acquire> gil;
+};
+
+// Keeps objects alive while they are removed from a container and releases them without the GIL,
+// as that can join threads that need it
+template <class Objects>
+class ReleaseWithoutGil
+{
+public:
+    explicit ReleaseWithoutGil(Objects objects)
+        : objects(std::move(objects))
+    {
+    }
+
+    ReleaseWithoutGil(const ReleaseWithoutGil&) = delete;
+    ReleaseWithoutGil& operator=(const ReleaseWithoutGil&) = delete;
+
+    ~ReleaseWithoutGil()
+    {
+        pybind11::gil_scoped_release release;
+        const Objects released = std::move(objects);
+    }
+
+private:
+    Objects objects;
 };
 
 #define PY_ACQUIRE_GIL_OR_RETURN()     \

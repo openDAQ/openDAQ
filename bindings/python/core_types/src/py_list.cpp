@@ -1,4 +1,5 @@
 #include "py_core_types/py_core_types.h"
+#include "py_core_types/py_gil.h"
 
 PyDaqIntf<daq::IList> declareIList(pybind11::module_ m)
 {
@@ -41,13 +42,15 @@ void defineIList(pybind11::module_ m, PyDaqIntf<daq::IList> cls)
         [](daq::IList* list, size_t index, const py::object& pyObject)
         {
             auto listPtr = daq::ListPtr<daq::IBaseObject>::Borrow(list);
-            listPtr.setItemAt(index, pyObjectToBaseObject(pyObject));
+            const auto item = pyObjectToBaseObject(pyObject);
+            const ReleaseWithoutGil removed(listPtr.getItemAt(index));
+            listPtr.setItemAt(index, item);
         });
     cls.def("__delitem__",
         [](daq::IList* list, size_t index)
         {
             auto listPtr = daq::ListPtr<daq::IBaseObject>::Borrow(list);
-            listPtr.deleteAt(index);
+            ReleaseWithoutGil(listPtr.removeAt(index));
         });
     cls.def("__len__",
         [](daq::IList* list)
@@ -134,7 +137,9 @@ void defineIList(pybind11::module_ m, PyDaqIntf<daq::IList> cls)
     cls.def("clear",
         [](daq::IList* object)
         {
-            return daq::ListPtr<daq::IBaseObject>::Borrow(object).clear();
+            auto listPtr = daq::ListPtr<daq::IBaseObject>::Borrow(object);
+            const ReleaseWithoutGil removed(listPtr.toVector());
+            listPtr.clear();
         },
         "Removes all elements from the list.");
 }

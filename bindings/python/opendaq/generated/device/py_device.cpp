@@ -30,6 +30,7 @@
 #include "py_opendaq/py_opendaq.h"
 #include "py_core_types/py_converter.h"
 #include "py_core_objects/py_variant_extractor.h"
+#include <pybind11/warnings.h>
 
 PyDaqIntf<daq::IDevice, daq::IFolder> declareIDevice(pybind11::module_ m)
 {
@@ -284,35 +285,22 @@ void defineIDevice(pybind11::module_ m, PyDaqIntf<daq::IDevice, daq::IFolder> cl
     cls.def("create_default_add_device_config",
         [](daq::IDevice *object)
         {
+            py::warnings::warn("create_default_add_device_config is deprecated: Use create_add_device_config instead.", PyExc_DeprecationWarning, 1);
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            return InterfaceWrapper(objectPtr.createDefaultAddDeviceConfig().detach());
+            return InterfaceWrapper(OPENDAQ_SUPPRESS_DEPRECATED(objectPtr.createDefaultAddDeviceConfig()).detach());
         },
-        "Creates config object that can be used when adding a device. Contains Device and Streaming default configuration for all available Device/Streaming types. Also contains general add-device configuration settings.");
+        "Deprecated: Use create_add_device_config instead. Creates config object that can be used when adding a device. Contains Device and Streaming default configuration for all available Device/Streaming types. Also contains general add-device configuration settings.");
     cls.def_property_readonly("sync_component",
         [](daq::IDevice *object)
         {
+            py::warnings::warn("sync_component is deprecated: Use synchronization instead.", PyExc_DeprecationWarning, 1);
             py::gil_scoped_release release;
             const auto objectPtr = daq::DevicePtr::Borrow(object);
-            // getSyncComponent() is deprecated on the C++ side, but the Python property still needs to forward to it
-#if defined(__GNUC__)
-    #pragma GCC diagnostic push
-    #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-#endif
-#ifdef _MSC_VER
-    #pragma warning(push)
-    #pragma warning(disable : 4996)
-#endif
-            return InterfaceWrapper(objectPtr.getSyncComponent().detach());
-#ifdef _MSC_VER
-    #pragma warning(pop)
-#endif
-#if defined(__GNUC__)
-    #pragma GCC diagnostic pop
-#endif
+            return InterfaceWrapper(OPENDAQ_SUPPRESS_DEPRECATED(objectPtr.getSyncComponent()).detach());
         },
         py::return_value_policy::take_ownership,
-        "Gets the sync component of the device.");
+        "Deprecated: Use synchronization instead. Gets the sync component of the device.");
     cls.def("add_server",
         [](daq::IDevice *object, std::variant<daq::IString*, py::str, daq::IEvalValue*>& typeId, daq::IPropertyObject* config)
         {

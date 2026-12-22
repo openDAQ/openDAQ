@@ -77,8 +77,8 @@ extern "C"
     daqErrCode EXPORTED daqDevice_loadConfiguration(daqDevice* self, daqString* configuration, daqUpdateParameters* config);
     daqErrCode EXPORTED daqDevice_getTicksSinceOrigin(daqDevice* self, daqUInt* ticks);
     daqErrCode EXPORTED daqDevice_addStreaming(daqDevice* self, daqStreaming** streaming, daqString* connectionString, daqPropertyObject* config);
-    daqErrCode EXPORTED daqDevice_createDefaultAddDeviceConfig(daqDevice* self, daqPropertyObject** defaultConfig);
-    daqErrCode EXPORTED daqDevice_getSyncComponent(daqDevice* self, daqSyncComponent** sync);
+    DAQ_DEPRECATED("Use daqDevice_createAddDeviceConfig instead.") daqErrCode EXPORTED daqDevice_createDefaultAddDeviceConfig(daqDevice* self, daqPropertyObject** defaultConfig);
+    DAQ_DEPRECATED("Use daqDevice_getSynchronization instead.") daqErrCode EXPORTED daqDevice_getSyncComponent(daqDevice* self, daqSyncComponent** sync);
     daqErrCode EXPORTED daqDevice_addServer(daqDevice* self, daqString* typeId, daqPropertyObject* config, daqServer** server);
     daqErrCode EXPORTED daqDevice_removeServer(daqDevice* self, daqServer* server);
     daqErrCode EXPORTED daqDevice_getServers(daqDevice* self, daqList** servers);

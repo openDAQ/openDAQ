@@ -47,7 +47,9 @@ TEST_F(COpendaqSynchronizationTest, SyncComponent)
     ASSERT_EQ(err, 0u);
 
     daqDict* interfaces = nullptr;
+    OPENDAQ_SUPPRESS_DEPRECATED_BEGIN
     daqSyncComponent_getInterfaces(syncComponent, &interfaces);
+    OPENDAQ_SUPPRESS_DEPRECATED_END
     ASSERT_NE(interfaces, nullptr);
     daqSizeT size = 0u;
     daqDict_getCount(interfaces, &size);

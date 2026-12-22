@@ -195,7 +195,7 @@ protected:
 
     PropertyObjectPtr legacyConfig()
     {
-        return utils.createDefaultAddDeviceConfig();
+        return OPENDAQ_SUPPRESS_DEPRECATED(utils.createDefaultAddDeviceConfig());
     }
 
     static PropertyObjectPtr section(const PropertyObjectPtr& config, const std::string& path)

@@ -10,7 +10,8 @@ By the end of this guide, learners will be able to:
 - 🖥️ Apply code examples.
 ====
 
-To connect to a device, you can provide the username and password using the `config` parameter of the `addDevice` method.
+To connect to a device, you can provide the username and password in the authentication config of the add device config that you pass to the `addDevice` method.
+Select the `UserNamePassword` authentication method and supply the credential.
 If you don't provide these credentials, the device will attempt to connect as an anonymous user. Whether anonymous authentication
 is allowed is defined by the server's device implementation.
 
@@ -30,13 +31,13 @@ int main(int /*argc*/, const char* /*argv*/[])
 {
 	auto instance = Instance();
 
-	auto config = instance.createDefaultAddDeviceConfig();	
-	PropertyObjectPtr generalConfig = config.getPropertyValue("General");
+	auto config = instance.createAddDeviceConfig(DeviceInfo("daq.nd://127.0.0.1"));
+	auto authenticationConfig = config.getAuthenticationConfig();
 	
-	generalConfig.setPropertyValue("Username", "opendaq");
-	generalConfig.setPropertyValue("Password", "opendaq123");
+	authenticationConfig.setAuthenticationMethod("UserNamePassword");
+	authenticationConfig.setSuppliedCredential(Dict<IString, IString>({{"UserName", "opendaq"}, {"Password", "opendaq123"}}));
 
-	auto device = instance.addDevice("daq.nd://127.0.0.1", config);
+	auto device = instance.addDevice("", config);
 	std::cout << "Connected to: " << device.getName() << std::endl;
 	
     return 0;
@@ -48,13 +49,13 @@ Python::
 ----
 instance = opendaq.Instance()
 
-config = instance.create_default_add_device_config()
-general_config = config.get_property_value("General")
+config = instance.create_add_device_config(opendaq.DeviceInfoConfig("", "daq.nd://127.0.0.1"))
+authentication_config = config.authentication_config
 
-general_config.set_property_value("Username", "opendaq")
-general_config.set_property_value("Password", "opendaq")
+authentication_config.authentication_method = "UserNamePassword"
+authentication_config.supplied_credential = {"UserName": "opendaq", "Password": "opendaq123"}
 
-device = instance.add_device("daq.nd://127.0.0.1")
+device = instance.add_device("", config)
 print("Connected to:", device.name)
 ----
 C#::
@@ -63,13 +64,13 @@ C#::
 ----
 var instance = OpenDAQFactory.Instance();
 
-var config = instance.CreateDefaultAddDeviceConfig();
-var generalConfig = config.GetPropertyValue("General").Cast<PropertyObject>();
+var config = instance.CreateAddDeviceConfig(OpenDAQFactory.CreateDeviceInfoConfig("", "daq.nd://127.0.0.1"));
+var authenticationConfig = config.AuthenticationConfig;
 
-generalConfig.SetPropertyValue("Username", "opendaq");
-generalConfig.SetPropertyValue("Password", "opendaq123");
+authenticationConfig.SetAuthenticationMethod("UserNamePassword");
+authenticationConfig.SuppliedCredential = CoreTypesFactory.CreateDict<StringObject, StringObject>(("UserName", "opendaq"), ("Password", "opendaq123"));
 
-var device = instance.AddDevice("daq.nd://127.0.0.1", config);
+var device = instance.AddDevice("", config);
 Console.WriteLine("Connected to: " + device.Name);
 ----
 ====

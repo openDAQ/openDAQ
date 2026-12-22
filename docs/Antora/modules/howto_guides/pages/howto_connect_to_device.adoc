@@ -291,13 +291,13 @@ int main(int /*argc*/, const char* /*argv*/[])
 {
 	auto instance = Instance();
 
-	auto config = instance.createDefaultAddDeviceConfig();	
-	PropertyObjectPtr generalConfig = config.getPropertyValue("General");
+	auto config = instance.createAddDeviceConfig(DeviceInfo("daq.nd://127.0.0.1"));
+	auto typeConfig = config.getTypeConfig();
 	
-	generalConfig.setPropertyValue("ClientType", (Int) ClientType::ExclusiveControl);
-	generalConfig.setPropertyValue("ExclusiveControlDropOthers", true);
+	typeConfig.setPropertyValue("ClientType", (Int) ClientType::ExclusiveControl);
+	typeConfig.setPropertyValue("ExclusiveControlDropOthers", true);
 
-	auto device = instance.addDevice("daq.nd://127.0.0.1", config);
+	auto device = instance.addDevice("", config);
 	std::cout << "Connected to: " << device.getName() << std::endl;
 	
     return 0;
@@ -309,13 +309,13 @@ Python::
 ----
 instance = opendaq.Instance()
 
-config = instance.create_default_add_device_config()
-general_config = config.get_property_value("General")
+config = instance.create_add_device_config(opendaq.DeviceInfoConfig("", "daq.nd://127.0.0.1"))
+type_config = config.type_config
 
-general_config.set_property_value("ClientType", 1)
-general_config.set_property_value("ExclusiveControlDropOthers", True)
+type_config.set_property_value("ClientType", 1)
+type_config.set_property_value("ExclusiveControlDropOthers", True)
 
-device = instance.add_device("daq.nd://127.0.0.1")
+device = instance.add_device("", config)
 print("Connected to:", device.name)
 ----
 C#::
@@ -324,13 +324,13 @@ C#::
 ----
 var instance = OpenDAQFactory.Instance();
 
-var config = instance.CreateDefaultAddDeviceConfig();
-var generalConfig = config.GetPropertyValue("General").Cast<PropertyObject>();
+var config = instance.CreateAddDeviceConfig(OpenDAQFactory.CreateDeviceInfoConfig("", "daq.nd://127.0.0.1"));
+var typeConfig = config.TypeConfig;
 
-generalConfig.SetPropertyValue("ClientType", 1);
-generalConfig.SetPropertyValue("ExclusiveControlDropOthers", true);
+typeConfig.SetPropertyValue("ClientType", 1);
+typeConfig.SetPropertyValue("ExclusiveControlDropOthers", true);
 
-var device = instance.AddDevice("daq.nd://127.0.0.1", config);
+var device = instance.AddDevice("", config);
 Console.WriteLine("Connected to: " + device.Name);
 ----
 ====

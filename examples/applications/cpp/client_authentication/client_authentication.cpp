@@ -14,13 +14,13 @@ int main(int /*argc*/, const char* /*argv*/[])
     const InstancePtr instance = Instance(MODULE_PATH);
 
     // Set username and password
-    auto config = instance.createDefaultAddDeviceConfig();
-    PropertyObjectPtr generalConfig = config.getPropertyValue("General");
-    generalConfig.setPropertyValue("Username", "root");
-    generalConfig.setPropertyValue("Password", "root");
+    auto config = instance.createAddDeviceConfig(DeviceInfo("daq.nd://127.0.0.1"));
+    auto authenticationConfig = config.getAuthenticationConfig();
+    authenticationConfig.setAuthenticationMethod("UserNamePassword");
+    authenticationConfig.setSuppliedCredential(Dict<IString, IString>({{"UserName", "root"}, {"Password", "root"}}));
 
     // Connect to device on localhost
-    auto device = instance.addDevice("daq.nd://127.0.0.1", config);
+    auto device = instance.addDevice("", config);
     auto refDevice = device.getDevices()[0];
 
     // Make a call to the protected function property

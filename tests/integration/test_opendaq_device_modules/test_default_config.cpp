@@ -6,6 +6,8 @@
 
 using namespace daq;
 
+OPENDAQ_SUPPRESS_DEPRECATED_BEGIN
+
 class ModulesDefaultConfigTest : public testing::Test
 {
 public:
@@ -618,3 +620,5 @@ TEST_F(ModulesDefaultConfigTest, SmartConnectWithIpVerLt)
         instance.removeDevice(device);
     }
 }
+
+OPENDAQ_SUPPRESS_DEPRECATED_END

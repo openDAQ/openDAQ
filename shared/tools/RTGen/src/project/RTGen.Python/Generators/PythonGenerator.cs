@@ -16,6 +16,7 @@ namespace RTGen.Python.Generators
             GenerateMethods = false;
             VariantUsed = false;
             BufferUsed = false;
+            DeprecatedUsed = false;
         }
 
         public override IVersionInfo Version => new VersionInfo
@@ -66,6 +67,7 @@ namespace RTGen.Python.Generators
 
         private bool VariantUsed;
         private bool BufferUsed;
+        private bool DeprecatedUsed;
 
         private static string GetBriefDocumentationString(IDocComment documentation)
         {
@@ -94,6 +96,13 @@ namespace RTGen.Python.Generators
                 if (!string.IsNullOrEmpty(includes))
                     includes += "\n";
                 includes += "#include \"py_opendaq/py_packet_buffer.h\"";
+            }
+
+            if (DeprecatedUsed)
+            {
+                if (!string.IsNullOrEmpty(includes))
+                    includes += "\n";
+                includes += "#include <pybind11/warnings.h>";
             }
 
             if (!string.IsNullOrEmpty(includes))
@@ -428,7 +437,7 @@ namespace RTGen.Python.Generators
          *
          * For read-only properties we use .def_property_readonly(...) instead.
          */
-        private string GenerateMethodLambda(IRTInterface rtClass, IMethod method)
+        private string GenerateMethodLambda(IRTInterface rtClass, IMethod method, string pythonName, string deprecatedMessage)
         {
             StringBuilder impl = new StringBuilder();
 
@@ -486,6 +495,16 @@ namespace RTGen.Python.Generators
 
             impl.AppendLine(leadingSpaces + String.Format("[](daq::{0} *object{1})", interfaceName, argumentsIn));
             impl.AppendLine(leadingSpaces + "{");
+
+            string methodCall = String.Format("objectPtr.{0}({1})", method.Name, argumentsPass);
+            if (deprecatedMessage != null)
+            {
+                string warning = GetDeprecationWarning(pythonName, deprecatedMessage);
+                impl.AppendLine(leadingSpaces + String.Format("    py::warnings::warn(\"{0}\", PyExc_DeprecationWarning, 1);", warning.EscapeStringLiteral()));
+                methodCall = String.Format("OPENDAQ_SUPPRESS_DEPRECATED({0})", methodCall);
+                DeprecatedUsed = true;
+            }
+
             impl.AppendLine(leadingSpaces + "    py::gil_scoped_release release;");
             impl.AppendLine(leadingSpaces + String.Format("    const auto objectPtr = daq::{0}::Borrow(object);", wrapperName));
 
@@ -525,13 +544,36 @@ namespace RTGen.Python.Generators
                 }
             }
 
-            impl.AppendLine(leadingSpaces + "    " + String.Format("{0}objectPtr.{1}({2}){3};", doReturn, method.Name, argumentsPass, convertToPython));
+            impl.AppendLine(leadingSpaces + "    " + doReturn + methodCall + convertToPython + ";");
             impl.AppendLine(leadingSpaces + "},");
 
             if (argumentAnnotations.Count > 0)
                 impl.AppendLine(leadingSpaces + String.Join(", ", argumentAnnotations) + ",");
 
             return impl.ToString();
+        }
+
+        private static string GetPythonName(IMethod method)
+        {
+            return (method.GetSetPair == null)
+                ? method.Name.ToLowerSnakeCase()
+                : method.GetSetPair.Name.ToLowerSnakeCase();
+        }
+
+        private static string GetDeprecatedDocPrefix(string deprecatedMessage)
+        {
+            if (deprecatedMessage == null)
+                return "";
+            if (deprecatedMessage.Length == 0)
+                return "Deprecated. ";
+            return "Deprecated: " + deprecatedMessage.EscapeStringLiteral() + " ";
+        }
+
+        private static string GetDeprecationWarning(string pythonName, string deprecatedMessage)
+        {
+            return string.IsNullOrEmpty(deprecatedMessage)
+                       ? $"{pythonName} is deprecated."
+                       : $"{pythonName} is deprecated: {deprecatedMessage}";
         }
 
         private bool isMethodAcceptingIncomingEventArgument(IMethod method)
@@ -675,6 +717,8 @@ namespace RTGen.Python.Generators
 
             foreach (IRTInterface rtClass in RtFile.Classes)
             {
+                Func<IMethod, string> pythonName = m => (MethodHasStealRef(m) || isMethodTemporarilyDisabled(m)) ? null : GetPythonName(m);
+
                 foreach (IMethod method in rtClass.Methods)
                 {
                     bool hasStealRef = MethodHasStealRef(method);
@@ -721,9 +765,7 @@ namespace RTGen.Python.Generators
                     else
                         defineType = "def_property";
 
-                    string methodName = (method.GetSetPair == null)
-                        ? method.Name.ToLowerSnakeCase()
-                        : method.GetSetPair.Name.ToLowerSnakeCase();
+                    string methodName = GetPythonName(method);
 
                     string leadingSpaces = "".PadRight(8);
 
@@ -739,13 +781,16 @@ namespace RTGen.Python.Generators
                     // when both getter and setter are present, create a property, implementing both getter and setter together
                     if (isThisAGetterFromAGetSetPair)
                     {
-                        methodImpl.Append(GenerateMethodLambda(rtClass, method.GetSetPair.Getter));
+                        string getterDeprecatedMessage = method.GetSetPair.Getter.GetDeprecatedMessage(rtClass.Methods, pythonName);
+                        string setterDeprecatedMessage = method.GetSetPair.Setter.GetDeprecatedMessage(rtClass.Methods, pythonName);
+
+                        methodImpl.Append(GenerateMethodLambda(rtClass, method.GetSetPair.Getter, methodName, getterDeprecatedMessage));
 
                         //skipping IEvents setters
                         if (isMethodAcceptingIncomingEventArgument(method.GetSetPair.Setter))
                             methodImpl.AppendLine(leadingSpaces + "nullptr,");
                         else
-                            methodImpl.Append(GenerateMethodLambda(rtClass, method.GetSetPair.Setter));
+                            methodImpl.Append(GenerateMethodLambda(rtClass, method.GetSetPair.Setter, methodName, setterDeprecatedMessage));
 
                         methodImpl.Append(returnValuePolicy);
 
@@ -758,7 +803,8 @@ namespace RTGen.Python.Generators
                             doc = getterDoc + " / " + setterDoc;
                         else
                             doc = getterDoc + setterDoc;
-                        methodImpl.AppendLine(leadingSpaces + "\"" + doc + "\");");
+                        string docPrefix = GetDeprecatedDocPrefix(getterDeprecatedMessage ?? setterDeprecatedMessage);
+                        methodImpl.AppendLine(leadingSpaces + "\"" + docPrefix + doc + "\");");
                     }
                     else
                     {
@@ -766,9 +812,10 @@ namespace RTGen.Python.Generators
                         if (isThisASetterWithoutAGetter)
                             methodImpl.AppendLine(leadingSpaces + "nullptr,");
 
-                        methodImpl.Append(GenerateMethodLambda(rtClass, method));
+                        string deprecatedMessage = method.GetDeprecatedMessage(rtClass.Methods, pythonName);
+                        methodImpl.Append(GenerateMethodLambda(rtClass, method, methodName, deprecatedMessage));
                         methodImpl.Append(returnValuePolicy);
-                        methodImpl.AppendLine(leadingSpaces + "\"" + GetBriefDocumentationString(method.Documentation) + "\");");
+                        methodImpl.AppendLine(leadingSpaces + "\"" + GetDeprecatedDocPrefix(deprecatedMessage) + GetBriefDocumentationString(method.Documentation) + "\");");
                     }
 
                     if (isTemporaryDisabled)

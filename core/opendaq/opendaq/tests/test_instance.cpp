@@ -1626,7 +1626,7 @@ TEST_F(InstanceTest, SaveLoadDeviceConfigOld)
     {
         auto instance = test_helpers::setupInstance();
 
-        auto deviceConfig = instance.createDefaultAddDeviceConfig();
+        auto deviceConfig = OPENDAQ_SUPPRESS_DEPRECATED(instance.createDefaultAddDeviceConfig());
         PropertyObjectPtr general = deviceConfig.getPropertyValue("General");
         general.setPropertyValue("PrimaryAddressType", "IPv6");
 

@@ -59,18 +59,16 @@ TEST_F(HowToAccessControl, ConnectWithUsername)
 
     auto instance = Instance();
 
-    auto config = instance.createDefaultAddDeviceConfig();
-    PropertyObjectPtr generalConfig = config.getPropertyValue("General");
+    auto config = instance.createAddDeviceConfig(DeviceInfo("daq.nd://127.0.0.1"));
+    auto authenticationConfig = config.getAuthenticationConfig();
 
-    generalConfig.setPropertyValue("Username", "opendaq");
-    generalConfig.setPropertyValue("Password", "opendaq123");
+    authenticationConfig.setAuthenticationMethod("UserNamePassword");
+    authenticationConfig.setSuppliedCredential(Dict<IString, IString>({{"UserName", "opendaq"}, {"Password", "opendaq123"}}));
 
-    PropertyObjectPtr deviceConfig = config.getPropertyValue("Device");
-    PropertyObjectPtr nativeConfig = deviceConfig.getPropertyValue("OpenDAQNativeConfiguration");
-    PropertyObjectPtr transportConfig = nativeConfig.getPropertyValue("TransportLayerConfig");
+    PropertyObjectPtr transportConfig = config.getTypeConfig().getPropertyValue("TransportLayerConfig");
     transportConfig.setPropertyValue("ConnectionTimeout", 5000);
 
-    auto device = instance.addDevice("daq.nd://127.0.0.1", config);
+    auto device = instance.addDevice("", config);
     std::cout << "Connected to: " << device.getName() << std::endl;
 }
 

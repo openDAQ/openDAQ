@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using RTGen.Types;
 using RTGen.Interfaces;
+using RTGen.Interfaces.Doc;
 using RTGen.Exceptions;
 using System.Reflection;
 using System.Globalization;
@@ -121,6 +123,58 @@ namespace RTGen.Util
             }
 
             return Char.ToLowerInvariant(str[0]) + str.Substring(1);
+        }
+
+        /// <summary>Gets the text of the <c>@deprecated</c> tag.</summary>
+        /// <param name="doc">The documentation comment to search.</param>
+        /// <returns>Returns the tag's text, an empty string if the tag has none, or <c>null</c> if there is no such tag.</returns>
+        public static string GetDeprecatedMessage(this IDocComment doc)
+        {
+            IDocAttribute tag = doc?.Tags.OfType<IDocAttribute>()
+                                    .FirstOrDefault(t => string.Equals(t.TagName, "deprecated", StringComparison.OrdinalIgnoreCase));
+
+            return tag != null
+                       ? string.Join(" ", tag.Lines.Select(line => line.FullText)).Trim()
+                       : null;
+        }
+
+        /// <summary>Gets the text of the method's <c>@deprecated</c> tag as a binding shows it.</summary>
+        /// <param name="method">The method whose tag to read.</param>
+        /// <param name="interfaceMethods">The methods of the interface that declares <paramref name="method"/>.</param>
+        /// <param name="bindingName">Gets a method's name in the binding, or <c>null</c> if the binding doesn't expose it.</param>
+        /// <returns>Returns the tag's text with every word that contains an uppercase letter and names one of <paramref name="interfaceMethods"/>
+        /// replaced by its binding name, an empty string if the tag has no text, or <c>null</c> if there is no such tag.</returns>
+        public static string GetDeprecatedMessage(this IMethod method, IEnumerable<IMethod> interfaceMethods, Func<IMethod, string> bindingName)
+        {
+            string message = method.Documentation.GetDeprecatedMessage();
+            if (string.IsNullOrEmpty(message))
+            {
+                return message;
+            }
+
+            var bindingNames = new Dictionary<string, string>();
+            foreach (IMethod interfaceMethod in interfaceMethods)
+            {
+                string name = bindingName(interfaceMethod);
+                if (name != null && !bindingNames.ContainsKey(interfaceMethod.Name))
+                {
+                    bindingNames.Add(interfaceMethod.Name, name);
+                }
+            }
+
+            return Regex.Replace(message, @"\w+", match =>
+            {
+                bool isIdentifier = match.Value.Any(char.IsUpper);
+                return (isIdentifier && bindingNames.TryGetValue(match.Value, out string name)) ? name : match.Value;
+            });
+        }
+
+        /// <summary>Escapes the text for use inside a C, C++ or C# string literal.</summary>
+        /// <param name="text">The text to escape.</param>
+        /// <returns>Returns the text with every backslash and double quote escaped by a backslash.</returns>
+        public static string EscapeStringLiteral(this string text)
+        {
+            return text.Replace("\\", "\\\\").Replace("\"", "\\\"");
         }
 
         /// <summary>Computes the fully qualified interface name from the specified <paramref name="type"/> info.</summary>

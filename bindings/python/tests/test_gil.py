@@ -261,6 +261,40 @@ class TestGil(opendaq_test.TestCase):
         # Otherwise the worker released the handlers before Python started finalizing
         self.assertIn('callback returned before exit: False', out)
 
+    def test_remote_callable_calls_py_callable_in_same_process(self):
+        out = self.run_scenario('''
+            server_instance = opendaq.Instance()
+            root_device = server_instance.root_device
+            argument = opendaq.ArgumentInfo('value', opendaq.CoreType.ctInt)
+            received = []
+
+            root_device.add_property(opendaq.FunctionProperty(
+                opendaq.String('sum'),
+                opendaq.CallableInfo([argument, argument], opendaq.CoreType.ctInt, False),
+                opendaq.Boolean(True)))
+            root_device.set_property_value('sum', opendaq.Function(lambda a, b: a + b))
+            root_device.add_property(opendaq.FunctionProperty(
+                opendaq.String('receive'),
+                opendaq.CallableInfo([argument], opendaq.CoreType.ctUndefined, False),
+                opendaq.Boolean(True)))
+            root_device.set_property_value('receive', opendaq.Procedure(received.append))
+
+            server_type = opendaq.IServerType.cast_from(server_instance.available_server_types['OpenDAQNativeStreaming'])
+            config = server_type.create_default_config()
+            config.set_property_value('NativeStreamingPort', 7449)
+            server_instance.add_server('OpenDAQNativeStreaming', config)
+
+            client_instance = opendaq.Instance()
+            device = client_instance.add_device('daq.nd://127.0.0.1:7449')
+
+            # The server runs the Python callables on its own thread, which needs the GIL
+            print('sum:', opendaq.IFunction.cast_from(device.get_property_value('sum'))(2, 3))
+            opendaq.IProcedure.cast_from(device.get_property_value('receive'))(7)
+            print('received:', received)
+        ''')
+        self.assertIn('sum: 5', out)
+        self.assertIn('received: [7]', out)
+
 
 if __name__ == '__main__':
     unittest.main()

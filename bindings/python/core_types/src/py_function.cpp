@@ -16,25 +16,23 @@ void defineIFunction(pybind11::module_ m, PyDaqIntf<daq::IFunction> cls)
         [](daq::IFunction* function, const py::args& args)
         {
             const auto funcObjPtr = daq::FunctionPtr::Borrow(function);
-            daq::BaseObjectPtr result;
-            if (args.empty())
-                daq::checkErrorInfo(funcObjPtr->call(nullptr, &result));
-            else if (args.size() == 1)
-            {
-                const py::object param = args[0];
-                daq::checkErrorInfo(funcObjPtr->call(pyObjectToBaseObject(param), &result));
-            }
-            else
+            daq::BaseObjectPtr params;
+            if (args.size() == 1)
+                params = pyObjectToBaseObject(args[0]);
+            else if (args.size() > 1)
             {
                 auto daqList = daq::List<daq::IBaseObject>();
                 for (size_t i = 0; i < args.size(); i++)
-                {
-                    const py::object param = args[i];
-                    daqList.pushBack(pyObjectToBaseObject(param));
-                }
-                daq::checkErrorInfo(funcObjPtr->call(daqList, &result));
+                    daqList.pushBack(pyObjectToBaseObject(args[i]));
+                params = daqList;
             }
-                
+
+            daq::BaseObjectPtr result;
+            {
+                py::gil_scoped_release release;
+                daq::checkErrorInfo(funcObjPtr->call(params, &result));
+            }
+
             return baseObjectToPyObject(result);
         });
 }

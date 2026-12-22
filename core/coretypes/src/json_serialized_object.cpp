@@ -96,7 +96,7 @@ ErrCode JsonSerializedObject::readString(IString* key, IString** string)
     if (!value.IsString())
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDTYPE);
 
-    ErrCode errCode = createString(string, value.GetString());
+    ErrCode errCode = createStringN(string, value.GetString(), value.GetStringLength());
     OPENDAQ_RETURN_IF_FAILED(errCode);
     return OPENDAQ_SUCCESS;
 }

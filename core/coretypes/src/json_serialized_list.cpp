@@ -126,7 +126,8 @@ ErrCode JsonSerializedList::readString(IString** obj)
     auto& genericValue = array[index];
     if (genericValue.IsString())
     {
-        createString(obj, array[index++].GetString());
+        createStringN(obj, genericValue.GetString(), genericValue.GetStringLength());
+        index++;
 
         return OPENDAQ_SUCCESS;
     }

@@ -95,7 +95,7 @@ ErrCode JsonDeserializerImpl::Deserialize(JsonValue& document, IBaseObject* cont
         case rapidjson::kStringType:
         {
             IString* list;
-            errCode = createString(&list, document.GetString());
+            errCode = createStringN(&list, document.GetString(), document.GetStringLength());
             *object = list;
             break;
         }

@@ -232,6 +232,16 @@ TEST_F(JsonSerializedObjectTest, readString)
     ASSERT_EQ(strVal, "Test");
 }
 
+TEST_F(JsonSerializedObjectTest, readStringWithNulBytes)
+{
+    registerFactory(stringFactory);
+
+    std::string json = R"({"__type":")" + factoryId + R"(","String":"a\u0000b"})";
+    StringPtr ptr = deserializer.deserialize(json.data());
+
+    ASSERT_EQ(std::string(ptr.getCharPtr(), ptr.getLength()), std::string("a\0b", 3));
+}
+
 TEST_F(JsonSerializedObjectTest, readStringInvalidType)
 {
     registerFactory(stringFactory);

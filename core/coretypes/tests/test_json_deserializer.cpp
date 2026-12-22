@@ -130,6 +130,25 @@ TEST_F(JsonDeserializerTest, asciiStr)
     ASSERT_EQ(deserialized.toStdString(), expected);
 }
 
+TEST_F(JsonDeserializerTest, strWithNulBytes)
+{
+    const std::string expected("a\0b\0", 4);
+
+    StringPtr deserialized = deserializer.deserialize(R"("a\u0000b\u0000")");
+    ASSERT_EQ(std::string(deserialized.getCharPtr(), deserialized.getLength()), expected);
+}
+
+TEST_F(JsonDeserializerTest, strWithNulBytesRoundTrip)
+{
+    const std::string expected("\0first\0\0second\n", 15);
+
+    const auto serializer = JsonSerializer();
+    String(expected.data(), expected.size()).serialize(serializer);
+
+    StringPtr deserialized = deserializer.deserialize(serializer.getOutput());
+    ASSERT_EQ(std::string(deserialized.getCharPtr(), deserialized.getLength()), expected);
+}
+
 TEST_F(JsonDeserializerTest, null)
 {
     BaseObjectPtr deserialized = deserializer.deserialize("null");

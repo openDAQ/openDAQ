@@ -35,13 +35,14 @@ void defineIMultiReader(pybind11::module_ m, PyDaqIntf<daq::IMultiReader, daq::I
             DAQ_THROW_EXCEPTION(daq::InvalidParameterException, "Domain type cannot be undefined.");
         return daq::MultiReader_Create(getVariantValue<daq::IList*>(signals), valueReadType, domainReadType, mode, timeoutType);
     },
+    py::call_guard<py::gil_scoped_release>(),
     py::arg("signals"), 
     py::arg("value_type") = daq::SampleType::Float64, 
     py::arg("domain_type") = daq::SampleType::Int64,
     py::arg("read_mode") = daq::ReadMode::Scaled,
     py::arg("timeout_type") = daq::ReadTimeoutType::All,
     "Creates a MultiReader object that reads multiple signals at once.");
-    m.def("MultiReaderFromExisting", &daq::MultiReaderFromExisting_Create);
+    m.def("MultiReaderFromExisting", &daq::MultiReaderFromExisting_Create, py::call_guard<py::gil_scoped_release>());
 
     cls.def("read",
         [](daq::IMultiReader *object, size_t count, const size_t timeoutMs, bool returnStatus)

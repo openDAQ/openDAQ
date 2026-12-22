@@ -42,6 +42,7 @@ void defineITailReader(pybind11::module_ m, PyDaqIntf<daq::ITailReader, daq::ISa
                     .setReadMode(mode)
                     .setSkipEvents(skipEvents));
         },
+        py::call_guard<py::gil_scoped_release>(),
         py::arg("signal"),
         py::arg("history_size"),
         py::arg("value_type") = daq::SampleType::Float64,
@@ -50,7 +51,7 @@ void defineITailReader(pybind11::module_ m, PyDaqIntf<daq::ITailReader, daq::ISa
         py::arg("skip_events") = daq::True,
         "A reader that only ever reads the last N samples, subsequent calls may result in overlapping data.");
 
-    m.def("TailReaderFromExisting", &daq::TailReaderFromExisting_Create);
+    m.def("TailReaderFromExisting", &daq::TailReaderFromExisting_Create, py::call_guard<py::gil_scoped_release>());
 
     cls.def(
         "read",

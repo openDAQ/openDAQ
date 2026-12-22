@@ -295,6 +295,64 @@ class TestGil(opendaq_test.TestCase):
         self.assertIn('sum: 5', out)
         self.assertIn('received: [7]', out)
 
+    def test_py_thread_adds_data_while_time_reader_waits(self):
+        out = self.run_scenario('''
+            import threading
+
+            mock = opendaq.MockSignal()
+            stream_reader = opendaq.StreamReader(mock.signal)
+            stream_reader.read(0)
+            reader = opendaq.TimeStreamReader(stream_reader)
+
+            timer = threading.Timer(0.2, mock.add_data, [[1.0, 2.0, 3.0]])
+            timer.start()
+            values, _ = reader.read_with_timestamps(3, timeout_ms=5000)
+            timer.join()
+            print('values:', values.tolist())
+        ''')
+        self.assertIn('values: [1.0, 2.0, 3.0]', out)
+
+    def test_reader_created_or_destroyed_while_py_callback_holds_signal_lock(self):
+        out = self.run_scenario('''
+            import faulthandler
+            import threading
+            import time
+
+            faulthandler.dump_traceback_later(20, exit=True)
+
+            logger = opendaq.Logger([], opendaq.LogLevel.Warn)
+            context = opendaq.Context(opendaq.Scheduler(logger, 1), logger, opendaq.TypeManager(), None, None, {}, {})
+            signal = opendaq.Signal(context, None, 'signal', None)
+            signal.add_property(opendaq.IntProperty(opendaq.String('value'), opendaq.Integer(0), opendaq.Boolean(True)))
+            started = threading.Event()
+
+            def on_write(sender, args):
+                started.set()
+                # Drops the GIL and needs it back to finish
+                time.sleep(0.1)
+
+            signal.get_on_property_value_write('value') + opendaq.EventHandler(on_write)
+
+            readers = [opendaq.MultiReader2(opendaq.MultiReader2Params([signal]))]
+            actions = [
+                lambda: opendaq.StreamReader(signal),
+                lambda: opendaq.TailReader(signal, 10),
+                lambda: opendaq.BlockReader(signal, 10),
+                lambda: opendaq.MultiReader([signal]),
+                lambda: opendaq.PacketReader(signal),
+                readers.clear,
+            ]
+            for value, action in enumerate(actions, 1):
+                started.clear()
+                writer = threading.Thread(target=signal.set_property_value, args=('value', value))
+                writer.start()
+                started.wait()
+                action()
+                writer.join()
+            print('completed')
+        ''')
+        self.assertIn('completed', out)
+
 
 if __name__ == '__main__':
     unittest.main()

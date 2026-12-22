@@ -685,6 +685,12 @@ public:
     {
         // The reader's destruction never waits for a handler; a handler in flight finds the slot gone
         handlerSlot.reset();
+
+        // Disconnecting the signals takes their locks, which a thread waiting for the GIL can hold
+        py::gil_scoped_release release;
+        handler.release();
+        params.release();
+        reader.release();
     }
 
     static std::unique_ptr<PyMultiReader2> create(const py::object& paramsArg)

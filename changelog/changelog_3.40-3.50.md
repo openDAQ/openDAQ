@@ -88,6 +88,7 @@ Adds one typed config for adding a device or a streaming connection (`IAddDevice
 
 ### Core
 
+- [#1467](https://github.com/openDAQ/openDAQ/pull/1467) Strings read from JSON keep their NUL bytes. They were cut at the first one, so `IDevice::getLog` on a log containing NUL bytes returned only the text before it.
 - [#1321](https://github.com/openDAQ/openDAQ/pull/1321), [#1349](https://github.com/openDAQ/openDAQ/pull/1349), [#1367](https://github.com/openDAQ/openDAQ/pull/1367) Fix crashes when properties, device info or component attributes are read or saved while another thread changes them.
 - [#1410](https://github.com/openDAQ/openDAQ/pull/1410) Fix components and nested property objects that share the lock of their owner locking a different mutex than the owner, for example after the owner changed. The owner and its children are now always locked together.
 - [#1327](https://github.com/openDAQ/openDAQ/pull/1327) Fix crashes when an event handler is removed while it runs on another thread. Removing a handler now waits until it has finished.

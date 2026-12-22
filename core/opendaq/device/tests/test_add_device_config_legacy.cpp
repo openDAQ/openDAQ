@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include <opendaq/add_device_config_legacy.h>
 #include <opendaq/add_device_config_private_ptr.h>
+#include <opendaq/add_streaming_config_private_ptr.h>
 #include <opendaq/add_component_config_factory.h>
 #include <opendaq/streaming_type_utils.h>
 #include <opendaq/component_type_builder_factory.h>
@@ -579,21 +580,34 @@ TEST_F(AddDeviceConfigLegacyTest, StreamingConfigOfNullHasDefaultTypeConfig)
     ASSERT_EQ(serialize(config.getTypeConfig()), serialize(createTypeConfig()));
 }
 
-// A config that lacks one of the legacy sections is used as the type config, unchanged
-TEST_F(AddDeviceConfigLegacyTest, StreamingConfigTakesOtherConfigsAsTypeConfig)
+// A config that lacks one of the legacy sections is copied into the default type config
+TEST_F(AddDeviceConfigLegacyTest, StreamingConfigCopiesOtherConfigsIntoTypeConfig)
 {
     const auto streamingType = streamingTypes.get(OtherId);
     for (const auto name : {"Device", "Streaming", "General"})
     {
         const auto config = createLegacyConfig();
         config.removeProperty(name);
-        ASSERT_EQ(serialize(fromLegacyAddStreamingConfig(config, streamingType).getTypeConfig()), serialize(config));
+        ASSERT_EQ(serialize(fromLegacyAddStreamingConfig(config, streamingType).getTypeConfig()), serialize(createTypeConfig()));
     }
 
     const auto typeConfig = createTypeConfig();
     typeConfig.setPropertyValue("Port", 1);
     typeConfig.addProperty(StringProperty("Extra", "value"));
-    ASSERT_EQ(serialize(fromLegacyAddStreamingConfig(typeConfig, streamingType).getTypeConfig()), serialize(typeConfig));
+    const auto expected = createTypeConfig();
+    expected.setPropertyValue("Port", 1);
+    ASSERT_EQ(serialize(fromLegacyAddStreamingConfig(typeConfig, streamingType).getTypeConfig()), serialize(expected));
+}
+
+TEST_F(AddDeviceConfigLegacyTest, StreamingConfigOfOtherConfigKeepsUnsetValuesThroughBind)
+{
+    const auto typeConfig = PropertyObject();
+    typeConfig.addProperty(IntProperty("Port", 1));
+
+    const auto config = fromLegacyAddStreamingConfig(typeConfig, streamingTypes.get(OtherId));
+    const auto bound = config.asPtr<IAddStreamingConfigPrivate>().bind(streamingTypes);
+
+    ASSERT_EQ(bound.getTypeConfig().getPropertyValue("Port"), 1);
 }
 
 TEST_F(AddDeviceConfigLegacyTest, StreamingConfigTakesItsEntryAndGeneralCredentials)

@@ -130,14 +130,14 @@ PUBLIC_EXPORT DictPtr<IString, IAuthenticationMethod> getLegacyAuthenticationMet
  * @param config The config
  * @param streamingType The Streaming type the config is created for
  * @returns The Add streaming config
- * @throws InvalidValueException when the type config rejects a value of the `Streaming` entry.
+ * @throws InvalidValueException when the type config rejects a value of the `Streaming` entry or of another config.
  * @throws NotFoundException when a `General` selection value is not in its selection.
  * @throws ConversionFailedException when a `General` value can't be converted to its property's type.
  *
  * The type config depends on the given config:
  * - For a legacy config with `Device`, `Streaming` and `General` sections, it is the default config of the Streaming type. The
  *   values of the type's `Streaming` entry and the `General` keys are copied into it as `fromLegacyAddDeviceConfig` does.
- * - Any other config is copied and used as the type config.
+ * - For any other config, it is the default config of the Streaming type, with the config's values copied into it.
  * - For null, it is the default config of the Streaming type.
  *
  * The `Username` and `Password` of the type config are supplied as a credential as in `fromLegacyAddDeviceConfig`.

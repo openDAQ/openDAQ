@@ -346,7 +346,7 @@ AddStreamingConfigPtr fromLegacyAddStreamingConfig(const PropertyObjectPtr& conf
     }
     else if (config.assigned())
     {
-        addStreamingConfig.asPtr<IPropertyObjectProtected>().setProtectedPropertyValue("TypeConfig", config.asPtr<IPropertyObjectInternal>().clone());
+        detail::translateTypeConfig(addStreamingConfig.getTypeConfig(), config, detail::generalOf(config, False));
     }
 
     applyLegacyCredentials(addStreamingConfig.getAuthenticationConfig(), addStreamingConfig.getTypeConfig());

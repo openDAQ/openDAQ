@@ -1,5 +1,4 @@
 lld
-libssl-dev:i386
 mono-runtime
 libmono-system-json-microsoft4.0-cil
 libmono-system-data4.0-cil

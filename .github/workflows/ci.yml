@@ -45,7 +45,7 @@ jobs:
         [
           {
             "match-jobs": ["ubuntu-*-x86_64-*", "ubuntu-*-armv8-*"],
-            "apt-install": ["lld", "libssl-dev", "libx11-dev", "libxi-dev", "libxcursor-dev", "libxrandr-dev", "libgl-dev", "libudev-dev"]
+            "apt-install": ["lld", "make", "libx11-dev", "libxi-dev", "libxcursor-dev", "libxrandr-dev", "libgl-dev", "libudev-dev"]
           },
           {
             "match-jobs": ["ubuntu-20.04-x86_64-*", "ubuntu-20.04-armv8-*"],
@@ -61,11 +61,7 @@ jobs:
           },
           {
             "match-jobs": ["ubuntu-*-x86-*"],
-            "apt-install": ["lld", "libssl-dev:i386", "libx11-dev:i386", "libxi-dev:i386", "libxcursor-dev:i386", "libxrandr-dev:i386", "libgl-dev:i386", "libudev-dev:i386", "libfreetype6-dev:i386"]
-          },
-          {
-            "match-jobs": ["windows-*"],
-            "vcpkg-install": ["openssl"]
+            "apt-install": ["lld", "make", "libx11-dev:i386", "libxi-dev:i386", "libxcursor-dev:i386", "libxrandr-dev:i386", "libgl-dev:i386", "libudev-dev:i386", "libfreetype6-dev:i386"]
           },
           {
             "match-jobs": ["windows-*", "ubuntu-*-x86_64-*", "ubuntu-*-armv8-*", "macos-*"],
@@ -78,7 +74,7 @@ jobs:
           },
           {
             "match-jobs": ["manylinux*"],
-            "yum-install": ["openssl-devel", "libX11-devel", "libXrandr-devel", "libXcursor-devel", "libXi-devel", "mesa-libGL-devel", "systemd-devel", "freetype-devel", "mono-core"],
+            "yum-install": ["perl-IPC-Cmd", "perl-Time-Piece", "libX11-devel", "libXrandr-devel", "libXcursor-devel", "libXi-devel", "mesa-libGL-devel", "systemd-devel", "freetype-devel", "mono-core"],
             "run": "/opt/python/cp315-cp315/bin/python -m pip install numpy"
           },
           {
@@ -97,14 +93,6 @@ jobs:
           {
             "match-jobs": ["ubuntu-26.04-*"],
             "cache-variables": {"OPENDAQ_PYTHON_VERSION": "3.14"}
-          },
-          {
-            "match-jobs": ["windows-*-x86-*"],
-            "cache-variables": {"OPENSSL_ROOT_DIR": "C:/vcpkg/installed/x86-windows"}
-          },
-          {
-            "match-jobs": ["windows-*-x86_64-*"],
-            "cache-variables": {"OPENSSL_ROOT_DIR": "C:/vcpkg/installed/x64-windows"}
           },
           {
             "match-jobs": ["manylinux*"],

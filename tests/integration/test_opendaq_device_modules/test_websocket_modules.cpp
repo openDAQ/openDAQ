@@ -315,7 +315,6 @@ TEST_P(WebsocketModulesChannelTest, DiscoveringServer)
             {
                 continue;
             }
-            // Without manufacturer and serial number each announced service is a device of its own
             if (capability.getProtocolName() == "OpenDAQLTStreaming" &&
                 (!secure() || capability.getAvailableTransportOptions().hasKey("wss")))
             {

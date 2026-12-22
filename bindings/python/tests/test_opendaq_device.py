@@ -84,6 +84,19 @@ class TestAddDeviceConfig(opendaq_test.TestCase):
         transport_config.port = 7500
         self.assertEqual(transport_config.port, 7500)
 
+    def test_streaming_port_with_transport_options(self):
+        instance = opendaq.Instance()
+        config = instance.create_add_device_config(opendaq.DeviceInfoConfig('dev', 'daq.opcua://127.0.0.1'))
+
+        # Native rather than LT: the legacy LT modules have no transport options.
+        # "wss" exists only in a build with TLS.
+        transport_config = config.streaming_options.available_streaming_configs['OpenDAQNativeStreaming'].transport_config
+        self.assertIn('ws', transport_config.available_transport_options.keys())
+        self.assertEqual(transport_config.transport_option.id, 'ws')
+        self.assertEqual(transport_config.port, 7420)
+        transport_config.port = 7600
+        self.assertEqual(transport_config.port, 7600)
+
 class TestTransportOption(opendaq_test.TestCase):
 
     def test_builder(self):

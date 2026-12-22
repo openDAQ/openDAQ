@@ -17,6 +17,7 @@
 #include <coretypes/json_deserializer_factory.h>
 #include <coretypes/type_manager_factory.h>
 #include <testutils/transport_options.h>
+#include <functional>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -1291,5 +1292,179 @@ TEST_F(AddDeviceConfigTest, SortAddressInfos)
 
     ASSERT_EQ(connectionStrings, List<IString>("d", "b", "c", "f", "e", "a"));
 }
+
+// Each case builds a config and changes it, then checks that clearing it matches a fresh one, credentials included,
+// and that a clone keeps the changes
+struct AddConfigClearCase
+{
+    std::string name;
+    std::function<PropertyObjectPtr()> create;
+    std::function<void(const PropertyObjectPtr&)> configure;
+};
+
+class AddConfigClearTest : public testing::TestWithParam<AddConfigClearCase>
+{
+public:
+    static PropertyObjectPtr selectionConfig()
+    {
+        auto config = PropertyObject();
+        config.addProperty(IntProperty("Port", 7420));
+        config.addProperty(StringProperty("Extra", "default"));
+        return config;
+    }
+
+    static DictPtr<IString, ITransportOption> transportOptions()
+    {
+        return TransportOptionsById({TestTransportOption("plain", 7420), TestTransportOption("tls", 7421, SecurityMode::Encrypted)});
+    }
+
+    static DeviceTypePtr deviceType()
+    {
+        return DeviceTypeBuilder()
+            .setId("dev")
+            .setName("dev")
+            .setConnectionStringPrefix("dev")
+            .setDeviceKind(DeviceKind::Mirrored)
+            .setDefaultConfig(selectionConfig())
+            .setAvailableTransportOptions(transportOptions())
+            .addAuthenticationMethod(StandardAnonymousAuthenticationMethod())
+            .addAuthenticationMethod(StandardUserNamePasswordAuthenticationMethod())
+            .build();
+    }
+
+    static StreamingTypePtr streamingType()
+    {
+        return StreamingTypeBuilder()
+            .setId("str")
+            .setName("str")
+            .setConnectionStringPrefix("str")
+            .setDefaultConfig(selectionConfig())
+            .setAvailableTransportOptions(transportOptions())
+            .addAuthenticationMethod(StandardAnonymousAuthenticationMethod())
+            .addAuthenticationMethod(StandardUserNamePasswordAuthenticationMethod())
+            .build();
+    }
+
+    static AddDeviceConfigPtr addDeviceConfig()
+    {
+        return AddDeviceConfig(deviceType(), Dict<IString, IStreamingType>({{"str", streamingType()}}), True);
+    }
+
+    static void configureAuthentication(const AuthenticationConfigPtr& config)
+    {
+        config.setAuthenticationMethod(StandardUserNamePasswordId);
+        config.setSuppliedCredential(Dict<IString, IString>({{"UserName", "user"}, {"Password", "secret"}}));
+    }
+
+    static void configureStreamingConfig(const AddStreamingConfigPtr& config)
+    {
+        config.getTransportConfig().setTransportOption("tls");
+        config.getTransportConfig().setPort(7601);
+        config.getTypeConfig().setPropertyValue("Extra", "changed");
+        configureAuthentication(config.getAuthenticationConfig());
+    }
+
+    static void configureStreamingOptions(const AddStreamingOptionsPtr& options)
+    {
+        options.setStreamingType("str");
+        options.setStreamingTopology(AddStreamingOptionsImpl::DefaultStreamingTopology == StreamingTopology::MinHops
+                                         ? StreamingTopology::MinConnections
+                                         : StreamingTopology::MinHops);
+        configureStreamingConfig(options.getStreamingConfig());
+    }
+
+    static void configureAddDeviceConfig(const AddDeviceConfigPtr& config)
+    {
+        config.getTransportConfig().setTransportOption("tls");
+        config.getTransportConfig().setPort(7600);
+        config.setPrimaryAddressType(AddressType::IPv6);
+        config.setScanOnAdd(False);
+        config.getTypeConfig().setPropertyValue("Extra", "changed");
+        configureAuthentication(config.getAuthenticationConfig());
+        configureStreamingOptions(config.getStreamingOptions());
+    }
+
+protected:
+    static std::string serialize(const PropertyObjectPtr& obj)
+    {
+        const auto serializer = JsonSerializer();
+        obj.serialize(serializer);
+        return serializer.getOutput();
+    }
+
+    static void copyValues(const PropertyObjectPtr& source, const PropertyObjectPtr& target)
+    {
+        for (const auto& property : source.getAllProperties())
+        {
+            const auto name = property.getName();
+            const BaseObjectPtr value = source.getPropertyValue(name);
+            if (property.getValueType() == ctObject)
+                copyValues(value.asPtr<IPropertyObject>(), target.getPropertyValue(name).asPtr<IPropertyObject>());
+            else if (!property.getReadOnly() && target.getPropertyValue(name) != value)
+                target.setPropertyValue(name, value);
+        }
+    }
+
+    static std::vector<AuthenticationConfigPtr> authenticationConfigs(const PropertyObjectPtr& obj)
+    {
+        std::vector<AuthenticationConfigPtr> configs;
+        if (const auto config = obj.asPtrOrNull<IAuthenticationConfig>(); config.assigned())
+            configs.push_back(config);
+
+        for (const auto& property : obj.getAllProperties())
+        {
+            if (property.getValueType() != ctObject)
+                continue;
+            const auto nested = authenticationConfigs(obj.getPropertyValue(property.getName()).asPtr<IPropertyObject>());
+            configs.insert(configs.end(), nested.begin(), nested.end());
+        }
+        return configs;
+    }
+};
+
+TEST_P(AddConfigClearTest, ClearsBackToBlank)
+{
+    const auto& param = GetParam();
+    const auto blank = serialize(param.create());
+
+    const PropertyObjectPtr config = param.create();
+    param.configure(config);
+    const auto configured = serialize(config);
+    ASSERT_NE(configured, blank);
+
+    const PropertyObjectPtr cloned = config.asPtr<IPropertyObjectInternal>().clone();
+    const auto clonedAuthentication = authenticationConfigs(cloned);
+    ASSERT_FALSE(clonedAuthentication.empty());
+    for (const auto& authentication : clonedAuthentication)
+        ASSERT_GT(authentication.getSuppliedCredential().getCount(), 0u);
+
+    config.clearPropertyValues();
+    ASSERT_EQ(serialize(config), blank);
+    for (const auto& authentication : authenticationConfigs(config))
+        ASSERT_EQ(authentication.getSuppliedCredential().getCount(), 0u);
+
+    const PropertyObjectPtr copied = param.create();
+    copyValues(cloned, copied);
+    ASSERT_EQ(serialize(copied), configured);
+    ASSERT_EQ(serialize(cloned), configured);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    AddConfigs,
+    AddConfigClearTest,
+    testing::Values(
+        AddConfigClearCase{"AddDeviceConfig",
+                           [] { return AddConfigClearTest::addDeviceConfig().asPtr<IPropertyObject>(); },
+                           [](const PropertyObjectPtr& obj) { AddConfigClearTest::configureAddDeviceConfig(obj.asPtr<IAddDeviceConfig>()); }},
+        AddConfigClearCase{"AddStreamingOptions",
+                           [] { return AddConfigClearTest::addDeviceConfig().getStreamingOptions().asPtr<IPropertyObject>(); },
+                           [](const PropertyObjectPtr& obj) { AddConfigClearTest::configureStreamingOptions(obj.asPtr<IAddStreamingOptions>()); }},
+        AddConfigClearCase{"AddStreamingConfig",
+                           [] { return AddStreamingConfig(AddConfigClearTest::streamingType()).asPtr<IPropertyObject>(); },
+                           [](const PropertyObjectPtr& obj) { AddConfigClearTest::configureStreamingConfig(obj.asPtr<IAddStreamingConfig>()); }},
+        AddConfigClearCase{"AuthenticationConfig",
+                           [] { return AddConfigClearTest::deviceType().createAuthenticationConfig().asPtr<IPropertyObject>(); },
+                           [](const PropertyObjectPtr& obj) { AddConfigClearTest::configureAuthentication(obj.asPtr<IAuthenticationConfig>()); }}),
+    [](const testing::TestParamInfo<AddConfigClearCase>& info) { return info.param.name; });
 
 END_NAMESPACE_OPENDAQ

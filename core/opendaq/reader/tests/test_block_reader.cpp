@@ -2995,6 +2995,19 @@ TEST_F(BlockReaderSingleTypeTest, ReuseReaderAndReleaseOld)
     ASSERT_EQ(reader.getAvailableCount(), 1u);
 }
 
+TEST_F(BlockReaderSingleTypeTest, InvalidReaderIsEmpty)
+{
+    signal.setDescriptor(setupDescriptor(SampleType::ComplexFloat32));
+
+    const auto reader = BlockReader<double, Int>(signal, BLOCK_SIZE);
+    sendPacket(DataPacket(signal.getDescriptor(), BLOCK_SIZE));
+    ASSERT_FALSE(reader.getEmpty());
+
+    SizeT count = 0;
+    ASSERT_FALSE(reader.read(nullptr, &count).getValid());
+    ASSERT_TRUE(reader.getEmpty());
+}
+
 TEST_F(BlockReaderSingleTypeTest, ReuseReaderWhileSending)
 {
     signal.setDescriptor(setupDescriptor(SampleType::Float64));

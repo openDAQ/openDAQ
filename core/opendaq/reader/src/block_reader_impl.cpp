@@ -228,6 +228,15 @@ ErrCode BlockReaderImpl::getEmpty(Bool* empty)
 {
     OPENDAQ_PARAM_NOT_NULL(empty);
 
+    {
+        std::scoped_lock lock(mutex);
+        if (invalid)
+        {
+            *empty = true;
+            return OPENDAQ_SUCCESS;
+        }
+    }
+
     std::scoped_lock lock(notify->mutex);
     if (connection.assigned())
     {

@@ -88,7 +88,11 @@ void declareAndDefineIBaseObject(pybind11::module_ m)
             const auto err = obj->queryInterface(daq::IBaseObject::Id, reinterpret_cast<void**>(&newObj));
             daq::checkErrorInfo(err);
 
-            py::capsule rawInterface(newObj, "opendaq.raw_interface", [](void* f) { static_cast<daq::IBaseObject*>(f)->releaseRef(); });
+            py::capsule rawInterface(newObj, "opendaq.raw_interface", [](void* f)
+            {
+                py::gil_scoped_release release;
+                static_cast<daq::IBaseObject*>(f)->releaseRef();
+            });
             return rawInterface;
         });
     cls.def_static("from_raw_interface",

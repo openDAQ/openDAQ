@@ -397,6 +397,7 @@ class TestGil(opendaq_test.TestCase):
                 (add_to_dict_as_key, lambda container: container.clear()),
                 (add_to_event_queue, lambda container: container.process_events()),
                 (add_to_event_queue, lambda container: container.clear()),
+                (lambda scheduler: [scheduler.get_raw_interface()], lambda container: container.clear()),
             ]
             for add, release in cases:
                 scheduler = opendaq.Scheduler(opendaq.Logger(opendaq.List(), opendaq.LogLevel.Info), 1)
@@ -418,7 +419,7 @@ class TestGil(opendaq_test.TestCase):
                 release(container)
                 print('joined:', finished.is_set())
         ''')
-        self.assertEqual(out.count('joined: True'), 9, out)
+        self.assertEqual(out.count('joined: True'), 10, out)
 
 
 if __name__ == '__main__':

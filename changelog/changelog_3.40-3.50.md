@@ -60,6 +60,7 @@ Adds one typed config for adding a device or a streaming connection (`IAddDevice
 
 - [#1417](https://github.com/openDAQ/openDAQ/pull/1417) Add Python 3.15 wheels. The bindings need Python 3.9 or newer and can't be built with MSVC 2017.
 - [#1356](https://github.com/openDAQ/openDAQ/pull/1356) Fix crashes and deadlocks when Python functions and objects are used from openDAQ threads. Python dictionaries passed to openDAQ are converted to openDAQ dictionaries.
+- [#1472](https://github.com/openDAQ/openDAQ/pull/1472) Fix deadlocks and stalls when Python calls openDAQ functions, creates readers or instances, or releases openDAQ objects.
 - [#1331](https://github.com/openDAQ/openDAQ/pull/1331) Fix getting enumeration types from the type manager in Python.
 - [#1346](https://github.com/openDAQ/openDAQ/pull/1346) The Python GUI demo app has a Synchronization tab, which shows how the devices are synchronized with each other and lets the user change the source.
 - [#1337](https://github.com/openDAQ/openDAQ/pull/1337) The .NET `ErrorInfo` reports the file and line where the error was created.

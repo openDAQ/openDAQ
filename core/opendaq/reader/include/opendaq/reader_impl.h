@@ -371,6 +371,8 @@ protected:
         old->invalid = true;
         timeoutType = old->timeoutType;
         portBinder = old->portBinder;
+        if (!old->portBinder.assigned())
+            old->portBinder = PropertyObject();  // the port is this reader's to remove now, not the old one's
         port = old->port;
         connection = old->connection;
         readCallback = old->readCallback;

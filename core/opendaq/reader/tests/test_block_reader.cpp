@@ -2983,6 +2983,33 @@ TEST_F(BlockReaderSingleTypeTest, ReadWhileSending)
     readWhileSending(signal, [&](double* values) { return readBlock(reader, values); });
 }
 
+TEST_F(BlockReaderSingleTypeTest, ReuseReaderAndReleaseOld)
+{
+    signal.setDescriptor(setupDescriptor(SampleType::Float64));
+    auto reader = BlockReader<double, Int>(signal, BLOCK_SIZE);
+    SizeT count = 0;
+    ASSERT_EQ(reader.read(nullptr, &count).getReadStatus(), ReadStatus::Event);
+    reader = BlockReaderFromExisting(reader, BLOCK_SIZE, SampleType::Float64, SampleType::Int64);
+
+    sendPacket(DataPacket(signal.getDescriptor(), BLOCK_SIZE));
+    ASSERT_EQ(reader.getAvailableCount(), 1u);
+}
+
+TEST_F(BlockReaderSingleTypeTest, ReuseReaderWhileSending)
+{
+    signal.setDescriptor(setupDescriptor(SampleType::Float64));
+    auto reader = BlockReader<double, Int>(signal, BLOCK_SIZE);
+
+    SizeT reads = 0;
+    readWhileSending(signal, [&](double* values)
+    {
+        if (++reads % 5 == 0)
+            reader = BlockReaderFromExisting(reader, BLOCK_SIZE, SampleType::Float64, SampleType::Int64);
+
+        return readBlock(reader, values);
+    });
+}
+
 TEST_F(BlockReaderSingleTypeTest, NotificationAfterDisconnect)
 {
     signal.setDescriptor(setupDescriptor(SampleType::Float64));

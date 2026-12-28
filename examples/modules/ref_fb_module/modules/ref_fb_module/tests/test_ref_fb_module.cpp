@@ -157,18 +157,15 @@ TEST_F(RefFbModuleTest, GetAvailableComponentTypes)
     ASSERT_TRUE(functionBlockTypes.assigned());
 
 #ifdef OPENDAQ_ENABLE_RENDERER
-    ASSERT_EQ(functionBlockTypes.getCount(), 12u);
+    ASSERT_EQ(functionBlockTypes.getCount(), 11u);
     ASSERT_TRUE(functionBlockTypes.hasKey("RefFBModuleRenderer"));
     ASSERT_EQ("RefFBModuleRenderer", functionBlockTypes.get("RefFBModuleRenderer").getId());
 #else
-    ASSERT_EQ(functionBlockTypes.getCount(), 10u);
+    ASSERT_EQ(functionBlockTypes.getCount(), 9u);
 #endif
 
     ASSERT_TRUE(functionBlockTypes.hasKey("RefFBModuleStatistics"));
     ASSERT_EQ("RefFBModuleStatistics", functionBlockTypes.get("RefFBModuleStatistics").getId());
-
-    ASSERT_TRUE(functionBlockTypes.hasKey("RefFBModulePower"));
-    ASSERT_EQ("RefFBModulePower", functionBlockTypes.get("RefFBModulePower").getId());
 
     ASSERT_TRUE(functionBlockTypes.hasKey("RefFBModulePowerReader"));
     ASSERT_EQ("RefFBModulePowerReader", functionBlockTypes.get("RefFBModulePowerReader").getId());
@@ -319,7 +316,6 @@ TEST_F(RefFbModuleTest, AddFunctionBlockBackwardsCompat)
 
     instance.addFunctionBlock("ref_fb_module_classifier");
     instance.addFunctionBlock("ref_fb_module_fft");
-    instance.addFunctionBlock("ref_fb_module_power");
     // instance.addFunctionBlock("ref_fb_module_renderer");
     instance.addFunctionBlock("ref_fb_module_scaling");
     instance.addFunctionBlock("ref_fb_module_statistics");
@@ -371,33 +367,6 @@ TEST_F(RefFbModuleTest, ScalingWithReferenceDomainOffset)
     // Check domain data
 
     // input data:             0, 1, 2, 3, 4
-    // input/output domain:    104, 109, 114, 119, 124 (offset = 1, start = 3, reference domain offset = 100, delta = 5)
-
-    ASSERT_EQ(domainData[0], 104);
-    ASSERT_EQ(domainData[1], 109);
-    ASSERT_EQ(domainData[2], 114);
-    ASSERT_EQ(domainData[3], 119);
-    ASSERT_EQ(domainData[4], 124);
-}
-
-TEST_F(RefFbModuleTest, PowerWithReferenceDomainOffset)
-{
-    // Create helper
-    auto help = ReferenceDomainOffsetHelper();
-
-    // Create function block
-    auto fb = help.module.createFunctionBlock("RefFBModulePower", nullptr, "FB");
-
-    // Set input (port) and output (signal) of the function block
-    fb.getInputPorts()[0].connect(help.signal);
-    fb.getInputPorts()[1].connect(help.signal);
-
-    // Call helper method
-    auto domainData = help.sendAndReceive(fb.getSignals()[0]);
-
-    // Check domain data
-
-    // input data:             2x 0, 1, 2, 3, 4
     // input/output domain:    104, 109, 114, 119, 124 (offset = 1, start = 3, reference domain offset = 100, delta = 5)
 
     ASSERT_EQ(domainData[0], 104);

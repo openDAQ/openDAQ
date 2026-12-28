@@ -444,51 +444,6 @@ TEST_F(RefModulesTest, DISABLED_RunDevicePowerReaderRenderer)
     std::this_thread::sleep_for(std::chrono::milliseconds(5000));
 }
 
-TEST_F(RefModulesTest, DISABLED_RunDevicePowerRenderer)
-{
-    const auto instance = CreateRefInstance();
-
-    const auto device0 = instance.addDevice("daqref://device0");
-    device0.setPropertyValue("GlobalSampleRate", 10000);
-    const auto device1 = instance.addDevice("daqref://device1");
-    device1.setPropertyValue("GlobalSampleRate", 10000);
-
-    const auto rendererFb = instance.addFunctionBlock("RefFBModuleRenderer");
-    rendererFb.setPropertyValue("Duration", 2.0);
-
-    const auto powerFb = instance.addFunctionBlock("RefFBModulePower");
-
-    powerFb.setPropertyValue("VoltageScale", 2.0);
-    powerFb.setPropertyValue("VoltageOffset", 1.0);
-    powerFb.setPropertyValue("CurrentScale", 1.5);
-    powerFb.setPropertyValue("CurrentOffset", -1.0);
-
-    powerFb.setPropertyValue("UseCustomOutputRange", True);
-    powerFb.setPropertyValue("CustomHighValue", 75.0);
-    powerFb.setPropertyValue("CustomLowValue", -75.0);
-
-    const auto device0Channel = device0.getChannels()[0];
-    device0Channel.setPropertyValue("Frequency", 10.0);
-    const auto device0Signal = device0Channel.getSignals()[0];
-
-    const auto device1Channel = device1.getChannels()[0];
-    device1Channel.setPropertyValue("Frequency", 0.8);
-    const auto device1Signal = device1Channel.getSignals()[0];
-
-    powerFb.getInputPorts()[0].connect(device0Signal);
-    powerFb.getInputPorts()[1].connect(device1Signal);
-
-    auto powerSignal = powerFb.getSignals()[0];
-
-    rendererFb.getInputPorts()[0].connect(device0Signal);
-    rendererFb.getInputPorts()[1].connect(device1Signal);
-    rendererFb.getInputPorts()[2].connect(powerSignal);
-
-    std::this_thread::sleep_for(std::chrono::milliseconds(5000));
-    rendererFb.setPropertyValue("Freeze", True);
-    std::this_thread::sleep_for(std::chrono::milliseconds(5000));
-}
-
 TEST_F(RefModulesTest, DISABLED_RunDeviceScalingRenderer)
 {
     const auto instance = CreateRefInstance();
@@ -539,7 +494,7 @@ TEST_F(RefModulesTest, SerializeDevicePower)
     const auto device1 = instance.addDevice("daqref://device1");
     device1.setPropertyValue("GlobalSampleRate", 10000);
 
-    const auto powerFb = instance.addFunctionBlock("RefFBModulePower");
+    const auto powerFb = instance.addFunctionBlock("RefFBModulePowerReader");
 
     powerFb.setPropertyValue("VoltageScale", 2.0);
     powerFb.setPropertyValue("VoltageOffset", 1.0);
@@ -577,7 +532,7 @@ TEST_F(RefModulesTest, UpdateDevicePower)
         auto device1 = instance.addDevice("daqref://device1");
         device1.setPropertyValue("GlobalSampleRate", 10000);
 
-        auto powerFb = instance.addFunctionBlock("RefFBModulePower");
+        auto powerFb = instance.addFunctionBlock("RefFBModulePowerReader");
 
         powerFb.setPropertyValue("VoltageScale", 2.0);
         powerFb.setPropertyValue("VoltageOffset", 1.0);

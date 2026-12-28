@@ -7,7 +7,6 @@ opendaq_embed_resource("arial.ttf" ${MODULE_BINARY_HEADER_DIR}/arial.ttf.h "ARIA
 set(SRC_Include common.h
                 module_dll.h
                 ref_fb_module_impl.h
-                power_fb_impl.h
                 statistics_fb_impl.h
                 scaling_fb_impl.h
                 classifier_fb_impl.h
@@ -22,7 +21,6 @@ set(SRC_Include common.h
 
 set(SRC_Srcs module_dll.cpp
              ref_fb_module_impl.cpp
-             power_fb_impl.cpp
              statistics_fb_impl.cpp
              classifier_fb_impl.cpp
              scaling_fb_impl.cpp
@@ -58,7 +56,6 @@ opendaq_prepend_include(${TARGET_FOLDER_NAME} SRC_Include)
 
 set(MODULE_FILES ${MODULE_HEADERS_DIR}/ref_fb_module_common.h
                             ${MODULE_HEADERS_DIR}/ref_fb_module_impl.h
-                            ${MODULE_HEADERS_DIR}/power_fb_impl.h
                             ${MODULE_HEADERS_DIR}/statistics_fb_impl.h
                             ${MODULE_HEADERS_DIR}/module_dll.h
                             ${MODULE_HEADERS_DIR}/scaling_fb_impl.h
@@ -70,7 +67,6 @@ set(MODULE_FILES ${MODULE_HEADERS_DIR}/ref_fb_module_common.h
                             ${MODULE_HEADERS_DIR}/struct_decoder_fb_impl.h
                             ${MODULE_HEADERS_DIR}/time_delay_fb_impl.h
                             module_dll.cpp
-                            power_fb_impl.cpp
                             statistics_fb_impl.cpp
                             scaling_fb_impl.cpp
                             classifier_fb_impl.cpp

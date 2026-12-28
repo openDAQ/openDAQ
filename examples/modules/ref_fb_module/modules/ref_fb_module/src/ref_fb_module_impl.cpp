@@ -1,7 +1,6 @@
 #include <coretypes/version_info_factory.h>
 #include <opendaq/custom_log.h>
 #include <ref_fb_module/classifier_fb_impl.h>
-#include <ref_fb_module/power_fb_impl.h>
 #include <ref_fb_module/ref_fb_module_impl.h>
 #ifdef OPENDAQ_ENABLE_RENDERER
 #include <ref_fb_module/renderer_fb_impl.h>
@@ -50,9 +49,6 @@ DictPtr<IString, IFunctionBlockType> RefFBModule::onGetAvailableFunctionBlockTyp
     const auto typeStatistics = Statistics::StatisticsFbImpl::CreateType(moduleInfo);
     types.set(typeStatistics.getId(), typeStatistics);
 
-    const auto typePower = Power::PowerFbImpl::CreateType(moduleInfo);
-    types.set(typePower.getId(), typePower);
-
     const auto typeScaling = Scaling::ScalingFbImpl::CreateType(moduleInfo);
     types.set(typeScaling.getId(), typeScaling);
 
@@ -100,11 +96,6 @@ FunctionBlockPtr RefFBModule::onCreateFunctionBlock(const StringPtr& id,
     if (id == Statistics::StatisticsFbImpl::CreateType(moduleInfo).getId())
     {
         FunctionBlockPtr fb = createWithImplementation<IFunctionBlock, Statistics::StatisticsFbImpl>(moduleInfo, context, parent, localId, config);
-        return fb;
-    }
-    if (id == Power::PowerFbImpl::CreateType(moduleInfo).getId())
-    {
-        FunctionBlockPtr fb = createWithImplementation<IFunctionBlock, Power::PowerFbImpl>(moduleInfo, context, parent, localId);
         return fb;
     }
     if (id == Scaling::ScalingFbImpl::CreateType(moduleInfo).getId())

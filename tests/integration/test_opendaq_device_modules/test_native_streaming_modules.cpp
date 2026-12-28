@@ -956,6 +956,40 @@ TEST_F(NativeStreamingModulesTest, ProtectedSignalUnsubscribeDenied)
 #endif
 }
 
+TEST_F(NativeStreamingModulesTest, PacketArrivalWakesServerBeforePollingTimeout)
+{
+    auto server = test_helpers::createInstance("[[none]]");
+    const ModulePtr deviceModule(MockDeviceModule_Create(server.getContext()));
+    server.getModuleManager().addModule(deviceModule);
+    auto device = server.addDevice("daqmock://phys_device");
+    addNativeServerModule(server);
+    auto config = server.getAvailableServerTypes().get("OpenDAQNativeStreaming").createDefaultConfig();
+    config.setPropertyValue("StreamingDataPollingPeriod", 10000);
+    server.addServer("OpenDAQNativeStreaming", config);
+
+    auto client = test_helpers::createInstance("[[none]]");
+    addNativeClientModule(client);
+    auto remote = client.addDevice("daq.nd://127.0.0.1");
+    auto signal = remote.getSignalsRecursive(search::LocalId("ByteStep"))[0].asPtr<IMirroredSignalConfig>();
+    test_helpers::SignalAckListener acks(signal);
+    auto reader = PacketReader(signal);
+    ASSERT_TRUE(acks.waitForSubscribeAck());
+
+    // Each burst starts after the previous one was received, so a subscription wakeup alone cannot pass.
+    ASSERT_EQ(test_helpers::tryReadPackets(reader, 1, std::chrono::seconds(2)).getCount(), 1u);
+    for (size_t count : {1u, 2u})
+    {
+        device.setPropertyValue("GeneratePackets", count);
+        auto packets = test_helpers::tryReadPackets(reader, count, std::chrono::seconds(2));
+        ASSERT_EQ(packets.getCount(), count);
+        for (const auto& packet : packets)
+            EXPECT_EQ(packet.getType(), PacketType::Data);
+    }
+
+    reader.release();
+    ASSERT_TRUE(acks.waitForUnsubscribeAck());
+}
+
 TEST_F(NativeStreamingModulesTest, StreamDataLowMaxPacketReadCount)
 {
     DevicePtr serverDevice{};

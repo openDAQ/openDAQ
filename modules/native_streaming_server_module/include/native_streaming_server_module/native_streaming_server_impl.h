@@ -22,8 +22,10 @@
 #include <opendaq/server_impl.h>
 #include <coretypes/intfs.h>
 #include <native_streaming_protocol/native_streaming_server_handler.h>
+#include <native_streaming_protocol/packet_reader_wakeup.h>
 #include <opendaq/connection_internal.h>
 #include <opendaq/device_info_internal_ptr.h>
+#include <opendaq/input_port_notifications_ptr.h>
 #include <opendaq/transport_option_ptr.h>
 #include <tsl/ordered_map.h>
 #include <boost/asio/thread_pool.hpp>
@@ -90,6 +92,8 @@ protected:
     void dispatchClientToDeviceStreamingPacket(const ConfigServerPtr& configServerPtr, const PacketStreamingClientPtr& packetStreamingClientPtr, const packet_streaming::PacketBufferPtr& packetBufferPtr);
 
     std::thread readThread;
+    std::shared_ptr<opendaq_native_streaming_protocol::PacketReaderWakeup> readWakeup;
+    InputPortNotificationsPtr wakeListener;
     std::atomic<bool> readThreadActive;
     std::chrono::milliseconds readThreadSleepTime;
     std::vector<std::tuple<SignalPtr, std::string, InputPortPtr, ObjectPtr<IConnectionInternal>>> signalReaders;

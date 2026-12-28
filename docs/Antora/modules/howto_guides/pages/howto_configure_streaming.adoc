@@ -88,6 +88,17 @@ while (true)
 ----
 ====
 
+=== Native Streaming packet delivery
+
+By default, arriving packets wake the Native Streaming reader thread in each direction.
+The server checks for data after `StreamingDataPollingPeriod` milliseconds of inactivity
+(default 20 ms). A packet can trigger a send before this timeout expires.
+
+To keep periodic collection on the server, set `StreamingDataEventWakeEnabled` to `false`
+in the server configuration before calling `addServer`. This setting only affects traffic
+from the device to the client. The generalized client-to-device reader uses a fixed
+20 ms fallback timeout.
+
 [#streaming_autoconfig_per_device]
 == Configure Streaming for structure-enabled Device automatically
 

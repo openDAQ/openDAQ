@@ -433,6 +433,7 @@ NativeStreamingToDeviceImpl::NativeStreamingToDeviceImpl(const StringPtr& connec
             nullptr,
             nullptr,
             true)
+    , readWakeup(std::make_shared<PacketReaderWakeup>())
     , readThreadRunning(false)
     , readThreadSleepTime(std::chrono::milliseconds(20))
 {
@@ -545,7 +546,10 @@ void NativeStreamingToDeviceImpl::signalSubscribeHandler(const SignalPtr& signal
 
     LOG_I("Add reader for client signal {}", signal.getGlobalId());
     auto reader = PacketReader(signal);
+    reader.setOnDataAvailable([wakeup = readWakeup] { wakeup->notify(); });
     signalReaders.push_back(std::pair<SignalPtr, PacketReaderPtr>({signal, reader}));
+    // The descriptor may already have been queued before the callback was installed.
+    readWakeup->notify();
 }
 
 void NativeStreamingToDeviceImpl::signalUnsubscribeHandler(const SignalPtr& signal)
@@ -595,10 +599,10 @@ void NativeStreamingToDeviceImpl::readingThreadFunc()
                         hasPacketsToRead = true;
                 }
             }
-            while(hasPacketsToRead);
+            while (hasPacketsToRead && readThreadRunning);
         }
 
-        std::this_thread::sleep_for(readThreadSleepTime);
+        readWakeup->waitFor(readThreadSleepTime);
     }
     DAQLOGF_D(this->loggerComponent, "Streaming-to-device read thread stopped");
 }
@@ -607,6 +611,7 @@ void NativeStreamingToDeviceImpl::stopReadThread()
 {
     assert(readThreadRunning);
     readThreadRunning = false;
+    readWakeup->notify();
     if (readerThread.get_id() != std::this_thread::get_id())
     {
         if (readerThread.joinable())

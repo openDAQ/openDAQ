@@ -73,16 +73,17 @@ ErrCode TypeManagerImpl::removeType(IString* name)
 {
     OPENDAQ_PARAM_NOT_NULL(name);
 
+    BaseObjectPtr obj;
     {
         std::scoped_lock lock(this->sync);
 
         if (!types.hasKey(name))
             return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOTFOUND);
 
-        BaseObjectPtr obj;
         const ErrCode err = types->remove(name, &obj);
         OPENDAQ_RETURN_IF_FAILED(err);
     }
+    obj.release();
 
     const ErrCode errCode = daqTry([&]
     {

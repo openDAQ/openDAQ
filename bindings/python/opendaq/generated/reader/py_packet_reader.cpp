@@ -40,8 +40,8 @@ void defineIPacketReader(pybind11::module_ m, PyDaqIntf<daq::IPacketReader, daq:
 {
     cls.doc() = "A signal reader reads packets from a signal data stream.";
 
-    m.def("PacketReader", &daq::PacketReader_Create);
-    m.def("PacketReaderFromPort", &daq::PacketReaderFromPort_Create);
+    m.def("PacketReader", &daq::PacketReader_Create, py::call_guard<py::gil_scoped_release>());
+    m.def("PacketReaderFromPort", &daq::PacketReaderFromPort_Create, py::call_guard<py::gil_scoped_release>());
 
     cls.def("read",
         [](daq::IPacketReader *object)

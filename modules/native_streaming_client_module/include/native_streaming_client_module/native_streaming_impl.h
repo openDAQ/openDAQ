@@ -19,7 +19,10 @@
 #include <native_streaming_client_module/common.h>
 
 #include <native_streaming_protocol/native_streaming_client_handler.h>
+#include <native_streaming_protocol/packet_reader_wakeup.h>
 #include <opendaq/packet_reader_ptr.h>
+
+#include <atomic>
 
 BEGIN_NAMESPACE_OPENDAQ_NATIVE_STREAMING_CLIENT_MODULE
 
@@ -142,7 +145,8 @@ private:
     std::vector<std::pair<SignalPtr, PacketReaderPtr>> signalReaders;
     std::mutex readersSync;
 
-    bool readThreadRunning;
+    std::shared_ptr<opendaq_native_streaming_protocol::PacketReaderWakeup> readWakeup;
+    std::atomic<bool> readThreadRunning;
     std::chrono::milliseconds readThreadSleepTime;
     std::thread readerThread;
 };

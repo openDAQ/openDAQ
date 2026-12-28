@@ -27,7 +27,7 @@ set(INCLUDE_DIR ../include/native_streaming_protocol)
 opendaq_prepend_include(${INCLUDE_DIR} SRC_PublicHeaders)
 
 
-set(SRC_PrivateHeaders )
+set(SRC_PrivateHeaders ${INCLUDE_DIR}/packet_reader_wakeup.h)
 
 
 add_library(${LIB_NAME} STATIC ${SRC_Cpp}

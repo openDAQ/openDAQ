@@ -1,5 +1,6 @@
 #include <native_streaming_server_module/native_streaming_server_impl.h>
 #include <coretypes/impl.h>
+#include <coretypes/validation.h>
 #include <coreobjects/property_object_factory.h>
 #include <coreobjects/property_factory.h>
 #include <opendaq/server_type_factory.h>
@@ -30,10 +31,48 @@ using namespace config_protocol;
 static constexpr size_t DEFAULT_MAX_PACKET_READ_COUNT = 5000;
 static constexpr size_t DEFAULT_POLLING_PERIOD = 20;
 
+namespace
+{
+class PacketWakeListener final : public ImplementationOfWeak<IInputPortNotifications>
+{
+public:
+    explicit PacketWakeListener(std::shared_ptr<PacketReaderWakeup> wakeup)
+        : wakeup(std::move(wakeup))
+    {
+    }
+
+    ErrCode INTERFACE_FUNC acceptsSignal(IInputPort*, ISignal*, Bool* accept) override
+    {
+        OPENDAQ_PARAM_NOT_NULL(accept);
+        *accept = True;
+        return OPENDAQ_SUCCESS;
+    }
+
+    ErrCode INTERFACE_FUNC connected(IInputPort*) override
+    {
+        return OPENDAQ_SUCCESS;
+    }
+
+    ErrCode INTERFACE_FUNC disconnected(IInputPort*) override
+    {
+        return OPENDAQ_SUCCESS;
+    }
+
+    ErrCode INTERFACE_FUNC packetReceived(IInputPort*) override
+    {
+        return daqTry([this] { wakeup->notify(); });
+    }
+
+private:
+    std::shared_ptr<PacketReaderWakeup> wakeup;
+};
+}
+
 NativeStreamingServerImpl::NativeStreamingServerImpl(const DevicePtr& rootDevice,
                                                      const PropertyObjectPtr& config,
                                                      const ContextPtr& context)
     : Server(createType(context), config, rootDevice, context)
+    , readWakeup(std::make_shared<PacketReaderWakeup>())
     , readThreadActive(false)
     , readThreadSleepTime(std::chrono::milliseconds(20))
     , transportIOContextPtr(std::make_shared<boost::asio::io_context>())
@@ -65,6 +104,9 @@ NativeStreamingServerImpl::NativeStreamingServerImpl(const DevicePtr& rootDevice
 
     refuseExisting(CONST_NATIVE_STREAMING_ID);
     refuseExisting(CONST_NATIVE_CONFIG_ID);
+
+    if (config.getPropertyValue("StreamingDataEventWakeEnabled"))
+        wakeListener = createWithImplementation<IInputPortNotifications, PacketWakeListener>(readWakeup);
 
     initWorkerPool();
 
@@ -662,11 +704,14 @@ PropertyObjectPtr NativeStreamingServerImpl::createDefaultConfig(const ContextPt
     const auto pollingPeriodProp = IntPropertyBuilder("StreamingDataPollingPeriod", DEFAULT_POLLING_PERIOD)
                                        .setMinValue(1)
                                        .setMaxValue(65535)
-                                       .setDescription("Polling period in milliseconds "
-                                                       "which specifies how often the server collects and sends "
-                                                       "subscribed signals' data to clients")
+                                       .setDescription("Polling period in milliseconds, used as an idle timeout "
+                                                       "when StreamingDataEventWakeEnabled is enabled")
                                        .build();
     defaultConfig.addProperty(pollingPeriodProp);
+
+    defaultConfig.addProperty(BoolPropertyBuilder("StreamingDataEventWakeEnabled", True)
+                                  .setDescription("Wake the server's streaming reader when packets arrive")
+                                  .build());
 
     const auto maxPacketReadCountProp = IntPropertyBuilder("MaxPacketReadCount", DEFAULT_MAX_PACKET_READ_COUNT)
                                                 .setMinValue(1)
@@ -773,6 +818,7 @@ void NativeStreamingServerImpl::startReading()
 void NativeStreamingServerImpl::stopReading()
 {
     readThreadActive = false;
+    readWakeup->notify();
     if (readThread.joinable())
     {
         readThread.join();
@@ -828,13 +874,13 @@ void NativeStreamingServerImpl::startReadThread()
                 sendData = sendData || read;
                 clearIndices();
             }
-            while (repeatRead);
+            while (repeatRead && readThreadActive);
         }
 
         if (sendData)
             serverHandler->sendAvailableStreamingPackets();
 
-        std::this_thread::sleep_for(readThreadSleepTime);
+        readWakeup->waitFor(readThreadSleepTime);
     }
 }
 
@@ -852,8 +898,15 @@ void NativeStreamingServerImpl::addReader(SignalPtr signalToRead)
     LOG_I("Add reader for signal {}", signalToRead.getGlobalId());
 
     auto port = InputPort(signalToRead.getContext(), nullptr, "readsig");
+    // Connect queues the initial descriptor and notifies the listener.
+    if (wakeListener.assigned())
+    {
+        port.setListener(wakeListener);
+        port.setNotificationMethod(PacketReadyNotification::SameThread);
+    }
+    else
+        port.setNotificationMethod(PacketReadyNotification::None);
     port.connect(signalToRead);
-    port.setNotificationMethod(PacketReadyNotification::None);
     auto connection = port.getConnection().asPtr<IConnectionInternal>();
 
     signalReaders.push_back(std::tuple<SignalPtr, std::string, InputPortPtr, ObjectPtr<IConnectionInternal>>(

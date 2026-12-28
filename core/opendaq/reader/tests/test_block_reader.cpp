@@ -2995,6 +2995,50 @@ TEST_F(BlockReaderSingleTypeTest, ReuseReaderAndReleaseOld)
     ASSERT_EQ(reader.getAvailableCount(), 1u);
 }
 
+class BlockReaderPartialReadTest : public ReaderTest<>, public testing::WithParamInterface<SizeT>
+{
+};
+
+TEST_P(BlockReaderPartialReadTest, StaysInsideBuffer)
+{
+    static constexpr SizeT BlockSize = 10;
+    static constexpr double Untouched = -1;
+
+    signal.setDescriptor(setupDescriptor(SampleType::Float64));
+    const auto reader = BlockReaderBuilder()
+                            .setSignal(signal)
+                            .setValueReadType(SampleType::Float64)
+                            .setDomainReadType(SampleType::Int64)
+                            .setBlockSize(BlockSize)
+                            .setOverlap(GetParam())
+                            .setSkipEvents(true)
+                            .build();
+    const auto send = [this](SizeT samples)
+    {
+        const auto packet = DataPacket(signal.getDescriptor(), samples);
+        std::fill_n(static_cast<double*>(packet.getRawData()), samples, 1.0);
+        sendPacket(packet);
+    };
+
+    // Leaves the reader in the middle of a block
+    std::vector<double> buffer(10 * BlockSize, Untouched);
+    SizeT count = 1;
+    send(4);
+    reader.read(buffer.data(), &count, 1);
+    ASSERT_EQ(count, 0u);
+
+    std::fill(buffer.begin(), buffer.end(), Untouched);
+    count = 1;
+    send(5 * BlockSize);
+    reader.read(buffer.data(), &count);
+
+    ASSERT_EQ(count, 1u);
+    ASSERT_EQ(std::count(buffer.begin(), buffer.begin() + BlockSize, Untouched), 0);
+    ASSERT_EQ(std::count(buffer.begin() + BlockSize, buffer.end(), Untouched), static_cast<ptrdiff_t>(9 * BlockSize));
+}
+
+INSTANTIATE_TEST_SUITE_P(Overlaps, BlockReaderPartialReadTest, testing::Values(0, 50));
+
 TEST_F(BlockReaderSingleTypeTest, InvalidReaderIsEmpty)
 {
     signal.setDescriptor(setupDescriptor(SampleType::ComplexFloat32));

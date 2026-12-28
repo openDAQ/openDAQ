@@ -41,6 +41,7 @@ struct BlockReadInfo
     SizeT writtenSampleCount{};
 
     SizeT remainingSamplesToRead{};
+    SizeT remainingBufferSamples{};  // a read that starts in the middle of a block doesn't end on a block border
 
     void* values{};
     void* domainValues{};
@@ -56,6 +57,7 @@ struct BlockReadInfo
         , prevSampleIndex(other.prevSampleIndex)
         , writtenSampleCount(other.writtenSampleCount)
         , remainingSamplesToRead(other.remainingSamplesToRead)
+        , remainingBufferSamples(other.remainingBufferSamples)
         , values(other.values)
         , domainValues(other.domainValues)
         , timeout(other.timeout)
@@ -75,6 +77,7 @@ struct BlockReadInfo
         prevSampleIndex = other.prevSampleIndex;
         writtenSampleCount = other.writtenSampleCount;
         remainingSamplesToRead = other.remainingSamplesToRead;
+        remainingBufferSamples = other.remainingBufferSamples;
         values = other.values;
         domainValues = other.domainValues;
         timeout = other.timeout;
@@ -131,9 +134,10 @@ struct BlockReadInfo
             dataPacketsQueue.pop_front();
     }
 
-    void prepare(void* outValues, SizeT sampleCount, SizeT blockSize, std::chrono::milliseconds timeoutTime)
+    void prepare(void* outValues, SizeT sampleCount, SizeT bufferSamples, std::chrono::milliseconds timeoutTime)
     {
         remainingSamplesToRead = sampleCount;
+        remainingBufferSamples = bufferSamples;
         values = outValues;
 
         domainValues = nullptr;
@@ -142,9 +146,10 @@ struct BlockReadInfo
         startTime = std::chrono::steady_clock::now();
     }
 
-    void prepareWithDomain(void* outValues, void* domain, SizeT sampleCount, SizeT blockSize, std::chrono::milliseconds timeoutTime)
+    void prepareWithDomain(void* outValues, void* domain, SizeT sampleCount, SizeT bufferSamples, std::chrono::milliseconds timeoutTime)
     {
         remainingSamplesToRead = sampleCount;
+        remainingBufferSamples = bufferSamples;
         values = outValues;
 
         domainValues = domain;

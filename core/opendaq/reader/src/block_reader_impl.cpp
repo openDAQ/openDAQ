@@ -269,7 +269,7 @@ ErrCode BlockReaderImpl::readPacketData()
     auto packetSampleCount = info.currentDataPacketIter->getSampleCount();
     auto packetRemainingSampleCount = packetSampleCount - info.prevSampleIndex;
     auto blockRemainingSampleCount = blockSize - info.writtenSampleCount % blockSize;
-    SizeT sampleCountToRead = std::min(blockRemainingSampleCount, packetRemainingSampleCount);
+    SizeT sampleCountToRead = std::min({blockRemainingSampleCount, packetRemainingSampleCount, info.remainingSamplesToRead, info.remainingBufferSamples});
 
     auto* packetData = getValuePacketData(*info.currentDataPacketIter);
     ErrCode errCode = valueReader->readData(packetData, info.prevSampleIndex, &info.values, sampleCountToRead);
@@ -300,6 +300,7 @@ ErrCode BlockReaderImpl::readPacketData()
     info.writtenSampleCount += sampleCountToRead;
     info.prevSampleIndex += sampleCountToRead;
     info.remainingSamplesToRead -= sampleCountToRead;
+    info.remainingBufferSamples -= sampleCountToRead;
 
     if (overlap)
         info.rewindQueue(blockSize, overlappedBlockSize);
@@ -389,7 +390,7 @@ BlockReaderStatusPtr BlockReaderImpl::readPackets()
                 info.currentDataPacketIter = --info.dataPacketsQueue.end();
             }
 
-            if (info.remainingSamplesToRead == 0)
+            if (info.remainingSamplesToRead == 0 || info.remainingBufferSamples == 0)
             {
                 break;
             }
@@ -448,7 +449,7 @@ ErrCode BlockReaderImpl::read(void* blocks, SizeT* count, SizeT timeoutMs, IBloc
     }
 
     const SizeT samplesToRead = *count == 0 ? 0 : *count * overlappedBlockSizeRemainder + overlappedBlockSize;
-    info.prepare(blocks, samplesToRead, blockSize, milliseconds(timeoutMs));
+    info.prepare(blocks, samplesToRead, *count * blockSize, milliseconds(timeoutMs));
 
     auto statusPtr = readPackets();
     *count = statusPtr.getReadSamples() / blockSize;
@@ -479,7 +480,7 @@ ErrCode BlockReaderImpl::readWithDomain(void* dataBlocks, void* domainBlocks, Si
     }
 
     const SizeT samplesToRead = *count == 0 ? 0 : *count * overlappedBlockSizeRemainder + overlappedBlockSize;
-    info.prepareWithDomain(dataBlocks, domainBlocks, samplesToRead, blockSize, milliseconds(timeoutMs));
+    info.prepareWithDomain(dataBlocks, domainBlocks, samplesToRead, *count * blockSize, milliseconds(timeoutMs));
 
     auto statusPtr = readPackets();
     *count = statusPtr.getReadSamples() / blockSize;

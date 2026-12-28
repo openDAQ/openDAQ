@@ -10,6 +10,7 @@
 #include <opendaq/reader_factory.h>
 #include <opendaq/stream_reader_ptr.h>
 #include <testutils/testutils.h>
+#include <atomic>
 #include <future>
 #include "reader_common.h"
 
@@ -2919,4 +2920,78 @@ TYPED_TEST(BlockReaderTest, TestReaderWithConnectedPortConnectionNotEmpty)
         ASSERT_EQ(samples[2], 333.3);
         ASSERT_EQ(samples[3], 444.4);
     }
+}
+
+using BlockReaderSingleTypeTest = ReaderTest<>;
+
+// Reads one block, passing over events; returns 0 when there is no whole block
+static SizeT readBlock(const BlockReaderPtr& reader, double* values)
+{
+    SizeT count = 0;
+    while (count == 0 && !reader.getEmpty())
+    {
+        count = std::min<SizeT>(reader.getAvailableCount(), 1);
+        reader.read(values, &count);
+    }
+    return count;
+}
+
+// Sends consecutive values from another thread, in packets that don't line up with the blocks, while `read` is called over and over.
+// `read` returns the blocks it read into its buffer; every value has to arrive once and in order
+template <typename Read>
+static void readWhileSending(const SignalConfigPtr& signal, const Read& read)
+{
+    static constexpr SizeT SamplesPerPacket = 3;
+    static constexpr SizeT Packets = 5000;
+    static constexpr SizeT Samples = SamplesPerPacket * Packets;
+
+    std::atomic<bool> sent{false};
+    std::thread sender([&]
+    {
+        for (SizeT i = 0; i < Packets; ++i)
+        {
+            const auto packet = DataPacket(signal.getDescriptor(), SamplesPerPacket);
+            auto* data = static_cast<double*>(packet.getRawData());
+            for (SizeT j = 0; j < SamplesPerPacket; ++j)
+                data[j] = static_cast<double>(i * SamplesPerPacket + j);
+            signal.sendPacket(packet);
+        }
+        sent = true;
+    });
+
+    SizeT received = 0;
+    SizeT misplaced = 0;
+    double values[BLOCK_SIZE];
+    for (bool lastPass = false; !lastPass;)
+    {
+        lastPass = sent;
+        while (read(values) == 1)
+            for (const double value : values)
+                misplaced += value != static_cast<double>(received++);
+    }
+    sender.join();
+
+    ASSERT_EQ(misplaced, 0u);
+    ASSERT_EQ(received, Samples);
+}
+
+TEST_F(BlockReaderSingleTypeTest, ReadWhileSending)
+{
+    signal.setDescriptor(setupDescriptor(SampleType::Float64));
+    const auto reader = BlockReader<double, Int>(signal, BLOCK_SIZE);
+
+    readWhileSending(signal, [&](double* values) { return readBlock(reader, values); });
+}
+
+TEST_F(BlockReaderSingleTypeTest, NotificationAfterDisconnect)
+{
+    signal.setDescriptor(setupDescriptor(SampleType::Float64));
+    const auto port = InputPort(context, nullptr, "readsig");
+    const auto reader = BlockReaderFromPort(port, BLOCK_SIZE, SampleType::Float64, SampleType::Int64);
+    port.connect(signal);
+    scheduler.waitAll();
+    port.disconnect();
+
+    // The scheduler can deliver a notification that was queued before the disconnect
+    ASSERT_NO_THROW(reader.asPtr<IInputPortNotifications>().packetReceived(port));
 }

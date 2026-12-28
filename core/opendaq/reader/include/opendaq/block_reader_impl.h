@@ -24,6 +24,7 @@
 #include <condition_variable>
 #include <chrono>
 #include <list>
+#include <memory>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -171,6 +172,9 @@ struct BlockReadInfo
     }
 };
 
+// The mutex guards the connection, the read state and the callback. A connection allows one consumer at a time and even its
+// queries move packets, so every call on it needs the lock. A reader made from an existing one shares the old reader's
+// instance, as both use the same connection until the old one is released
 struct BlockNotifyInfo
 {
     std::mutex mutex;
@@ -218,6 +222,7 @@ public:
     ErrCode INTERFACE_FUNC packetReceived(IInputPort* port) override;
     
     ErrCode INTERFACE_FUNC getEmpty(Bool* empty) override;
+    ErrCode INTERFACE_FUNC setOnDataAvailable(IProcedure* callback) override;
 
     ErrCode INTERFACE_FUNC read(void* blocks, SizeT* count, SizeT timeoutMs = 0, IBlockReaderStatus** status = nullptr) override;
     ErrCode INTERFACE_FUNC
@@ -242,6 +247,6 @@ private:
     SizeT overlappedBlockSize;
     SizeT overlappedBlockSizeRemainder;
     BlockReadInfo info{};
-    BlockNotifyInfo notify{};
+    std::shared_ptr<BlockNotifyInfo> notify = std::make_shared<BlockNotifyInfo>();
 };
 END_NAMESPACE_OPENDAQ

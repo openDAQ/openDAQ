@@ -67,8 +67,20 @@ TailReaderImpl::TailReaderImpl(TailReaderImpl* old,
     , historySize(historySize)
     , cachedSamples(old->cachedSamples)
     , packets(old->packets)
-    
 {
+    try
+    {
+        port.setListener(this->thisPtr<InputPortNotificationsPtr>());
+
+        std::scoped_lock lock(mutex);
+        if (connection.assigned())
+            readDescriptorFromPort();
+    }
+    catch (...)
+    {
+        this->releaseWeakRefOnException();
+        throw;
+    }
 }
 
 ErrCode TailReaderImpl::getAvailableCount(SizeT* count)

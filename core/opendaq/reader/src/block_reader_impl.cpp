@@ -84,12 +84,25 @@ BlockReaderImpl::BlockReaderImpl(BlockReaderImpl* old,
     : Super(old, valueReadType, domainReadType)
     , blockSize(blockSize)
     , overlap(overlap)
-    , info(old->info)
+    , notify(old->notify)
 {
     try
     {
         initOverlap();
-        notify.dataReady = false;
+        {
+            std::scoped_lock lock(notify->mutex);
+            info = old->info;
+            connection = old->connection;
+            readCallback = old->readCallback;
+        }
+
+        // Not under the lock: it takes the port's lock, which disconnecting holds while it calls the reader
+        port.setListener(this->thisPtr<InputPortNotificationsPtr>());
+
+        std::scoped_lock lock(notify->mutex);
+        if (connection.assigned())
+            readDescriptorFromPort();
+        notify->dataReady = false;
     }
     catch (...)
     {
@@ -118,6 +131,7 @@ ErrCode BlockReaderImpl::getAvailableCount(SizeT* count)
 {
     OPENDAQ_PARAM_NOT_NULL(count);
 
+    std::scoped_lock lock(notify->mutex);
     ErrCode errCode = wrapHandlerReturn(this, &BlockReaderImpl::getAvailable, *count);
     OPENDAQ_RETURN_IF_FAILED(errCode);
 
@@ -156,7 +170,7 @@ ErrCode BlockReaderImpl::connected(IInputPort* inputPort)
     OPENDAQ_PARAM_NOT_NULL(inputPort);
 
     {
-        std::scoped_lock lock(notify.mutex);
+        std::scoped_lock lock(notify->mutex);
         port->getConnection(&connection);
     }
     
@@ -171,7 +185,7 @@ ErrCode BlockReaderImpl::disconnected(IInputPort* inputPort)
     OPENDAQ_PARAM_NOT_NULL(inputPort);
 
     {
-        std::scoped_lock lock(notify.mutex);
+        std::scoped_lock lock(notify->mutex);
         connection = nullptr;
     }
     
@@ -188,24 +202,18 @@ ErrCode BlockReaderImpl::packetReceived(IInputPort* inputPort)
     ProcedurePtr callback;
     {
         bool triggerCallback = false;
-        std::scoped_lock lock(notify.mutex);
-        if (connection.hasEventPacket())
-        {
-            triggerCallback = true;
-        }
-        else
-        {
-            triggerCallback = calculateBlockCount(getTotalSamples()) != 0;
-        }
+        std::scoped_lock lock(notify->mutex);
+        if (connection.assigned())
+            triggerCallback = connection.hasEventPacket() || calculateBlockCount(getTotalSamples()) != 0;
 
         if (triggerCallback)
         {
             callback = readCallback;
-            notify.dataReady = true;
+            notify->dataReady = true;
         }
     }
    
-    notify.condition.notify_one();
+    notify->condition.notify_one();
     
     if (callback.assigned())
         OPENDAQ_RETURN_IF_FAILED(wrapHandler(callback));
@@ -220,7 +228,7 @@ ErrCode BlockReaderImpl::getEmpty(Bool* empty)
 {
     OPENDAQ_PARAM_NOT_NULL(empty);
 
-    std::scoped_lock lock(mutex);
+    std::scoped_lock lock(notify->mutex);
     if (connection.assigned())
     {
         *empty = false;
@@ -236,6 +244,14 @@ ErrCode BlockReaderImpl::getEmpty(Bool* empty)
     }
 
     *empty = calculateBlockCount(getTotalSamples()) == 0;
+    return OPENDAQ_SUCCESS;
+}
+
+ErrCode BlockReaderImpl::setOnDataAvailable(IProcedure* callback)
+{
+    std::scoped_lock lock(notify->mutex);
+
+    readCallback = callback;
     return OPENDAQ_SUCCESS;
 }
 
@@ -283,7 +299,7 @@ ErrCode BlockReaderImpl::readPacketData()
     {
         if (++info.currentDataPacketIter == info.dataPacketsQueue.end())
         {
-            notify.dataReady = false;
+            notify->dataReady = false;
         }
         info.resetSampleIndex();
         info.trimQueue(packetSampleCount, overlappedBlockSize);
@@ -294,7 +310,7 @@ ErrCode BlockReaderImpl::readPacketData()
 
 BlockReaderStatusPtr BlockReaderImpl::readPackets()
 {
-    std::unique_lock notifyLock(notify.mutex);
+    std::unique_lock notifyLock(notify->mutex);
     auto initialWrittenSamplesCount = info.writtenSampleCount;
 
     if (info.timeout.count() > 0)
@@ -322,14 +338,14 @@ BlockReaderStatusPtr BlockReaderImpl::readPackets()
                 }
             }
 
-            if (!notify.dataReady)
+            if (!notify->dataReady)
             {
                 return false;
             }
-            notify.dataReady = false;
+            notify->dataReady = false;
             return getAvailableSamples() >= info.remainingSamplesToRead;
         };
-        notify.condition.wait_for(notifyLock, info.timeout, condition);
+        notify->condition.wait_for(notifyLock, info.timeout, condition);
     }
 
     NumberPtr offset;

@@ -377,18 +377,8 @@ protected:
 
         port.asPtr<IOwnable>().setOwner(portBinder);
 
+        // The derived constructor makes this reader the port's listener once its own members exist
         this->internalAddRef();
-        try
-        {
-            port.setListener(this->template thisPtr<InputPortNotificationsPtr>());
-            if (connection.assigned())
-                readDescriptorFromPort();
-        }
-        catch (...)
-        {
-            this->releaseWeakRefOnException();
-            throw;
-        }
     }
 
     explicit ReaderImpl(const ReaderConfigPtr& readerConfig,

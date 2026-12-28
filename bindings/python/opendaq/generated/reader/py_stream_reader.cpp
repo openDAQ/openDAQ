@@ -53,6 +53,7 @@ void defineIStreamReader(pybind11::module_ m, PyDaqIntf<daq::IStreamReader, daq:
                     .setReadTimeoutType(timeoutType)
                     .setSkipEvents(skipEvents));
         },
+        py::call_guard<py::gil_scoped_release>(),
         py::arg("signal"),
         py::arg("value_type") = daq::SampleType::Float64,
         py::arg("domain_type") = daq::SampleType::Int64,
@@ -61,7 +62,7 @@ void defineIStreamReader(pybind11::module_ m, PyDaqIntf<daq::IStreamReader, daq:
         py::arg("skip_events") = daq::True,
         "A signal data reader that abstracts away reading of signal packets by keeping an internal read-position and automatically "
         "advances it on subsequent reads.");
-    m.def("StreamReaderFromExisting", &daq::StreamReaderFromExisting_Create);
+    m.def("StreamReaderFromExisting", &daq::StreamReaderFromExisting_Create, py::call_guard<py::gil_scoped_release>());
 
     cls.def(
         "read",

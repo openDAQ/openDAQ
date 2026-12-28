@@ -49,6 +49,7 @@ void defineIBlockReader(pybind11::module_ m, PyDaqIntf<daq::IBlockReader, daq::I
                     .setReadMode(mode)
                     .setSkipEvents(skipEvents));
         },
+        py::call_guard<py::gil_scoped_release>(),
         py::arg("signal"),
         py::arg("block_size"),
         py::arg("value_type") = daq::SampleType::Float64,
@@ -59,7 +60,7 @@ void defineIBlockReader(pybind11::module_ m, PyDaqIntf<daq::IBlockReader, daq::I
         "advances it on subsequent reads. The difference to a StreamReader is that instead of reading on per sample basis it "
         "always returns only a full block of samples. This means that even if more samples are available they will not be read "
         "until there is enough of them to fill at least one block.");
-    m.def("BlockReaderFromExisting", &daq::BlockReaderFromExisting_Create);
+    m.def("BlockReaderFromExisting", &daq::BlockReaderFromExisting_Create, py::call_guard<py::gil_scoped_release>());
 
     cls.def(
         "read",

@@ -44,7 +44,7 @@ void defineIInstance(pybind11::module_ m, PyDaqIntf<daq::IInstance, daq::IDevice
         return daq::Instance_Create(context, getVariantValue<daq::IString*>(localId));
     }, py::arg("context"), py::arg("local_id"));
 
-    m.def("InstanceFromBuilder", &daq::InstanceFromBuilder_Create);
+    m.def("InstanceFromBuilder", &daq::InstanceFromBuilder_Create, py::call_guard<py::gil_scoped_release>());
     m.def("Client", [](daq::IContext* ctx, std::variant<daq::IString*, py::str, daq::IEvalValue*>& localId, daq::IDeviceInfo* defaultDeviceInfo, daq::IComponent* parent){
         return daq::Client_Create(ctx, getVariantValue<daq::IString*>(localId), defaultDeviceInfo, parent);
     }, py::arg("ctx"), py::arg("local_id"), py::arg("default_device_info"), py::arg("parent"));

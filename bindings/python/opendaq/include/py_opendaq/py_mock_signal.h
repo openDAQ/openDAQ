@@ -16,6 +16,8 @@
 
 #pragma once
 
+#include <functional>
+
 #include "opendaq/opendaq.h"
 #include "pybind11/numpy.h"
 
@@ -40,6 +42,8 @@ public:
 
 private:
     static daq::DataDescriptorPtr createDataDescriptor(const py::object& object, const std::string& name = {});
+
+    void sendData(size_t size, daq::DataDescriptorPtr newDescriptor, const std::function<void(void*)>& fillSamples);
 
     daq::LoggerPtr logger;
     daq::ContextPtr context;

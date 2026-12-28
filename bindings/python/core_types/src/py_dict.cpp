@@ -1,4 +1,5 @@
 #include "py_core_types/py_core_types.h"
+#include "py_core_types/py_gil.h"
 
 PyDaqIntf<daq::IDict> declareIDict(pybind11::module_ m)
 {
@@ -25,6 +26,7 @@ void defineIDict(pybind11::module_ m, PyDaqIntf<daq::IDict> cls)
             auto dictPtr = daq::DictPtr<daq::IBaseObject, daq::IBaseObject>::Borrow(dict);
             auto keyObject = pyObjectToBaseObject(key);
             auto valueObject = pyObjectToBaseObject(value);
+            const ReleaseWithoutGil removed(dictPtr.getOrDefault(keyObject));
             dictPtr.set(keyObject, valueObject);
         });
     cls.def("__delitem__",
@@ -32,7 +34,7 @@ void defineIDict(pybind11::module_ m, PyDaqIntf<daq::IDict> cls)
         {
             auto dictPtr = daq::DictPtr<daq::IBaseObject, daq::IBaseObject>::Borrow(dict);
             auto keyObject = pyObjectToBaseObject(key);
-            dictPtr.remove(keyObject);
+            ReleaseWithoutGil(dictPtr.remove(keyObject));
         });
     cls.def("pop",
         [](daq::IDict* dict, const py::object& key)
@@ -75,6 +77,7 @@ void defineIDict(pybind11::module_ m, PyDaqIntf<daq::IDict> cls)
         [](daq::IDict* dict)
         {
             auto dictPtr = daq::DictPtr<daq::IBaseObject, daq::IBaseObject>::Borrow(dict);
+            const ReleaseWithoutGil removed(std::make_pair(dictPtr.getKeyList(), dictPtr.getValueList()));
             dictPtr.clear();
         });
     cls.def("__len__",

@@ -28,6 +28,7 @@
 #include <variant>
 #include "py_core_types/py_core_types.h"
 #include "py_core_types/py_converter.h"
+#include <pybind11/gil.h>
 #include <pybind11/stl.h>
 #include <pybind11/typing.h>
 
@@ -47,7 +48,10 @@ void defineITypeManager(pybind11::module_ m, PyDaqIntf<daq::ITypeManager, daq::I
         [](daq::ITypeManager *object, daq::IType* type)
         {
             const auto objectPtr = daq::TypeManagerPtr::Borrow(object);
-            objectPtr.addType(type);
+            {
+                py::gil_scoped_release release;
+                objectPtr.addType(type);
+            }
 
             daq::IEnumerationType* enumType = nullptr;
             auto errCode = type->queryInterface(daq::IEnumerationType::Id, reinterpret_cast<void**>(&enumType));
@@ -63,6 +67,7 @@ void defineITypeManager(pybind11::module_ m, PyDaqIntf<daq::ITypeManager, daq::I
         [](daq::ITypeManager *object, const std::string& typeName)
         {
             const auto objectPtr = daq::TypeManagerPtr::Borrow(object);
+            py::gil_scoped_release release;
             objectPtr.removeType(typeName);
         },
         py::arg("type_name"),

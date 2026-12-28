@@ -64,8 +64,12 @@ void PyEventQueue::processEvents()
 
 void PyEventQueue::clearQueue()
 {
-    std::lock_guard<std::mutex> lock(callbackQueueMutex);
-    callbackQueue = {};
+    std::queue<std::function<void()>> localQueue;
+
+    {
+        std::lock_guard<std::mutex> lock(callbackQueueMutex);
+        std::swap(localQueue, callbackQueue);
+    }
 }
 
 PyDaqClass<PyEventQueue, std::shared_ptr<PyEventQueue>> declarePyEventQueue(pybind11::module_ m)
@@ -75,7 +79,7 @@ PyDaqClass<PyEventQueue, std::shared_ptr<PyEventQueue>> declarePyEventQueue(pybi
 
 void definePyEventQueue(pybind11::module_ m, PyDaqClass<PyEventQueue, std::shared_ptr<PyEventQueue>> cls)
 {
-    cls.def("enqueue_event", &PyEventQueue::enqueueEvent);
-    cls.def("process_events", &PyEventQueue::processEvents);
-    cls.def("clear", &PyEventQueue::clearQueue);
+    cls.def("enqueue_event", &PyEventQueue::enqueueEvent, py::call_guard<py::gil_scoped_release>());
+    cls.def("process_events", &PyEventQueue::processEvents, py::call_guard<py::gil_scoped_release>());
+    cls.def("clear", &PyEventQueue::clearQueue, py::call_guard<py::gil_scoped_release>());
 }

@@ -44,6 +44,7 @@ void defineTimeStreamReader(pybind11::module_ m, PyDaqClass<daq::TimeReader<daq:
     cls.def(py::init(
         [](daq::IStreamReader* reader)
         {
+            py::gil_scoped_release release;
             const auto objectPtr = daq::StreamReaderPtr::Borrow(reader);
             return std::make_unique<daq::TimeReader<daq::StreamReaderPtr>>(objectPtr);
         }));
@@ -52,6 +53,7 @@ void defineTimeStreamReader(pybind11::module_ m, PyDaqClass<daq::TimeReader<daq:
         "read_with_timestamps",
         [](daq::TimeReader<daq::StreamReaderPtr>* object, size_t count, const size_t timeoutMs, bool returnStatus)
         { return PyTypedReader::readValuesWithDomain(*object, count, timeoutMs, returnStatus); },
+        py::call_guard<py::gil_scoped_release>(),
         py::arg("count"),
         py::arg("timeout_ms") = 0,
         py::arg("return_status") = false,
@@ -65,6 +67,7 @@ void defineTimeTailReader(pybind11::module_ m, PyDaqClass<daq::TimeReader<daq::T
     cls.def(py::init(
         [](daq::ITailReader* reader)
         {
+            py::gil_scoped_release release;
             const auto objectPtr = daq::TailReaderPtr::Borrow(reader);
             return std::make_unique<daq::TimeReader<daq::TailReaderPtr>>(objectPtr);
         }));
@@ -73,6 +76,7 @@ void defineTimeTailReader(pybind11::module_ m, PyDaqClass<daq::TimeReader<daq::T
         "read_with_timestamps",
         [](daq::TimeReader<daq::TailReaderPtr>* object, size_t count, const size_t timeoutMs, bool returnStatus)
         { return PyTypedReader::readValuesWithDomain(*object, count, timeoutMs, returnStatus); },
+        py::call_guard<py::gil_scoped_release>(),
         py::arg("count"),
         py::arg("timeout_ms") = 0,
         py::arg("return_status") = false,
@@ -86,6 +90,7 @@ void defineTimeBlockReader(pybind11::module_ m, PyDaqClass<daq::TimeReader<daq::
     cls.def(py::init(
         [](daq::IBlockReader* reader)
         {
+            py::gil_scoped_release release;
             const auto objectPtr = daq::BlockReaderPtr::Borrow(reader);
             return std::make_unique<daq::TimeReader<daq::BlockReaderPtr>>(objectPtr);
         }));
@@ -94,6 +99,7 @@ void defineTimeBlockReader(pybind11::module_ m, PyDaqClass<daq::TimeReader<daq::
         "read_with_timestamps",
         [](daq::TimeReader<daq::BlockReaderPtr>* object, size_t count, const size_t timeoutMs, bool returnStatus)
         { return PyTypedReader::readValuesWithDomain(*object, count, timeoutMs, returnStatus); },
+        py::call_guard<py::gil_scoped_release>(),
         py::arg("count"),
         py::arg("timeout_ms") = 0,
         py::arg("return_status") = false,
@@ -107,6 +113,7 @@ void defineTimeMultiReader(pybind11::module_ m, PyDaqClass<daq::TimeReader<daq::
     cls.def(py::init(
         [](daq::IMultiReader* reader)
         {
+            py::gil_scoped_release release;
             const auto objectPtr = daq::MultiReaderPtr::Borrow(reader);
             return std::make_unique<daq::TimeReader<daq::MultiReaderPtr>>(objectPtr);
         }));
@@ -115,6 +122,7 @@ void defineTimeMultiReader(pybind11::module_ m, PyDaqClass<daq::TimeReader<daq::
         "read_with_timestamps",
         [](daq::TimeReader<daq::MultiReaderPtr>* object, size_t count, const size_t timeoutMs, bool returnStatus)
         { return PyTypedReader::readValuesWithDomain(*object, count, timeoutMs, returnStatus); },
+        py::call_guard<py::gil_scoped_release>(),
         py::arg("count"),
         py::arg("timeout_ms") = 0,
         py::arg("return_status") = false,

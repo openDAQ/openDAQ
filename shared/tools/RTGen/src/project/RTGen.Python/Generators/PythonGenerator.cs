@@ -48,6 +48,13 @@ namespace RTGen.Python.Generators
             "getRawLastValue", "getRawValueByIndex"
         };
 
+        private static readonly ISet<string> GilReleasingFactories = new HashSet<string>
+        {
+            "InstanceFromBuilder", "Context", "PacketReader", "PacketReaderFromPort"
+        };
+
+        private const string GilReleaseGuard = "py::call_guard<py::gil_scoped_release>()";
+
         public override IRTFile RtFile
         {
             get => base.RtFile;
@@ -306,6 +313,8 @@ namespace RTGen.Python.Generators
 
             //python args
             factoryLambda.Append(leadingSpaces4 + "}, ");
+            if (GilReleasingFactories.Contains(factory.PrettyName))
+                factoryLambda.Append(GilReleaseGuard + ", ");
             for (int argumentIndex = 0; argumentIndex < factory.Arguments.Length; argumentIndex++)
             {
                 IArgument argument = factory.Arguments[argumentIndex];
@@ -375,7 +384,8 @@ namespace RTGen.Python.Generators
                 }
                 else
                 {
-                    factoriesImpl.AppendLine(String.Format("    m.def(\"{0}\", &daq::{0}_Create);", factory.PrettyName));
+                    string callGuard = GilReleasingFactories.Contains(factory.PrettyName) ? ", " + GilReleaseGuard : "";
+                    factoriesImpl.AppendLine(String.Format("    m.def(\"{0}\", &daq::{0}_Create{1});", factory.PrettyName, callGuard));
                 }
 
                 if (win32Only || mimallocNeeded)

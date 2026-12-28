@@ -53,11 +53,7 @@ daq::ErrCode PyQueuedEventHandlerImpl<F>::dispatch(daq::IBaseObject* sender, daq
     pybind11::gil_scoped_acquire gil;
     auto senderObj = baseObjectToPyObject(sender);
     auto eventArgsObj = baseObjectToPyObject(eventArgs);
-    auto args = pybind11::make_tuple(senderObj, eventArgsObj);
-
-    auto result = PyObject_CallObject(pyObject.ptr(), args.ptr());
-    if (!result)
-        throw pybind11::error_already_set();
+    pyObject(senderObj, eventArgsObj);
 
     return OPENDAQ_SUCCESS;
 }

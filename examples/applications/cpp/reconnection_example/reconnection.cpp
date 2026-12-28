@@ -21,12 +21,10 @@ InstancePtr createServerInstance()
 
 // Creates an `AddDeviceConfig` object with monitoring enabled. Monitoring enables a heartbeat mechanism
 // that can detect connection loss when the device does not gracefully disconnect.
-PropertyObjectPtr createConfigWithMonitoring(const InstancePtr& instance)
+AddDeviceConfigPtr createConfigWithMonitoring(const InstancePtr& instance)
 {
-    auto config = instance.createDefaultAddDeviceConfig();
-    PropertyObjectPtr deviceConfig = config.getPropertyValue("Device");
-    PropertyObjectPtr nativeDeviceConfig = deviceConfig.getPropertyValue("OpenDAQNativeConfiguration");
-    PropertyObjectPtr transportLayerConfig = nativeDeviceConfig.getPropertyValue("TransportLayerConfig");
+    auto config = instance.createAddDeviceConfig(DeviceInfo("daq.nd://127.0.0.1"));
+    PropertyObjectPtr transportLayerConfig = config.getTypeConfig().getPropertyValue("TransportLayerConfig");
     transportLayerConfig.setPropertyValue("MonitoringEnabled", True);
 
     return config;
@@ -35,7 +33,7 @@ PropertyObjectPtr createConfigWithMonitoring(const InstancePtr& instance)
 InstancePtr createClientInstance()
 {
     auto instance = InstanceBuilder().setGlobalLogLevel(LogLevel::Critical).build();
-    instance.addDevice("daq.nd://127.0.0.1", createConfigWithMonitoring(instance));
+    instance.addDevice("", createConfigWithMonitoring(instance));
     return instance;
 }
 

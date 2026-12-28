@@ -101,7 +101,7 @@ static InstancePtr CreateClientInstance(const InstanceBuilderPtr& builder = test
 
     addOpcuaClientModule(instance);
 
-    auto config = instance.createDefaultAddDeviceConfig();
+    auto config = OPENDAQ_SUPPRESS_DEPRECATED(instance.createDefaultAddDeviceConfig());
     PropertyObjectPtr general = config.getPropertyValue("General");
     general.setPropertyValue("StreamingConnectionHeuristic", 2);
 

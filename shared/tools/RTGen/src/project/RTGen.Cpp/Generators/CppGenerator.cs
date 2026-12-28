@@ -576,16 +576,14 @@ namespace RTGen.Cpp.Generators
 
         private static string GenerateDeprecatedAttribute(IDocComment doc)
         {
-            IDocAttribute tag = doc?.Tags.OfType<IDocAttribute>()
-                                    .FirstOrDefault(t => string.Equals(t.TagName, "deprecated", StringComparison.OrdinalIgnoreCase));
-            if (tag == null)
+            string message = doc.GetDeprecatedMessage();
+            if (message == null)
             {
                 return string.Empty;
             }
 
-            string message = string.Join(" ", tag.Lines.Select(line => line.FullText)).Trim();
             return message.Length != 0
-                       ? $"[[deprecated(\"{message.Replace("\"", "\\\"")}\")]]\n    "
+                       ? $"[[deprecated(\"{message.EscapeStringLiteral()}\")]]\n    "
                        : "[[deprecated]]\n    ";
         }
 

@@ -1470,6 +1470,34 @@ namespace RTGen.CSharp.Generators
             return method.GetSetPair?.Name ?? string.Empty;
         }
 
+        private static bool IsDeprecated(IMethod method)
+        {
+            return method.Documentation.GetDeprecatedMessage() != null;
+        }
+
+        // A property is obsolete as a whole when all its accessors are deprecated.
+        private static bool IsObsoleteProperty(IMethod method)
+        {
+            return IsDeprecated(method.GetSetPair.Getter) && (!HasSetter(method) || IsDeprecated(method.GetSetPair.Setter));
+        }
+
+        private string GetObsoleteAttribute(IMethod method, string indentation)
+        {
+            string GetDotNetMemberName(IMethod member)
+            {
+                if (IsProperty(member))
+                    return GetPropertyName(member);
+                if (_methodsToIgnore.Contains($"{_currentClassType.Name}.{member.Name}"))
+                    return null;
+                return GetMethodVariable(member, "Name");
+            }
+
+            string message = method.GetDeprecatedMessage(RtFile.CurrentClass.Methods, GetDotNetMemberName);
+            return (message.Length != 0)
+                       ? $"{indentation}[Obsolete(\"{message.EscapeStringLiteral()}\")]"
+                       : $"{indentation}[Obsolete]";
+        }
+
         private bool IsCastOperatorType(string nonInterfaceName)
         {
             return _castOperatorTypes.ContainsKey(nonInterfaceName);
@@ -2868,6 +2896,8 @@ namespace RTGen.CSharp.Generators
                 string comment = GetDocComment(method.Name, method.Documentation, isProperty: true);
                 if (!string.IsNullOrWhiteSpace(comment))
                     implementationProperties.AppendLine(comment);
+                if (IsObsoleteProperty(method))
+                    implementationProperties.AppendLine(GetObsoleteAttribute(method.GetSetPair.Getter, base.Indentation));
                 implementationProperties.AppendLine(RenderFileTemplate(method, templatePath, GetMethodVariable));
             }
 
@@ -2908,6 +2938,8 @@ namespace RTGen.CSharp.Generators
             //string comment = GetDocComment(method.Name, method.Documentation);
             //if (!string.IsNullOrWhiteSpace(comment))
             //    implementationProperties.AppendLine(comment);
+            if (!IsObsoleteProperty(method) && IsDeprecated(method.GetSetPair.Getter))
+                implementationProperties.AppendLine(GetObsoleteAttribute(method.GetSetPair.Getter, base.Indentation + base.Indentation));
             implementationProperties.AppendLine(RenderFileTemplate(method.GetSetPair.Getter, templatePath, GetMethodVariable));
 
             implementationProperties.TrimTrailingNewLines();
@@ -2928,6 +2960,8 @@ namespace RTGen.CSharp.Generators
             //string comment = GetDocComment(method.Name, method.Documentation);
             //if (!string.IsNullOrWhiteSpace(comment))
             //    implementationProperties.AppendLine(comment);
+            if (!IsObsoleteProperty(method) && IsDeprecated(method.GetSetPair.Setter))
+                implementationProperties.AppendLine(GetObsoleteAttribute(method.GetSetPair.Setter, base.Indentation + base.Indentation));
             implementationProperties.AppendLine(RenderFileTemplate(method.GetSetPair.Setter, templatePath, GetMethodVariable));
 
             implementationProperties.TrimTrailingNewLines();
@@ -3016,6 +3050,8 @@ namespace RTGen.CSharp.Generators
                 string comment = GetDocComment(method.Name, method.Documentation);
                 if (!string.IsNullOrWhiteSpace(comment))
                     implementationMethods.AppendLine(comment);
+                if (IsDeprecated(method))
+                    implementationMethods.AppendLine(GetObsoleteAttribute(method, base.Indentation));
                 implementationMethods.AppendLine(RenderFileTemplate(method, templatePath, GetMethodVariable));
             }
 

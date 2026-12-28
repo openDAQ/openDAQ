@@ -25,6 +25,7 @@
 #include <coretypes/constexpr_string.h>
 #include <coretypes/type_name.h>
 #include <coretypes/intfid.h>
+#include <coretypes/macro_utils.h>
 #include <type_traits>
 #include <limits>
 
@@ -107,6 +108,36 @@ END_NAMESPACE_OPENDAQ
 #else
     #define OPENDAQ_NO_VTABLE
     #define DAQ_EMPTY_BASES
+#endif
+
+#if defined(__GNUC__)
+    #define OPENDAQ_SUPPRESS_DEPRECATED_BEGIN \
+        _Pragma("GCC diagnostic push") \
+        _Pragma("GCC diagnostic ignored \"-Wdeprecated-declarations\"")
+    #define OPENDAQ_SUPPRESS_DEPRECATED_END _Pragma("GCC diagnostic pop")
+#elif defined(_MSC_VER)
+    #define OPENDAQ_SUPPRESS_DEPRECATED_BEGIN \
+        __pragma(warning(push)) \
+        __pragma(warning(disable : 4996))
+    #define OPENDAQ_SUPPRESS_DEPRECATED_END __pragma(warning(pop))
+#else
+    #define OPENDAQ_SUPPRESS_DEPRECATED_BEGIN
+    #define OPENDAQ_SUPPRESS_DEPRECATED_END
+#endif
+
+#define OPENDAQ_SUPPRESS_DEPRECATED_IMPL(...) \
+    [&]() -> decltype(auto)                   \
+    {                                         \
+        OPENDAQ_SUPPRESS_DEPRECATED_BEGIN     \
+        return __VA_ARGS__;                   \
+        OPENDAQ_SUPPRESS_DEPRECATED_END       \
+    }()
+
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ < 8
+    // GCC 7 ignores the pragmas unless the macro is expanded inside another one
+    #define OPENDAQ_SUPPRESS_DEPRECATED(...) OPENDAQ__EXPAND(OPENDAQ_SUPPRESS_DEPRECATED_IMPL(__VA_ARGS__))
+#else
+    #define OPENDAQ_SUPPRESS_DEPRECATED(...) OPENDAQ_SUPPRESS_DEPRECATED_IMPL(__VA_ARGS__)
 #endif
 
 #define EXPORT comment(linker, "/EXPORT:"__FUNCTION__"="__FUNCDNAME__)

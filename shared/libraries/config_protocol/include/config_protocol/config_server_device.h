@@ -350,7 +350,7 @@ inline BaseObjectPtr ConfigServerDevice::getDefaultAddDeviceConfig(const RpcCont
                                                                    const ParamsDictPtr& params)
 {
     ConfigServerAccessControl::protectObject(device, context.user, Permission::Read);
-    return device.createDefaultAddDeviceConfig();
+    return OPENDAQ_SUPPRESS_DEPRECATED(device.createDefaultAddDeviceConfig());
 }
 
 inline BaseObjectPtr ConfigServerDevice::createAddDeviceConfig(const RpcContext& context,

@@ -304,7 +304,9 @@ public class OpenDaqExplanationsTests : OpenDAQTestsBase
         IListObject<Component> customComponents = device.CustomComponents;
 
         // Gets the SyncComponent of the Device
+#pragma warning disable CS0618 // Type or member is obsolete
         SyncComponent syncComponent = device.SyncComponent;
+#pragma warning restore CS0618 // Type or member is obsolete
     }
 
     [Test]

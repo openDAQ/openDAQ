@@ -355,6 +355,19 @@ namespace RTGen.C.Generators
             }
         }
 
+        protected string GetDeprecatedAttribute(IRTInterface iface, IMethod method)
+        {
+            string GetFunctionName(IMethod m) => $"{Prefix}{iface.Type.NonInterfaceName}_{m.Name}";
+
+            string message = method.GetDeprecatedMessage(iface.Methods, GetFunctionName);
+            if (message == null)
+            {
+                return string.Empty;
+            }
+
+            return $"DAQ_DEPRECATED(\"{message.EscapeStringLiteral()}\") ";
+        }
+
         protected string ReplaceVariable<T>(string variable, GeneratorType generatorType, IRTInterface iface, T methodOrFactory, string templatePath)
         {
             IMethod method = methodOrFactory as IMethod;
@@ -381,6 +394,8 @@ namespace RTGen.C.Generators
                         return typeName;
                     case "Arguments":
                         return ArgumentsToString(methodOrFactory, ArgsListType.MethodDeclaration);
+                    case "Deprecated":
+                        return GetDeprecatedAttribute(iface, method);
                     default:
                         LogIgnoredVariable(variable, templatePath);
                         return string.Empty;

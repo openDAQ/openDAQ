@@ -29,6 +29,14 @@ extern "C"
 #define EXPORTED __declspec(dllimport)
 #endif
 
+#if defined(__GNUC__) || defined(__clang__)
+#define DAQ_DEPRECATED(msg) __attribute__((deprecated(msg)))
+#elif defined(_MSC_VER)
+#define DAQ_DEPRECATED(msg) __declspec(deprecated(msg))
+#else
+#define DAQ_DEPRECATED(msg)
+#endif
+
 #include <stddef.h>
 #include <stdint.h>
 

@@ -153,6 +153,14 @@ class TestDeviceAddConfig(opendaq_test.TestCase):
         self.assertEqual(config.device_type.id, 'daqref')
         self.assertEqual(config.settings_version, 2)
 
+    def test_create_default_add_device_config_is_deprecated(self):
+        instance = opendaq.Instance()
+        with self.assertWarns(DeprecationWarning) as context:
+            instance.create_default_add_device_config()
+
+        self.assertEqual(str(context.warning), 'create_default_add_device_config is deprecated: Use create_add_device_config instead.')
+        self.assertEqual(context.filename, __file__)
+
     def test_create_add_streaming_config_of_root_device(self):
         instance = opendaq.Instance()
         with self.assertRaises(RuntimeError):

@@ -291,14 +291,14 @@ DECLARE_OPENDAQ_INTERFACE(IDevice, IFolder)
      *   - "Streaming": Same as device, but used to configure each individual streaming connection established
      *     when calling `addDevice`.
      *
-     * TODO: Mark as deprecated in favor of `createAddDeviceConfig` once all callers are migrated.
+     * @deprecated Use createAddDeviceConfig instead.
      */
     virtual ErrCode INTERFACE_FUNC createDefaultAddDeviceConfig(IPropertyObject** defaultConfig) = 0;
 
     /*!
      * @brief Gets the sync component of the device.
      * @param[out] sync The sync component.
-     * @deprecated ISyncComponent and getSyncComponent are deprecated and will be removed in a future release.
+     * @deprecated Use getSynchronization instead.
      */
     virtual ErrCode INTERFACE_FUNC getSyncComponent(ISyncComponent** sync) = 0;
 

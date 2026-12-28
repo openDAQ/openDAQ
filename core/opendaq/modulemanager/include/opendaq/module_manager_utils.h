@@ -129,7 +129,7 @@ DECLARE_OPENDAQ_INTERFACE(IModuleManagerUtils, IBaseObject)
      * @brief Creates a config object for adding a device, with the default settings of all available Device and Streaming types.
      * @param[out] defaultConfig The default config
      *
-     * TODO: Mark as deprecated in favor of `createAddDeviceConfig` once all callers are migrated.
+     * @deprecated Use createAddDeviceConfig instead.
      */
     virtual ErrCode INTERFACE_FUNC createDefaultAddDeviceConfig(IPropertyObject** defaultConfig) = 0;
 

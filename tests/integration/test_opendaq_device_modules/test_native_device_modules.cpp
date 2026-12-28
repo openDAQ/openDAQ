@@ -203,7 +203,7 @@ static InstancePtr CreateClientInstance(uint16_t nativeConfigProtocolVersion = s
     addNativeClientModule(instance);
     addRefDeviceModule(instance);
 
-    auto config = instance.createDefaultAddDeviceConfig();
+    auto config = OPENDAQ_SUPPRESS_DEPRECATED(instance.createDefaultAddDeviceConfig());
 
     PropertyObjectPtr deviceConfig = config.getPropertyValue("Device");
     PropertyObjectPtr nativeDeviceConfig = deviceConfig.getPropertyValue("OpenDAQNativeConfiguration");
@@ -1693,9 +1693,11 @@ TEST_F(NativeDeviceModulesTest, GetDefaultAddDeviceConfig)
     auto server = CreateServerInstance();
     auto client = CreateClientInstance();
 
+    OPENDAQ_SUPPRESS_DEPRECATED_BEGIN
     const auto serverDefaultConfig = server.createDefaultAddDeviceConfig();
     const auto remoteDevice = client.getDevices()[0];
     const auto remoteDefaultConfig = remoteDevice.createDefaultAddDeviceConfig();
+    OPENDAQ_SUPPRESS_DEPRECATED_END
 
     ASSERT_TRUE(remoteDefaultConfig.assigned());
     test_helpers::testPropObjsEquality(serverDefaultConfig, remoteDefaultConfig);
@@ -2155,7 +2157,7 @@ public:
             moduleManager.addModule(ltClientModule);
         }
 
-        auto config = instance.createDefaultAddDeviceConfig();
+        auto config = OPENDAQ_SUPPRESS_DEPRECATED(instance.createDefaultAddDeviceConfig());
         PropertyObjectPtr general = config.getPropertyValue("General");
 
         auto prioritizedStreamingProtocols = List<IString>();
@@ -2876,7 +2878,7 @@ static void TestReconnectionThroughAlternativeAddress(const std::string& primary
 
     auto client = test_helpers::createInstance("[[none]]");
     addNativeClientModule(client);
-    auto config = client.createDefaultAddDeviceConfig();
+    auto config = OPENDAQ_SUPPRESS_DEPRECATED(client.createDefaultAddDeviceConfig());
     config.setPropertyValue("Device.OpenDAQNativeConfiguration.TransportLayerConfig.ReconnectionPeriod", 10000);
     config.setPropertyValue("General.PrimaryAddressType", alternativeType);
     const auto primary = "daq.nd://" + primaryHost + portAndPath;
@@ -2927,7 +2929,7 @@ TEST_F(NativeDeviceModulesTest, StreamingReconnectionThroughAlternativeAddressUp
 
     auto client = test_helpers::createInstance("[[none]]");
     addNativeClientModule(client);
-    auto config = client.createDefaultAddDeviceConfig();
+    auto config = OPENDAQ_SUPPRESS_DEPRECATED(client.createDefaultAddDeviceConfig());
     config.setPropertyValue("Device.OpenDAQNativeStreaming.TransportLayerConfig.ReconnectionPeriod", 10000);
     const auto device = client.addDevice("daq.ns://127.0.0.1", config);
     const auto connectionStatus = [&device] { return device.getStatusContainer().getStatus("ConnectionStatus"); };
@@ -3547,7 +3549,7 @@ TEST_F(NativeDeviceModulesTest, TestLeafDeviceUnreachableIPv4Streaming)
     // A wrong port can't be used for this, as all addresses of a capability are connected at the same port.
     replaceNestedStreamingCapability(client, {{"IPv4", "127.0.0.1", "192.0.2.1"}, {"IPv6", "[::1]", "[::1]"}});
 
-    auto config = client.createDefaultAddDeviceConfig();
+    auto config = OPENDAQ_SUPPRESS_DEPRECATED(client.createDefaultAddDeviceConfig());
     PropertyObjectPtr general = config.getPropertyValue("General");
     general.setPropertyValue("StreamingConnectionHeuristic", 1); // MIN HOPS
     const auto dev = client.addDevice("daq.nd://127.0.0.1:7421/", config);
@@ -3598,7 +3600,7 @@ TEST_F(NativeDeviceModulesTest, TestLeafDeviceUnreachableIPv6Streaming)
     // A wrong port can't be used for this, as all addresses of a capability are connected at the same port.
     replaceNestedStreamingCapability(client, {{"IPv6", "[::1]", "[100::1]"}, {"IPv4", "127.0.0.1", "127.0.0.1"}});
 
-    auto config = client.createDefaultAddDeviceConfig();
+    auto config = OPENDAQ_SUPPRESS_DEPRECATED(client.createDefaultAddDeviceConfig());
     PropertyObjectPtr general = config.getPropertyValue("General");
     general.setPropertyValue("StreamingConnectionHeuristic", 1); // MIN HOPS
     const auto dev = client.addDevice("daq.nd://[::1]:7421/", config);
@@ -4188,7 +4190,7 @@ TEST_F(NativeDeviceModulesTest, SaveLoadDeviceConfig)
         auto client = CreateClientInstance();
         addRefDeviceModule(client);
 
-        auto deviceConfig = client.createDefaultAddDeviceConfig();
+        auto deviceConfig = OPENDAQ_SUPPRESS_DEPRECATED(client.createDefaultAddDeviceConfig());
         deviceConfig.setPropertyValue("Device.daqref.NumberOfChannels", 1);
         client.getDevices()[0].addDevice("daqref://device1", deviceConfig);
         config = client.saveConfiguration();
@@ -5646,7 +5648,7 @@ TEST_F(NativeDeviceModulesTest, AddDevicesParallelSuccess)
     addNativeClientModule(client);
     addRefDeviceModule(client);
 
-    const auto config = client.createDefaultAddDeviceConfig();
+    const auto config = OPENDAQ_SUPPRESS_DEPRECATED(client.createDefaultAddDeviceConfig());
     const PropertyObjectPtr deviceConfig = config.getPropertyValue("Device");
     const PropertyObjectPtr nativeDeviceConfig = deviceConfig.getPropertyValue("OpenDAQNativeConfiguration");
     nativeDeviceConfig.setPropertyValue("Port", 7420);
@@ -5756,7 +5758,7 @@ TEST_F(NativeDeviceModulesTest, GatewayStreamingConnection)
     }
     // make steaming connection
     {
-        auto config = gateway.createDefaultAddDeviceConfig();
+        auto config = OPENDAQ_SUPPRESS_DEPRECATED(gateway.createDefaultAddDeviceConfig());
         const PropertyObjectPtr general = config.getPropertyValue("General");
         general.setPropertyValue("StreamingConnectionHeuristic", 1);
         general.setPropertyValue("PrimaryAddressType", "IPv4");
@@ -6077,7 +6079,7 @@ TEST_F(NativeDeviceModulesRemoteAddTest, NoConfig)
 TEST_F(NativeDeviceModulesRemoteAddTest, LegacyConfig)
 {
     connect();
-    const auto config = serverDevice.createDefaultAddDeviceConfig();
+    const auto config = OPENDAQ_SUPPRESS_DEPRECATED(serverDevice.createDefaultAddDeviceConfig());
     testAddAsksOnlySupportingProvider([&] { serverDevice.addDevice(PasswordDevice::ConnectionString, config); });
 }
 
@@ -7463,7 +7465,7 @@ static DevicePtr AddDeviceWithShortHeartbeat(const InstancePtr& client)
         transportLayerConfig.setPropertyValue("InactivityTimeout", LOCK_TEST_INACTIVITY_TIMEOUT_MS);
     };
 
-    const auto config = client.createDefaultAddDeviceConfig();
+    const auto config = OPENDAQ_SUPPRESS_DEPRECATED(client.createDefaultAddDeviceConfig());
     const PropertyObjectPtr deviceConfig = config.getPropertyValue("Device");
     setHeartbeat(deviceConfig.getPropertyValue("OpenDAQNativeConfiguration"));
     const PropertyObjectPtr streamingConfig = config.getPropertyValue("Streaming");

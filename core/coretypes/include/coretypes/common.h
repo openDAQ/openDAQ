@@ -25,6 +25,7 @@
 #include <coretypes/constexpr_string.h>
 #include <coretypes/type_name.h>
 #include <coretypes/intfid.h>
+#include <coretypes/macro_utils.h>
 #include <type_traits>
 #include <limits>
 
@@ -124,13 +125,20 @@ END_NAMESPACE_OPENDAQ
     #define OPENDAQ_SUPPRESS_DEPRECATED_END
 #endif
 
-#define OPENDAQ_SUPPRESS_DEPRECATED(...)  \
-    [&]() -> decltype(auto)               \
-    {                                     \
-        OPENDAQ_SUPPRESS_DEPRECATED_BEGIN \
-        return __VA_ARGS__;               \
-        OPENDAQ_SUPPRESS_DEPRECATED_END   \
+#define OPENDAQ_SUPPRESS_DEPRECATED_IMPL(...) \
+    [&]() -> decltype(auto)                   \
+    {                                         \
+        OPENDAQ_SUPPRESS_DEPRECATED_BEGIN     \
+        return __VA_ARGS__;                   \
+        OPENDAQ_SUPPRESS_DEPRECATED_END       \
     }()
+
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ < 8
+    // GCC 7 ignores the pragmas unless the macro is expanded inside another one
+    #define OPENDAQ_SUPPRESS_DEPRECATED(...) OPENDAQ__EXPAND(OPENDAQ_SUPPRESS_DEPRECATED_IMPL(__VA_ARGS__))
+#else
+    #define OPENDAQ_SUPPRESS_DEPRECATED(...) OPENDAQ_SUPPRESS_DEPRECATED_IMPL(__VA_ARGS__)
+#endif
 
 #define EXPORT comment(linker, "/EXPORT:"__FUNCTION__"="__FUNCDNAME__)
 

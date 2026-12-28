@@ -30,6 +30,7 @@
 #include <thread>
 #include <vector>
 
+#include "py_core_types/py_gil.h"
 #include "py_opendaq/py_opendaq.h"
 
 #include <opendaq/multi_reader2_factory.h>
@@ -41,15 +42,6 @@
 
 namespace py_mr2
 {
-
-bool interpreterGone()
-{
-#if PY_VERSION_HEX >= 0x030D0000
-    return !Py_IsInitialized() || Py_IsFinalizing();
-#else
-    return !Py_IsInitialized() || _Py_IsFinalizing();
-#endif
-}
 
 // The most specific Python wrapper for an object the reader hands out: signals, input ports and descriptors
 py::object typedToPy(const daq::BaseObjectPtr& object)
@@ -82,25 +74,23 @@ public:
 
     ~PyCallableFunction() override
     {
-        if (interpreterGone())
+        PyGilAcquireUnlessExiting gil;
+        if (!gil)
         {
             callable.release();
             return;
         }
-        py::gil_scoped_acquire gil;
         callable = py::object();
     }
 
     daq::ErrCode INTERFACE_FUNC call(daq::IBaseObject* params, daq::IBaseObject** result) override
     {
         OPENDAQ_PARAM_NOT_NULL(result);
-        if (interpreterGone())
-            return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_INVALIDSTATE, "The Python interpreter is shutting down");
+        PY_ACQUIRE_GIL_OR_RETURN();
 
         std::string error;
         try
         {
-            py::gil_scoped_acquire gil;
             const auto paramsPtr = daq::BaseObjectPtr::Borrow(params);
             py::tuple args;
             if (!paramsPtr.assigned())
@@ -188,13 +178,16 @@ public:
 
     daq::ErrCode INTERFACE_FUNC handleEvent(daq::IBaseObject* /*sender*/, daq::IEventArgs* /*args*/) override
     {
-        if (slot.expired() || interpreterGone())
+        if (slot.expired())
+            return OPENDAQ_SUCCESS;
+
+        PyGilAcquireUnlessExiting gil;
+        if (!gil)
             return OPENDAQ_SUCCESS;
 
         std::string error;
         try
         {
-            py::gil_scoped_acquire gil;
             py::object callable;
             if (const auto owned = slot.lock())
                 callable = owned->callable;

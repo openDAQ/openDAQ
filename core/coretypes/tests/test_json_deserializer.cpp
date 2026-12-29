@@ -477,5 +477,18 @@ TEST_F(JsonDeserializerTest, InterfaceIdString)
 {
     ASSERT_EQ(daqInterfaceIdString<IDeserializer>(), "{66DEEEF9-2B0D-5A49-A050-2820C4738AE7}");
 }
+
+// The parser reads 16 bytes at a time: under the address sanitizer some length fails if the text has no padding
+TEST_F(JsonDeserializerTest, CustomProcParsesTextOfAnyLength)
+{
+    for (SizeT length = 0; length < 32; ++length)
+    {
+        const std::string value(length, 'x');
+        std::string parsed;
+        const ProcedurePtr proc = [&parsed](const SerializedObjectPtr& obj) { parsed = obj.readString("key").toStdString(); };
+        deserializer.callCustomProc(proc, String("{\"key\":\"" + value + "\"}"));
+        ASSERT_EQ(parsed, value);
+    }
+}
 }
 // namespace test_json_deserializer

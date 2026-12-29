@@ -167,3 +167,14 @@ TEST_F(AuthenticationProviderTest, FindUser)
     ASSERT_EQ(provider.findUser("tomaz"), tomaz);
     ASSERT_EQ(provider.findUser("missing"), nullptr);
 }
+
+TEST_F(AuthenticationProviderTest, JsonOfAnyLength)
+{
+    for (SizeT length = 1; length < 32; ++length)
+    {
+        const std::string name(length, 'x');
+        const auto provider = JsonStringAuthenticationProvider(R"({"allowAnonymous":false,"users":[{"passwordHash":"pass","username":")" +
+                                                               name + R"("}]})");
+        ASSERT_EQ(provider.authenticate(name, "pass").getUsername(), name);
+    }
+}

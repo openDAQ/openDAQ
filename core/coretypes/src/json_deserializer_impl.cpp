@@ -1,4 +1,5 @@
 #include <coretypes/json_deserializer_impl.h>
+#include <coretypes/json_parse_buffer.h>
 #include <coretypes/coretypes.h>
 #include <coretypes/json_serialized_object.h>
 #include <coretypes/json_serialized_list.h>
@@ -153,32 +154,19 @@ ErrCode JsonDeserializerImpl::deserialize(IString* serialized, IBaseObject* cont
     ConstCharPtr ptr;
     serialized->getCharPtr(&ptr);
 
-#if defined(_WIN32)
-    constexpr size_t dataPaddingSize = 0;
-#else
-//heap-buffer-overflow in _mm_load_si128 https://github.com/Tencent/rapidjson/issues/1723 
-    constexpr size_t dataPaddingSize = 16;
-#endif 
-
-    char* buffer = new(std::nothrow) char[length + 1 + dataPaddingSize * 2];
+    const auto buffer = createJsonParseBuffer(ptr, length);
     if (!buffer)
     {
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOMEMORY);
     }
 
     JsonDocument document;
-    strcpy(&buffer[dataPaddingSize], ptr);
-
-    if (document.ParseInsitu(&buffer[dataPaddingSize]).HasParseError())
+    if (document.ParseInsitu(buffer.get()).HasParseError())
     {
-        delete[] buffer;
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_DESERIALIZE_PARSE_ERROR);
     }
 
-    ErrCode errCode = Deserialize(document, context, factoryCallback, object);
-    delete[] buffer;
-
-    return errCode;
+    return Deserialize(document, context, factoryCallback, object);
 }
 
 ErrCode JsonDeserializerImpl::update(IUpdatable* updatable, IString* serialized, IBaseObject* config)
@@ -194,15 +182,13 @@ ErrCode JsonDeserializerImpl::update(IUpdatable* updatable, IString* serialized,
     err = serialized->getCharPtr(&ptr);
     OPENDAQ_RETURN_IF_FAILED(err);
 
-    std::unique_ptr<char[]> buffer(new(std::nothrow) char[length + 1]);
+    const auto buffer = createJsonParseBuffer(ptr, length);
     if (!buffer)
     {
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOMEMORY);
     }
 
     JsonDocument document;
-    strcpy(buffer.get(), ptr);
-
     if (document.ParseInsitu(buffer.get()).HasParseError())
     {
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_DESERIALIZE_PARSE_ERROR);
@@ -233,15 +219,13 @@ ErrCode JsonDeserializerImpl::callCustomProc(IProcedure* customDeserialize, IStr
     err = serialized->getCharPtr(&ptr);
     OPENDAQ_RETURN_IF_FAILED(err);
 
-    std::unique_ptr<char[]> buffer(new(std::nothrow) char[length + 1]);
+    const auto buffer = createJsonParseBuffer(ptr, length);
     if (!buffer)
     {
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOMEMORY);
     }
 
     JsonDocument document;
-    strcpy(buffer.get(), ptr);
-
     if (document.ParseInsitu(buffer.get()).HasParseError())
     {
         return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_DESERIALIZE_PARSE_ERROR);

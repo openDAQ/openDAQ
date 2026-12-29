@@ -1,3 +1,4 @@
+#include <coretypes/json_parse_buffer.h>
 #include <opendaq/device_update_options_impl.h>
 #include <rapidjson/error/en.h>
 
@@ -26,27 +27,17 @@ DeviceUpdateOptionsImpl::DeviceUpdateOptionsImpl(const StringPtr& setupString)
     ConstCharPtr ptr;
     setupString->getCharPtr(&ptr);
 
-#ifdef _WIN32
-    constexpr size_t dataPaddingSize = 0;
-#else
-    //heap-buffer-overflow in _mm_load_si128 https://github.com/Tencent/rapidjson/issues/1723 
-    constexpr size_t dataPaddingSize = 16;
-#endif 
-
-    char* buffer = new(std::nothrow) char[length + 1 + dataPaddingSize * 2];
+    const auto buffer = createJsonParseBuffer(ptr, length);
     if (!buffer)
         throw NoMemoryException{"Failed to allocate buffer for JSON setup parsing."};
 
     rapidjson::Document document;
-    strcpy(&buffer[dataPaddingSize], ptr);
-
-    if (document.ParseInsitu(&buffer[dataPaddingSize]).HasParseError())
+    if (document.ParseInsitu(buffer.get()).HasParseError())
     {
         rapidjson::ParseErrorCode errorCode = document.GetParseError();
         size_t errorOffset = document.GetErrorOffset();
         auto errorMsg = fmt::format(R"(Failed to parse json configuration on {} position. Error: {})", errorOffset, rapidjson::GetParseError_En(errorCode));
 
-        delete[] buffer;
         throw DeserializeException{"Failed to parse setup document!"};
     }
 
@@ -55,8 +46,6 @@ DeviceUpdateOptionsImpl::DeviceUpdateOptionsImpl(const StringPtr& setupString)
     isRoot = true;
     if (!read("Root", document, getNodeType(document)))
         throw DeserializeException{"Failed to read setup!"};
-
-    delete[] buffer;
 }
 
 ErrCode DeviceUpdateOptionsImpl::getLocalId(IString** localId)

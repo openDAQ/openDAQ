@@ -188,3 +188,21 @@ TEST_F(UpdateObjectTest, UpdateClassObjReset)
     ASSERT_EQ(objWithClass1.getPropertyValue("child2.child2_1.Dict"), dict);
     ASSERT_EQ(objWithClass1.getPropertyValue("child1.child1_2.child1_2_1.ReadOnlyString"), "string");
 }
+
+TEST_F(UpdateObjectTest, UpdateParsesTextOfAnyLength)
+{
+    for (SizeT length = 0; length < 32; ++length)
+    {
+        const std::string value(length, 'x');
+        const auto source = PropertyObject();
+        source.addProperty(StringProperty("Text", "default"));
+        source.setPropertyValue("Text", value);
+        const auto serializer = JsonSerializer();
+        source.serialize(serializer);
+
+        const auto target = PropertyObject();
+        target.addProperty(StringProperty("Text", "default"));
+        JsonDeserializer().update(target, serializer.getOutput());
+        ASSERT_EQ(target.getPropertyValue("Text"), value);
+    }
+}

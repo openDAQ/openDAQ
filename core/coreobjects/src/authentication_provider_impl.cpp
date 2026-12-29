@@ -2,6 +2,7 @@
 #include <fstream>
 #include <coreobjects/user_internal_ptr.h>
 #include <coretypes/filesystem.h>
+#include <coretypes/json_parse_buffer.h>
 #include <coreobjects/errors.h>
 #include <coreobjects/user_factory.h>
 #include <bcrypt/BCrypt.hpp>
@@ -110,8 +111,12 @@ JsonStringAuthenticationProviderImpl::JsonStringAuthenticationProviderImpl(const
 
 void JsonStringAuthenticationProviderImpl::loadJsonString(const StringPtr& jsonString)
 {
+    const auto buffer = createJsonParseBuffer(jsonString.getCharPtr(), jsonString.getLength());
+    if (!buffer)
+        DAQ_THROW_EXCEPTION(NoMemoryException);
+
     rapidjson::Document document;
-    document.Parse(jsonString);
+    document.ParseInsitu(buffer.get());
 
     if (document.HasParseError())
         DAQ_THROW_EXCEPTION(ParseFailedException);

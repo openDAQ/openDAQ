@@ -12,6 +12,7 @@
 #include <rapidjson/error/en.h>
 #include <rapidjson/filereadstream.h>
 #include <coretypes/filesystem.h>
+#include <coretypes/json_parse_buffer.h>
 
 BEGIN_NAMESPACE_OPENDAQ
 
@@ -206,10 +207,13 @@ ErrCode JsonConfigProviderImpl::populateOptions(IDict* options)
 {
     OPENDAQ_PARAM_NOT_NULL(options);
 
-    auto jsonStr = GetDataFromFile(filename);
+    const auto jsonStr = GetDataFromFile(filename);
+    const auto buffer = createJsonParseBuffer(jsonStr.getCharPtr(), jsonStr.getLength());
+    if (!buffer)
+        return DAQ_MAKE_ERROR_INFO(OPENDAQ_ERR_NOMEMORY);
 
     rapidjson::Document document;
-    if (document.Parse(jsonStr.toStdString().c_str()).HasParseError())
+    if (document.ParseInsitu(buffer.get()).HasParseError())
     {
         rapidjson::ParseErrorCode errorCode = document.GetParseError();
         size_t errorOffset = document.GetErrorOffset();

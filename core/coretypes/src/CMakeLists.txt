@@ -264,6 +264,7 @@ set(SRC_PrivateHeaders baseobject_impl.h
                        binarydata_impl.h
                        json_serializer_impl.h
                        json_deserializer_impl.h
+                       json_parse_buffer.h
                        ratio_impl.h
                        event_impl.h
                        event_args_impl.h

@@ -1,0 +1,110 @@
+name: Config
+description: >-
+  What cmake.yml of openDAQ-CI builds the stagings of openDAQ by: the commit, the matrix and the
+  presets. A step of stage.yml here, and of the config job of whoever builds this layer in a run of its own
+  (the bundle).
+
+inputs:
+  ref:
+    description: >-
+      The commit to stage: a sha, branch or tag, e.g.
+      "main"    // empty: the run's commit in this repository's own run, the head of the default branch elsewhere
+    default: ''
+  exclude-jobs:
+    description: >-
+      Wildcard patterns of the jobs not built, e.g.
+      ["manylinux*", "windows-*-x86-*"]
+    default: '[]'
+
+outputs:
+  config:
+    description: >-
+      {
+        "repository": "openDAQ/openDAQ",    // the inputs of cmake.yml: what to build
+        "ref": "8cb3f03a1c2e4b5d6f708192a3b4c5d6e7f80912",
+        "matrix": {"include": [{"name": "ubuntu-22.04-x86_64-ninja-gcc-release", …}]},
+        "presets-artifact": "opendaq-cmake-presets"
+      }
+    value: >-
+      {
+        "repository": ${{ toJSON(steps.matrix.outputs.repository) }},
+        "ref": ${{ toJSON(steps.matrix.outputs.ref) }},
+        "matrix": ${{ steps.matrix.outputs.matrix }},
+        "presets-artifact": ${{ toJSON(steps.matrix.outputs.presets-artifact) }}
+      }
+
+runs:
+  using: composite
+  steps:
+    - id: matrix
+      uses: openDAQ/openDAQ-CI/.github/actions/matrix@reusable/split-matrix-cmake
+      with:
+        repository: openDAQ/openDAQ
+        ref: ${{ inputs.ref }}
+        upload-pattern: opendaq-*
+        timeout: '[{"timeout-minutes": 180}]'
+        include-jobs: >
+          [
+            "windows-2022-x86_64-msvs-v143-release",
+            "windows-2022-x86-msvs-v143-release",
+            "manylinux_2_28-x86_64-ninja-gcc-14-release",
+            "manylinux_2_28-armv8-ninja-gcc-14-release",
+            "ubuntu-22.04-x86_64-ninja-gcc-release",
+            "ubuntu-22.04-armv8-ninja-gcc-release",
+            "macos-26-x86_64-ninja-appleclang-21-release",
+            "macos-26-armv8-ninja-appleclang-21-release"
+          ]
+        exclude-jobs: ${{ inputs.exclude-jobs }}
+        cmake-presets: >
+          [
+            {
+              "match-jobs": ["*"],
+              "configure-preset": "stage"
+            },
+            {
+              "match-jobs": ["windows-*-msvs-*"],
+              "cache-variables": {"OPENDAQ_MSVC_SINGLE_PROCESS_BUILD": true}
+            },
+            {
+              "match-jobs": ["macos-*-x86_64-*"],
+              "cache-variables": {"CMAKE_OSX_DEPLOYMENT_TARGET": "10.15"}
+            },
+            {
+              "match-jobs": ["macos-*-armv8-*"],
+              "cache-variables": {"CMAKE_OSX_DEPLOYMENT_TARGET": "11.0"}
+            }
+          ]
+        packages: >
+          [
+            {
+              "match-jobs": ["manylinux_2_28-*"],
+              "yum-install": ["libX11-devel", "libXrandr-devel", "libXcursor-devel", "libXi-devel", "mesa-libGL-devel", "systemd-devel", "freetype-devel", "mono-core"]
+            },
+            {
+              "match-jobs": ["ubuntu-*"],
+              "apt-install": ["libx11-dev", "libxi-dev", "libxcursor-dev", "libxrandr-dev", "libgl-dev", "libudev-dev", "libfreetype6-dev"]
+            },
+            {
+              "match-jobs": ["windows-*"],
+              "choco-install": ["nsis"]
+            }
+          ]
+        cpack-presets: >
+          [
+            {
+              "match-jobs": ["*"],
+              "stagings": [{"name": "core"}]
+            },
+            {
+              "match-jobs": ["windows-*"],
+              "installers": [{"name": "core", "package": "NSIS"}]
+            },
+            {
+              "match-jobs": ["ubuntu-*"],
+              "installers": [{"name": "core", "package": "DEB"}]
+            },
+            {
+              "match-jobs": ["macos-*"],
+              "installers": [{"name": "core", "package": "productbuild"}]
+            }
+          ]

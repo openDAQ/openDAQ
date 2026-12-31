@@ -1,13 +1,18 @@
 name: Config
 description: >-
-  What cmake.yml of openDAQ-CI builds the stagings of openDAQ by: the commit, the matrix and the
-  presets. A step of stage.yml here, and of the config job of whoever builds this layer in a run of its own
+  What cmake.yml of openDAQ-CI builds openDAQ by, for its stagings or its ci: the commit, the matrix and the
+  presets. A step of stage.yml and ci.yml here, and of the config job of whoever builds this layer in a run of its own
   (the bundle).
 
 inputs:
+  role:
+    description: >-
+      What the commit is built for, e.g.
+      "stage"    // the stagings, no tests; "ci": built and tested by the project's ci presets, nothing packed
+    default: stage
   ref:
     description: >-
-      The commit to stage: a sha, branch or tag, e.g.
+      The commit to build: a sha, branch or tag, e.g.
       "main"    // empty: the run's commit in this repository's own run, the head of the default branch elsewhere
     default: ''
   exclude-jobs:
@@ -15,6 +20,11 @@ inputs:
       Wildcard patterns of the jobs not built, e.g.
       ["manylinux*", "windows-*-x86-*"]
     default: '[]'
+  test-preset:
+    description: >-
+      The test preset of the role ci, e.g.
+      "run_tests_nightly"
+    default: run_tests_parallel
 
 outputs:
   config:
@@ -27,16 +37,17 @@ outputs:
       }
     value: >-
       {
-        "repository": ${{ toJSON(steps.matrix.outputs.repository) }},
-        "ref": ${{ toJSON(steps.matrix.outputs.ref) }},
-        "matrix": ${{ steps.matrix.outputs.matrix }},
-        "presets-artifact": ${{ toJSON(steps.matrix.outputs.presets-artifact) }}
+        "repository": ${{ toJSON(steps.stage.outputs.repository || steps.ci.outputs.repository) }},
+        "ref": ${{ toJSON(steps.stage.outputs.ref || steps.ci.outputs.ref) }},
+        "matrix": ${{ steps.stage.outputs.matrix || steps.ci.outputs.matrix }},
+        "presets-artifact": ${{ toJSON(steps.stage.outputs.presets-artifact || steps.ci.outputs.presets-artifact) }}
       }
 
 runs:
   using: composite
   steps:
-    - id: matrix
+    - id: stage
+      if: inputs.role == 'stage'
       uses: openDAQ/openDAQ-CI/.github/actions/matrix@reusable/split-matrix-cmake
       with:
         repository: openDAQ/openDAQ
@@ -106,5 +117,125 @@ runs:
             {
               "match-jobs": ["macos-*"],
               "installers": [{"name": "core", "package": "productbuild"}]
+            }
+          ]
+
+    # artifacts keep the default names: nightly_tests.yml collects test-results-<job>
+    - id: ci
+      if: inputs.role == 'ci'
+      uses: openDAQ/openDAQ-CI/.github/actions/matrix@reusable/split-matrix-cmake
+      with:
+        repository: openDAQ/openDAQ
+        ref: ${{ inputs.ref }}
+        timeout: '[{"timeout-minutes": 270}]'
+        include-jobs: >
+          [
+            "windows-2025-x86_64-msvs-v142-release",
+            "windows-2025-x86_64-msvs-v145-debug",
+            "windows-2025-x86-msvs-v145-release",
+            "windows-2025-x86_64-ninja-clang-22-release",
+            "windows-2022-x86_64-ninja-intel-cc-release",
+            "ubuntu-20.04-x86-ninja-gcc-7-release",
+            "ubuntu-20.04-armv8-ninja-clang-9-release",
+            "ubuntu-26.04-armv8-ninja-gcc-15-debug",
+            "ubuntu-26.04-x86_64-ninja-clang-22-release",
+            "manylinux_2_28-x86_64-ninja-gcc-14-release",
+            "manylinux_2_28-armv8-ninja-gcc-14-release",
+            "macos-26-x86_64-ninja-appleclang-17-debug",
+            "macos-27-armv8-ninja-appleclang-21-release"
+          ]
+        exclude-jobs: ${{ inputs.exclude-jobs }}
+        packages: >
+          [
+            {
+              "match-jobs": ["ubuntu-*-x86_64-*", "ubuntu-*-armv8-*"],
+              "apt-install": ["lld", "make", "libx11-dev", "libxi-dev", "libxcursor-dev", "libxrandr-dev", "libgl-dev", "libudev-dev"]
+            },
+            {
+              "match-jobs": ["ubuntu-20.04-x86_64-*", "ubuntu-20.04-armv8-*"],
+              "apt-install": ["libfreetype6-dev"]
+            },
+            {
+              "match-jobs": ["ubuntu-26.04-*"],
+              "apt-install": ["libfreetype-dev"]
+            },
+            {
+              "match-jobs": ["ubuntu-*-clang-22-*"],
+              "apt-install": ["lld-22"]
+            },
+            {
+              "match-jobs": ["ubuntu-*-x86-*"],
+              "apt-install": ["lld", "make", "libx11-dev:i386", "libxi-dev:i386", "libxcursor-dev:i386", "libxrandr-dev:i386", "libgl-dev:i386", "libudev-dev:i386", "libfreetype6-dev:i386"]
+            },
+            {
+              "match-jobs": ["windows-*", "ubuntu-*-x86_64-*", "ubuntu-*-armv8-*", "macos-*"],
+              "pip-install": ["numpy"],
+              "use-python-version": "3.15"
+            },
+            {
+              "match-jobs": ["ubuntu-26.04-*"],
+              "use-python-version": "3.14"
+            },
+            {
+              "match-jobs": ["manylinux*"],
+              "yum-install": ["perl-IPC-Cmd", "perl-Time-Piece", "libX11-devel", "libXrandr-devel", "libXcursor-devel", "libXi-devel", "mesa-libGL-devel", "systemd-devel", "freetype-devel", "mono-core"],
+              "run": "/opt/python/cp315-cp315/bin/python -m pip install numpy"
+            },
+            {
+              "match-jobs": ["ubuntu-20.04-*-clang-9-*"],
+              "use-python-version": "3.9"
+            }
+          ]
+        cmake-presets: >
+          [
+            {
+              "configure-preset": "ci",
+              "test-preset": "${{ inputs.test-preset }}",
+              "cache-variables": {"OPENDAQ_PYTHON_VERSION": "3.15"},
+              "cache-externals": true
+            },
+            {
+              "match-jobs": ["ubuntu-26.04-*"],
+              "cache-variables": {"OPENDAQ_PYTHON_VERSION": "3.14"}
+            },
+            {
+              "match-jobs": ["manylinux*"],
+              "cache-variables": {"Python_EXECUTABLE": "/opt/python/cp315-cp315/bin/python"}
+            },
+            {
+              "match-jobs": ["macos-*"],
+              "run-tests-priv": true
+            },
+            {
+              "match-jobs": ["macos-*-x86_64-*"],
+              "cache-variables": {"CMAKE_OSX_DEPLOYMENT_TARGET": "10.15"}
+            },
+            {
+              "match-jobs": ["macos-*-armv8-*"],
+              "cache-variables": {"CMAKE_OSX_DEPLOYMENT_TARGET": "11.0"}
+            },
+            {
+              "match-jobs": ["ubuntu-20.04-*-gcc-7-*", "ubuntu-20.04-*-clang-9-*"],
+              "cache-variables": {
+                "DAQMODULES_REF_FB_MODULE_ENABLE_RENDERER": false,
+                "DAQMODULES_BASIC_CSV_RECORDER_MODULE": false,
+                "OPENDAQ_PYTHON_VERSION": "3.9"
+              }
+            },
+            {
+              "match-jobs": ["ubuntu-20.04-x86-*"],
+              "cache-variables": {
+                "OPENDAQ_FORCE_COMPILE_32BIT": true,
+                "OPENDAQ_GENERATE_PYTHON_BINDINGS": false,
+                "OPENDAQ_GENERATE_CSHARP_BINDINGS": false,
+                "CMAKE_CXX_FLAGS": "-Wno-error=shift-count-overflow"
+              }
+            },
+            {
+              "match-jobs": ["*-intel-cc-*"],
+              "cache-variables": {
+                "OPENDAQ_GENERATE_PYTHON_BINDINGS": false,
+                "OPENDAQ_GENERATE_CSHARP_BINDINGS": false
+              }
             }
           ]
